@@ -10,6 +10,10 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitVerticalTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.verticalDrag
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -26,13 +30,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Velocity
@@ -291,9 +298,29 @@ fun LyricShareSheet(
     ) {
         val nestedScrollConnection = remember(sheetState) {
             object : NestedScrollConnection {
-                // 列表先用完惯性，全展开时只拦截滚到底后剩余的向上速度，防止传给底栏引发回弹抽动
+                // 全展开时拦截子列表滚到底后剩余的向上位移与惯性，防止传给底栏引发回弹抽动
+                override fun onPostScroll(
+                    consumed: Offset,
+                    available: Offset,
+                    source: NestedScrollSource
+                ): Offset {
+                    return if (available.y < 0f && sheetState.targetValue == SheetValue.Expanded) {
+                        available
+                    } else {
+                        Offset.Zero
+                    }
+                }
+
+                override suspend fun onPreFling(available: Velocity): Velocity {
+                    return if (available.y < 0f && sheetState.targetValue == SheetValue.Expanded) {
+                        available
+                    } else {
+                        Velocity.Zero
+                    }
+                }
+
                 override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
-                    return if (available.y < 0 && sheetState.targetValue == SheetValue.Expanded) {
+                    return if (available.y < 0f && sheetState.targetValue == SheetValue.Expanded) {
                         available
                     } else {
                         Velocity.Zero
@@ -301,7 +328,28 @@ fun LyricShareSheet(
                 }
             }
         }
-        Box(Modifier.fillMaxWidth().fillMaxHeight(0.94f).nestedScroll(nestedScrollConnection)) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .fillMaxHeight(0.94f)
+                .nestedScroll(nestedScrollConnection)
+                // 预览页无垂直滚动容器，全展开时消费初始向上的垂直拖拽，保留下滑关闭能力
+                .pointerInput(sheetState) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        var interceptUpward = false
+                        val drag = awaitVerticalTouchSlopOrCancellation(down.id) { change, over ->
+                            if (over < 0f && sheetState.targetValue == SheetValue.Expanded) {
+                                interceptUpward = true
+                                change.consume()
+                            }
+                        }
+                        if (drag != null && interceptUpward) {
+                            verticalDrag(drag.id) { it.consume() }
+                        }
+                    }
+                }
+        ) {
             ShareCardExportSurface(capture, content, style, background, ratio, art, typography)
             AnimatedContent(
                 targetState = step,
