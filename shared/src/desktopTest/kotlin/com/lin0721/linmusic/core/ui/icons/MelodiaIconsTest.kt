@@ -149,7 +149,10 @@ class MelodiaIconsTest {
             MelodiaIcons.Downloaded,
             MelodiaIcons.DownloadedFuzzy,
             MelodiaIcons.Maximize,
-            MelodiaIcons.RestoreWindow
+            MelodiaIcons.RestoreWindow,
+            MelodiaIcons.Replay15,
+            MelodiaIcons.Forward15,
+            MelodiaIcons.ThumbDown
         )
 
         icons.forEach { assertIconSpec(it, 2f) }

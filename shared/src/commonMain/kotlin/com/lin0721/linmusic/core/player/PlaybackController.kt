@@ -23,6 +23,7 @@ private val NO_PLAYBACK_LEVEL: StateFlow<PlaybackLevel?> = MutableStateFlow(null
 private val NO_PLAYBACK_QUALITY: StateFlow<PlaybackQuality?> = MutableStateFlow(null)
 private val NO_PLAYBACK_SOURCE: StateFlow<PlaybackSourceInfo?> = MutableStateFlow(null)
 private val DEFAULT_PLAYBACK_SPEED: StateFlow<Float> = MutableStateFlow(PodcastSpeedPolicy.DEFAULT_SPEED)
+private val NO_INTELLIGENCE_PREFERRED: StateFlow<Boolean> = MutableStateFlow(false)
 
 // 播放门面的跨平台契约，各平台以各自播放引擎实现
 interface PlaybackController {
@@ -58,6 +59,7 @@ interface PlaybackController {
     val sleepTimerRemaining: StateFlow<Long>
     val playContext: StateFlow<String?>
     val playSource: StateFlow<PlaySource?>
+    val intelligencePreferred: StateFlow<Boolean> get() = NO_INTELLIGENCE_PREFERRED
     val currentIndex: StateFlow<Int>
     val playMode: StateFlow<PlayMode>
     val queue: StateFlow<List<QueueItem>>
@@ -128,6 +130,8 @@ interface PlaybackController {
     fun cancelPendingSkip(): Boolean
     fun disableRoaming()
     fun disableIntelligence()
+    fun toggleIntelligence() {}
+    fun setIntelligencePreferred(enabled: Boolean) {}
     fun startPersonalFm(items: List<QueueItem>)
     fun startPersonalFm(items: List<QueueItem>, platform: MusicPlatform) = startPersonalFm(items)
     fun disablePersonalFm()

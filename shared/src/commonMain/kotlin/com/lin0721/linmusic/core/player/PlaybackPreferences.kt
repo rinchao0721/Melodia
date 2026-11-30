@@ -2,6 +2,7 @@ package com.lin0721.linmusic.core.player
 
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
@@ -101,6 +102,7 @@ class PlaybackPreferences(private val dataStore: DataStore<Preferences>) {
         private val KEY_PLAY_SOURCE = stringPreferencesKey("play_source")
         private val KEY_RECENT_PLAYLISTS = stringPreferencesKey("local_recent_playlists")
         private val KEY_RECENT_FM_TRACKS = stringPreferencesKey("recent_fm_tracks")
+        private val KEY_INTELLIGENCE_PREFERRED = booleanPreferencesKey("intelligence_preferred")
         private const val MAX_LOCAL_RECENT_PLAYLISTS = 20
         private const val MAX_RECENT_FM_TRACKS = 3
         private val json = Json { ignoreUnknownKeys = true }
@@ -204,6 +206,16 @@ class PlaybackPreferences(private val dataStore: DataStore<Preferences>) {
     suspend fun savePlayMode(mode: PlayMode) {
         dataStore.edit { prefs ->
             prefs[KEY_PLAY_MODE] = mode.name
+        }
+    }
+
+    val intelligencePreferred: Flow<Boolean> = dataStore.data.map { prefs ->
+        prefs[KEY_INTELLIGENCE_PREFERRED] ?: false
+    }.distinctUntilChanged()
+
+    suspend fun saveIntelligencePreferred(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[KEY_INTELLIGENCE_PREFERRED] = enabled
         }
     }
 

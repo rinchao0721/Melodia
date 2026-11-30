@@ -11,6 +11,8 @@ import com.lin0721.linmusic.core.player.domain.LyricFilterConfig
 import com.lin0721.linmusic.core.player.domain.LyricFilterRules
 import com.lin0721.linmusic.core.preferences.FullPlayerCardLayout
 import com.lin0721.linmusic.core.preferences.FullPlayerCardSetting
+import com.lin0721.linmusic.core.preferences.PlayerButtonLayout
+import com.lin0721.linmusic.core.preferences.PlayerButtonLayoutConfig
 import com.lin0721.linmusic.core.preferences.SettingsPreferences
 import com.lin0721.linmusic.core.preferences.ThemeMode
 import com.lin0721.linmusic.core.preferences.ThemeSettings
@@ -82,6 +84,8 @@ class CommonSettingsViewModel(
     val showDesktopLrc = settingsPreferences.showDesktopLrc.asState(false)
     val fullPlayerCardLayout: StateFlow<List<FullPlayerCardSetting>> =
         settingsPreferences.fullPlayerCardLayout.asState(FullPlayerCardLayout.DEFAULT)
+    val playerButtonLayout: StateFlow<PlayerButtonLayoutConfig> =
+        settingsPreferences.playerButtonLayout.asState(PlayerButtonLayout.DEFAULT)
 
     val logLevel = settingsPreferences.logLevel.asState(AppLogger.LogLevel.WARN.name)
     val autoCheckUpdateEnabled = settingsPreferences.autoCheckUpdateEnabled.asState(true)
@@ -180,6 +184,10 @@ class CommonSettingsViewModel(
 
     fun updateFullPlayerCardLayout(layout: List<FullPlayerCardSetting>) = launchSave {
         settingsPreferences.saveFullPlayerCardLayout(layout)
+    }
+
+    fun updatePlayerButtonLayout(config: PlayerButtonLayoutConfig) = launchSave {
+        settingsPreferences.savePlayerButtonLayout(config)
     }
 
     // 立即生效，同时持久化供下次启动读取

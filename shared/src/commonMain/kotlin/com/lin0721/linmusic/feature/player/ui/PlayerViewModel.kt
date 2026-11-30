@@ -6,6 +6,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.lin0721.linmusic.core.preferences.FullPlayerCardLayout
 import com.lin0721.linmusic.core.preferences.FullPlayerCardSetting
+import com.lin0721.linmusic.core.preferences.PlayerButtonLayout
+import com.lin0721.linmusic.core.preferences.PlayerButtonLayoutConfig
 import com.lin0721.linmusic.core.preferences.SettingsPreferences
 import com.lin0721.linmusic.core.auth.StoredAccount
 import com.lin0721.linmusic.core.auth.UserPreferences
@@ -230,6 +232,12 @@ class PlayerViewModel(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
         initialValue = FullPlayerCardLayout.DEFAULT
+    )
+
+    val playerButtonLayout: StateFlow<PlayerButtonLayoutConfig> = settingsPreferences.playerButtonLayout.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = PlayerButtonLayout.DEFAULT
     )
 
     // 播放页小歌词显隐
@@ -937,6 +945,7 @@ class PlayerViewModel(
                                 coverUrl = track.al.picUrl
                             )
                         }
+                        playerManager.setIntelligencePreferred(true)
                         playerManager.playQueue(items, 0, playContext = PlaybackController.CONTEXT_INTELLIGENCE)
                         _toastEvent.emit("已开启心动模式")
                     } else {

@@ -714,6 +714,7 @@ class HomeViewModel(
                             val items = listOf(currentItem) + tracks.map { track ->
                                 QueueItem(track.id, track.name, track.ar.joinToString("/") { it.name }, track.al.picUrl)
                             }
+                            playerManager.setIntelligencePreferred(true)
                             playerManager.playQueue(items, 0, playContext = PlaybackController.CONTEXT_INTELLIGENCE)
                             _toastEvent.emit("已开启心动模式")
                         } else {
@@ -735,6 +736,7 @@ class HomeViewModel(
                                                         val items = listOf(currentItem) + tracks.map { track ->
                                                             QueueItem(track.id, track.name, track.ar.joinToString("/") { it.name }, track.al.picUrl)
                             }
+                            playerManager.setIntelligencePreferred(true)
                             playerManager.playQueue(items, 0, playContext = PlaybackController.CONTEXT_INTELLIGENCE)
                             _toastEvent.emit("已从《${firstSong.name}》开启心动模式")
                         }.onFailure {

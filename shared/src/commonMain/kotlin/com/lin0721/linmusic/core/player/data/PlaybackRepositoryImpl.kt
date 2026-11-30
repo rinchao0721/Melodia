@@ -166,20 +166,46 @@ class PlaybackRepositoryImpl(
         transform = { contentFilter.filterBlockedArtists(it.songs) { song -> song.ar.map { a -> a.id } } }
     )
 
+    private val likedPlaylistMutex = kotlinx.coroutines.sync.Mutex()
+    private var cachedLikedUid: Long? = null
+    private var cachedLikedPlaylistId: Long? = null
+
+    // 获取当前登录用户的红心歌单 ID（按 uid 缓存）
+    override suspend fun getLikedPlaylistId(): Result<Long> {
+        val uid = userPreferences.userProfile.first()?.uid
+            ?: return Result.failure(AppError.BizError(-1, null))
+        likedPlaylistMutex.lock()
+        try {
+            if (cachedLikedUid == uid && cachedLikedPlaylistId != null) {
+                return Result.success(cachedLikedPlaylistId!!)
+            }
+        } finally {
+            likedPlaylistMutex.unlock()
+        }
+        val playlistsResult = userPlaylistRepository.getUserPlaylists(uid).first()
+        val playlists = playlistsResult.getOrElse { return Result.failure(it) }
+        val likedId = playlists.firstOrNull { it.isLikedPlaylist && it.userId == uid }?.id
+            ?: run {
+                AppLogger.w(TAG, "心动模式未找到红心歌单 uid=$uid playlists=${playlists.size}")
+                return Result.failure(AppError.BizError(-1, null))
+            }
+        likedPlaylistMutex.lock()
+        try {
+            cachedLikedUid = uid
+            cachedLikedPlaylistId = likedId
+        } finally {
+            likedPlaylistMutex.unlock()
+        }
+        return Result.success(likedId)
+    }
+
     // 未指定歌单上下文时（如首页心动模式入口），取用户的红心歌单；歌单顺序可被用户调整，不能取首位
     override fun getIntelligenceSongs(songId: Long, playlistId: Long): Flow<Result<List<Track>>> = apiFlow(
         request = {
             val finalPlaylistId = if (playlistId != 0L) {
                 playlistId
             } else {
-                val uid = userPreferences.userProfile.first()?.uid
-                    ?: throw AppError.BizError(-1, null)
-                val playlists = userPlaylistRepository.getUserPlaylists(uid).first().getOrThrow()
-                playlists.firstOrNull { it.isLikedPlaylist && it.userId == uid }?.id
-                    ?: run {
-                        AppLogger.w(TAG, "心动模式未找到红心歌单 uid=$uid playlists=${playlists.size}")
-                        throw AppError.BizError(-1, null)
-                    }
+                getLikedPlaylistId().getOrThrow()
             }
             apiService.getIntelligenceSongs(
                 IntelligenceSongsRequest(

@@ -66,6 +66,8 @@ class RemotePlaybackController(
     private val _queue = MutableStateFlow<List<QueueItem>>(emptyList())
     override val queue: StateFlow<List<QueueItem>> = _queue.asStateFlow()
 
+    override val intelligencePreferred: StateFlow<Boolean> = MutableStateFlow(false)
+
     override val currentQueueItem: StateFlow<QueueItem?> =
         combine(_queue, _currentIndex) { items, index ->
             if (index in items.indices) items[index] else null
@@ -392,6 +394,14 @@ class RemotePlaybackController(
 
     override fun disableIntelligence() {
         sendCommand(LanLinkMessage.RemoteCommand(RemoteCommandAction.DISABLE_INTELLIGENCE))
+    }
+
+    override fun toggleIntelligence() {
+        if (_playContext.value == PlaybackController.CONTEXT_INTELLIGENCE) {
+            disableIntelligence()
+        } else {
+            onUserMessage("远程播放暂不支持开启心动模式")
+        }
     }
 
     override fun startPersonalFm(items: List<QueueItem>) {

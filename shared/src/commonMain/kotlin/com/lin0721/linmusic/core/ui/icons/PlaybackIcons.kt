@@ -129,5 +129,36 @@ val MelodiaIcons.MiniPlayer: ImageVector get() = miniPlayer
 private val addToQueue by lazy {
     lineIcon("AddToQueue", "M5 3.5v5", "M2.5 6h5", "M10.5 4h7.5a2.5 2.5 0 0 1 0 5h-8", "M4 14.5h16", "M4 19.5h16")
 }
+// 快退 15 秒
+private val replay15 by lazy {
+    lineIcon(
+        "Replay15",
+        "M4.5 12a7.5 7.5 0 1 0 2.2 -5.3",
+        "M4.5 3.5v4h4",
+        "M8.8 10.2l1.4 -.9v6.2",
+        "M16 9.3h-2.7l-.3 2.7c.4 -.3 .9 -.4 1.3 -.4a1.6 1.6 0 1 1 -1.5 2.2"
+    )
+}
+// 快进 15 秒
+private val forward15 by lazy {
+    lineIcon(
+        "Forward15",
+        "M19.5 12a7.5 7.5 0 1 1 -2.2 -5.3",
+        "M19.5 3.5v4h-4",
+        "M8.8 10.2l1.4 -.9v6.2",
+        "M16 9.3h-2.7l-.3 2.7c.4 -.3 .9 -.4 1.3 -.4a1.6 1.6 0 1 1 -1.5 2.2"
+    )
+}
+// 不喜欢：倒置拇指
+private val thumbDown by lazy {
+    lineIcon(
+        "ThumbDown",
+        "M16.5 13.5L13 20.5a2.2 2.2 0 0 1 -2.5 -2.4L11 14.5H5.7a2 2 0 0 1 -2 -2.4l1.5 -7a2 2 0 0 1 2 -1.6h9.3z",
+        "M16.5 3.5h4v10h-4z"
+    )
+}
 
 val MelodiaIcons.AddToQueue: ImageVector get() = addToQueue
+val MelodiaIcons.Replay15: ImageVector get() = replay15
+val MelodiaIcons.Forward15: ImageVector get() = forward15
+val MelodiaIcons.ThumbDown: ImageVector get() = thumbDown

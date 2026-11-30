@@ -222,6 +222,8 @@ class SettingsPreferences(
         private val KEY_BOTTOM_BAR_GRADIENT = booleanPreferencesKey("bottom_bar_gradient")
         // 通知栏自定义按钮排序与显隐，格式见 NotificationButtonLayout
         private val KEY_NOTIFICATION_BUTTONS = stringPreferencesKey("notification_buttons")
+        // 播放页按钮自定义布局，格式见 PlayerButtonLayout
+        private val KEY_PLAYER_BUTTON_LAYOUT = stringPreferencesKey("player_button_layout")
         // 启动默认打开音乐库，默认 false
         private val KEY_START_IN_LIBRARY = booleanPreferencesKey("start_in_library")
         // 启用 SuperLyric 实时歌词，默认 false
@@ -654,6 +656,17 @@ class SettingsPreferences(
     suspend fun saveNotificationButtons(layout: List<NotificationButtonSetting>) {
         dataStore.edit { prefs ->
             prefs[KEY_NOTIFICATION_BUTTONS] = NotificationButtonLayout.encode(layout)
+        }
+    }
+
+    // 播放页自定义按钮布局 Flow
+    val playerButtonLayout: Flow<PlayerButtonLayoutConfig> = dataStore.data.map { prefs ->
+        PlayerButtonLayout.decode(prefs[KEY_PLAYER_BUTTON_LAYOUT])
+    }.distinctUntilChanged()
+
+    suspend fun savePlayerButtonLayout(config: PlayerButtonLayoutConfig) {
+        dataStore.edit { prefs ->
+            prefs[KEY_PLAYER_BUTTON_LAYOUT] = PlayerButtonLayout.encode(config)
         }
     }
 

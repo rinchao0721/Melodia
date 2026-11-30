@@ -45,6 +45,9 @@ interface PlaybackRepository {
 
     fun getIntelligenceSongs(songId: Long, playlistId: Long): Flow<Result<List<Track>>>
 
+    // 获取当前登录用户的红心歌单 ID（带缓存）
+    suspend fun getLikedPlaylistId(): Result<Long> = Result.failure(UnsupportedOperationException())
+
     fun getPersonalFmSongs(mode: PersonalFmMode = PersonalFmMode.DEFAULT): Flow<Result<List<Track>>>
 
     fun trashFmSong(songId: Long, playedSeconds: Long = 25L): Flow<Result<Unit>>
