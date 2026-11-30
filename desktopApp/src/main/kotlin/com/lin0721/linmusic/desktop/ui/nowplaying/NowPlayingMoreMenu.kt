@@ -322,23 +322,13 @@ internal fun NowPlayingMoreMenu(
             if (sleepActive) "睡眠定时 (${formatSleepTimerRemaining(sleepRemaining)})" else "睡眠定时",
             icon = MelodiaIcons.Moon
         ) {
-            SleepTimerOptions.forEach { minutes ->
-                SimpleMenuItem("$minutes 分钟", icon = MelodiaIcons.Timer, onClick = {
+            SleepTimerMenuItems(
+                sleepActive = sleepActive,
+                onSelectMinutes = { minutes ->
                     onDismiss()
                     playerViewModel.setSleepTimer(minutes)
-                })
-            }
-            if (sleepActive) {
-                SimpleMenuItem("取消定时", icon = MelodiaIcons.TimerOff, onClick = {
-                    onDismiss()
-                    playerViewModel.setSleepTimer(0)
-                })
-            }
-            MenuDivider()
-            CustomSleepTimerInput { minutes ->
-                onDismiss()
-                playerViewModel.setSleepTimer(minutes)
-            }
+                }
+            )
         }
 
         if (!podcast.isPodcast) {
@@ -353,6 +343,26 @@ internal fun NowPlayingMoreMenu(
             )
         }
     }
+}
+
+// 睡眠定时选项列表：供更多菜单与播放栏定时按钮复用
+@Composable
+internal fun com.lin0721.linmusic.desktop.ui.components.MenuScope.SleepTimerMenuItems(
+    sleepActive: Boolean,
+    onSelectMinutes: (Int) -> Unit
+) {
+    SleepTimerOptions.forEach { minutes ->
+        SimpleMenuItem("$minutes 分钟", icon = MelodiaIcons.Timer, onClick = {
+            onSelectMinutes(minutes)
+        })
+    }
+    if (sleepActive) {
+        SimpleMenuItem("取消定时", icon = MelodiaIcons.TimerOff, onClick = {
+            onSelectMinutes(0)
+        })
+    }
+    MenuDivider()
+    CustomSleepTimerInput(onConfirm = onSelectMinutes)
 }
 
 // 自定义分钟数：只收数字，回车确认，超过上限按上限算

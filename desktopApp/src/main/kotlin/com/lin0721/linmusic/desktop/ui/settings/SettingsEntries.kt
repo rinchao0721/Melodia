@@ -1,9 +1,18 @@
 package com.lin0721.linmusic.desktop.ui.settings
 
 import kotlinx.coroutines.flow.flowOf
+import com.lin0721.linmusic.core.preferences.PlayerButton
+import com.lin0721.linmusic.core.preferences.PlayerButtonLayout
+import com.lin0721.linmusic.core.preferences.PlayerButtonLayoutConfig
 import com.lin0721.linmusic.core.preferences.PlayerCardEntry
+import com.lin0721.linmusic.desktop.ui.player.PlayerBarControlsPreview
+import com.lin0721.linmusic.desktop.ui.player.PlayerButtonSlotTarget
+import com.lin0721.linmusic.desktop.ui.player.playerSlotIcon
+import com.lin0721.linmusic.desktop.ui.player.replacePlayerButtonSlot
 import com.lin0721.linmusic.core.plugin.LocalPluginCards
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -46,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lin0721.linmusic.core.log.AppLogger
 import com.lin0721.linmusic.core.player.CrossfadePolicy
+import com.lin0721.linmusic.core.player.PlaybackController
 import com.lin0721.linmusic.core.player.floatinglyric.FloatingLyricAlign
 import com.lin0721.linmusic.core.player.floatinglyric.FloatingLyricColorOption
 import com.lin0721.linmusic.core.player.floatinglyric.FloatingLyricPalette
@@ -98,7 +108,9 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.width
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import com.lin0721.linmusic.core.auth.AccountSwitcher
 import com.lin0721.linmusic.core.auth.StoredAccount
@@ -115,6 +127,9 @@ import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
 import com.lin0721.linmusic.core.ui.icons.ChevronDown
 import com.lin0721.linmusic.core.ui.icons.ChevronUp
 import com.lin0721.linmusic.core.ui.icons.Phone
+import com.lin0721.linmusic.core.ui.icons.Repeat
+import com.lin0721.linmusic.core.ui.icons.RepeatOne
+import com.lin0721.linmusic.core.ui.icons.Shuffle
 import com.lin0721.linmusic.desktop.ui.components.Cover
 import com.lin0721.linmusic.desktop.ui.components.HoverReveal
 import androidx.compose.ui.text.style.TextOverflow
@@ -476,6 +491,7 @@ internal fun settingsEntries(
     val localScan by localLibrary.scanState.collectAsState()
     val defaultPlaylistPrivate by common.defaultPlaylistPrivate.collectAsState()
     val cardLayout by common.fullPlayerCardLayout.collectAsState()
+    val playerButtonLayout by common.playerButtonLayout.collectAsState()
     val closeAction by desktop.closeAction.collectAsState()
     val renderBackend by desktop.renderBackend.collectAsState()
     val lyricStyle by desktop.desktopLyricStyle.collectAsState()
@@ -694,6 +710,23 @@ internal fun settingsEntries(
                 keywords = listOf("独占", "wasapi", "usb", "dac", "bit-perfect", "位完美", "采样率")
             ) {
                 SettingSwitch(exclusiveOutput, onChange = common::updateExclusiveOutput)
+            }
+        )
+        add(
+            rowEntry(
+                "playerButtons", SettingsCategory.Playback, "播放页按钮",
+                subtitle = "左侧：${playerButtonLayout.leftSlot.title} · 右侧：${playerButtonLayout.rightSlot.title}",
+                keywords = listOf("播放栏", "播控", "按钮", "槽位", "心动", "自定义")
+            ) {
+                var editing by remember { mutableStateOf(false) }
+                SettingsActionButton("自定义", onClick = { editing = true })
+                if (editing) {
+                    PlayerButtonsDialog(
+                        current = playerButtonLayout,
+                        onSave = common::updatePlayerButtonLayout,
+                        onDismiss = { editing = false }
+                    )
+                }
             }
         )
 
@@ -1732,6 +1765,175 @@ private fun openDirectory(dir: File): Boolean = try {
     }
 } catch (_: Exception) {
     false
+}
+
+@Composable
+private fun PlayerButtonsDialog(
+    current: PlayerButtonLayoutConfig,
+    onSave: (PlayerButtonLayoutConfig) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var draft by remember(current) { mutableStateOf(current) }
+    var selectedSlot by remember { mutableStateOf(PlayerButtonSlotTarget.LEFT) }
+    val playbackController = remember { org.koin.mp.KoinPlatform.getKoin().get<PlaybackController>() }
+    val playMode by playbackController.playMode.collectAsState()
+    val activeButton = if (selectedSlot == PlayerButtonSlotTarget.LEFT) draft.leftSlot else draft.rightSlot
+    val slotLabel = if (selectedSlot == PlayerButtonSlotTarget.LEFT) "左侧槽位" else "右侧槽位"
+
+    DesktopDialog(
+        title = "播放页按钮",
+        onDismiss = onDismiss,
+        width = 440.dp,
+        actions = {
+            DialogButton("恢复默认", {
+                draft = draft.copy(leftSlot = PlayerButton.SHUFFLE, rightSlot = PlayerButton.REPEAT)
+            })
+            DialogButton("取消", onDismiss)
+            DialogButton("保存", {
+                onSave(draft)
+                onDismiss()
+            }, primary = true)
+        }
+    ) {
+        Column(
+            Modifier.fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .background(DesktopColors.Surface)
+                .border(1.dp, DesktopColors.Overlay.copy(alpha = 0.08f), RoundedCornerShape(10.dp))
+                .padding(vertical = 14.dp, horizontal = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            PlayerBarControlsPreview(
+                leftSlot = draft.leftSlot,
+                rightSlot = draft.rightSlot,
+                selectedSlot = selectedSlot,
+                onSelectSlot = { selectedSlot = it },
+                playMode = playMode
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "正在配置：$slotLabel（点击预览中的左右按钮切换）",
+                color = DesktopColors.TextGray,
+                fontSize = 12.sp
+            )
+        }
+        Spacer(Modifier.height(14.dp))
+        SlotCandidateGrid(
+            selected = activeButton,
+            onSelect = { candidate ->
+                draft = replacePlayerButtonSlot(draft, selectedSlot, candidate)
+            }
+        )
+    }
+}
+
+@Composable
+private fun SlotCandidateGrid(
+    selected: PlayerButton,
+    onSelect: (PlayerButton) -> Unit
+) {
+    val rows = remember { PlayerButton.SLOT_CANDIDATES.chunked(3) }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        rows.forEach { rowItems ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                rowItems.forEach { candidate ->
+                    SlotCandidateCell(
+                        candidate = candidate,
+                        selected = candidate == selected,
+                        onClick = { onSelect(candidate) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                repeat(3 - rowItems.size) {
+                    Spacer(Modifier.weight(1f))
+                }
+            }
+        }
+    }
+}
+
+private const val CANDIDATE_CELL_ANIM_MS = 180
+private const val CANDIDATE_PRESS_ANIM_MS = 150
+
+@Composable
+private fun SlotCandidateCell(
+    candidate: PlayerButton,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    val pressed by interaction.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (pressed) 0.96f else 1f,
+        animationSpec = uiTween(CANDIDATE_PRESS_ANIM_MS),
+        label = "candidatePressScale"
+    )
+    val bgColor by animateColorAsState(
+        when {
+            selected -> DesktopColors.Accent.copy(alpha = 0.16f)
+            hovered -> DesktopColors.SurfaceLight.copy(alpha = 0.6f)
+            else -> DesktopColors.Surface
+        },
+        uiTween(CANDIDATE_CELL_ANIM_MS),
+        label = "candidateBg"
+    )
+    val borderColor by animateColorAsState(
+        if (selected) DesktopColors.Accent else DesktopColors.Overlay.copy(alpha = 0.08f),
+        uiTween(CANDIDATE_CELL_ANIM_MS),
+        label = "candidateBorder"
+    )
+    val iconTint by animateColorAsState(
+        when {
+            selected -> DesktopColors.Accent
+            hovered -> DesktopColors.TextPrimary
+            else -> DesktopColors.TextGray
+        },
+        uiTween(CANDIDATE_CELL_ANIM_MS),
+        label = "candidateIcon"
+    )
+    Column(
+        modifier
+            .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
+            .clip(RoundedCornerShape(8.dp))
+            .background(bgColor)
+            .border(if (selected) 1.5.dp else 1.dp, borderColor, RoundedCornerShape(8.dp))
+            .hoverable(interaction)
+            .pointerHoverIcon(PointerIcon.Hand)
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .padding(vertical = 10.dp, horizontal = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        if (candidate == PlayerButton.PLAY_MODE) {
+            Box(Modifier.height(20.dp), contentAlignment = Alignment.Center) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(MelodiaIcons.Repeat, null, tint = iconTint, modifier = Modifier.size(16.dp))
+                    Icon(MelodiaIcons.RepeatOne, null, tint = iconTint, modifier = Modifier.size(16.dp))
+                    Icon(MelodiaIcons.Shuffle, candidate.title, tint = iconTint, modifier = Modifier.size(16.dp))
+                }
+            }
+        } else {
+            Icon(
+                playerSlotIcon(candidate),
+                contentDescription = candidate.title,
+                tint = iconTint,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+        Text(
+            candidate.title,
+            color = DesktopColors.TextPrimary,
+            fontSize = 12.sp,
+            fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
 }
 
 @Composable
