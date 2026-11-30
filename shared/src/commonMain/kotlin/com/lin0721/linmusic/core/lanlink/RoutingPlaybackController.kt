@@ -87,6 +87,10 @@ open class RoutingPlaybackController(
         localController.initController()
     }
 
+    override suspend fun autoPlayOnStartupIfNeeded() {
+        localController.autoPlayOnStartupIfNeeded()
+    }
+
     override fun playQueue(
         items: List<QueueItem>,
         startIndex: Int,

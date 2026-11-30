@@ -94,6 +94,8 @@ class SettingsPreferences(
         private val KEY_AUDIO_OFFLOAD = booleanPreferencesKey("audio_offload")
         // 外部音视频停止后自动恢复，默认 true
         private val KEY_RESUME_AFTER_EXTERNAL_INTERRUPTION = booleanPreferencesKey("resume_after_external_interruption")
+        // 启动时自动播放，默认 false
+        private val KEY_AUTO_PLAY_ON_STARTUP = booleanPreferencesKey("auto_play_on_startup")
         // 切歌交叉淡化，默认 false
         private val KEY_CROSSFADE_ENABLED = booleanPreferencesKey("crossfade_enabled")
         // 自动切歌交叉淡化时长 (ms)，默认 3000
@@ -476,6 +478,17 @@ class SettingsPreferences(
     suspend fun saveResumeAfterExternalInterruption(enabled: Boolean) {
         dataStore.edit { prefs ->
             prefs[KEY_RESUME_AFTER_EXTERNAL_INTERRUPTION] = enabled
+        }
+    }
+
+    // 启动时自动播放 Flow
+    val autoPlayOnStartup: Flow<Boolean> = dataStore.data.map { prefs ->
+        prefs[KEY_AUTO_PLAY_ON_STARTUP] ?: false
+    }
+
+    suspend fun saveAutoPlayOnStartup(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[KEY_AUTO_PLAY_ON_STARTUP] = enabled
         }
     }
 

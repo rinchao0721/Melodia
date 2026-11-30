@@ -32,6 +32,8 @@ import com.lin0721.linmusic.core.source.ExternalTrackResolver
 import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.core.player.SimilarRoamingController
 import com.lin0721.linmusic.core.player.SleepTimer
+import com.lin0721.linmusic.core.player.StartupAutoPlayGate
+import com.lin0721.linmusic.core.player.StartupAutoPlayPolicy
 import com.lin0721.linmusic.core.player.TrackLoudnessMeter
 import com.lin0721.linmusic.core.player.data.PlaybackRepository
 import com.lin0721.linmusic.core.player.data.SongPlaybackInfo
@@ -210,6 +212,7 @@ class MpvPlaybackController(
     private var currentDeclaredLevel: String? = null
     private var currentAudioInfo: MpvAudioInfo? = null
     private var restoreAttempted = false
+    private val startupAutoPlayGate = StartupAutoPlayGate()
     private var lastPeriodicSaveMs = 0L
 
     // 播放时长上报：累计实际发声的挂钟时长，暂停段不计
@@ -356,6 +359,18 @@ class MpvPlaybackController(
         _currentPosition.value = lastTrack.lastPositionMs
         _duration.value = lastTrack.durationMs
         playbackQueue.currentItem()?.let { launchRestoreDeclaredLevel(it, playbackQueue.playContext.value) }
+    }
+
+    override suspend fun autoPlayOnStartupIfNeeded() {
+        val enabled = settingsPreferences.autoPlayOnStartup.first()
+        val hasRestorable = _nowPlaying.value != null && playbackQueue.currentItem() != null
+        val alreadyActive = _isPlaying.value || _playWhenReady.value || loadedSongId != null
+        if (!startupAutoPlayGate.tryConsume(enabled, hasRestorable, alreadyActive)) return
+        playIndex(
+            index = playbackQueue.currentIndex.value,
+            startMs = _currentPosition.value,
+            fadeInMs = StartupAutoPlayPolicy.FADE_IN_DURATION_MS
+        )
     }
 
     override fun playQueue(
@@ -567,6 +582,7 @@ class MpvPlaybackController(
     }
 
     override fun resume() {
+        startupAutoPlayGate.markHandled()
         if (_nowPlaying.value == null) return
         val current = playbackQueue.currentItem()
         // 恢复出的曲目尚未载入，按记录的进度取地址起播
@@ -854,9 +870,11 @@ class MpvPlaybackController(
         index: Int,
         startMs: Long = 0L,
         knownUrl: String? = null,
-        knownDeclaredLevel: String? = null
+        knownDeclaredLevel: String? = null,
+        fadeInMs: Long = 0L
     ) {
         val item = playbackQueue.itemAt(index) ?: return
+        startupAutoPlayGate.markHandled()
         abortCrossfadePlan()
         crossfadeAttemptedSongId = null
         restoreQualityJob?.cancel()
@@ -900,7 +918,7 @@ class MpvPlaybackController(
             loadedTrackId = item.effectiveTrackId
             loadedUrl = playback.url
             // 从中途起播录不出完整文件
-            engine.load(playback.url, startMs, record = playback.record.takeIf { startMs == 0L }, gainDb = gainDb)
+            engine.load(playback.url, startMs, record = playback.record.takeIf { startMs == 0L }, gainDb = gainDb, fadeInMs = fadeInMs)
             beginReporting(item)
             prefetchRoaming(item.songId)
             saveState()

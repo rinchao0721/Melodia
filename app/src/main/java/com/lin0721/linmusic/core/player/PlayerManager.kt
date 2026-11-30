@@ -298,6 +298,8 @@ class PlayerManager(
     // 播放中周期性保存的上次时间戳
     private var lastPeriodicSaveElapsedMs: Long = 0L
 
+    private val startupAutoPlayGate = StartupAutoPlayGate()
+
     // 切歌交叉淡化设置，由 DataStore 持续同步
     @Volatile private var crossfadeEnabled = false
     @Volatile private var crossfadeDurationMs = CrossfadePolicy.DEFAULT_DURATION_MS
@@ -512,11 +514,37 @@ class PlayerManager(
 
     // 耳机键等外部入口拉起进程时恢复上次播放；没有可恢复的歌曲返回 false
     suspend fun resumeLastSession(): Boolean {
+        startupAutoPlayGate.markHandled()
         awaitQueueRestored()
         initController()
         if (_currentTrack.value == null) return false
         if (!_isPlaying.value) togglePlayPause()
         return true
+    }
+
+    override suspend fun autoPlayOnStartupIfNeeded() {
+        awaitQueueRestored()
+        val enabled = settingsPreferences.autoPlayOnStartup.first()
+        val item = _currentTrack.value
+        val alreadyActive = _isPlaying.value || _playWhenReady.value || item?.localConfiguration != null
+        if (!startupAutoPlayGate.tryConsume(enabled, item != null, alreadyActive)) return
+        if (playbackQueue.isEmpty) {
+            val songId = item?.mediaId?.toLongOrNull() ?: return
+            val qi = QueueItem(
+                songId = songId,
+                title = item.mediaMetadata.title?.toString() ?: "",
+                artist = item.mediaMetadata.artist?.toString() ?: "",
+                coverUrl = item.mediaMetadata.artworkUri?.toString() ?: ""
+            )
+            playbackQueue.replaceWithSingle(qi)
+        }
+        _playWhenReady.value = true
+        val indexToPlay = playbackQueue.currentIndex.value.coerceAtLeast(0)
+        fetchUrlAndPlay(
+            index = indexToPlay,
+            startPosition = progress.currentPosition.value,
+            fadeInMs = StartupAutoPlayPolicy.FADE_IN_DURATION_MS
+        )
     }
 
     // 设置队列并从指定位置开始播放
@@ -781,6 +809,7 @@ class PlayerManager(
     }
 
     override fun resume() {
+        startupAutoPlayGate.markHandled()
         _playWhenReady.value = true
         externalInterruptionResumeController.onExplicitUserPlay()
         controllerHolder.play()
@@ -1008,9 +1037,11 @@ class PlayerManager(
         prefetchedLevel: String? = null,
         prefetchedSource: PlaybackSourceInfo? = null,
         playWhenReady: Boolean = true,
-        autoTransition: Boolean = false
+        autoTransition: Boolean = false,
+        fadeInMs: Long = 0L
     ) {
         val item = playbackQueue.itemAt(index) ?: return
+        if (playWhenReady) startupAutoPlayGate.markHandled()
 
         activePlayJob?.cancel()
         roaming.cancel()
@@ -1050,7 +1081,7 @@ class PlayerManager(
                     ?: item.coverUrl
                 val mediaItem = item.toMediaItem(localUri, playbackQueue.playContext.value, artworkUri)
                 publishPlaybackSource(item, PlaybackSourceKind.LOCAL)
-                controllerHolder.playItem(mediaItem.withPlaybackExtras(autoTransition, startPosition), playbackQueue.playMode.value, startPosition, playWhenReady)
+                controllerHolder.playItem(mediaItem.withPlaybackExtras(autoTransition, startPosition, fadeInMs), playbackQueue.playMode.value, startPosition, playWhenReady)
                 return@launch
             }
 
@@ -1070,7 +1101,7 @@ class PlayerManager(
                 if (playWhenReady) showPendingTrack(item)
                 val mediaItem = item.toOfflineCachedMediaItem(cacheKey, playbackQueue.playContext.value)
                 publishPlaybackSource(item, PlaybackSourceKind.CACHE)
-                controllerHolder.playItem(mediaItem.withPlaybackExtras(autoTransition, startPosition), playbackQueue.playMode.value, startPosition, playWhenReady)
+                controllerHolder.playItem(mediaItem.withPlaybackExtras(autoTransition, startPosition, fadeInMs), playbackQueue.playMode.value, startPosition, playWhenReady)
                 return@launch
             }
 
@@ -1098,7 +1129,7 @@ class PlayerManager(
                     val mediaItem = item.toMediaItem(localRecord.mediaStoreUri, playbackQueue.playContext.value, artworkUri)
                     pendingSkipFromIndex = null
                     publishPlaybackSource(item, PlaybackSourceKind.LOCAL)
-                    controllerHolder.playItem(mediaItem.withPlaybackExtras(autoTransition, startPosition), playbackQueue.playMode.value, startPosition, playWhenReady)
+                    controllerHolder.playItem(mediaItem.withPlaybackExtras(autoTransition, startPosition, fadeInMs), playbackQueue.playMode.value, startPosition, playWhenReady)
                     return@launch
                 }
                 if (prefetchedUrl != null) {
@@ -1106,7 +1137,7 @@ class PlayerManager(
                     setDeclaredQualityLevel(mediaItem.mediaId, prefetchedLevel)
                     _playbackSource.value = prefetchedSource
                     pendingSkipFromIndex = null
-                    controllerHolder.playItem(mediaItem.withPlaybackExtras(autoTransition, startPosition), playbackQueue.playMode.value, startPosition, playWhenReady)
+                    controllerHolder.playItem(mediaItem.withPlaybackExtras(autoTransition, startPosition, fadeInMs), playbackQueue.playMode.value, startPosition, playWhenReady)
                     return@launch
                 }
                 if (playWhenReady && !autoTransition && _currentTrack.value?.mediaId?.toLongOrNull() != item.songId) {
@@ -1130,7 +1161,7 @@ class PlayerManager(
                     rememberTrackGain(item.effectiveTrackId, officialInfo)
                     pendingSkipFromIndex = null
                     publishPlaybackSource(item, PlaybackSourceKind.OFFICIAL)
-                    controllerHolder.playItem(mediaItem.withPlaybackExtras(autoTransition, startPosition), playbackQueue.playMode.value, startPosition, playWhenReady)
+                    controllerHolder.playItem(mediaItem.withPlaybackExtras(autoTransition, startPosition, fadeInMs), playbackQueue.playMode.value, startPosition, playWhenReady)
                     return@launch
                 }
                 val fallbackUrl = item.external?.let { externalResolver.resolve(it) }
@@ -1138,7 +1169,7 @@ class PlayerManager(
                     pendingSkipFromIndex = null
                     val mediaItem = item.toMediaItem(fallbackUrl, playbackQueue.playContext.value)
                     publishPlaybackSource(item, PlaybackSourceKind.COMMUNITY)
-                    controllerHolder.playItem(mediaItem.withPlaybackExtras(autoTransition, startPosition), playbackQueue.playMode.value, startPosition, playWhenReady)
+                    controllerHolder.playItem(mediaItem.withPlaybackExtras(autoTransition, startPosition, fadeInMs), playbackQueue.playMode.value, startPosition, playWhenReady)
                     return@launch
                 }
                 if (officialInfo != null && officialInfo.url.isNotBlank()) {
@@ -1150,7 +1181,7 @@ class PlayerManager(
                     if (playWhenReady) {
                         Toast.makeText(context, "换源失败，当前仅可试听", Toast.LENGTH_SHORT).show()
                     }
-                    controllerHolder.playItem(mediaItem.withPlaybackExtras(autoTransition, startPosition), playbackQueue.playMode.value, startPosition, playWhenReady)
+                    controllerHolder.playItem(mediaItem.withPlaybackExtras(autoTransition, startPosition, fadeInMs), playbackQueue.playMode.value, startPosition, playWhenReady)
                     return@launch
                 }
                 val throwable = officialResult.exceptionOrNull()
@@ -1185,7 +1216,7 @@ class PlayerManager(
                 _playbackSource.value = prefetchedSource ?: PlaybackSourceInfo(
                     item.songId.toString(), PlaybackSourceKind.COMMUNITY, item.effectivePlatform
                 )
-                controllerHolder.playItem(mediaItem.withPlaybackExtras(autoTransition, startPosition), playbackQueue.playMode.value, startPosition, playWhenReady)
+                controllerHolder.playItem(mediaItem.withPlaybackExtras(autoTransition, startPosition, fadeInMs), playbackQueue.playMode.value, startPosition, playWhenReady)
                 return@launch
             }
 
@@ -1196,7 +1227,7 @@ class PlayerManager(
                     ?: item.coverUrl
                 val mediaItem = item.toMediaItem(localRecord.mediaStoreUri, playbackQueue.playContext.value, artworkUri)
                 publishPlaybackSource(item, PlaybackSourceKind.LOCAL)
-                controllerHolder.playItem(mediaItem.withPlaybackExtras(autoTransition, startPosition), playbackQueue.playMode.value, startPosition, playWhenReady)
+                controllerHolder.playItem(mediaItem.withPlaybackExtras(autoTransition, startPosition, fadeInMs), playbackQueue.playMode.value, startPosition, playWhenReady)
                 return@launch
             }
 
@@ -1206,7 +1237,7 @@ class PlayerManager(
                 setDeclaredQualityLevel(mediaItem.mediaId, prefetchedLevel)
                 _playbackSource.value = prefetchedSource
                 pendingSkipFromIndex = null
-                controllerHolder.playItem(mediaItem.withPlaybackExtras(autoTransition, startPosition), playbackQueue.playMode.value, startPosition, playWhenReady)
+                controllerHolder.playItem(mediaItem.withPlaybackExtras(autoTransition, startPosition, fadeInMs), playbackQueue.playMode.value, startPosition, playWhenReady)
                 return@launch
             }
 
@@ -1225,7 +1256,7 @@ class PlayerManager(
                     if (info.trialFallback && playWhenReady) {
                         Toast.makeText(context, "换源失败，当前仅可试听", Toast.LENGTH_SHORT).show()
                     }
-                    controllerHolder.playItem(mediaItem.withPlaybackExtras(autoTransition, startPosition), playbackQueue.playMode.value, startPosition, playWhenReady)
+                    controllerHolder.playItem(mediaItem.withPlaybackExtras(autoTransition, startPosition, fadeInMs), playbackQueue.playMode.value, startPosition, playWhenReady)
                 }.onFailure { throwable ->
                     AppLogger.w(TAG, "获取播放URL失败 songId=${item.songId} index=$index networkRetryAttempt=$networkRetryAttempt", throwable)
                     if (throwable is AppError.NetworkError) {
@@ -1586,8 +1617,12 @@ class PlayerManager(
         return startMs
     }
 
-    // 写入交叉淡化参数与曲目增益，供服务侧切歌时使用
-    private suspend fun MediaItem.withPlaybackExtras(autoTransition: Boolean, startPosition: Long): MediaItem {
+    // 写入交叉淡化参数、启动淡入参数与曲目增益，供服务侧切歌或起播时使用
+    private suspend fun MediaItem.withPlaybackExtras(
+        autoTransition: Boolean,
+        startPosition: Long,
+        fadeInMs: Long = 0L
+    ): MediaItem {
         val songId = mediaId.toLongOrNull()
         val uri = localConfiguration?.uri?.toString()
         if (songId != null && uri != null) requestedSource = songId to uri
@@ -1598,16 +1633,18 @@ class PlayerManager(
             startPositionMs = startPosition,
             autoFadeMs = pendingAutoFadeMs
         )
+        val startupFadeInMs = if (!autoTransition && fadeMs <= 0L) fadeInMs.coerceAtLeast(0L) else 0L
         val gainDb = if (songId != null && uri != null) startGainDb(songId, uri) else null
         if (songId != null && gainDb != null) {
             appliedGainSongId = songId
             appliedGainDb = gainDb
         }
-        if (fadeMs <= 0L && gainDb == null) return this
+        if (fadeMs <= 0L && startupFadeInMs <= 0L && gainDb == null) return this
         val startOffsetMs = pendingStartOffset?.takeIf { it.first == songId }?.second ?: 0L
         val extras = Bundle(mediaMetadata.extras ?: Bundle()).apply {
             if (fadeMs > 0L) putLong(CrossfadePolicy.EXTRA_CROSSFADE_MS, fadeMs)
             if (fadeMs > 0L && startOffsetMs > 0L) putLong(CrossfadePolicy.EXTRA_CROSSFADE_START_MS, startOffsetMs)
+            if (startupFadeInMs > 0L) putLong(CrossfadePolicy.EXTRA_FADE_IN_MS, startupFadeInMs)
             if (gainDb != null) putDouble(LoudnessPolicy.EXTRA_TRACK_GAIN_DB, gainDb)
         }
         return buildUpon()

@@ -84,6 +84,7 @@ fun PlaybackSettingsView(viewModel: SettingsViewModel) {
     val audioOffload by viewModel.audioOffload.collectAsStateWithLifecycle()
     val exclusiveOutput by viewModel.exclusiveOutput.collectAsStateWithLifecycle()
     val resumeAfterExternalInterruption by viewModel.resumeAfterExternalInterruption.collectAsStateWithLifecycle()
+    val autoPlayOnStartup by viewModel.autoPlayOnStartup.collectAsStateWithLifecycle()
     val crossfadeEnabled by viewModel.crossfadeEnabled.collectAsStateWithLifecycle()
     val crossfadeDurationMs by viewModel.crossfadeDurationMs.collectAsStateWithLifecycle()
     val smartCrossfadeEnabled by viewModel.smartCrossfadeEnabled.collectAsStateWithLifecycle()
@@ -145,6 +146,13 @@ fun PlaybackSettingsView(viewModel: SettingsViewModel) {
                     subtitle = "被其他音视频打断暂停后，在对方停止播放时尝试自动继续",
                     checked = resumeAfterExternalInterruption,
                     onCheckedChange = { viewModel.updateResumeAfterExternalInterruption(it) }
+                )
+                HorizontalDivider(color = MelodiaColors.Divider)
+                SettingsSwitchRow(
+                    title = "启动时自动播放",
+                    subtitle = "打开应用时自动恢复上次播放的歌曲并淡入音量",
+                    checked = autoPlayOnStartup,
+                    onCheckedChange = { viewModel.updateAutoPlayOnStartup(it) }
                 )
                 HorizontalDivider(color = MelodiaColors.Divider)
                 SettingsSwitchRow(

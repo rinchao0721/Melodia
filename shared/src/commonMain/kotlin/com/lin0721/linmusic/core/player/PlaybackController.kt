@@ -67,6 +67,9 @@ interface PlaybackController {
 
     suspend fun initController()
 
+    // 主界面冷启动初始化后按偏好尝试自动播放上次曲目；默认空实现
+    suspend fun autoPlayOnStartupIfNeeded() = Unit
+
     // startPositionMs 为起播进度，仅对起播的那一项生效
     fun playQueue(
         items: List<QueueItem>,

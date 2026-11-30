@@ -206,6 +206,7 @@ class HomeViewModel(
         }
         viewModelScope.launch {
             playerManager.initController()
+            playerManager.autoPlayOnStartupIfNeeded()
         }
         viewModelScope.launch {
             playbackRepository.playlistRecorded.collect { refreshRecentPlaylists() }

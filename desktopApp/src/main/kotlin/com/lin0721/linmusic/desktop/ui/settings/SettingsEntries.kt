@@ -426,6 +426,7 @@ internal fun settingsEntries(
 
     val quality by common.wifiQuality.collectAsState()
     val downloadFallbackHighestQuality by common.downloadFallbackHighestQuality.collectAsState()
+    val autoPlayOnStartup by common.autoPlayOnStartup.collectAsState()
     val searchAggregationEnabled by common.searchAggregationEnabled.collectAsState()
     val searchDefaultKeywordEnabled by common.searchDefaultKeywordEnabled.collectAsState()
     val hotSearchEnabled by common.hotSearchEnabled.collectAsState()
@@ -605,6 +606,15 @@ internal fun settingsEntries(
                     onSelect = common::updateKugouClientMode,
                     menuWidth = 200.dp
                 )
+            }
+        )
+        add(
+            rowEntry(
+                "autoPlayOnStartup", SettingsCategory.Playback, "启动时自动播放",
+                subtitle = "打开应用时自动恢复上次播放的歌曲并淡入音量",
+                keywords = listOf("启动", "自动播放", "恢复", "淡入")
+            ) {
+                SettingSwitch(autoPlayOnStartup, onChange = common::updateAutoPlayOnStartup)
             }
         )
         add(

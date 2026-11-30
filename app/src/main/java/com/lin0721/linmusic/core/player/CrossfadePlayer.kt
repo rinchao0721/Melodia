@@ -45,7 +45,12 @@ class CrossfadePlayer(
 
     // 静音前的独占音量，取消静音时恢复
     private var levelBeforeMute = 0
-    private val exclusiveVolumeListener: () -> Unit = { handler.post { invalidateState() } }
+    private val exclusiveVolumeListener: () -> Unit = {
+        handler.post {
+            cancelStartupFadeIn(restoreVolume = true)
+            invalidateState()
+        }
+    }
     private var metadataTransformer: ((String?, MediaMetadata) -> MediaMetadata)? = null
 
     private var pendingIncoming: ExoPlayer? = null
@@ -57,6 +62,11 @@ class CrossfadePlayer(
     private var outgoingStartGain = 1f
     private var fadeStartElapsedMs = 0L
     private var fadeDurationMs = 0L
+
+    private var pendingFadeInMs = 0L
+    private var fadeInStartElapsedMs = 0L
+    private var fadeInDurationMs = 0L
+    private var isFadingIn = false
 
     private var trackGain = 1f
 
@@ -80,6 +90,19 @@ class CrossfadePlayer(
             active.volume = CrossfadePolicy.fadeInGain(progress)
             if (progress >= 1f) {
                 releaseOutgoing()
+            } else {
+                handler.postDelayed(this, FADE_STEP_MS)
+            }
+        }
+    }
+
+    private val fadeInStep = object : Runnable {
+        override fun run() {
+            if (!isFadingIn) return
+            val progress = ((SystemClock.elapsedRealtime() - fadeInStartElapsedMs).toFloat() / fadeInDurationMs).coerceIn(0f, 1f)
+            active.volume = CrossfadePolicy.fadeInGain(progress)
+            if (progress >= 1f) {
+                isFadingIn = false
             } else {
                 handler.postDelayed(this, FADE_STEP_MS)
             }
@@ -170,6 +193,7 @@ class CrossfadePlayer(
         val extras = mediaItems.getOrNull(startIndex.coerceAtLeast(0))?.mediaMetadata?.extras
         val fadeMs = extras?.getLong(CrossfadePolicy.EXTRA_CROSSFADE_MS, 0L) ?: 0L
         val startOffsetMs = extras?.getLong(CrossfadePolicy.EXTRA_CROSSFADE_START_MS, 0L) ?: 0L
+        val startupFadeInMs = extras?.getLong(CrossfadePolicy.EXTRA_FADE_IN_MS, 0L) ?: 0L
         val gain = LoudnessPolicy.amplitude(extras?.getDouble(LoudnessPolicy.EXTRA_TRACK_GAIN_DB, 0.0) ?: 0.0)
         // 上一轮还在缓冲就被新请求顶替：缓冲中的播放器直接复用，旧 future 推迟到新操作入队后再完成，
         // 否则两次操作之间 SimpleBasePlayer 会读到旧播放器状态，多报一次切回旧歌
@@ -182,10 +206,13 @@ class CrossfadePlayer(
                 stop()
                 clearMediaItems()
             }
+            cancelStartupFadeIn(restoreVolume = false)
             releaseOutgoing()
-            applyGainImmediately(gain)
+            applyGainImmediately(gain, initialVolume = if (startupFadeInMs > 0L) 0f else 1f)
+            pendingFadeInMs = startupFadeInMs.coerceAtLeast(0L)
             return super.handleSetMediaItems(mediaItems, startIndex, startPositionMs)
         }
+        cancelStartupFadeIn(restoreVolume = false)
         // 新歌跳过开头静音，直接从有效开头起播
         return startCrossfade(mediaItems, startIndex, maxOf(startPositionMs, startOffsetMs), fadeMs, gain)
     }
@@ -204,6 +231,7 @@ class CrossfadePlayer(
 
     override fun handleSetPlayWhenReady(playWhenReady: Boolean): ListenableFuture<*> {
         if (!playWhenReady) {
+            cancelStartupFadeIn(restoreVolume = true)
             completePendingImmediately()
             releaseOutgoing()
         }
@@ -211,29 +239,34 @@ class CrossfadePlayer(
     }
 
     override fun handleSetVolume(volume: Float, volumeOperationType: Int): ListenableFuture<*> {
+        cancelStartupFadeIn(restoreVolume = true)
         // 音量由淡化包络独占
         return Futures.immediateVoidFuture()
     }
 
     override fun handleSetDeviceVolume(deviceVolume: Int, flags: Int): ListenableFuture<*> {
+        cancelStartupFadeIn(restoreVolume = true)
         val exclusive = exclusiveVolume?.takeIf { it.isActive } ?: return super.handleSetDeviceVolume(deviceVolume, flags)
         exclusive.setLevel(deviceVolume)
         return Futures.immediateVoidFuture()
     }
 
     override fun handleIncreaseDeviceVolume(flags: Int): ListenableFuture<*> {
+        cancelStartupFadeIn(restoreVolume = true)
         val exclusive = exclusiveVolume?.takeIf { it.isActive } ?: return super.handleIncreaseDeviceVolume(flags)
         exclusive.setLevel(exclusive.level + 1)
         return Futures.immediateVoidFuture()
     }
 
     override fun handleDecreaseDeviceVolume(flags: Int): ListenableFuture<*> {
+        cancelStartupFadeIn(restoreVolume = true)
         val exclusive = exclusiveVolume?.takeIf { it.isActive } ?: return super.handleDecreaseDeviceVolume(flags)
         exclusive.setLevel(exclusive.level - 1)
         return Futures.immediateVoidFuture()
     }
 
     override fun handleSetDeviceMuted(muted: Boolean, flags: Int): ListenableFuture<*> {
+        cancelStartupFadeIn(restoreVolume = true)
         val exclusive = exclusiveVolume?.takeIf { it.isActive } ?: return super.handleSetDeviceMuted(muted, flags)
         if (muted) {
             if (exclusive.level > 0) levelBeforeMute = exclusive.level
@@ -245,6 +278,7 @@ class CrossfadePlayer(
     }
 
     override fun handleStop(): ListenableFuture<*> {
+        cancelStartupFadeIn(restoreVolume = true)
         completePendingImmediately()
         releaseOutgoing()
         return super.handleStop()
@@ -262,6 +296,7 @@ class CrossfadePlayer(
 
     override fun handleRelease(): ListenableFuture<*> {
         exclusiveVolume?.removeVolumeListener(exclusiveVolumeListener)
+        cancelStartupFadeIn(restoreVolume = false)
         handler.removeCallbacksAndMessages(null)
         pendingFuture?.set(Unit)
         pendingFuture = null
@@ -348,10 +383,32 @@ class CrossfadePlayer(
         if (hadOutgoing) active.volume = 1f
     }
 
-    private fun applyGainImmediately(gain: Float) {
+    private fun applyGainImmediately(gain: Float, initialVolume: Float = 1f) {
         trackGain = gain
         gainStateFor(active)?.setGainImmediate(gain)
-        active.volume = 1f
+        active.volume = initialVolume
+    }
+
+    private fun startStartupFadeInIfNeeded() {
+        val fadeMs = pendingFadeInMs
+        if (fadeMs <= 0L || !active.playWhenReady || active.playbackState != Player.STATE_READY) return
+        pendingFadeInMs = 0L
+        handler.removeCallbacks(fadeInStep)
+        fadeInStartElapsedMs = SystemClock.elapsedRealtime()
+        fadeInDurationMs = fadeMs.coerceAtLeast(1L)
+        isFadingIn = true
+        handler.post(fadeInStep)
+    }
+
+    private fun cancelStartupFadeIn(restoreVolume: Boolean) {
+        // 等待就绪期间音量已压到 0，取消时同样要复原
+        val wasFading = isFadingIn || pendingFadeInMs > 0L
+        pendingFadeInMs = 0L
+        isFadingIn = false
+        handler.removeCallbacks(fadeInStep)
+        if (restoreVolume && wasFading) {
+            active.volume = 1f
+        }
     }
 
     private fun applyTrackGain(target: Float, immediate: Boolean) {
@@ -384,6 +441,9 @@ class CrossfadePlayer(
     private inner class InternalListener : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) {
             val exo = player as? ExoPlayer ?: return
+            if (exo === active && pendingFadeInMs > 0L && exo.playbackState == Player.STATE_READY && exo.playWhenReady) {
+                handler.post { startStartupFadeInIfNeeded() }
+            }
             if (exo === pendingIncoming && exo.playbackState == Player.STATE_READY) {
                 // 在 ExoPlayer 回调内切换转发目标会重入其监听分发，推迟到下一帧
                 handler.post { onIncomingReady(exo) }
@@ -407,6 +467,7 @@ class CrossfadePlayer(
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
             // 音频焦点丢失等系统暂停只作用于当前播放器：淡出方同步停掉，缓冲中的新歌接管后保持暂停
             if (playWhenReady || active.playWhenReady) return
+            cancelStartupFadeIn(restoreVolume = true)
             completePendingImmediately(playWhenReady = false)
             releaseOutgoing()
         }
