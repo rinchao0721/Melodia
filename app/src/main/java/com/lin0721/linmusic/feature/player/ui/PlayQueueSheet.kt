@@ -511,14 +511,8 @@ fun PlayQueueSheet(
                                 }
                             )
                             Box(
-                                // 抬起中的行自己负责位移，交给 animateItem 会和手动 translationY 打架；禁用淡入淡出避免退场重影
-                                modifier = if (isDragging || isSettling) {
-                                    Modifier.zIndex(1f)
-                                } else if (LocalUiMotion.current.enabled) {
-                                    Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null)
-                                } else {
-                                    Modifier
-                                }
+                                // 抬起中的行自己负责位移，交给 animateItem 会和手动 translationY 打架
+                                modifier = if (isDragging || isSettling) Modifier.zIndex(1f) else if (LocalUiMotion.current.enabled) Modifier.animateItem() else Modifier
                             ) {
                                 SwipeToDismissBox(
                                     state = dismissState,
@@ -635,28 +629,18 @@ private fun QueueHeader(
             modifier = Modifier.weight(1f)
         )
         if (showReverseButton) {
-            Row(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(MelodiaColors.Surface)
-                    .clickable(onClick = onReverseClick)
-                    .padding(horizontal = 10.dp, vertical = 5.dp),
-                verticalAlignment = Alignment.CenterVertically
+            MelodiaIconButton(
+                onClick = onReverseClick,
+                modifier = Modifier.size(32.dp)
             ) {
                 Icon(
                     imageVector = MelodiaIcons.Sort,
                     contentDescription = "正/倒序切换",
-                    tint = MelodiaColors.Accent,
-                    modifier = Modifier.size(14.dp)
-                )
-                Spacer(modifier = Modifier.width(4.dp))
-                Text(
-                    text = "正/倒序",
-                    color = MelodiaColors.TextPrimary,
-                    fontSize = 12.sp
+                    tint = MelodiaColors.TextSecondary,
+                    modifier = Modifier.size(20.dp)
                 )
             }
-            Spacer(modifier = Modifier.width(8.dp))
+            Spacer(modifier = Modifier.width(4.dp))
         }
         if (showClearButton) {
             MelodiaIconButton(

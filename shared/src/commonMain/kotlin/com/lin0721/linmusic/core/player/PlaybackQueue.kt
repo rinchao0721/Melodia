@@ -234,7 +234,7 @@ class PlaybackQueue {
         if (originalItems.size <= 1) return false
         val current = currentItem()
         val wasShuffle = _playMode.value == PlayMode.SHUFFLE
-        originalItems = originalItems.asReversed()
+        originalItems = originalItems.reversed()
         if (wasShuffle) {
             _playMode.value = PlayMode.LIST_LOOP
             playItems = originalItems
@@ -245,7 +245,7 @@ class PlaybackQueue {
             }
         } else {
             val cur = _currentIndex.value
-            playItems = playItems.asReversed()
+            playItems = playItems.reversed()
             _currentIndex.value = if (cur in playItems.indices) playItems.size - 1 - cur else cur
         }
         _items.value = playItems
