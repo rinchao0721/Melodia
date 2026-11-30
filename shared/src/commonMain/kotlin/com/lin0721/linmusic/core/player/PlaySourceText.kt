@@ -9,5 +9,5 @@ fun playSourceText(playContext: String?, podcastRadioName: String): Pair<String,
     "intelligence" -> "播放自" to "心动模式"
     PlaybackController.CONTEXT_PERSONAL_FM -> "播放自" to "私人FM"
     PlaybackController.CONTEXT_PODCAST -> "播放自播客" to podcastRadioName.ifBlank { "播客" }
-    else -> "播放自歌单" to playContext
+    else -> if (playContext.startsWith("风格日推")) "播放自" to playContext else "播放自歌单" to playContext
 }
