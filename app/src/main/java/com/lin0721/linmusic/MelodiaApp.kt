@@ -1086,15 +1086,11 @@ fun MelodiaApp() {
                             }
                         }
 
-                        val hideBottomOverlay = isLoginScreenVisible ||
-                            showSidebarWebLogin ||
-                            navigation.currentScreen == Screen.DailyStyle
-
                         // 放置在应用了平移 graphicsLayer 的主 Box 内部的底部
                         MelodiaBottomOverlay(
                             modifier = Modifier.align(Alignment.BottomCenter),
                             currentScreen = navigation.currentScreen,
-                            isLoginScreenVisible = hideBottomOverlay,
+                            isLoginScreenVisible = isLoginScreenVisible || showSidebarWebLogin,
                             isMiniPlayerHidden = miniPlayerSuppressor.requestCount > 0,
                             isPanelDocked = isPanelDocked,
                             currentTrack = currentTrack,

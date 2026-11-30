@@ -65,6 +65,7 @@ fun HomeScreen(
     onPodcastToplistClick: () -> Unit = {},
     onPodcastCategoryClick: (id: Long, name: String) -> Unit = { _, _ -> },
     onStyleClick: (id: Long, name: String) -> Unit = { _, _ -> },
+    onDailyRecommendClick: () -> Unit = {},
     onSearchClick: () -> Unit = {},
     onCloudClick: () -> Unit = {},
     onOpenSidebar: () -> Unit = {},
@@ -272,7 +273,7 @@ fun HomeScreen(
                                 if (platform == MusicPlatform.KUGOU) {
                                     onPlaylistEntityClick(KUGOU_DAILY_RECOMMEND_ID, false)
                                 } else {
-                                    onPlaylistClick(-1L, false)
+                                    onDailyRecommendClick()
                                 }
                             },
                             onDailyPlay = { viewModel.playDailySong() },

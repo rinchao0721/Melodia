@@ -119,8 +119,6 @@ fun PlaylistContent(
     onLoadHistoryDetail: (String) -> Unit = {},
     onLoadDailyRecommend: () -> Unit = {},
     onReduceRecommend: (Long) -> Unit = {},
-    showDailyStyleEntry: Boolean = false,
-    onDailyStyleClick: () -> Unit = {},
     canRemoveFromPlaylist: Boolean = false,
     onRemoveFromPlaylist: (Long) -> Unit = {},
     onAddMusicClick: () -> Unit = {},
@@ -195,7 +193,6 @@ fun PlaylistContent(
     // 曲目行在 LazyColumn 里的起始下标：header + 视条件出现的胶囊行/日期行
     val trackListStartIndex = 1 +
         (if (canRemoveFromPlaylist && !isDailyRecommend) 1 else 0) +
-        (if (playlist.id == -1L && showDailyStyleEntry && !showHistoryDatePicker) 1 else 0) +
         (if (playlist.id == -1L && showHistoryDatePicker) 1 else 0) +
         (if (playlist.id == -2L) 1 else 0)
 
@@ -368,21 +365,6 @@ fun PlaylistContent(
                 }
             }
 
-            // 日期行在时风格入口并入日期行，否则单独一行
-            if (playlist.id == -1L && showDailyStyleEntry && !showHistoryDatePicker) {
-                item(key = "daily_style_entry") {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .paneBackdrop(MaterialTheme.colorScheme.background)
-                            .padding(horizontal = 20.dp, vertical = 12.dp),
-                        horizontalArrangement = Arrangement.End
-                    ) {
-                        DailyStylePill(onClick = onDailyStyleClick)
-                    }
-                }
-            }
-
             if (playlist.id == -1L && showHistoryDatePicker) {
                 item(key = "history_date_picker") {
                     PlaylistHistoryDateRow(
@@ -390,8 +372,7 @@ fun PlaylistContent(
                         selectedHistoryDate         = selectedHistoryDate,
                         onSelectedHistoryDateChange = onSelectedHistoryDateChange,
                         onLoadHistoryDetail         = onLoadHistoryDetail,
-                        onLoadDailyRecommend        = onLoadDailyRecommend,
-                        onStyleClick                = onDailyStyleClick.takeIf { showDailyStyleEntry }
+                        onLoadDailyRecommend        = onLoadDailyRecommend
                     )
                 }
             }

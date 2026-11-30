@@ -168,6 +168,7 @@ fun MelodiaNavHost(
                             onPodcastToplistClick = { onNavigateToScreen(Screen.PodcastToplist) },
                             onPodcastCategoryClick = { id, name -> onNavigateToScreen(Screen.PodcastCategory(id, name)) },
                             onStyleClick = { id, name -> onNavigateToScreen(Screen.Style(id, name)) },
+                            onDailyRecommendClick = { onNavigateToScreen(Screen.DailyRecommend) },
                             onSearchClick = onNavigateToSearch,
                             onCloudClick = { onNavigateToScreen(Screen.Cloud) },
                             onOpenSidebar = onOpenSidebar,
@@ -188,8 +189,7 @@ fun MelodiaNavHost(
                         onArtistEntityClick = onNavigateToArtistEntity,
                         onAlbumEntityClick = { eid -> onNavigateToPlaylistEntity(eid, true) },
                         onNavigateToProfile = onNavigateToProfile,
-                        onNavigateToPrivateChat = onNavigateToPrivateChat,
-                        onDailyStyleClick = { onNavigateToScreen(Screen.DailyStyle) }
+                        onNavigateToPrivateChat = onNavigateToPrivateChat
                     )
                 }
                 is Screen.Search -> {
@@ -275,8 +275,13 @@ fun MelodiaNavHost(
                         onArtistClick = onNavigateToArtist
                     )
                 }
-                is Screen.DailyStyle -> {
-                    com.lin0721.linmusic.feature.home.ui.DailyStyleScreen(onBack = onBack)
+                is Screen.DailyRecommend -> {
+                    com.lin0721.linmusic.feature.home.ui.DailyRecommendScreen(
+                        onBack = onBack,
+                        onArtistClick = onNavigateToArtist,
+                        onAlbumClick = { albumId -> onNavigateToPlaylist(albumId, true) },
+                        onNavigateToPrivateChat = onNavigateToPrivateChat
+                    )
                 }
                 is Screen.Artist -> {
                     com.lin0721.linmusic.feature.artist.ui.ArtistScreen(

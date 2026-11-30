@@ -113,8 +113,7 @@ fun PlaylistScreen(
     onNavigateToPrivateChat: (Long) -> Unit = {},
     entityId: String? = null,
     onArtistEntityClick: ((String) -> Unit)? = null,
-    onAlbumEntityClick: ((String) -> Unit)? = null,
-    onDailyStyleClick: () -> Unit = {}
+    onAlbumEntityClick: ((String) -> Unit)? = null
 ) {
     val motion = LocalUiMotion.current
     val settingsPreferences = koinInject<com.lin0721.linmusic.core.preferences.SettingsPreferences>()
@@ -743,8 +742,6 @@ fun PlaylistScreen(
                         onLoadHistoryDetail = { viewModel.loadHistoryDetail(it) },
                         onLoadDailyRecommend = { viewModel.loadPlaylist(-1L) },
                         onReduceRecommend = viewModel::reduceDailyRecommend,
-                        showDailyStyleEntry = state.playlist.id == -1L && !isKugou && userProfile != null,
-                        onDailyStyleClick = onDailyStyleClick,
                         onCreatorClick = onNavigateToProfile,
                         selectionUi = TrackSelectionUi(
                             active = selection.active,

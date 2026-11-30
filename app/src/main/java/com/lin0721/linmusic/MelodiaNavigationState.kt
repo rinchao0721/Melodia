@@ -53,7 +53,7 @@ sealed class Screen {
     @Serializable
     data class Style(val id: Long, val name: String) : Screen()
     @Serializable
-    data object DailyStyle : Screen()
+    data object DailyRecommend : Screen()
     // 侧边栏二级页
     @Serializable
     data object RecentPlay : Screen()

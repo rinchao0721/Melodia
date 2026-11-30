@@ -14,8 +14,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.lin0721.linmusic.core.ui.icons.ChevronRight
-import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
 import com.lin0721.linmusic.core.ui.interaction.pressable
 import com.lin0721.linmusic.core.ui.theme.MelodiaColors
 import com.lin0721.linmusic.core.ui.theme.MelodiaPress
@@ -31,22 +29,17 @@ fun PlaylistHistoryDateRow(
     selectedHistoryDate: String,
     onSelectedHistoryDateChange: (String) -> Unit,
     onLoadHistoryDetail: (String) -> Unit,
-    onLoadDailyRecommend: () -> Unit,
-    onStyleClick: (() -> Unit)? = null
+    onLoadDailyRecommend: () -> Unit
 ) {
     val allDates = remember(historyDates) {
         listOf("今天") + historyDates
     }
-    Row(
+    LazyRow(
         modifier = Modifier
             .fillMaxWidth()
             .paneBackdrop(MaterialTheme.colorScheme.background)
             .padding(vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-    LazyRow(
-        modifier = Modifier.weight(1f),
-        contentPadding = PaddingValues(start = 20.dp, end = if (onStyleClick != null) 12.dp else 20.dp),
+        contentPadding = PaddingValues(horizontal = 20.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -84,32 +77,5 @@ fun PlaylistHistoryDateRow(
                 )
             }
         }
-    }
-        if (onStyleClick != null) {
-            DailyStylePill(onClick = onStyleClick)
-            Spacer(modifier = Modifier.width(20.dp))
-        }
-    }
-}
-
-// 日推风格入口，与日期胶囊同款灰底
-@Composable
-fun DailyStylePill(onClick: () -> Unit, modifier: Modifier = Modifier) {
-    Row(
-        modifier = modifier
-            .height(36.dp)
-            .pressable(MelodiaPress.Pill, onClick = onClick)
-            .clip(RoundedCornerShape(PillRadius))
-            .background(MelodiaColors.Overlay.copy(alpha = 0.1f))
-            .padding(start = 18.dp, end = 12.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(text = "风格", color = MelodiaColors.PillContent, fontSize = 14.sp)
-        Icon(
-            imageVector = MelodiaIcons.ChevronRight,
-            contentDescription = null,
-            tint = MelodiaColors.PillContent,
-            modifier = Modifier.size(16.dp)
-        )
     }
 }
