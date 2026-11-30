@@ -3,7 +3,9 @@ package com.lin0721.linmusic.core.download.data
 import com.lin0721.linmusic.core.download.DownloadRecord
 import com.lin0721.linmusic.core.platform.KugouTrackMeta
 import com.lin0721.linmusic.core.platform.TrackId
+import com.lin0721.linmusic.core.player.data.FreeTrialInfo
 import com.lin0721.linmusic.core.player.data.SongPlaybackInfo
+import com.lin0721.linmusic.core.player.data.SongUrlItem
 import com.lin0721.linmusic.core.plugin.PluginDownloadLink
 import com.lin0721.linmusic.core.plugin.PluginTrackQuery
 import com.lin0721.linmusic.core.source.MusicPlatform
@@ -241,5 +243,140 @@ class DownloadUrlResolverTest {
         )
         assertEquals("该平台总开关已关闭", rejected(resolverNoFallback.resolvePlatform(kugouTrack, "exhigh", kugouQuery)))
         assertEquals(0, platformCalls)
+    }
+
+    @Test
+    fun `官方下载链接缺失时可通过播放器直链兜底且跳过试听片段`() = runBlocking {
+        val fallbackResolver = DownloadUrlResolver(
+            official = { _, _ -> SongDownloadUrlResponse(code = -1) },
+            fallbackEnabled = { false },
+            playerUrlFallback = { _, _ ->
+                SongUrlItem(
+                    id = 1L,
+                    url = "https://cdn.example.com/podcast.mp3",
+                    size = 8192L,
+                    type = "mp3",
+                    level = "exhigh",
+                    freeTrialInfo = null
+                )
+            }
+        )
+        val outcome = ready(fallbackResolver.resolve(1L, "exhigh", query, preferPlayerFallback = true))
+        assertEquals("https://cdn.example.com/podcast.mp3", outcome.url)
+        assertEquals("mp3", outcome.encodeType)
+        assertFalse(outcome.fromPlugin)
+
+        val trialFallback = DownloadUrlResolver(
+            official = { _, _ -> SongDownloadUrlResponse(code = -1) },
+            fallbackEnabled = { false },
+            playerUrlFallback = { _, _ ->
+                SongUrlItem(
+                    id = 1L,
+                    url = "https://cdn.example.com/trial.mp3",
+                    freeTrialInfo = FreeTrialInfo(0, 30)
+                )
+            }
+        )
+        assertEquals("获取下载链接失败", rejected(trialFallback.resolve(1L, "exhigh", query, preferPlayerFallback = true)))
+    }
+
+    @Test
+    fun `开启降级开关时从首次响应读取实际可用最高音质且不重复探测`() = runBlocking {
+        // 场景1：请求 lossless 时 download/url/v1 无直链，仅对播客触发一次 player/url/v1 兜底并返回 exhigh MP3
+        var officialCalls = 0
+        var playerCalls = 0
+        val podcastResolver = DownloadUrlResolver(
+            official = { _, _ ->
+                officialCalls++
+                SongDownloadUrlResponse(code = -1)
+            },
+            fallbackEnabled = { false },
+            playerUrlFallback = { _, _ ->
+                playerCalls++
+                SongUrlItem(id = 1L, url = "https://cdn.example.com/320.mp3", size = 5120, type = "mp3", level = "exhigh")
+            },
+            downgradeFallbackEnabled = { true }
+        )
+        val picked = ready(podcastResolver.resolve(1L, "lossless", query, preferPlayerFallback = true))
+        assertEquals("https://cdn.example.com/320.mp3", picked.url)
+        assertEquals("exhigh", picked.level)
+        assertEquals("mp3", picked.encodeType)
+        assertEquals(1, officialCalls)
+        assertEquals(1, playerCalls)
+
+        // 场景2：download/url/v1 首次响应直接返回被降级的 compressed MP3，不再发第二次请求
+        var officialDowngradeCalls = 0
+        var playerUnusedCalls = 0
+        val downgradedResolver = DownloadUrlResolver(
+            official = { _, _ ->
+                officialDowngradeCalls++
+                SongDownloadUrlResponse(200, SongDownloadUrlItem(url = "https://cdn.example.com/downgraded.mp3", size = 2048, level = "standard", encodeType = "mp3"))
+            },
+            fallbackEnabled = { false },
+            playerUrlFallback = { _, _ ->
+                playerUnusedCalls++
+                null
+            },
+            downgradeFallbackEnabled = { true }
+        )
+        val fromFirstResponse = ready(downgradedResolver.resolve(1L, "lossless", query, preferPlayerFallback = true))
+        assertEquals("https://cdn.example.com/downgraded.mp3", fromFirstResponse.url)
+        assertEquals("standard", fromFirstResponse.level)
+        assertEquals(1, officialDowngradeCalls)
+        assertEquals(0, playerUnusedCalls)
+    }
+
+    @Test
+    fun `普通歌曲开启降级开关时直接使用首次响应降级音质且优先于低音质插件`() = runBlocking {
+        // 1) 官方 lossless 被降级为 exhigh，插件仅提供 standard -> 保留官方 exhigh，且只请求一次官方接口
+        var officialCalls = 0
+        val resolver = DownloadUrlResolver(
+            official = { _, _ ->
+                officialCalls++
+                SongDownloadUrlResponse(200, SongDownloadUrlItem(url = "https://music.126.net/320.mp3", size = 4096, level = "exhigh", encodeType = "mp3"))
+            },
+            fallbackEnabled = { true },
+            plugins = { _, _ -> link(url = "https://cdn.example.com/plugin-128.mp3", quality = "standard") },
+            downgradeFallbackEnabled = { true }
+        )
+        val result = ready(resolver.resolve(1L, "lossless", query))
+        assertFalse(result.fromPlugin)
+        assertEquals("exhigh", result.level)
+        assertEquals("https://music.126.net/320.mp3", result.url)
+        assertEquals(1, officialCalls)
+
+        // 2) 插件若有真正无损且官方降级到 exhigh -> 仍优先使用插件无损
+        val pluginLosslessResolver = DownloadUrlResolver(
+            official = { _, _ ->
+                SongDownloadUrlResponse(200, SongDownloadUrlItem(url = "https://music.126.net/320.mp3", size = 4096, level = "exhigh", encodeType = "mp3"))
+            },
+            fallbackEnabled = { true },
+            plugins = { _, _ -> link(url = "https://cdn.example.com/plugin.flac", quality = "lossless") },
+            downgradeFallbackEnabled = { true }
+        )
+        val pluginPicked = ready(pluginLosslessResolver.resolve(1L, "lossless", query))
+        assertTrue(pluginPicked.fromPlugin)
+        assertEquals("lossless", pluginPicked.level)
+    }
+
+    @Test
+    fun `跨平台曲目开启降级开关时直接使用首次解析返回的实际可用最高音质`() = runBlocking {
+        val kugouTrack = TrackId.kugou("aabbccdd")
+        val kugouQuery = PluginTrackQuery("aabbccdd", "酷狗歌", "歌手", "专辑", 200_000, MusicPlatform.KUGOU)
+        var platformCalls = 0
+        val resolver = DownloadUrlResolver(
+            official = { _, _ -> SongDownloadUrlResponse(code = -1) },
+            fallbackEnabled = { false },
+            platformResolver = { _, _, _, _ ->
+                platformCalls++
+                SongPlaybackInfo(url = "https://trackercdn.kugou.com/320.mp3", level = "exhigh", isFreeTrial = false)
+            },
+            downgradeFallbackEnabled = { true }
+        )
+        val picked = ready(resolver.resolvePlatform(kugouTrack, "lossless", kugouQuery))
+        assertEquals("https://trackercdn.kugou.com/320.mp3", picked.url)
+        assertEquals("exhigh", picked.level)
+        assertEquals("mp3", picked.encodeType)
+        assertEquals(1, platformCalls)
     }
 }

@@ -425,6 +425,7 @@ internal fun settingsEntries(
     val kugouClientMode by common.kugouClientMode.collectAsState()
 
     val quality by common.wifiQuality.collectAsState()
+    val downloadFallbackHighestQuality by common.downloadFallbackHighestQuality.collectAsState()
     val searchAggregationEnabled by common.searchAggregationEnabled.collectAsState()
     val searchDefaultKeywordEnabled by common.searchDefaultKeywordEnabled.collectAsState()
     val hotSearchEnabled by common.hotSearchEnabled.collectAsState()
@@ -904,6 +905,16 @@ internal fun settingsEntries(
                 group = "下载"
             ) {
                 SettingSwitch(downloadLyrics, onChange = common::updateDownloadLyricsEnabled)
+            }
+        )
+        add(
+            rowEntry(
+                "downloadFallbackHighestQuality", SettingsCategory.Storage, "无目标音质时自动下载最高可用音质",
+                subtitle = "开启后，若媒体没有所选音质（如无损），自动下载接口实际可用的最高音质",
+                keywords = listOf("下载", "音质", "无损", "降级", "自动"),
+                group = "下载"
+            ) {
+                SettingSwitch(downloadFallbackHighestQuality, onChange = common::updateDownloadFallbackHighestQuality)
             }
         )
         add(
