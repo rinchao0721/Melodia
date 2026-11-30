@@ -519,6 +519,25 @@ private fun SearchResultsList(
                             ),
                             onClick = { onProgramClick(item.program) }
                         )
+                        is SearchResultItem.LyricItem -> {
+                            val track = item.track
+                            SongRow(
+                                data = SongRowData(
+                                    id = track.id,
+                                    title = track.name,
+                                    artist = item.matchedLines.firstOrNull() ?: track.ar.joinToString(" / ") { it.name },
+                                    coverUrl = track.al.picUrl,
+                                    isVip = track.fee == 1,
+                                    qualitySongId = track.id.takeIf { it > 0L },
+                                    maxBrLevel = track.privilege?.maxBrLevel
+                                ),
+                                isActive = currentTrackId == track.id.toString(),
+                                isPlaying = isPlaying,
+                                copyable = true,
+                                onClick = { onSongClick(track) },
+                                onArtistClick = { onSongArtistClick(track) }
+                            )
+                        }
                     }
                 }
 

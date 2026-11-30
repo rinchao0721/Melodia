@@ -584,6 +584,14 @@ private fun ResultEntry(
                 PodcastProgramRow(program = item.program, progress = null, onPlay = onPlay, index = null)
             }
         }
+        is SearchResultItem.LyricItem -> TrackRow(
+            index = index,
+            track = item.track,
+            qualitySongId = item.track.id.takeIf { it > 0L },
+            isCurrent = currentSongId == item.track.id,
+            onPlay = { viewModel.playSong(item.track) },
+            actions = actions
+        )
     }
 }
 

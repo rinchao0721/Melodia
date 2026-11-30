@@ -7,7 +7,11 @@ import com.lin0721.linmusic.feature.search.data.dto.HighQualityPlaylistRequest
 import com.lin0721.linmusic.feature.search.data.dto.HighQualityPlaylistResponse
 import com.lin0721.linmusic.feature.search.data.dto.HighQualityTagsResponse
 import com.lin0721.linmusic.feature.search.data.dto.HotSearchDetailResponse
+import com.lin0721.linmusic.feature.search.data.dto.LyricSearchRequest
+import com.lin0721.linmusic.feature.search.data.dto.LyricSearchResponse
 import com.lin0721.linmusic.feature.search.data.dto.SearchDefaultResponse
+import com.lin0721.linmusic.feature.search.data.dto.SearchSuggestMobileRequest
+import com.lin0721.linmusic.feature.search.data.dto.SearchSuggestMobileResponse
 import com.lin0721.linmusic.feature.search.data.dto.SearchSuggestRequest
 import com.lin0721.linmusic.feature.search.data.dto.SearchSuggestResponse
 import com.lin0721.linmusic.feature.search.data.dto.SearchSuggestWebResponse
@@ -66,4 +70,16 @@ interface SearchApi {
     suspend fun getSearchSuggestWeb(
         @Body body: SearchSuggestRequest
     ): SearchSuggestWebResponse
+
+    // 新版移动端搜索联想（含直达歌曲卡、标签与高亮片段，无需登录；实测 eapi 才返回直达卡）
+    @POST("/eapi/search/suggest/keyword/get")
+    suspend fun getSearchSuggestMobile(
+        @Body body: SearchSuggestMobileRequest
+    ): SearchSuggestMobileResponse
+
+    // 歌词搜歌（无需登录）
+    @POST("/weapi/search/resource/lyric")
+    suspend fun searchLyrics(
+        @Body body: LyricSearchRequest
+    ): LyricSearchResponse
 }

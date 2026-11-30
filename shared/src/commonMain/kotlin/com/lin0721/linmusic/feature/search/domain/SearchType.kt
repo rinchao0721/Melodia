@@ -8,5 +8,7 @@ enum class SearchType(val apiValue: Int, val label: String) {
     PLAYLIST(1000, "歌单"),
     RADIO(1009, "电台"),
     // 节目走独立的声音搜索接口，apiValue 仅作类型标识，不会拿去请求云搜索
-    PROGRAM(2000, "节目")
+    PROGRAM(2000, "节目"),
+    // 歌词走 /weapi/search/resource/lyric，沿用网易云歌词搜索 type=1006 作为类型标识
+    LYRIC(1006, "歌词")
 }

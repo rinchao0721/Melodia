@@ -665,7 +665,18 @@ class SearchViewModel(
                     val albumIds = mutableMapOf<Long, String>()
                     val mapped = unified.map { item ->
                         when (item) {
-                            is UnifiedSearchSuggestion.Keyword -> SearchSuggestion.Keyword(item.text)
+                            is UnifiedSearchSuggestion.Keyword -> SearchSuggestion.Keyword(
+                                text = item.text,
+                                tag = item.tag,
+                                tagUrl = item.tagUrl,
+                                highlights = item.highlights
+                            )
+                            is UnifiedSearchSuggestion.SongMatch -> SearchSuggestion.SongMatch(
+                                track = item.track.toDisplayTrack(),
+                                text = item.text,
+                                tag = item.tag,
+                                highlights = item.highlights
+                            )
                             is UnifiedSearchSuggestion.ArtistMatch -> {
                                 val leg = item.id.toDeterministicLegacyId()
                                 artistIds[leg] = item.id.canonical
@@ -1181,7 +1192,13 @@ class SearchViewModel(
         repository.search(keyword, type, offset = offset).firstOrNull()?.let { result ->
             result.onSuccess { page ->
                 offsetByType[type] = offset + page.rawFetchedCount
-                val newTracks = page.items.filterIsInstance<SearchResultItem.SongItem>().map { it.track }
+                val newTracks = page.items.mapNotNull { item ->
+                    when (item) {
+                        is SearchResultItem.SongItem -> item.track
+                        is SearchResultItem.LyricItem -> item.track
+                        else -> null
+                    }
+                }
                 if (newTracks.isNotEmpty()) songQualityCache?.prefetch(newTracks)
                 val currentItems = if (isLoadMore) {
                     val existing = (stateFlow.value as? SearchResultsUiState.Success)?.items.orEmpty()
@@ -1351,13 +1368,20 @@ class SearchViewModel(
         val state = if (_selectedPlatform.value == MusicPlatform.KUGOU && isKugouNativeActive()) {
             _kugouResultsByType.getValue(_kugouSelectedType.value).value
         } else {
-            _resultsByType.getValue(SearchType.SONG).value
+            val activeType = if (_selectedType.value == SearchType.LYRIC) SearchType.LYRIC else SearchType.SONG
+            _resultsByType.getValue(activeType).value
         }
         if (state !is SearchResultsUiState.Success) {
             playerManager.playQueue(listOf(track.toQueueItem()), 0, "搜索")
             return
         }
-        val tracks = state.items.filterIsInstance<SearchResultItem.SongItem>().map { it.track }
+        val tracks = state.items.mapNotNull { item ->
+            when (item) {
+                is SearchResultItem.SongItem -> item.track
+                is SearchResultItem.LyricItem -> item.track
+                else -> null
+            }
+        }
         val queueItems = tracks.map { t ->
             _unifiedTracks.value[t.id]?.let(QueueItem::fromUnified)
                 ?: QueueItem(t.id, t.name, t.ar.joinToString { it.name }, t.al.picUrl)

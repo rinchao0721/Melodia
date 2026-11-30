@@ -16,6 +16,7 @@ import com.lin0721.linmusic.feature.search.data.SearchRepository
 import com.lin0721.linmusic.feature.search.domain.SearchResultItem
 import com.lin0721.linmusic.feature.search.domain.SearchSuggestion
 import com.lin0721.linmusic.feature.search.domain.SearchType
+import com.lin0721.linmusic.feature.search.domain.SuggestionHighlightSpan
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
@@ -88,7 +89,18 @@ sealed interface UnifiedSearchSuggestion {
 
     data class Keyword(
         override val platform: MusicPlatform,
-        override val text: String
+        override val text: String,
+        val tag: String? = null,
+        val tagUrl: String? = null,
+        val highlights: List<SuggestionHighlightSpan> = emptyList()
+    ) : UnifiedSearchSuggestion
+
+    data class SongMatch(
+        override val platform: MusicPlatform,
+        val track: UnifiedTrack,
+        override val text: String = track.name,
+        val tag: String? = null,
+        val highlights: List<SuggestionHighlightSpan> = emptyList()
     ) : UnifiedSearchSuggestion
 
     data class ArtistMatch(
@@ -161,6 +173,7 @@ class NeteasePlatformSearchRepository(
                             )
                             is SearchResultItem.RadioItem -> UnifiedSearchResultItem.RadioItem(item.radio)
                             is SearchResultItem.ProgramItem -> UnifiedSearchResultItem.ProgramItem(item.program)
+                            is SearchResultItem.LyricItem -> UnifiedSearchResultItem.SongItem(item.track.toUnified())
                         }
                     },
                     totalCount = page.totalCount,
@@ -193,7 +206,17 @@ class NeteasePlatformSearchRepository(
                     when (item) {
                         is SearchSuggestion.Keyword -> UnifiedSearchSuggestion.Keyword(
                             platform = MusicPlatform.NETEASE,
-                            text = item.text
+                            text = item.text,
+                            tag = item.tag,
+                            tagUrl = item.tagUrl,
+                            highlights = item.highlights
+                        )
+                        is SearchSuggestion.SongMatch -> UnifiedSearchSuggestion.SongMatch(
+                            platform = MusicPlatform.NETEASE,
+                            track = item.track.toUnified(),
+                            text = item.text,
+                            tag = item.tag,
+                            highlights = item.highlights
                         )
                         is SearchSuggestion.ArtistMatch -> UnifiedSearchSuggestion.ArtistMatch(
                             platform = MusicPlatform.NETEASE,

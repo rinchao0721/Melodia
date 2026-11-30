@@ -11,6 +11,9 @@ import com.lin0721.linmusic.feature.search.data.dto.CloudSearchRequest
 import com.lin0721.linmusic.feature.podcast.domain.toPodcastPrograms
 import com.lin0721.linmusic.feature.podcast.domain.toPodcastRadios
 import com.lin0721.linmusic.feature.search.data.dto.HighQualityPlaylistRequest
+import com.lin0721.linmusic.feature.search.data.dto.LyricSearchRequest
+import com.lin0721.linmusic.feature.search.data.dto.SearchSuggestHighlightDto
+import com.lin0721.linmusic.feature.search.data.dto.SearchSuggestMobileRequest
 import com.lin0721.linmusic.feature.search.data.dto.SearchSuggestRequest
 import com.lin0721.linmusic.feature.search.data.dto.VoiceSearchRequest
 import com.lin0721.linmusic.feature.search.domain.HotSearch
@@ -20,21 +23,25 @@ import com.lin0721.linmusic.feature.search.domain.SearchPageResult
 import com.lin0721.linmusic.feature.search.domain.SearchResultItem
 import com.lin0721.linmusic.feature.search.domain.SearchSuggestion
 import com.lin0721.linmusic.feature.search.domain.SearchType
+import com.lin0721.linmusic.feature.search.domain.SuggestionHighlightSpan
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.flow
+import kotlinx.serialization.json.Json
 
 private const val TAG = "SearchRepositoryImpl"
 private const val MAX_ARTIST_SUGGESTIONS = 2
 private const val MAX_ALBUM_SUGGESTIONS = 2
+private val DefaultSearchJson = Json { ignoreUnknownKeys = true; isLenient = true }
 
 class SearchRepositoryImpl(
     private val apiService: SearchApi,
     private val contentFilter: ContentFilter,
-    private val offline: OfflineFallback
+    private val offline: OfflineFallback,
+    private val json: Json = DefaultSearchJson
 ) : SearchRepository {
 
     override fun getDefaultSearchKeyword(): Flow<Result<String>> =
@@ -48,7 +55,37 @@ class SearchRepositoryImpl(
         }
 
     override fun search(keyword: String, type: SearchType, offset: Int, limit: Int): Flow<Result<SearchPageResult>> =
-        if (type == SearchType.PROGRAM) searchPrograms(keyword, offset, limit) else cloudSearch(keyword, type, offset, limit)
+        when (type) {
+            SearchType.PROGRAM -> searchPrograms(keyword, offset, limit)
+            SearchType.LYRIC -> searchLyrics(keyword, offset, limit)
+            else -> cloudSearch(keyword, type, offset, limit)
+        }
+
+    // 歌词搜索：独立接口，resources 为 null 视为空列表
+    private fun searchLyrics(keyword: String, offset: Int, limit: Int): Flow<Result<SearchPageResult>> = apiFlow(
+        request = { apiService.searchLyrics(LyricSearchRequest(keyword = keyword, limit = limit, offset = offset)) },
+        isSuccess = { it.isSuccess && it.data != null },
+        code = { it.code },
+        transform = { response ->
+            val data = response.data!!
+            val resources = data.resources.orEmpty()
+            val valid = resources.filter { it.song != null && it.song.id > 0L }
+            val filtered = contentFilter.filterBlockedArtists(valid) { it.song!!.ar.map { a -> a.id } }
+            val hasMore = if (filtered.isEmpty() || resources.isEmpty()) false else data.more
+            SearchPageResult(
+                items = filtered.map { res ->
+                    SearchResultItem.LyricItem(
+                        track = res.song!!,
+                        matchedLyric = res.matchedLyric,
+                        highlightText = res.highlightText
+                    )
+                },
+                totalCount = data.totalCount,
+                hasMore = hasMore,
+                rawFetchedCount = resources.size
+            )
+        }
+    )
 
     // 节目搜索：独立接口，没有可播放主曲目的节目在映射时丢弃
     private fun searchPrograms(keyword: String, offset: Int, limit: Int): Flow<Result<SearchPageResult>> = apiFlow(
@@ -128,14 +165,79 @@ class SearchRepositoryImpl(
                         rawFetchedCount = radios.size
                     )
                 }
-                // 节目由 searchPrograms 处理，不会走到云搜索
-                SearchType.PROGRAM -> SearchPageResult(emptyList(), 0, false, rawFetchedCount = 0)
+                // 节目与歌词由独立接口处理，不会走到云搜索
+                SearchType.PROGRAM, SearchType.LYRIC -> SearchPageResult(emptyList(), 0, false, rawFetchedCount = 0)
             }
         }
     )
 
-    // 两路联想并发，任一成功即出结果
+    // 优先使用新版移动端联想（含直达歌曲与高亮标签），失败或 suggests 为空时回退旧版两路合并
     override fun getSuggestions(keyword: String): Flow<Result<List<SearchSuggestion>>> = flow {
+        val mobileResult = suggestCatching {
+            apiService.getSearchSuggestMobile(SearchSuggestMobileRequest(keyword = keyword))
+        }
+        val mobileData = mobileResult.getOrNull()?.takeIf { it.isSuccess }?.data
+        val rawSuggests = mobileData?.suggests.orEmpty()
+        if (rawSuggests.isNotEmpty()) {
+            val songMatches = mutableListOf<SearchSuggestion.SongMatch>()
+            val keywords = mutableListOf<SearchSuggestion.Keyword>()
+            for (item in rawSuggests) {
+                val highlights = parseHighlightInfo(item.highLightInfo)
+                val tag = item.tag?.takeIf { it.isNotBlank() }
+                val simpleSong = item.relatedResource
+                    ?.takeIf { item.resourceType == "entity_card" && it.resourceType == "song" }
+                    ?.baseInfo
+                    ?.simpleSongData
+                if (simpleSong != null && simpleSong.id > 0L) {
+                    val allowed = contentFilter.filterBlockedArtists(listOf(simpleSong)) { it.ar.map { a -> a.id } }
+                    if (allowed.isNotEmpty()) {
+                        songMatches.add(
+                            SearchSuggestion.SongMatch(
+                                track = simpleSong,
+                                text = item.keyword.ifBlank { simpleSong.name },
+                                tag = tag,
+                                highlights = highlights
+                            )
+                        )
+                    }
+                } else if (item.keyword.isNotBlank()) {
+                    keywords.add(
+                        SearchSuggestion.Keyword(
+                            text = item.keyword,
+                            tag = tag,
+                            tagUrl = item.tagUrl?.takeIf { it.isNotBlank() },
+                            highlights = highlights
+                        )
+                    )
+                }
+            }
+            val merged = songMatches + keywords.distinctBy { it.text }
+            if (merged.isNotEmpty()) {
+                emit(Result.success(merged))
+                return@flow
+            }
+        }
+
+        emit(fetchLegacySuggestions(keyword))
+    }.catch { e ->
+        AppLogger.e(TAG, "getSuggestions 请求异常", e)
+        emit(Result.failure(mapToAppError(e)))
+    }
+
+    private fun parseHighlightInfo(raw: String?): List<SuggestionHighlightSpan> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return try {
+            json.decodeFromString<List<SearchSuggestHighlightDto>>(raw)
+                .filter { it.text.isNotEmpty() }
+                .map { SuggestionHighlightSpan(text = it.text, highlighted = it.highLighted) }
+        } catch (e: Exception) {
+            AppLogger.w(TAG, "解析 highLightInfo 失败，降级无高亮", e)
+            emptyList()
+        }
+    }
+
+    // 两路联想并发，任一成功即出结果
+    private suspend fun fetchLegacySuggestions(keyword: String): Result<List<SearchSuggestion>> {
         val request = SearchSuggestRequest(s = keyword)
         val (entityResult, keywordResult) = coroutineScope {
             val entity = async { suggestCatching { apiService.getSearchSuggestWeb(request) } }
@@ -148,8 +250,7 @@ class SearchRepositoryImpl(
         if (entityData == null && keywordData == null) {
             val error = keywordResult.exceptionOrNull() ?: entityResult.exceptionOrNull()
             AppLogger.w(TAG, "getSuggestions 两路联想均失败", error)
-            emit(Result.failure(error?.let(::mapToAppError) ?: AppError.BizError(keywordResult.getOrNull()?.code ?: 0, null)))
-            return@flow
+            return Result.failure(error?.let(::mapToAppError) ?: AppError.BizError(keywordResult.getOrNull()?.code ?: 0, null))
         }
 
         val artists = contentFilter.filterBlockedArtists(entityData?.artists.orEmpty()) { listOf(it.id) }
@@ -176,10 +277,7 @@ class SearchRepositoryImpl(
             .distinct()
             .map { SearchSuggestion.Keyword(it) }
 
-        emit(Result.success(artists + albums + keywords))
-    }.catch { e ->
-        AppLogger.e(TAG, "getSuggestions 请求异常", e)
-        emit(Result.failure(mapToAppError(e)))
+        return Result.success(artists + albums + keywords)
     }
 
     // 联想随输入频繁取消，不能像 runCatching 那样吞掉取消异常

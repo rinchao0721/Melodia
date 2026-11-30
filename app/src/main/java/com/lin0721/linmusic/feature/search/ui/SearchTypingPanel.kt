@@ -207,6 +207,13 @@ internal fun SearchTypingPanel(
                     title = title,
                     trailing = fillButton
                 )
+                is SearchSuggestion.SongMatch -> PanelRow(
+                    onClick = { onSubmitKeyword(suggestion.text) },
+                    leading = { SuggestionCover(suggestion.track.al.picUrl, MelodiaIcons.MusicNote, circle = false) },
+                    title = title,
+                    subtitle = suggestion.track.ar.joinToString(" / ") { it.name }.ifBlank { "单曲" },
+                    trailing = fillButton
+                )
             }
         }
     }
@@ -297,6 +304,7 @@ private val SearchSuggestion.stableKey: String
         is SearchSuggestion.ArtistMatch -> "artist_$id"
         is SearchSuggestion.AlbumMatch -> "album_$id"
         is SearchSuggestion.Keyword -> "keyword_$text"
+        is SearchSuggestion.SongMatch -> "song_${track.id}"
     }
 
 @Composable
