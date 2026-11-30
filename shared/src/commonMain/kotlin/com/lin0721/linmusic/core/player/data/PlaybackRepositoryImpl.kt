@@ -49,9 +49,12 @@ class PlaybackRepositoryImpl(
     private val dislikeCache: DislikeCache? = null
 ) : PlaybackRepository {
 
-    override fun getSongPlaybackInfo(songId: Long): Flow<Result<SongPlaybackInfo>> = apiFlow(
+    override fun getSongPlaybackInfo(songId: Long): Flow<Result<SongPlaybackInfo>> =
+        getSongPlaybackInfo(songId, qualityOverride = null)
+
+    override fun getSongPlaybackInfo(songId: Long, qualityOverride: String?): Flow<Result<SongPlaybackInfo>> = apiFlow(
         request = {
-            val quality = if (networkStateProvider.isWifiConnected()) {
+            val quality = qualityOverride?.takeIf { it.isNotBlank() } ?: if (networkStateProvider.isWifiConnected()) {
                 settingsPreferences.wifiQuality.first()
             } else {
                 settingsPreferences.mobileQuality.first()

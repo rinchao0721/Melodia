@@ -33,7 +33,10 @@ class AudioSourceRouter(
     private val providers: List<AudioSourceProvider> = emptyList()
 ) : PlaybackRepository {
 
-    override fun getSongPlaybackInfo(songId: Long): Flow<Result<SongPlaybackInfo>> = flow {
+    override fun getSongPlaybackInfo(songId: Long): Flow<Result<SongPlaybackInfo>> =
+        getSongPlaybackInfo(songId, qualityOverride = null)
+
+    override fun getSongPlaybackInfo(songId: Long, qualityOverride: String?): Flow<Result<SongPlaybackInfo>> = flow {
         val fallbackEnabled = sourcePreferences.fallbackEnabled.first()
 
         // 插件优先：命中后不再请求官方接口，所以没有音质档位和网易增益
@@ -48,7 +51,7 @@ class AudioSourceRouter(
         }
 
         // 1. 先尝试官方接口获取直链
-        val officialInfoResult = delegate.getSongPlaybackInfo(songId).first()
+        val officialInfoResult = delegate.getSongPlaybackInfo(songId, qualityOverride).first()
         val officialInfo = officialInfoResult.getOrNull()?.copy(source = PlaybackSourceKind.OFFICIAL)
 
         // 官方返回完整音频且非试听时，直接使用官方链接
