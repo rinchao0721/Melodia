@@ -36,6 +36,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -309,7 +310,7 @@ fun PlatformAccountAvatar(
     }
 }
 
-// 跨平台统一账号列表：游客项（可选）、全部账号、添加账号
+// 跨平台统一账号列表：游客项（可选）、全部账号、本地账户（可选）、添加账号
 @Composable
 fun UnifiedAccountList(
     accounts: List<StoredAccount>,
@@ -319,6 +320,9 @@ fun UnifiedAccountList(
     onSelectGuest: () -> Unit,
     onAddAccount: () -> Unit,
     modifier: Modifier = Modifier,
+    showLocalEntry: Boolean = false,
+    isLocalCurrent: Boolean = false,
+    onSelectLocal: () -> Unit = {},
     avatarSize: Dp = 32.dp,
     rowPadding: PaddingValues = PaddingValues(horizontal = MelodiaSpacing.md),
     onLogout: ((StoredAccount) -> Unit)? = null
@@ -329,13 +333,14 @@ fun UnifiedAccountList(
                 avatar = { PlatformAccountAvatar(account = null, size = avatarSize, platform = MusicPlatform.NETEASE) },
                 title = "网易云 · 游客",
                 subtitle = null,
-                isCurrent = currentAccountId == null,
+                // 本地模式下 currentAccountId 同样为 null
+                isCurrent = currentAccountId == null && !isLocalCurrent,
                 rowPadding = rowPadding,
                 onClick = onSelectGuest
             )
         }
         accounts.forEach { account ->
-            val isCurrent = account.accountId == currentAccountId
+            val isCurrent = !isLocalCurrent && account.accountId == currentAccountId
             UnifiedAccountRow(
                 avatar = { PlatformAccountAvatar(account = account, size = avatarSize) },
                 title = account.displayName(),
@@ -355,28 +360,42 @@ fun UnifiedAccountList(
                 }
             )
         }
+        if (showLocalEntry) {
+            UnifiedAccountRow(
+                avatar = { AccountIconAvatar(MelodiaIcons.LocalMusic, avatarSize) },
+                title = "本地账户",
+                subtitle = "本机音乐",
+                isCurrent = isLocalCurrent,
+                rowPadding = rowPadding,
+                onClick = { if (!isLocalCurrent) onSelectLocal() }
+            )
+        }
         UnifiedAccountRow(
-            avatar = {
-                Box(
-                    modifier = Modifier
-                        .size(avatarSize)
-                        .clip(CircleShape)
-                        .background(MelodiaColors.Fill),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = MelodiaIcons.Plus,
-                        contentDescription = null,
-                        tint = MelodiaColors.TextPrimary,
-                        modifier = Modifier.size(avatarSize * 0.56f)
-                    )
-                }
-            },
+            avatar = { AccountIconAvatar(MelodiaIcons.Plus, avatarSize) },
             title = "添加账号",
             subtitle = null,
             isCurrent = false,
             rowPadding = rowPadding,
             onClick = onAddAccount
+        )
+    }
+}
+
+// 非账号项（本地账户、添加账号）的圆形图标头像
+@Composable
+fun AccountIconAvatar(icon: ImageVector, size: Dp) {
+    Box(
+        modifier = Modifier
+            .size(size)
+            .clip(CircleShape)
+            .background(MelodiaColors.Fill),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = MelodiaColors.TextPrimary,
+            modifier = Modifier.size(size * 0.56f)
         )
     }
 }

@@ -26,6 +26,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -965,7 +966,9 @@ private fun AvatarMenu(
             Modifier.size(32.dp).clip(CircleShape).background(DesktopColors.Surface).clickable { expanded = true },
             contentAlignment = Alignment.Center
         ) {
-            if (current != null && current.avatarUrl.isNotBlank()) {
+            if (isLocalMode) {
+                Icon(MelodiaIcons.LocalMusic, "本地账户", tint = DesktopColors.TextGray, modifier = Modifier.size(20.dp))
+            } else if (current != null && current.avatarUrl.isNotBlank()) {
                 Cover(current.avatarUrl, 32.dp, shape = CircleShape)
             } else {
                 Icon(MelodiaIcons.Person, "账户", tint = DesktopColors.TextGray, modifier = Modifier.size(20.dp))
@@ -979,7 +982,7 @@ private fun AvatarMenu(
         ) {
             if (isLocalMode) {
                 Text(
-                    "本地模式",
+                    "本地账户",
                     color = DesktopColors.TextPrimary,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
@@ -1007,6 +1010,10 @@ private fun AvatarMenu(
                         }
                     }
                 )
+            }
+            LocalAccountMenuRow(isCurrent = isLocalMode) {
+                expanded = false
+                onEnterLocalMode()
             }
             if (isLocalMode) {
                 SimpleMenuItem(
@@ -1044,10 +1051,6 @@ private fun AvatarMenu(
                             leading = { PlatformBrandDot(platform, 10.dp) }
                         )
                     }
-                }
-                AvatarMenuItem(MelodiaIcons.LocalMusic, "本地模式") {
-                    expanded = false
-                    onEnterLocalMode()
                 }
             }
 
@@ -1094,6 +1097,63 @@ private fun AccountMenuRow(
     onClick: () -> Unit,
     onLogout: (() -> Unit)?
 ) {
+    val subText = buildList {
+        if (!entry.isGuest) add(entry.platform.displayName)
+        if (entry.vipLabel.isNotBlank()) add(entry.vipLabel)
+    }.joinToString(" · ")
+    AccountMenuRowLayout(
+        title = entry.displayName,
+        subtitle = subText,
+        isCurrent = entry.isCurrent,
+        onClick = onClick,
+        onLogout = onLogout
+    ) {
+        if (entry.avatarUrl.isNotBlank()) {
+            Cover(entry.avatarUrl, 24.dp, shape = CircleShape)
+        } else {
+            AccountMenuIconAvatar(MelodiaIcons.Person)
+        }
+        PlatformBrandDot(
+            entry.platform,
+            9.dp,
+            Modifier.align(Alignment.BottomEnd).border(1.dp, DesktopColors.PopupSurface, CircleShape)
+        )
+    }
+}
+
+// 本地账户行：与在线账号同列，处于本地模式时打勾
+@Composable
+private fun LocalAccountMenuRow(isCurrent: Boolean, onClick: () -> Unit) {
+    AccountMenuRowLayout(
+        title = "本地账户",
+        subtitle = "本机音乐",
+        isCurrent = isCurrent,
+        onClick = onClick,
+        onLogout = null
+    ) {
+        AccountMenuIconAvatar(MelodiaIcons.LocalMusic)
+    }
+}
+
+@Composable
+private fun AccountMenuIconAvatar(icon: ImageVector) {
+    Box(
+        Modifier.size(24.dp).clip(CircleShape).background(DesktopColors.Surface),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(icon, null, tint = DesktopColors.TextGray, modifier = Modifier.size(14.dp))
+    }
+}
+
+@Composable
+private fun AccountMenuRowLayout(
+    title: String,
+    subtitle: String,
+    isCurrent: Boolean,
+    onClick: () -> Unit,
+    onLogout: (() -> Unit)?,
+    avatar: @Composable BoxScope.() -> Unit
+) {
     val source = remember { MutableInteractionSource() }
     val hovered by source.collectIsHoveredAsState()
     Row(
@@ -1101,44 +1161,24 @@ private fun AccountMenuRow(
             .clip(RoundedCornerShape(4.dp))
             .background(if (hovered) DesktopColors.SurfaceLight else Color.Transparent)
             .hoverable(source)
-            .clickable(interactionSource = source, indication = null, enabled = !entry.isCurrent, onClick = onClick)
+            .clickable(interactionSource = source, indication = null, enabled = !isCurrent, onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(Modifier.size(24.dp)) {
-            if (entry.avatarUrl.isNotBlank()) {
-                Cover(entry.avatarUrl, 24.dp, shape = CircleShape)
-            } else {
-                Box(
-                    Modifier.size(24.dp).clip(CircleShape).background(DesktopColors.Surface),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(MelodiaIcons.Person, null, tint = DesktopColors.TextGray, modifier = Modifier.size(14.dp))
-                }
-            }
-            PlatformBrandDot(
-                entry.platform,
-                9.dp,
-                Modifier.align(Alignment.BottomEnd).border(1.dp, DesktopColors.PopupSurface, CircleShape)
-            )
-        }
+        Box(Modifier.size(24.dp), content = avatar)
         Spacer(Modifier.width(8.dp))
         Column(Modifier.weight(1f)) {
             Text(
-                text = entry.displayName,
+                text = title,
                 color = DesktopColors.TextPrimary,
                 fontSize = 13.sp,
-                fontWeight = if (entry.isCurrent) FontWeight.Medium else FontWeight.Normal,
+                fontWeight = if (isCurrent) FontWeight.Medium else FontWeight.Normal,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            val subText = buildList {
-                if (!entry.isGuest) add(entry.platform.displayName)
-                if (entry.vipLabel.isNotBlank()) add(entry.vipLabel)
-            }.joinToString(" · ")
-            if (subText.isNotEmpty()) {
+            if (subtitle.isNotEmpty()) {
                 Text(
-                    text = subText,
+                    text = subtitle,
                     color = DesktopColors.TextGray,
                     fontSize = 11.sp,
                     maxLines = 1,
@@ -1163,7 +1203,7 @@ private fun AccountMenuRow(
                 }
             }
         }
-        if (entry.isCurrent) {
+        if (isCurrent) {
             Spacer(Modifier.width(4.dp))
             Icon(MelodiaIcons.Check, "当前账号", tint = DesktopColors.AccentText, modifier = Modifier.size(16.dp))
         }

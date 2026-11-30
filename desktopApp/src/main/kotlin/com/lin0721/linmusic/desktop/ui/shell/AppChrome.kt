@@ -73,8 +73,14 @@ internal fun WindowScope.AppTitleBar(
         activeLibraryShortcuts(playContext, currentRoute)
     }
     val accountScope = rememberCoroutineScope()
-    val accountEntries = remember(allAccounts, currentAccountId, activeNeteaseAccount, kugouPlatformEnabled) {
-        buildAccountMenuEntries(allAccounts, currentAccountId, activeNeteaseAccount != null, kugouPlatformEnabled)
+    val accountEntries = remember(allAccounts, currentAccountId, activeNeteaseAccount, kugouPlatformEnabled, currentPlatform) {
+        buildAccountMenuEntries(
+            allAccounts,
+            currentAccountId,
+            activeNeteaseAccount != null,
+            kugouPlatformEnabled,
+            isLocalMode = currentPlatform == MusicPlatform.LOCAL
+        )
     }
     val addablePlatforms = remember(allAccounts, kugouPlatformEnabled) {
         addableAccountPlatforms(allAccounts, kugouPlatformEnabled)

@@ -114,6 +114,7 @@ fun ProfileSidebar(
             currentAccountId = currentAccountId,
             showGuestEntry = showGuestEntry,
             isLocalMode = isLocalMode,
+            onSelectLocal = onSelectLocal,
             onLogin = {
                 onDismiss()
                 onLogin()
@@ -130,16 +131,6 @@ fun ProfileSidebar(
         Spacer(modifier = Modifier.height(MelodiaSpacing.sm))
 
         // 菜单区。每项跳二级页，收起抽屉由调用方负责
-        if (!isLocalMode) {
-            SidebarMenuItem(
-                icon = MelodiaIcons.LocalMusic,
-                title = "本地模式",
-                onClick = {
-                    onDismiss()
-                    onSelectLocal()
-                }
-            )
-        }
         SidebarMenuItem(
             icon = MelodiaIcons.History,
             title = "最近播放",
@@ -197,6 +188,7 @@ private fun AccountCard(
     currentAccountId: AccountId?,
     showGuestEntry: Boolean,
     isLocalMode: Boolean = false,
+    onSelectLocal: () -> Unit,
     onLogin: () -> Unit,
     onAddAccount: () -> Unit,
     onSelectAccount: (StoredAccount) -> Unit,
@@ -214,13 +206,13 @@ private fun AccountCard(
     }
     val hasAccounts = allAccounts.isNotEmpty()
     val title = when {
-        isLocalMode -> "本地模式"
+        isLocalMode -> "本地账户"
         current != null -> current.displayName()
         hasAccounts -> "网易云 · 游客"
         else -> "未登录"
     }
     val subtitle = when {
-        isLocalMode -> if (hasAccounts) "点击切换账号" else "点击登录"
+        isLocalMode -> "点击切换账号"
         current?.platform == MusicPlatform.NETEASE -> "查看个人资料"
         current != null -> current.platform.displayName
         hasAccounts -> "点击切换账号"
@@ -240,18 +232,22 @@ private fun AccountCard(
                 .pressable(MelodiaPress.Row) {
                     when {
                         current?.platform == MusicPlatform.NETEASE -> onNavigateToProfile(current.uid)
-                        hasAccounts -> expanded = !expanded
+                        hasAccounts || isLocalMode -> expanded = !expanded
                         else -> onLogin()
                     }
                 }
                 .padding(start = MelodiaSpacing.md, end = MelodiaSpacing.xs, top = 14.dp, bottom = 14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            PlatformAccountAvatar(
-                account = current,
-                size = 52.dp,
-                platform = current?.platform ?: MusicPlatform.NETEASE.takeIf { hasAccounts }
-            )
+            if (isLocalMode) {
+                AccountIconAvatar(MelodiaIcons.LocalMusic, 52.dp)
+            } else {
+                PlatformAccountAvatar(
+                    account = current,
+                    size = 52.dp,
+                    platform = current?.platform ?: MusicPlatform.NETEASE.takeIf { hasAccounts }
+                )
+            }
             Spacer(modifier = Modifier.width(14.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -268,22 +264,18 @@ private fun AccountCard(
                     color = MelodiaColors.TextSecondary
                 )
             }
-            if (hasAccounts) {
-                MelodiaIconButton(onClick = { expanded = !expanded }) {
-                    Icon(
-                        imageVector = MelodiaIcons.ChevronDown,
-                        contentDescription = if (expanded) "收起账户列表" else "展开账户列表",
-                        tint = MelodiaColors.TextSecondary,
-                        modifier = Modifier.rotate(arrowRotation)
-                    )
-                }
-            } else {
-                Spacer(modifier = Modifier.width(MelodiaSpacing.sm))
+            MelodiaIconButton(onClick = { expanded = !expanded }) {
+                Icon(
+                    imageVector = MelodiaIcons.ChevronDown,
+                    contentDescription = if (expanded) "收起账户列表" else "展开账户列表",
+                    tint = MelodiaColors.TextSecondary,
+                    modifier = Modifier.rotate(arrowRotation)
+                )
             }
         }
 
         AnimatedVisibility(
-            visible = expanded && hasAccounts,
+            visible = expanded,
             enter = fadeIn(uiTween(ContentSwitchDurationMs, easing = FastOutSlowInEasing)) +
                 expandVertically(uiTween(ContentSwitchDurationMs, easing = FastOutSlowInEasing)),
             exit = fadeOut(uiTween(ContentSwitchDurationMs, easing = FastOutSlowInEasing)) +
@@ -301,7 +293,10 @@ private fun AccountCard(
                     showGuestEntry = showGuestEntry,
                     onSelectAccount = onSelectAccount,
                     onSelectGuest = onSelectGuest,
-                    onAddAccount = onAddAccount
+                    onAddAccount = onAddAccount,
+                    showLocalEntry = true,
+                    isLocalCurrent = isLocalMode,
+                    onSelectLocal = onSelectLocal
                 )
                 Spacer(modifier = Modifier.height(MelodiaSpacing.xs))
             }

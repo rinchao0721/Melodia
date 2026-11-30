@@ -33,7 +33,8 @@ internal fun buildAccountMenuEntries(
     accounts: List<StoredAccount>,
     currentAccountId: AccountId?,
     hasActiveNetease: Boolean,
-    kugouEnabled: Boolean
+    kugouEnabled: Boolean,
+    isLocalMode: Boolean = false
 ): List<AccountMenuEntry> {
     val visible = accounts.filter { it.platform in AccountMenuPlatforms && (kugouEnabled || it.platform != MusicPlatform.KUGOU) }
     val guest = if (!hasActiveNetease) {
@@ -44,7 +45,8 @@ internal fun buildAccountMenuEntries(
                 displayName = "网易云 · 游客",
                 avatarUrl = "",
                 vipLabel = "",
-                isCurrent = currentAccountId == null
+                // 本地模式下 currentAccountId 同样为 null
+                isCurrent = currentAccountId == null && !isLocalMode
             )
         )
     } else {

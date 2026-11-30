@@ -47,6 +47,7 @@ import com.lin0721.linmusic.core.ui.theme.MelodiaSpacing
 fun MultiPlatformAccountSettingsView(viewModel: SettingsViewModel) {
     val allAccounts by viewModel.allAccounts.collectAsStateWithLifecycle()
     val currentAccountId by viewModel.currentAccountId.collectAsStateWithLifecycle()
+    val currentPlatform by viewModel.currentPlatform.collectAsStateWithLifecycle()
     val activeNetease by viewModel.activeNeteaseAccount.collectAsStateWithLifecycle()
     val kugouPlatformEnabled by viewModel.kugouPlatformEnabled.collectAsStateWithLifecycle()
     val kugouClientMode by viewModel.kugouClientMode.collectAsStateWithLifecycle()
@@ -70,6 +71,9 @@ fun MultiPlatformAccountSettingsView(viewModel: SettingsViewModel) {
                     onSelectAccount = switchController::requestAccount,
                     onSelectGuest = switchController::requestGuest,
                     onAddAccount = { showAddAccountPicker = true },
+                    showLocalEntry = true,
+                    isLocalCurrent = currentPlatform == MusicPlatform.LOCAL,
+                    onSelectLocal = switchController::requestLocal,
                     avatarSize = 40.dp,
                     rowPadding = PaddingValues(0.dp),
                     onLogout = { account -> viewModel.logoutPlatformAccount(account.accountId, account.displayName()) }

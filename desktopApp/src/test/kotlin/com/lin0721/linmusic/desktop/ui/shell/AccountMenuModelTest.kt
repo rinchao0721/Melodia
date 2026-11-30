@@ -34,6 +34,18 @@ class AccountMenuModelTest {
     }
 
     @Test
+    fun noEntryIsCurrentInLocalMode() {
+        val entries = buildAccountMenuEntries(
+            listOf(kugou),
+            currentAccountId = null,
+            hasActiveNetease = false,
+            kugouEnabled = true,
+            isLocalMode = true
+        )
+        assertTrue(entries.none { it.isCurrent })
+    }
+
+    @Test
     fun noGuestEntryWithActiveNeteaseAndKugouHiddenWhenDisabled() {
         val entries = buildAccountMenuEntries(listOf(netease, kugou), AccountId.netease(1L), hasActiveNetease = true, kugouEnabled = false)
         assertEquals(listOf(AccountId.netease(1L)), entries.map { it.accountId })
