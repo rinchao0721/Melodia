@@ -83,6 +83,7 @@ private val NETWORK_RETRY_DELAYS_MS = longArrayOf(2000L, 5000L, 10000L)
 
 // 队列拖拽排序的落盘合并窗口，覆盖一次连续拖拽的间隔
 private const val QUEUE_MOVE_SAVE_DEBOUNCE_MS = 400L
+private const val PODCAST_SPEED_SAVE_DEBOUNCE_MS = 400L
 
 // 与已下发增益相差小于该值不再修正
 private const val GAIN_SYNC_EPSILON_DB = 0.05
@@ -164,7 +165,7 @@ class PlayerManager(
     // 当前有效播放倍速（仅播客模式应用记忆倍速，普通音乐固定 1.0x）
     private val _playbackSpeed = MutableStateFlow(PodcastSpeedPolicy.DEFAULT_SPEED)
     override val playbackSpeed: StateFlow<Float> = _playbackSpeed.asStateFlow()
-    private var savedPodcastSpeed: Float = PodcastSpeedPolicy.DEFAULT_SPEED
+    private var speedSaveJob: Job? = null
 
     private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
     private var audioDeviceCallback: AudioDeviceCallback? = null
@@ -393,7 +394,6 @@ class PlayerManager(
                 settingsPreferences.podcastSpeed,
                 playbackQueue.playContext
             ) { storedSpeed, ctx ->
-                savedPodcastSpeed = storedSpeed
                 if (ctx == PlaybackController.CONTEXT_PODCAST) storedSpeed else PodcastSpeedPolicy.DEFAULT_SPEED
             }.distinctUntilChanged().collect { effective ->
                 applyEffectivePlaybackSpeed(effective)
@@ -470,8 +470,12 @@ class PlayerManager(
     override fun setPlaybackSpeed(speed: Float) {
         val normalized = PodcastSpeedPolicy.normalize(speed)
         if (playbackQueue.playContext.value == PlaybackController.CONTEXT_PODCAST) {
-            savedPodcastSpeed = normalized
-            scope.launch { settingsPreferences.savePodcastSpeed(normalized) }
+            // 刻度尺滑动时逐格回调，停下后再落盘
+            speedSaveJob?.cancel()
+            speedSaveJob = scope.launch {
+                delay(PODCAST_SPEED_SAVE_DEBOUNCE_MS)
+                settingsPreferences.savePodcastSpeed(normalized)
+            }
         }
         applyEffectivePlaybackSpeed(normalized)
     }

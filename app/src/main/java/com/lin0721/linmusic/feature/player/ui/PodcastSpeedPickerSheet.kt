@@ -12,7 +12,11 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitVerticalTouchSlopOrCancellation
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
+import androidx.compose.foundation.gestures.verticalDrag
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -33,6 +37,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -54,6 +59,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -164,6 +170,22 @@ fun PodcastSpeedPickerSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                // 无垂直滚动容器，全展开时消费初始向上的垂直拖拽，保留下滑关闭能力
+                .pointerInput(sheetState) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        var interceptUpward = false
+                        val drag = awaitVerticalTouchSlopOrCancellation(down.id) { change, over ->
+                            if (over < 0f && sheetState.targetValue == SheetValue.Expanded) {
+                                interceptUpward = true
+                                change.consume()
+                            }
+                        }
+                        if (drag != null && interceptUpward) {
+                            verticalDrag(drag.id) { it.consume() }
+                        }
+                    }
+                }
                 .navigationBarsPadding()
                 .padding(bottom = MelodiaSpacing.lg),
             horizontalAlignment = Alignment.CenterHorizontally
