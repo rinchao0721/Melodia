@@ -8,6 +8,7 @@ import com.lin0721.linmusic.core.onboarding.OnboardingCoverSource
 import com.lin0721.linmusic.feature.onboarding.OnboardingViewModel
 import java.io.File
 import org.koin.android.ext.koin.androidContext
+import com.lin0721.linmusic.feature.home.ui.DailyStyleViewModel
 import com.lin0721.linmusic.feature.home.ui.HomeViewModel
 import com.lin0721.linmusic.feature.music.ui.MusicViewModel
 import com.lin0721.linmusic.feature.music.ui.StyleDetailViewModel
@@ -78,6 +79,7 @@ val viewModelModule = module {
         )
     }
     viewModelOf(::MusicViewModel)
+    viewModel { DailyStyleViewModel(get(), get(), get(), get()) }
     viewModelOf(::StyleDetailViewModel)
     viewModelOf(::PodcastHomeViewModel)
     viewModelOf(::PodcastSubscribedViewModel)

@@ -188,7 +188,8 @@ fun MelodiaNavHost(
                         onArtistEntityClick = onNavigateToArtistEntity,
                         onAlbumEntityClick = { eid -> onNavigateToPlaylistEntity(eid, true) },
                         onNavigateToProfile = onNavigateToProfile,
-                        onNavigateToPrivateChat = onNavigateToPrivateChat
+                        onNavigateToPrivateChat = onNavigateToPrivateChat,
+                        onDailyStyleClick = { onNavigateToScreen(Screen.DailyStyle) }
                     )
                 }
                 is Screen.Search -> {
@@ -273,6 +274,9 @@ fun MelodiaNavHost(
                         onAlbumClick = { albumId -> onNavigateToPlaylist(albumId, true) },
                         onArtistClick = onNavigateToArtist
                     )
+                }
+                is Screen.DailyStyle -> {
+                    com.lin0721.linmusic.feature.home.ui.DailyStyleScreen(onBack = onBack)
                 }
                 is Screen.Artist -> {
                     com.lin0721.linmusic.feature.artist.ui.ArtistScreen(
