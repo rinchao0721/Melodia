@@ -305,12 +305,7 @@ class DesktopAppState(
         if (pane.libraryMode == LibraryMode.EXPANDED) applyLibraryMode(LibraryMode.DEFAULT)
     }
 
-    fun openDailyRecommend() = record(
-        DesktopRoute.Playlist(
-            com.lin0721.linmusic.desktop.ui.playlist.DAILY_RECOMMEND_ID,
-            com.lin0721.linmusic.desktop.ui.playlist.DAILY_RECOMMEND_NAME
-        )
-    ) {
+    fun openDailyRecommend() = record(DesktopRoute.DailyRecommend) {
         if (pane.libraryMode == LibraryMode.EXPANDED) applyLibraryMode(LibraryMode.DEFAULT)
     }
 

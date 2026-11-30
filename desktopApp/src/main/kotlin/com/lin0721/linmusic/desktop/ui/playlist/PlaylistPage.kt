@@ -13,7 +13,6 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.scrollable
@@ -136,7 +135,6 @@ import com.lin0721.linmusic.core.ui.icons.Queue
 import com.lin0721.linmusic.core.ui.icons.Shuffle
 import com.lin0721.linmusic.core.ui.icons.ArrowDown
 import com.lin0721.linmusic.core.ui.icons.ArrowUp
-import com.lin0721.linmusic.core.ui.icons.ChevronRight
 import com.lin0721.linmusic.core.ui.icons.Checklist
 import com.lin0721.linmusic.core.ui.icons.Delete
 import com.lin0721.linmusic.core.ui.icons.Download
@@ -477,12 +475,7 @@ private fun PlaylistContent(
         onPrepareCollect = viewModel::prepareCollectDialog,
         onSaveCollect = viewModel::savePlaylistCollection,
         onCreateAndAdd = viewModel::createPlaylistAndAddSong,
-        onRemove = removeTrack,
-        onReduceRecommend = if (!isKugou && playlist.id == DAILY_RECOMMEND_ID && navigator.isLoggedIn) {
-            { track -> viewModel.reduceDailyRecommend(track.id) }
-        } else {
-            null
-        }
+        onRemove = removeTrack
     )
 
     val commentsHost = remember(viewModel) { viewModel.asCommentsHost() }
@@ -889,45 +882,14 @@ private fun PlaylistHero(
                     }
                 }
             }
-            Row(
-                modifier = Modifier.padding(top = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Text(
-                    summary,
-                    color = DesktopColors.TextGray,
-                    fontSize = 14.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                if (!isKugou && playlist.id == DAILY_RECOMMEND_ID && navigator.isLoggedIn) {
-                    Row(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(DesktopColors.Surface)
-                            .border(1.dp, DesktopColors.Outline, CircleShape)
-                            .pointerHoverIcon(PointerIcon.Hand)
-                            .clickable(onClick = navigator.openDailyStyle)
-                            .padding(horizontal = 12.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
-                        Text(
-                            "风格",
-                            color = DesktopColors.TextPrimary,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium
-                        )
-                        Icon(
-                            MelodiaIcons.ChevronRight,
-                            contentDescription = "进入日推风格",
-                            tint = DesktopColors.TextGray,
-                            modifier = Modifier.size(14.dp)
-                        )
-                    }
-                }
-            }
+            Text(
+                summary,
+                color = DesktopColors.TextGray,
+                fontSize = 14.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 2.dp)
+            )
         }
     }
 }

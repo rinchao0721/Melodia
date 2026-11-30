@@ -16,7 +16,7 @@ sealed interface DesktopRoute {
     data class PlaylistCategory(val name: String) : DesktopRoute
     data class Artist(val id: Long, val name: String, val entityId: String? = null) : DesktopRoute
     data class Style(val id: Long, val name: String) : DesktopRoute
-    data object DailyStyle : DesktopRoute
+    data object DailyRecommend : DesktopRoute
     data class Radio(val id: Long) : DesktopRoute
     data object PodcastSubscribed : DesktopRoute
     data object PodcastToplist : DesktopRoute

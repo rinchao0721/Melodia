@@ -5,7 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.lifecycle.ViewModel
 import com.lin0721.linmusic.desktop.ui.artist.ArtistPage
 import com.lin0721.linmusic.desktop.ui.cloud.CloudPage
-import com.lin0721.linmusic.desktop.ui.home.DailyStylePage
+import com.lin0721.linmusic.desktop.ui.home.DailyRecommendPage
 import com.lin0721.linmusic.desktop.ui.home.HomePage
 import com.lin0721.linmusic.desktop.ui.home.StyleDetailPage
 import com.lin0721.linmusic.desktop.ui.local.LocalPlaylistPage
@@ -67,9 +67,10 @@ internal fun RouteContent(
             viewModel = frameHost.pageViewModel(entry, factory, toasts = { it.toastEvent }),
             controller = controller
         )
-        DesktopRoute.DailyStyle -> DailyStylePage(
+        DesktopRoute.DailyRecommend -> DailyRecommendPage(
             viewModel = frameHost.pageViewModel(entry, factory, toasts = { it.toastEvent }),
-            controller = controller
+            controller = controller,
+            songActions = deps.songActions
         )
         is DesktopRoute.Playlist -> PlaylistPage(
             playlistId = route.id,

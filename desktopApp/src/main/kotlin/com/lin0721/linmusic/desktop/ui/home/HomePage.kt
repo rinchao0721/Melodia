@@ -101,7 +101,6 @@ import com.lin0721.linmusic.desktop.ui.palette.headerCoverBackground
 import com.lin0721.linmusic.core.player.PlaybackController
 import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.desktop.data.local.LocalLibraryRepository
-import com.lin0721.linmusic.desktop.ui.playlist.DAILY_RECOMMEND_ID
 import com.lin0721.linmusic.desktop.ui.playlist.DAILY_RECOMMEND_NAME
 import com.lin0721.linmusic.feature.playlist.ui.KUGOU_DAILY_RECOMMEND_ID
 import com.lin0721.linmusic.feature.playlist.ui.kugouRankEntityId
@@ -475,7 +474,7 @@ private fun HomeFeed(
                                         if (section.platform == MusicPlatform.KUGOU) {
                                             navigator.openPlaylistEntity(KUGOU_DAILY_RECOMMEND_ID, DAILY_RECOMMEND_NAME, false)
                                         } else {
-                                            onPlaylistClick(DAILY_RECOMMEND_ID, DAILY_RECOMMEND_NAME)
+                                            navigator.openDailyRecommend()
                                         }
                                     },
                                     onPlay = { viewModel.playDailySong() }

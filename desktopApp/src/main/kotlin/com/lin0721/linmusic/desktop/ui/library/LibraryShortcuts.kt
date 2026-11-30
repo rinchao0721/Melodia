@@ -51,7 +51,6 @@ import com.lin0721.linmusic.desktop.ui.components.DesktopMenu
 import com.lin0721.linmusic.desktop.ui.components.DesktopTooltip
 import com.lin0721.linmusic.desktop.ui.components.TooltipSide
 import com.lin0721.linmusic.desktop.ui.navigation.DesktopRoute
-import com.lin0721.linmusic.desktop.ui.playlist.DAILY_RECOMMEND_ID
 import com.lin0721.linmusic.desktop.ui.shell.DesktopAppDependencies
 import com.lin0721.linmusic.desktop.ui.shell.DesktopAppState
 import com.lin0721.linmusic.desktop.ui.theme.DesktopColors
@@ -99,7 +98,8 @@ internal fun activeLibraryShortcuts(
         SimilarRoamingController.CONTEXT_ROAMING -> add(LibraryShortcut.SIMILAR_ROAMING)
     }
     when (currentRoute) {
-        is DesktopRoute.Playlist -> if (currentRoute.id == DAILY_RECOMMEND_ID || currentRoute.entityId == KUGOU_DAILY_RECOMMEND_ID) add(LibraryShortcut.DAILY_RECOMMEND)
+        DesktopRoute.DailyRecommend -> add(LibraryShortcut.DAILY_RECOMMEND)
+        is DesktopRoute.Playlist -> if (currentRoute.entityId == KUGOU_DAILY_RECOMMEND_ID) add(LibraryShortcut.DAILY_RECOMMEND)
         DesktopRoute.Cloud -> add(LibraryShortcut.CLOUD)
         is DesktopRoute.LocalPlaylist -> if (currentRoute.id == LOCAL_ALL_TRACKS_ID) add(LibraryShortcut.LOCAL_MUSIC)
         else -> Unit

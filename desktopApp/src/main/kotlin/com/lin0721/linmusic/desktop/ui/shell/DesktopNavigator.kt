@@ -52,7 +52,7 @@ class DesktopNavigator(
     val openCloud: () -> Unit = {},
     val openLocalPlaylist: (id: Long, name: String) -> Unit = { _, _ -> },
     val openHome: () -> Unit = {},
-    val openDailyStyle: () -> Unit = {},
+    val openDailyRecommend: () -> Unit = {},
     val openCoverPreview: (url: String?, title: String, sourceBounds: CoverPreviewBounds?) -> Unit = { _, _, _ -> }
 ) {
     val hasCloudAccount: Boolean get() = isLoggedIn || (isKugouEnabled && isKugouLoggedIn)

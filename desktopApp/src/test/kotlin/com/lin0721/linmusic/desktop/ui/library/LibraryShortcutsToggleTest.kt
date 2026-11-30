@@ -6,7 +6,6 @@ import com.lin0721.linmusic.desktop.data.LibraryShortcut
 import com.lin0721.linmusic.desktop.data.local.LOCAL_ALL_TRACKS_ID
 import com.lin0721.linmusic.desktop.ui.navigation.BackStack
 import com.lin0721.linmusic.desktop.ui.navigation.DesktopRoute
-import com.lin0721.linmusic.desktop.ui.playlist.DAILY_RECOMMEND_ID
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -110,7 +109,7 @@ class LibraryShortcutsToggleTest {
             setOf(LibraryShortcut.PERSONAL_FM, LibraryShortcut.DAILY_RECOMMEND),
             activeLibraryShortcuts(
                 playContext = PlaybackController.CONTEXT_PERSONAL_FM,
-                currentRoute = DesktopRoute.Playlist(DAILY_RECOMMEND_ID, "每日推荐")
+                currentRoute = DesktopRoute.DailyRecommend
             )
         )
         assertEquals(
