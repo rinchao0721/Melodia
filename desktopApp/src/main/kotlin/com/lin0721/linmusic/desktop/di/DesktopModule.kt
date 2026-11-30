@@ -92,6 +92,7 @@ import com.lin0721.linmusic.desktop.ui.local.LocalMusicActions
 import com.lin0721.linmusic.desktop.ui.settings.DesktopSettingsViewModel
 import com.lin0721.linmusic.desktop.ui.theme.DesktopSkinImageCodec
 import com.lin0721.linmusic.feature.artist.ui.ArtistViewModel
+import com.lin0721.linmusic.feature.home.ui.DailyStyleViewModel
 import com.lin0721.linmusic.feature.home.ui.HomeViewModel
 import com.lin0721.linmusic.feature.library.data.LibraryPreferences
 import com.lin0721.linmusic.feature.library.ui.LibraryViewModel
@@ -462,6 +463,7 @@ val desktopViewModelModule = module {
     }
     singleOf(::MusicViewModel)
     factoryOf(::StyleDetailViewModel)
+    factory { DailyStyleViewModel(get(), get(), get(), get()) }
     singleOf(::PodcastHomeViewModel)
     factoryOf(::PodcastSubscribedViewModel)
     factoryOf(::PodcastCategoryViewModel)
