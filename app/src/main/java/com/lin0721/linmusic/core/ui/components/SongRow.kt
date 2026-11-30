@@ -21,6 +21,7 @@ import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -138,6 +139,7 @@ fun SongRow(
     selectionChecked: Boolean? = null,
     // 列表最大序号的位数，序号列按它留宽，整列才对齐
     indexDigits: Int = 2,
+    bottomSlot: (@Composable ColumnScope.() -> Unit)? = null,
     trailingSlot: @Composable RowScope.() -> Unit = {}
 ) {
     // 平板 Expanded 断点下行高/封面/字号统一加码，结构不变
@@ -289,6 +291,7 @@ fun SongRow(
                     }
                 )
             }
+            bottomSlot?.invoke(this)
         }
 
         if (data.durationText != null) {

@@ -8,8 +8,10 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -26,6 +28,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -106,7 +110,11 @@ internal fun SearchResultsContent(
     onArtistEntityClick: (entityId: String) -> Unit = {}
 ) {
     val motion = LocalUiMotion.current
-    val types = SearchType.entries
+    // 「歌词」放在「单曲」后面，仅网易云平台使用
+    val types = remember {
+        listOf(SearchType.SONG, SearchType.LYRIC) +
+            SearchType.entries.filter { it != SearchType.SONG && it != SearchType.LYRIC }
+    }
     val kugouTypes = KugouSearchType.entries
     Column(modifier = Modifier.fillMaxSize()) {
         if (searchPlatforms.size > 1) {
@@ -414,44 +422,23 @@ private fun SearchResultsList(
                     when (item) {
                         is SearchResultItem.SongItem -> {
                             val track = item.track
-                            val isActive = currentTrackId == track.id.toString()
                             SongRow(
-                                data = SongRowData(
-                                    id = track.id,
-                                    title = track.name,
-                                    artist = track.ar.joinToString(" / ") { it.name },
-                                    coverUrl = track.al.picUrl,
-                                    isVip = track.fee == 1,
-                                    qualitySongId = track.id.takeIf { it > 0L },
-                                    maxBrLevel = track.privilege?.maxBrLevel
-                                ),
-                                isActive = isActive,
+                                data = track.toSearchSongRowData(),
+                                isActive = currentTrackId == track.id.toString(),
                                 isPlaying = isPlaying,
                                 copyable = true,
                                 onClick = { onSongClick(track) },
                                 onArtistClick = { onSongArtistClick(track) },
                                 trailingSlot = {
-                                    if (isLoggedIn && showLikedBadge) {
-                                        val isLiked = track.id in likedSongIds
-                                        CollectToggleButton(
-                                            collected = isLiked,
-                                            onClick = {
-                                                if (isLiked) onLikeClick(track.id) else onQuickLike(track.id)
-                                            },
-                                            modifier = Modifier.size(32.dp)
-                                        )
-                                    }
-                                    MelodiaIconButton(
-                                        onClick = { onOpenMoreOptions(track) },
-                                        modifier = Modifier.size(32.dp).padding(end = MelodiaSpacing.xs)
-                                    ) {
-                                        Icon(
-                                            imageVector = MelodiaIcons.MoreVert,
-                                            contentDescription = "更多操作",
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                    }
+                                    SongTrailingActions(
+                                        track = track,
+                                        isLoggedIn = isLoggedIn,
+                                        showLikedBadge = showLikedBadge,
+                                        isLiked = track.id in likedSongIds,
+                                        onLikeClick = onLikeClick,
+                                        onQuickLike = onQuickLike,
+                                        onOpenMoreOptions = onOpenMoreOptions
+                                    )
                                 }
                             )
                         }
@@ -521,21 +508,43 @@ private fun SearchResultsList(
                         )
                         is SearchResultItem.LyricItem -> {
                             val track = item.track
+                            val matchedLines = remember(item.matchedLyric) { item.matchedLines.take(2) }
+                            val highlightColor = MaterialTheme.colorScheme.primary
                             SongRow(
-                                data = SongRowData(
-                                    id = track.id,
-                                    title = track.name,
-                                    artist = item.matchedLines.firstOrNull() ?: track.ar.joinToString(" / ") { it.name },
-                                    coverUrl = track.al.picUrl,
-                                    isVip = track.fee == 1,
-                                    qualitySongId = track.id.takeIf { it > 0L },
-                                    maxBrLevel = track.privilege?.maxBrLevel
-                                ),
+                                data = track.toSearchSongRowData(),
                                 isActive = currentTrackId == track.id.toString(),
                                 isPlaying = isPlaying,
                                 copyable = true,
                                 onClick = { onSongClick(track) },
-                                onArtistClick = { onSongArtistClick(track) }
+                                onArtistClick = { onSongArtistClick(track) },
+                                bottomSlot = if (matchedLines.isEmpty()) null else {
+                                    {
+                                        Spacer(Modifier.height(MelodiaSpacing.xxs))
+                                        matchedLines.forEach { line ->
+                                            val annotated = remember(line, item.highlightText, highlightColor) {
+                                                highlightMatch(line, item.highlightText, SpanStyle(color = highlightColor))
+                                            }
+                                            Text(
+                                                text = annotated,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                fontSize = 12.sp,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                },
+                                trailingSlot = {
+                                    SongTrailingActions(
+                                        track = track,
+                                        isLoggedIn = isLoggedIn,
+                                        showLikedBadge = showLikedBadge,
+                                        isLiked = track.id in likedSongIds,
+                                        onLikeClick = onLikeClick,
+                                        onQuickLike = onQuickLike,
+                                        onOpenMoreOptions = onOpenMoreOptions
+                                    )
+                                }
                             )
                         }
                     }
@@ -556,5 +565,47 @@ private fun SearchResultsList(
                 }
             }
         }
+    }
+}
+
+private fun Track.toSearchSongRowData(): SongRowData = SongRowData(
+    id = id,
+    title = name,
+    artist = ar.joinToString(" / ") { it.name },
+    coverUrl = al.picUrl,
+    isVip = fee == 1,
+    qualitySongId = id.takeIf { it > 0L },
+    maxBrLevel = privilege?.maxBrLevel
+)
+
+@Composable
+private fun SongTrailingActions(
+    track: Track,
+    isLoggedIn: Boolean,
+    showLikedBadge: Boolean,
+    isLiked: Boolean,
+    onLikeClick: (Long) -> Unit,
+    onQuickLike: (Long) -> Unit,
+    onOpenMoreOptions: (Track) -> Unit
+) {
+    if (isLoggedIn && showLikedBadge) {
+        CollectToggleButton(
+            collected = isLiked,
+            onClick = {
+                if (isLiked) onLikeClick(track.id) else onQuickLike(track.id)
+            },
+            modifier = Modifier.size(32.dp)
+        )
+    }
+    MelodiaIconButton(
+        onClick = { onOpenMoreOptions(track) },
+        modifier = Modifier.size(32.dp).padding(end = MelodiaSpacing.xs)
+    ) {
+        Icon(
+            imageVector = MelodiaIcons.MoreVert,
+            contentDescription = "更多操作",
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(20.dp)
+        )
     }
 }

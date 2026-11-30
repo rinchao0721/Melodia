@@ -209,6 +209,10 @@ fun SearchScreen(
                         history = history,
                         onSubmitKeyword = viewModel::searchWithKeyword,
                         onFillQuery = viewModel::updateQuery,
+                        onPlaySongHit = { track ->
+                            focusManager.clearFocus()
+                            viewModel.playSongHit(track)
+                        },
                         onOpenLinkTarget = { target, cachedTrack ->
                             focusManager.clearFocus()
                             when (target) {
