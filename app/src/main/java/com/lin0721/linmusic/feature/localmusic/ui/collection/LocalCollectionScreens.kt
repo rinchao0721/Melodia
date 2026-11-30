@@ -108,28 +108,6 @@ fun LocalAlbumsScreen(
 }
 
 @Composable
-fun LocalFoldersScreen(
-    navigation: LocalMusicNavigation,
-    viewModel: LocalMusicViewModel = koinViewModel()
-) {
-    val library by viewModel.library.collectAsStateWithLifecycle()
-    CollectionScaffold(title = "文件夹", navigation = navigation, viewModel = viewModel, isEmpty = library.folders.isEmpty()) {
-        LazyColumn(contentPadding = PaddingValues(bottom = LocalBottomOverlayInset.current + MelodiaSpacing.md)) {
-            items(library.folders, key = { it.path }) { folder ->
-                CollectionRow(
-                    coverSourceUri = null,
-                    coverShape = RoundedCornerShape(8.dp),
-                    fallbackIcon = MelodiaIcons.LocalMusic,
-                    title = folder.name,
-                    subtitle = "${folder.tracks.size} 首 · ${folder.path}",
-                    onClick = { navigation.openFolder(folder.path) }
-                )
-            }
-        }
-    }
-}
-
-@Composable
 private fun CollectionScaffold(
     title: String,
     navigation: LocalMusicNavigation,

@@ -28,6 +28,7 @@ fun SecondaryScreenScaffold(
     onBack: () -> Unit,
     actions: @Composable RowScope.() -> Unit = {},
     wideLayout: Boolean = false,
+    showBack: Boolean = true,
     content: @Composable ColumnScope.() -> Unit
 ) {
     Scaffold(
@@ -42,12 +43,14 @@ fun SecondaryScreenScaffold(
                     )
                 },
                 navigationIcon = {
-                    MelodiaIconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = MelodiaIcons.ArrowBack,
-                            contentDescription = "返回",
-                            tint = MelodiaColors.TextPrimary
-                        )
+                    if (showBack) {
+                        MelodiaIconButton(onClick = onBack) {
+                            Icon(
+                                imageVector = MelodiaIcons.ArrowBack,
+                                contentDescription = "返回",
+                                tint = MelodiaColors.TextPrimary
+                            )
+                        }
                     }
                 },
                 actions = actions,

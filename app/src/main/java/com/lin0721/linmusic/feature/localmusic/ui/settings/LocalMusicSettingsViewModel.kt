@@ -7,6 +7,7 @@ import com.lin0721.linmusic.core.log.AppLogger
 import com.lin0721.linmusic.feature.localmusic.data.DEFAULT_MIN_DURATION_SEC
 import com.lin0721.linmusic.feature.localmusic.data.LocalLibraryRepository
 import com.lin0721.linmusic.feature.localmusic.data.LocalMusicSettings
+import com.lin0721.linmusic.feature.localmusic.data.LocalPlaylistRepository
 import com.lin0721.linmusic.feature.localmusic.domain.AuthorizedFolder
 import com.lin0721.linmusic.feature.localmusic.domain.LocalFolder
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -16,6 +17,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -24,6 +26,7 @@ private const val TAG = "LocalMusicSettingsVM"
 
 class LocalMusicSettingsViewModel(
     private val repository: LocalLibraryRepository,
+    private val playlistRepository: LocalPlaylistRepository,
     private val settings: LocalMusicSettings
 ) : ViewModel() {
 
@@ -61,11 +64,22 @@ class LocalMusicSettingsViewModel(
     fun addAuthorizedFolder(treeUri: Uri) {
         viewModelScope.launch {
             _isImporting.value = true
-            runCatching { repository.importFolder(treeUri) }
-                .onSuccess { result ->
-                    _toastEvent.emit(
-                        if (result.addedCount > 0) "已导入 ${result.addedCount} 首歌曲" else "文件夹已授权，没有新的歌曲"
-                    )
+            runCatching {
+                val result = repository.importFolder(treeUri)
+                val (name, existed) = playlistRepository.findOrCreateFolderPlaylist(treeUri.toString()) {
+                    repository.folderDisplayName(treeUri)
+                }
+                Triple(name, result, existed)
+            }
+                .onSuccess { (playlistName, result, existed) ->
+                    val tip = if (existed) {
+                        if (result.addedCount > 0) "已导入 ${result.addedCount} 首歌曲到「$playlistName」"
+                        else "歌单「$playlistName」已存在，没有新的歌曲"
+                    } else {
+                        if (result.addedCount > 0) "已创建「$playlistName」，导入 ${result.addedCount} 首歌曲"
+                        else "文件夹已授权，已创建「$playlistName」"
+                    }
+                    _toastEvent.emit(tip)
                 }
                 .onFailure {
                     AppLogger.e(TAG, "授权文件夹导入失败", it)
@@ -78,7 +92,18 @@ class LocalMusicSettingsViewModel(
 
     fun removeAuthorizedFolder(folder: AuthorizedFolder) {
         viewModelScope.launch {
-            runCatching { repository.removeAuthorizedFolder(folder.treeUri) }
+            runCatching {
+                playlistRepository.playlists.first()
+                    .filter { !it.isSystem && folder.treeUri in it.folderSources }
+                    .forEach { playlist ->
+                        if (playlist.folderSources.size == 1) {
+                            playlistRepository.delete(playlist.id)
+                        } else {
+                            playlistRepository.removeFolderSource(playlist.id, folder.treeUri)
+                        }
+                    }
+                repository.removeAuthorizedFolder(folder.treeUri)
+            }
                 .onSuccess { _toastEvent.emit("已移除 ${folder.name}") }
                 .onFailure {
                     AppLogger.e(TAG, "移除授权文件夹失败", it)

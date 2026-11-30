@@ -25,6 +25,7 @@ import com.lin0721.linmusic.core.ui.components.PlaylistCollectItem
 import com.lin0721.linmusic.core.ui.components.PlaylistCollectState
 import com.lin0721.linmusic.feature.player.data.PlayerRepository
 import com.lin0721.linmusic.feature.localmusic.data.LocalLibraryRepository
+import com.lin0721.linmusic.feature.localmusic.data.LocalMusicSettings
 import com.lin0721.linmusic.feature.localmusic.data.LocalPlaylistRepository
 import com.lin0721.linmusic.feature.localmusic.data.scan.ImportResult
 import com.lin0721.linmusic.feature.localmusic.domain.LocalLibraryIndex
@@ -118,6 +119,7 @@ class LocalMusicViewModel(
     private val syncProfileAfterLoginUseCase: SyncProfileAfterLoginUseCase,
     private val resourceProvider: ResourceProvider,
     private val playbackPreferences: PlaybackPreferences,
+    private val settings: LocalMusicSettings,
     userPreferences: UserPreferences
 ) : ViewModel() {
 
@@ -196,8 +198,7 @@ class LocalMusicViewModel(
     private val _selectedTab = MutableStateFlow(LocalLibraryTab.SONGS)
     val selectedTab: StateFlow<LocalLibraryTab> = _selectedTab.asStateFlow()
 
-    private val _currentFolderPath = MutableStateFlow("")
-    val currentFolderPath: StateFlow<String> = _currentFolderPath.asStateFlow()
+    private var migrationStarted = false
 
     private val _resumePlayback = MutableStateFlow<ResumePlaybackInfo?>(null)
     val resumePlayback: StateFlow<ResumePlaybackInfo?> = _resumePlayback.asStateFlow()
@@ -243,7 +244,26 @@ class LocalMusicViewModel(
 
     // 进程重建会直接恢复到子页，每个本地页都要能触发加载
     fun ensureLoaded() {
+        migrateAuthorizedFoldersToPlaylistsIfNeeded()
         if (observeJob == null) checkPermissionAndLoad()
+    }
+
+    private fun migrateAuthorizedFoldersToPlaylistsIfNeeded() {
+        if (migrationStarted) return
+        migrationStarted = true
+        viewModelScope.launch {
+            runCatching {
+                if (settings.isFolderPlaylistMigrated.first()) return@runCatching
+                repository.listAuthorizedFolders().forEach { folder ->
+                    playlistRepository.findOrCreateFolderPlaylist(folder.treeUri) { folder.name }
+                }
+                settings.markFolderPlaylistMigrated()
+            }.onFailure {
+                // 失败不写标记，下次进入可重试
+                migrationStarted = false
+                AppLogger.e(TAG, "授权文件夹迁移为歌单失败", it)
+            }
+        }
     }
 
     fun load() {
@@ -280,10 +300,6 @@ class LocalMusicViewModel(
 
     fun selectTab(tab: LocalLibraryTab) {
         _selectedTab.value = tab
-    }
-
-    fun openFolderPath(path: String) {
-        _currentFolderPath.value = path
     }
 
     fun shuffleAll() {
@@ -576,15 +592,23 @@ class LocalMusicViewModel(
             _isImporting.value = true
             runCatching {
                 val result = repository.importFolder(treeUri)
-                val folderName = repository.folderDisplayName(treeUri)
-                val id = playlistRepository.create(folderName)
-                playlistRepository.addFolderSource(id, treeUri.toString())
-                folderName to result
-            }.onSuccess { (folderName, result) ->
-                val tip = if (result.addedCount > 0) {
-                    "已创建「$folderName」，导入 ${result.addedCount} 首歌曲"
+                val (name, existed) = playlistRepository.findOrCreateFolderPlaylist(treeUri.toString()) {
+                    repository.folderDisplayName(treeUri)
+                }
+                Triple(name, result, existed)
+            }.onSuccess { (playlistName, result, existed) ->
+                val tip = if (existed) {
+                    if (result.addedCount > 0) {
+                        "已导入 ${result.addedCount} 首歌曲到「$playlistName」"
+                    } else {
+                        "歌单「$playlistName」已存在，无新增歌曲"
+                    }
                 } else {
-                    "已从文件夹创建「$folderName」"
+                    if (result.addedCount > 0) {
+                        "已创建「$playlistName」，导入 ${result.addedCount} 首歌曲"
+                    } else {
+                        "已从文件夹创建「$playlistName」"
+                    }
                 }
                 _toastEvent.emit(tip)
             }.onFailure {
@@ -595,9 +619,45 @@ class LocalMusicViewModel(
         }
     }
 
+    // 没有其他歌单引用的文件夹一并释放授权
+    private suspend fun releaseUnreferencedFolders(playlistId: Long, folderUris: List<String>) {
+        if (folderUris.isEmpty()) return
+        val referenced = playlistRepository.playlists.first()
+            .asSequence()
+            .filter { it.id != playlistId }
+            .flatMap { it.folderSources.asSequence() }
+            .toHashSet()
+        folderUris.distinct()
+            .filter { it !in referenced }
+            .forEach { repository.removeAuthorizedFolder(it) }
+    }
+
+    // 移除指定文件夹来源后将被一并移出曲库的导入歌曲数
+    fun countOrphanImportedTracks(playlistId: Long, folderUris: List<String>): Int {
+        if (folderUris.isEmpty()) return 0
+        val otherSources = playlists.value
+            .asSequence()
+            .filter { it.id != playlistId }
+            .flatMap { it.folderSources.asSequence() }
+            .toHashSet()
+        val orphanPrefixes = folderUris
+            .asSequence()
+            .filter { it !in otherSources }
+            .map { "${it.trimEnd('/')}/document/" }
+            .toList()
+        if (orphanPrefixes.isEmpty()) return 0
+        return library.value.tracks.count { track ->
+            track.source == LocalTrackSource.IMPORTED &&
+                orphanPrefixes.any { prefix -> track.uri.toString().startsWith(prefix) }
+        }
+    }
+
     fun removeFolderSource(playlistId: Long, folderUri: String) {
         viewModelScope.launch {
-            runCatching { playlistRepository.removeFolderSource(playlistId, folderUri) }
+            runCatching {
+                playlistRepository.removeFolderSource(playlistId, folderUri)
+                releaseUnreferencedFolders(playlistId, listOf(folderUri))
+            }
                 .onSuccess { _toastEvent.emit("已移除文件夹来源") }
                 .onFailure {
                     AppLogger.e(TAG, "移除文件夹来源失败", it)
@@ -648,9 +708,15 @@ class LocalMusicViewModel(
 
     fun deletePlaylist(playlist: LocalPlaylist) {
         viewModelScope.launch {
-            runCatching { playlistRepository.delete(playlist.id) }
+            runCatching {
+                playlistRepository.delete(playlist.id)
+                releaseUnreferencedFolders(playlist.id, playlist.folderSources)
+            }
                 .onSuccess { _toastEvent.emit("已删除「${playlist.name}」") }
-                .onFailure { _toastEvent.emit("删除歌单失败") }
+                .onFailure {
+                    AppLogger.e(TAG, "删除本地歌单失败", it)
+                    _toastEvent.emit("删除歌单失败")
+                }
         }
     }
 

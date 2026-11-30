@@ -1081,7 +1081,8 @@ fun MelodiaApp() {
                                             playerSheet.animateTo(true, 0f)
                                         }
                                     },
-                                    onBack = { handleBack() }
+                                    onBack = { handleBack() },
+                                    isLocalPlaylistsRootTab = navigation.activeTab == Screen.LocalPlaylists
                                 )
                             }
                         }

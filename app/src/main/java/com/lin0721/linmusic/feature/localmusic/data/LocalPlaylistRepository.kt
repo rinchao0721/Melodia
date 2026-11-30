@@ -6,6 +6,7 @@ import com.lin0721.linmusic.core.localmusic.db.LocalPlaylistEntity
 import com.lin0721.linmusic.core.localmusic.domain.LocalPlaylist as SharedLocalPlaylist
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 
 data class LocalPlaylistRecord(
     val id: Long,
@@ -74,4 +75,12 @@ class LocalPlaylistRepository(
     suspend fun addFolderSource(id: Long, folderUri: String) = shared.addFolderSource(id, folderUri)
 
     suspend fun removeFolderSource(id: Long, folderUri: String) = shared.removeFolderSource(id, folderUri)
+
+    // 已有歌单绑定该文件夹时直接复用；返回歌单名及是否已存在
+    suspend fun findOrCreateFolderPlaylist(folderUri: String, name: suspend () -> String): Pair<String, Boolean> {
+        playlists.first().firstOrNull { folderUri in it.folderSources }?.let { return it.name to true }
+        val playlistName = name()
+        addFolderSource(create(playlistName), folderUri)
+        return playlistName to false
+    }
 }

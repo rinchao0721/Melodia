@@ -96,6 +96,7 @@ private val PlaylistHeroCoverSize = 132.dp
 @Composable
 fun LocalPlaylistsScreen(
     navigation: LocalMusicNavigation,
+    isRootTab: Boolean = false,
     viewModel: LocalMusicViewModel = koinViewModel()
 ) {
     val playlists by viewModel.playlists.collectAsStateWithLifecycle()
@@ -113,6 +114,7 @@ fun LocalPlaylistsScreen(
     SecondaryScreenScaffold(
         title = "本地歌单",
         onBack = navigation.onBack,
+        showBack = !isRootTab,
         actions = {
             Box {
                 MelodiaIconButton(onClick = { showTopCreateMenu = true }) {
@@ -343,12 +345,20 @@ fun LocalPlaylistScreen(
     }
 
     if (confirmDelete && playlist != null) {
+        val importedCount = remember(playlist.id, playlist.folderSources) {
+            viewModel.countOrphanImportedTracks(playlist.id, playlist.folderSources)
+        }
+        val deleteMessage = if (importedCount > 0) {
+            "确定要删除「${playlist.name}」吗？该歌单导入的 $importedCount 首歌曲会一并移出本地音乐，文件本身不会删除。"
+        } else {
+            "确定要删除「${playlist.name}」吗？歌曲文件不会被删除。"
+        }
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
             containerColor = MaterialTheme.colorScheme.surface,
             shape = MaterialTheme.shapes.medium,
             title = { Text("删除歌单", fontWeight = FontWeight.Bold) },
-            text = { Text("确定要删除「${playlist.name}」吗？歌曲文件不会被删除。") },
+            text = { Text(deleteMessage) },
             confirmButton = {
                 MelodiaTextButton(onClick = {
                     confirmDelete = false
@@ -367,12 +377,20 @@ fun LocalPlaylistScreen(
     if (removeSourceTarget != null && playlist != null) {
         val target = removeSourceTarget!!
         val folderName = remember(target) { viewModel.folderDisplayName(target) }
+        val importedCount = remember(playlist.id, target) {
+            viewModel.countOrphanImportedTracks(playlist.id, listOf(target))
+        }
+        val removeMessage = if (importedCount > 0) {
+            "确定要从「${playlist.name}」移除文件夹来源「$folderName」吗？该歌单导入的 $importedCount 首歌曲会一并移出本地音乐，文件本身不会删除。"
+        } else {
+            "确定要从「${playlist.name}」移除文件夹来源「$folderName」吗？歌曲文件不会被删除。"
+        }
         AlertDialog(
             onDismissRequest = { removeSourceTarget = null },
             containerColor = MaterialTheme.colorScheme.surface,
             shape = MaterialTheme.shapes.medium,
             title = { Text("移除文件夹来源", fontWeight = FontWeight.Bold) },
-            text = { Text("确定要从「${playlist.name}」移除文件夹来源「$folderName」吗？歌曲文件不会被删除。") },
+            text = { Text(removeMessage) },
             confirmButton = {
                 MelodiaTextButton(onClick = {
                     removeSourceTarget = null

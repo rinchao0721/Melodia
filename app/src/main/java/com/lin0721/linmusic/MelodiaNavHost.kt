@@ -34,8 +34,6 @@ import com.lin0721.linmusic.feature.localmusic.ui.collection.LocalAlbumScreen
 import com.lin0721.linmusic.feature.localmusic.ui.collection.LocalAlbumsScreen
 import com.lin0721.linmusic.feature.localmusic.ui.collection.LocalArtistScreen
 import com.lin0721.linmusic.feature.localmusic.ui.collection.LocalArtistsScreen
-import com.lin0721.linmusic.feature.localmusic.ui.collection.LocalFolderScreen
-import com.lin0721.linmusic.feature.localmusic.ui.collection.LocalFoldersScreen
 import com.lin0721.linmusic.feature.localmusic.ui.library.LocalDownloadsScreen
 import com.lin0721.linmusic.feature.localmusic.ui.library.LocalLibraryScreen
 import com.lin0721.linmusic.feature.localmusic.ui.playlist.LocalPlaylistScreen
@@ -74,7 +72,8 @@ fun MelodiaNavHost(
     onNavigateToScreen: (Screen) -> Unit,
     onOpenRecognition: () -> Unit,
     onOpenPlayer: () -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    isLocalPlaylistsRootTab: Boolean = false
 ) {
     val motion = LocalUiMotion.current
     val localMusicNavigation = remember(onBack, onNavigateToScreen, onNavigateToArtist, onNavigateToPlaylist, onLoginScreenVisibilityChanged, onNavigateToPrivateChat) {
@@ -83,10 +82,8 @@ fun MelodiaNavHost(
             openSongs = { onNavigateToScreen(Screen.LocalSongs) },
             openArtists = { onNavigateToScreen(Screen.LocalArtists) },
             openAlbums = { onNavigateToScreen(Screen.LocalAlbums) },
-            openFolders = { onNavigateToScreen(Screen.LocalFolders) },
             openArtist = { onNavigateToScreen(Screen.LocalArtist(it)) },
             openAlbum = { onNavigateToScreen(Screen.LocalAlbum(it)) },
-            openFolder = { onNavigateToScreen(Screen.LocalFolder(it)) },
             openPlaylists = { onNavigateToScreen(Screen.LocalPlaylists) },
             openPlaylist = { onNavigateToScreen(Screen.LocalPlaylist(it)) },
             openSettings = { onNavigateToScreen(Screen.LocalMusicSettings) },
@@ -224,11 +221,9 @@ fun MelodiaNavHost(
                 is Screen.LocalSongs -> LocalSongsScreen(navigation = localMusicNavigation)
                 is Screen.LocalArtists -> LocalArtistsScreen(navigation = localMusicNavigation)
                 is Screen.LocalAlbums -> LocalAlbumsScreen(navigation = localMusicNavigation)
-                is Screen.LocalFolders -> LocalFoldersScreen(navigation = localMusicNavigation)
                 is Screen.LocalArtist -> LocalArtistScreen(name = screen.name, navigation = localMusicNavigation)
                 is Screen.LocalAlbum -> LocalAlbumScreen(albumKey = screen.key, navigation = localMusicNavigation)
-                is Screen.LocalFolder -> LocalFolderScreen(path = screen.path, navigation = localMusicNavigation)
-                is Screen.LocalPlaylists -> LocalPlaylistsScreen(navigation = localMusicNavigation)
+                is Screen.LocalPlaylists -> LocalPlaylistsScreen(navigation = localMusicNavigation, isRootTab = isLocalPlaylistsRootTab)
                 is Screen.LocalPlaylist -> LocalPlaylistScreen(playlistId = screen.id, navigation = localMusicNavigation)
                 is Screen.LocalMusicSettings -> {
                     com.lin0721.linmusic.feature.localmusic.ui.settings.LocalMusicSettingsScreen(onBack = onBack)

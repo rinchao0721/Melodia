@@ -56,7 +56,6 @@ import com.lin0721.linmusic.feature.localmusic.domain.toShared
 import com.lin0721.linmusic.core.ui.components.EmptyState
 import com.lin0721.linmusic.core.ui.components.MelodiaIconButton
 import com.lin0721.linmusic.core.ui.components.SecondaryScreenScaffold
-import com.lin0721.linmusic.core.ui.icons.ArrowBack
 import com.lin0721.linmusic.core.ui.icons.Close
 import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
 import com.lin0721.linmusic.core.ui.icons.MoreVert
@@ -67,7 +66,6 @@ import com.lin0721.linmusic.core.ui.icons.Sort
 import com.lin0721.linmusic.core.ui.theme.MelodiaColors
 import com.lin0721.linmusic.feature.localmusic.domain.LocalAlbum
 import com.lin0721.linmusic.feature.localmusic.domain.LocalArtist
-import com.lin0721.linmusic.feature.localmusic.domain.LocalFolderGroup
 import com.lin0721.linmusic.feature.localmusic.domain.LocalLibraryIndex
 import com.lin0721.linmusic.feature.localmusic.domain.LocalTrack
 import com.lin0721.linmusic.feature.localmusic.ui.LocalLibraryStateGate
@@ -83,6 +81,7 @@ import com.lin0721.linmusic.feature.localmusic.ui.sortTracks
 import org.koin.androidx.compose.koinViewModel
 
 private val ScreenHorizontalPadding = 16.dp
+private val LibraryTabs = listOf(LocalLibraryTab.SONGS, LocalLibraryTab.ALBUMS, LocalLibraryTab.ARTISTS)
 
 @Composable
 fun LocalLibraryScreen(
@@ -93,7 +92,6 @@ fun LocalLibraryScreen(
 ) {
     val library by viewModel.library.collectAsStateWithLifecycle()
     val selectedTab by viewModel.selectedTab.collectAsStateWithLifecycle()
-    val currentFolderPath by viewModel.currentFolderPath.collectAsStateWithLifecycle()
     val resumePlayback by viewModel.resumePlayback.collectAsStateWithLifecycle()
     val playingMediaId by viewModel.playingMediaId.collectAsStateWithLifecycle()
     val isPlaying by viewModel.isPlaying.collectAsStateWithLifecycle()
@@ -105,7 +103,7 @@ fun LocalLibraryScreen(
         if (uris.isNotEmpty()) viewModel.importFiles(uris)
     }
     val importFolderLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { treeUri ->
-        if (treeUri != null) viewModel.importFolder(treeUri)
+        if (treeUri != null) viewModel.createPlaylistFromFolder(treeUri)
     }
 
     val content: @Composable (PaddingValues) -> Unit = { innerPadding ->
@@ -120,8 +118,6 @@ fun LocalLibraryScreen(
                     library = library,
                     selectedTab = selectedTab,
                     onSelectTab = viewModel::selectTab,
-                    currentFolderPath = currentFolderPath,
-                    onOpenFolderPath = viewModel::openFolderPath,
                     searchQuery = searchQuery,
                     onSearchQueryChange = { searchQuery = it },
                     resumePlayback = resumePlayback,
@@ -225,7 +221,7 @@ private fun OverflowActionsButton(
                 }
             )
             DropdownMenuItem(
-                text = { Text("导入文件夹") },
+                text = { Text("导入歌单") },
                 onClick = {
                     onExpandedChange(false)
                     onImportFolder()
@@ -248,8 +244,6 @@ private fun LocalLibraryContent(
     library: LocalLibraryIndex,
     selectedTab: LocalLibraryTab,
     onSelectTab: (LocalLibraryTab) -> Unit,
-    currentFolderPath: String,
-    onOpenFolderPath: (String) -> Unit,
     searchQuery: String,
     onSearchQueryChange: (String) -> Unit,
     resumePlayback: ResumePlaybackInfo?,
@@ -284,7 +278,7 @@ private fun LocalLibraryContent(
                         .padding(horizontal = ScreenHorizontalPadding, vertical = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    LocalLibraryTab.entries.forEach { tab ->
+                    LibraryTabs.forEach { tab ->
                         val selected = selectedTab == tab
                         Surface(
                             color = if (selected) MelodiaColors.Accent else MelodiaColors.Surface,
@@ -376,58 +370,7 @@ private fun LocalLibraryContent(
                             }
                         }
 
-                        LocalLibraryTab.FOLDERS -> {
-                            val folderGroups = library.folders
-                            if (currentFolderPath.isEmpty()) {
-                                item(key = "folders_header") {
-                                    CountOnlyBar("共 ${folderGroups.size} 个文件夹")
-                                }
-                                items(folderGroups, key = { it.path }) { folder ->
-                                    LocalFolderRow(
-                                        folder = folder,
-                                        onClick = { onOpenFolderPath(folder.path) }
-                                    )
-                                }
-                            } else {
-                                val selectedFolder = library.folder(currentFolderPath)
-                                val folderTracks = sortTracks(selectedFolder?.tracks.orEmpty(), state.sortOrder)
-                                item(key = "folder_back") {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clickable { onOpenFolderPath("") }
-                                            .padding(horizontal = ScreenHorizontalPadding, vertical = 12.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Icon(
-                                            imageVector = MelodiaIcons.ArrowBack,
-                                            contentDescription = "返回上级",
-                                            tint = MelodiaColors.TextPrimary,
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                        Spacer(Modifier.width(10.dp))
-                                        Text(
-                                            text = selectedFolder?.name ?: currentFolderPath,
-                                            style = MaterialTheme.typography.titleSmall,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = MelodiaColors.TextPrimary,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                }
-                                items(folderTracks, key = { it.uri }) { track ->
-                                    LocalTrackRow(
-                                        track = track,
-                                        subtitle = "${track.artist} · ${track.album ?: "未知专辑"}",
-                                        playingMediaId = playingMediaId,
-                                        isPlaying = isPlaying,
-                                        onClick = { onPlayTracks(folderTracks, track) },
-                                        onMoreClick = { onOpenTrackMenu(track, folderTracks) }
-                                    )
-                                }
-                            }
-                        }
+                        LocalLibraryTab.FOLDERS -> Unit
                     }
                 }
             }
@@ -676,52 +619,6 @@ private fun LocalArtistRow(
             )
             Text(
                 text = "${artist.tracks.size} 首歌曲 · ${artist.albumCount} 张专辑",
-                style = MaterialTheme.typography.bodySmall,
-                color = MelodiaColors.TextSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-    }
-}
-
-@Composable
-private fun LocalFolderRow(
-    folder: LocalFolderGroup,
-    onClick: () -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = ScreenHorizontalPadding, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(
-            modifier = Modifier
-                .size(44.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .background(MelodiaColors.Surface),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = MelodiaIcons.MusicNote,
-                contentDescription = null,
-                tint = MelodiaColors.Accent,
-                modifier = Modifier.size(22.dp)
-            )
-        }
-        Spacer(Modifier.width(12.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = folder.name,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MelodiaColors.TextPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = "${folder.tracks.size} 首歌曲",
                 style = MaterialTheme.typography.bodySmall,
                 color = MelodiaColors.TextSecondary,
                 maxLines = 1,
