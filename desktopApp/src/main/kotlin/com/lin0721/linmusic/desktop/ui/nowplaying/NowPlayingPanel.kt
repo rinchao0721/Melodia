@@ -425,6 +425,11 @@ private fun PanelTitle(track: NowPlaying, controller: PlaybackController, player
     }
     val navigator = LocalDesktopNavigator.current
     val source by controller.playSource.collectAsState()
+    // 播客队列中插播的普通歌曲，来源仍是电台
+    source?.radioIdOrNull?.let { radioId ->
+        PodcastPanelTitle(radioId, source?.name.orEmpty(), modifier)
+        return
+    }
     val detailState by playerViewModel.songDetailState.collectAsState()
     val album = detailState.songDetail?.takeIf { it.id == track.songId }?.al
     val target = source?.let { TitleTarget(it.kind == PlaySource.Kind.ALBUM, it.id, it.name) }
