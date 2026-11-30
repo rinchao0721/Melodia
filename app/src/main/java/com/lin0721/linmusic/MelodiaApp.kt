@@ -260,7 +260,10 @@ fun MelodiaApp() {
     val playerManager: PlayerManager = koinInject()
     val routingController: RoutingPlaybackController = koinInject()
     val activeTarget by routingController.activeTarget.collectAsStateWithLifecycle()
+    val dlnaCastManager: com.lin0721.linmusic.core.dlna.DlnaCastManager = koinInject()
+    val dlnaTarget by dlnaCastManager.target.collectAsStateWithLifecycle()
     val remoteDeviceName = (activeTarget as? PlaybackTarget.Remote)?.peer?.deviceName
+        ?: (dlnaTarget as? com.lin0721.linmusic.core.dlna.DlnaCastManager.CastTarget.Dlna)?.device?.friendlyName
     var showMiniDeviceSheet by remember { mutableStateOf(false) }
     val lanLinkClient: LanLinkAndroidClient = koinInject()
     val lanLinkEnabled by lanLinkClient.enabled.collectAsStateWithLifecycle()

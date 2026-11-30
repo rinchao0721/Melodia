@@ -1,9 +1,14 @@
 package com.lin0721.linmusic.di
 
+import com.lin0721.linmusic.core.dlna.AndroidDlnaMulticastHook
+import com.lin0721.linmusic.core.dlna.AndroidDlnaStreamOpener
+import com.lin0721.linmusic.core.dlna.DlnaCastManager
 import com.lin0721.linmusic.core.lanlink.LanLinkSyncState
+import com.lin0721.linmusic.core.lanlink.PlaybackTarget
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
 import com.lin0721.linmusic.core.plugin.PluginLyricsSource
 import com.lin0721.linmusic.core.localmusic.LocalMusicApi
 import com.lin0721.linmusic.core.offline.CachedAudioIndex
@@ -87,6 +92,22 @@ val playerModule = module {
         }
     }
     single<PlaybackController> { get<RoutingPlaybackController>() }
+    single {
+        val coordinator = get<LanLinkRemoteCoordinator>()
+        DlnaCastManager(
+            streamOpener = AndroidDlnaStreamOpener(androidContext()),
+            multicastHook = AndroidDlnaMulticastHook(androidContext()),
+            beforeCastStart = {
+                if (coordinator.activeTarget.value is PlaybackTarget.Remote) {
+                    withContext(Dispatchers.Main.immediate) {
+                        coordinator.switchToLocal()
+                    }
+                }
+            }
+        ).also { manager ->
+            get<PlayerManager>().attachDlnaCastManager(manager)
+        }
+    }
     single { LanLinkMediaRouteCoordinator(androidContext(), get(), get(), get()) }
     single { FloatingLyricRequests() }
     single { SleepTimerRequests() }

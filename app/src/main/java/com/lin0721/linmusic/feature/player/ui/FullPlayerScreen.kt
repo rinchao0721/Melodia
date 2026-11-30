@@ -259,7 +259,10 @@ private fun FullPlayerScreenContent(
     val playerManager: PlayerManager = koinInject()
     val routingController: RoutingPlaybackController = koinInject()
     val activeTarget by routingController.activeTarget.collectAsStateWithLifecycle()
+    val dlnaCastManager: com.lin0721.linmusic.core.dlna.DlnaCastManager = koinInject()
+    val dlnaTarget by dlnaCastManager.target.collectAsStateWithLifecycle()
     val remoteDeviceName = (activeTarget as? PlaybackTarget.Remote)?.peer?.deviceName
+        ?: (dlnaTarget as? com.lin0721.linmusic.core.dlna.DlnaCastManager.CastTarget.Dlna)?.device?.friendlyName
     val lyricPositionProvider: () -> Long = {
         // 保留采样状态的读取依赖，让暂停时的手动跳转也触发重绘；
         // 扫色进度使用当前生效控制器（本机或远端）的平滑推进时钟。

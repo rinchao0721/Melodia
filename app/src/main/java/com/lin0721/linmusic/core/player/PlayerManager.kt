@@ -22,6 +22,11 @@ import androidx.media3.exoplayer.ExoPlaybackException
 import java.io.File
 import java.util.Collections
 import kotlin.math.abs
+import com.lin0721.linmusic.core.dlna.DlnaCastEvent
+import com.lin0721.linmusic.core.dlna.DlnaCastManager
+import com.lin0721.linmusic.core.dlna.DlnaCastSession
+import com.lin0721.linmusic.core.dlna.DlnaCastTrack
+import com.lin0721.linmusic.core.dlna.DlnaLoadResult
 import com.lin0721.linmusic.core.download.DownloadPreferences
 import com.lin0721.linmusic.core.download.DownloadRecord
 import com.lin0721.linmusic.core.download.DownloadTrackInfo
@@ -240,6 +245,13 @@ class PlayerManager(
 
     // 直接读时钟仍可能得到离散采样值；用共享绘制时钟逐帧推进，并渐进校正。
     override fun currentPositionNow(): Long {
+        if (isDlnaCasting) {
+            val raw = activeDlnaSession()?.positionMs?.value ?: progress.currentPosition.value
+            return lyricRenderClock.sample(
+                raw, SystemClock.elapsedRealtime(), _isPlaying.value,
+                mediaId = _currentTrack.value?.mediaId
+            )
+        }
         val sample = playbackPositionSource?.invoke()
         val raw = sample?.positionMs
             ?: controllerHolder.currentPositionOrNull
@@ -344,6 +356,130 @@ class PlayerManager(
 
     // 冷启动时队列异步恢复，插播前须等它完成，否则插入的歌会被恢复结果覆盖
     private val queueRestored = CompletableDeferred<Unit>()
+
+    @Volatile private var dlnaCastManager: DlnaCastManager? = null
+    private var dlnaObserveJob: Job? = null
+    private var dlnaSessionJob: Job? = null
+    @Volatile private var lastDlnaDisconnectPosMs: Long? = null
+
+    private val isDlnaCasting: Boolean
+        get() = dlnaCastManager?.target?.value is DlnaCastManager.CastTarget.Dlna
+
+    private fun activeDlnaSession(): DlnaCastSession? =
+        if (isDlnaCasting) dlnaCastManager?.session?.value else null
+
+    fun attachDlnaCastManager(manager: DlnaCastManager) {
+        if (dlnaCastManager === manager) return
+        dlnaCastManager = manager
+        dlnaObserveJob?.cancel()
+        dlnaObserveJob = scope.launch {
+            launch {
+                manager.events.collect { event ->
+                    when (event) {
+                        is DlnaCastEvent.TrackEnded -> handleDlnaTrackEnded()
+                        is DlnaCastEvent.Disconnected -> {
+                            lastDlnaDisconnectPosMs = event.lastPositionMs
+                        }
+                    }
+                }
+            }
+            launch {
+                var prevTarget: DlnaCastManager.CastTarget = manager.target.value
+                manager.target.collect { target ->
+                    when {
+                        target is DlnaCastManager.CastTarget.Dlna &&
+                            (prevTarget !is DlnaCastManager.CastTarget.Dlna ||
+                                (prevTarget as DlnaCastManager.CastTarget.Dlna).device.udn != target.device.udn) -> {
+                            val idx = playbackQueue.currentIndex.value
+                            val item = playbackQueue.currentItem()
+                            val startPos = if (prevTarget is DlnaCastManager.CastTarget.Dlna) {
+                                progress.currentPosition.value
+                            } else {
+                                controllerHolder.currentPositionOrNull ?: progress.currentPosition.value
+                            }.coerceAtLeast(0L)
+                            val shouldPlay = _playWhenReady.value
+                            activePlayJob?.cancel()
+                            autoCrossfadeJob?.cancel()
+                            controllerHolder.stopAndClear()
+                            MelodiaPlaybackService.stopPendingForeground(context)
+                            if (item != null && idx in playbackQueue.items.value.indices) {
+                                fetchUrlAndPlay(idx, startPosition = startPos, playWhenReady = shouldPlay)
+                            }
+                        }
+                        target is DlnaCastManager.CastTarget.None && prevTarget is DlnaCastManager.CastTarget.Dlna -> {
+                            val action = DlnaPlaybackPolicy.onDisconnected(
+                                lastDlnaDisconnectPosMs ?: progress.currentPosition.value
+                            )
+                            lastDlnaDisconnectPosMs = null
+                            _playWhenReady.value = action.playWhenReady
+                            _isPlaying.value = false
+                            val idx = playbackQueue.currentIndex.value
+                            if (playbackQueue.currentItem() != null && idx in playbackQueue.items.value.indices) {
+                                fetchUrlAndPlay(
+                                    idx,
+                                    startPosition = action.resumePositionMs,
+                                    playWhenReady = action.playWhenReady
+                                )
+                            }
+                        }
+                    }
+                    prevTarget = target
+                }
+            }
+            launch {
+                manager.session.collect { session ->
+                    dlnaSessionJob?.cancel()
+                    if (session == null) return@collect
+                    dlnaSessionJob = launch {
+                        launch {
+                            session.isPlaying.collect { playing ->
+                                updatePlaybackStateAndSyncClock(playing)
+                                if (playing) {
+                                    consecutiveErrors = 0
+                                    trackLastPauseElapsedMs?.let { trackPausedAccumMs += SystemClock.elapsedRealtime() - it }
+                                    trackLastPauseElapsedMs = null
+                                } else {
+                                    saveState()
+                                    trackLastPauseElapsedMs = SystemClock.elapsedRealtime()
+                                }
+                            }
+                        }
+                        launch {
+                            session.playWhenReady.collect { ready ->
+                                _playWhenReady.value = ready
+                            }
+                        }
+                        launch {
+                            session.positionMs.collect { pos ->
+                                progress.setPosition(pos)
+                                lyricRenderClock.reset(pos, SystemClock.elapsedRealtime(), session.isPlaying.value)
+                            }
+                        }
+                        launch {
+                            session.durationMs.collect { dur ->
+                                if (dur > 0L) progress.setDuration(dur)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun handleDlnaTrackEnded() {
+        if (!isDlnaCasting || playbackQueue.isEmpty) return
+        when (DlnaPlaybackPolicy.onTrackEnded(playbackQueue.playMode.value)) {
+            DlnaPlaybackPolicy.TrackEndAction.ReplayCurrent -> {
+                val idx = playbackQueue.currentIndex.value
+                if (idx in playbackQueue.items.value.indices) {
+                    fetchUrlAndPlay(idx, startPosition = 0L, playWhenReady = true, autoTransition = true)
+                }
+            }
+            DlnaPlaybackPolicy.TrackEndAction.PlayNext -> {
+                playNextOnEnded()
+            }
+        }
+    }
 
     suspend fun awaitQueueRestored() = queueRestored.await()
 
@@ -492,7 +628,9 @@ class PlayerManager(
     private fun applyEffectivePlaybackSpeed(speed: Float) {
         val normalized = PodcastSpeedPolicy.normalize(speed)
         _playbackSpeed.value = normalized
-        controllerHolder.setPlaybackSpeed(normalized)
+        if (!isDlnaCasting) {
+            controllerHolder.setPlaybackSpeed(normalized)
+        }
     }
 
     // 服务被回收后控制器断开，下发指令前重连拉起新服务
@@ -683,7 +821,23 @@ class PlayerManager(
 
         externalInterruptionResumeController.onExplicitUserPlay()
         val mediaItem = item.toMediaItem(url, playContext)
-        if (controllerHolder.isConnected) {
+        if (isDlnaCasting) {
+            scope.launch {
+                playOnActiveOutput(
+                    mediaItem = mediaItem,
+                    rawUri = url,
+                    item = item,
+                    index = 0,
+                    startPosition = startPosition,
+                    playWhenReady = true,
+                    autoTransition = false,
+                    fadeInMs = 0L,
+                    isLocalOrDownloaded = !url.startsWith("http", ignoreCase = true),
+                    resolvedQuality = null,
+                    maxQualityCap = null
+                )
+            }
+        } else if (controllerHolder.isConnected) {
             controllerHolder.playItem(mediaItem, playbackQueue.playMode.value, startPosition)
         } else {
             scope.launch {
@@ -857,7 +1011,12 @@ class PlayerManager(
         }
         _playWhenReady.value = false
         externalInterruptionResumeController.onExplicitUserPause()
-        controllerHolder.pause()
+        val dlna = activeDlnaSession()
+        if (dlna != null) {
+            scope.launch { dlna.pause() }
+        } else {
+            controllerHolder.pause()
+        }
         saveState()
     }
 
@@ -865,17 +1024,28 @@ class PlayerManager(
         startupAutoPlayGate.markHandled()
         _playWhenReady.value = true
         externalInterruptionResumeController.onExplicitUserPlay()
-        controllerHolder.play()
+        val dlna = activeDlnaSession()
+        if (dlna != null) {
+            scope.launch { dlna.play() }
+        } else {
+            controllerHolder.play()
+        }
     }
 
     override fun seekTo(positionMs: Long) {
-        lyricRenderClock.reset(positionMs, SystemClock.elapsedRealtime(), _isPlaying.value, awaitSeek = true)
-        controllerHolder.seekTo(positionMs)
-        progress.setPosition(positionMs)
-        _seekEvents.tryEmit(positionMs.coerceAtLeast(0L))
+        val target = positionMs.coerceAtLeast(0L)
+        lyricRenderClock.reset(target, SystemClock.elapsedRealtime(), _isPlaying.value, awaitSeek = true)
+        val dlna = activeDlnaSession()
+        if (dlna != null) {
+            scope.launch { dlna.seekTo(target) }
+        } else {
+            controllerHolder.seekTo(target)
+        }
+        progress.setPosition(target)
+        _seekEvents.tryEmit(target)
         val songId = _currentTrack.value?.mediaId?.toLongOrNull() ?: -1L
         if (songId != -1L) {
-            maybeCheckStreamCacheProgress(songId, positionMs, progress.duration.value)
+            maybeCheckStreamCacheProgress(songId, target, progress.duration.value)
         }
         saveState()
     }
@@ -888,7 +1058,7 @@ class PlayerManager(
 
     override fun togglePlayPause() {
         val item = _currentTrack.value ?: return
-        if (!_isPlaying.value && item.localConfiguration == null) {
+        if (!_isPlaying.value && !isDlnaCasting && item.localConfiguration == null) {
             // 重启后队列为空，从恢复的 track 元数据重建 1 项队列
             if (playbackQueue.isEmpty) {
                 val songId = item.mediaId.toLongOrNull() ?: return
@@ -905,7 +1075,7 @@ class PlayerManager(
             fetchUrlAndPlay(indexToPlay, progress.currentPosition.value)
             return
         }
-        if (_isPlaying.value) pause() else resume()
+        if (_isPlaying.value || (isDlnaCasting && _playWhenReady.value)) pause() else resume()
     }
 
     fun saveState() {
@@ -1091,7 +1261,8 @@ class PlayerManager(
         prefetchedSource: PlaybackSourceInfo? = null,
         playWhenReady: Boolean = true,
         autoTransition: Boolean = false,
-        fadeInMs: Long = 0L
+        fadeInMs: Long = 0L,
+        maxQualityCap: UnifiedAudioQuality? = null
     ) {
         val item = playbackQueue.itemAt(index) ?: return
         if (playWhenReady) startupAutoPlayGate.markHandled()
@@ -1134,7 +1305,19 @@ class PlayerManager(
                     ?: item.coverUrl
                 val mediaItem = item.toMediaItem(localUri, playbackQueue.playContext.value, artworkUri)
                 publishPlaybackSource(item, PlaybackSourceKind.LOCAL)
-                controllerHolder.playItem(mediaItem.withPlaybackExtras(autoTransition, startPosition, fadeInMs), playbackQueue.playMode.value, startPosition, playWhenReady)
+                playOnActiveOutput(
+                    mediaItem = mediaItem,
+                    rawUri = localUri,
+                    item = item,
+                    index = index,
+                    startPosition = startPosition,
+                    playWhenReady = playWhenReady,
+                    autoTransition = autoTransition,
+                    fadeInMs = fadeInMs,
+                    isLocalOrDownloaded = true,
+                    resolvedQuality = null,
+                    maxQualityCap = maxQualityCap
+                )
                 return@launch
             }
 
@@ -1154,7 +1337,19 @@ class PlayerManager(
                 if (playWhenReady) showPendingTrack(item)
                 val mediaItem = item.toOfflineCachedMediaItem(cacheKey, playbackQueue.playContext.value)
                 publishPlaybackSource(item, PlaybackSourceKind.CACHE)
-                controllerHolder.playItem(mediaItem.withPlaybackExtras(autoTransition, startPosition, fadeInMs), playbackQueue.playMode.value, startPosition, playWhenReady)
+                playOnActiveOutput(
+                    mediaItem = mediaItem,
+                    rawUri = mediaItem.localConfiguration?.uri?.toString().orEmpty(),
+                    item = item,
+                    index = index,
+                    startPosition = startPosition,
+                    playWhenReady = playWhenReady,
+                    autoTransition = autoTransition,
+                    fadeInMs = fadeInMs,
+                    isLocalOrDownloaded = true,
+                    resolvedQuality = null,
+                    maxQualityCap = maxQualityCap
+                )
                 return@launch
             }
 
@@ -1182,15 +1377,39 @@ class PlayerManager(
                     val mediaItem = item.toMediaItem(localRecord.mediaStoreUri, playbackQueue.playContext.value, artworkUri)
                     pendingSkipFromIndex = null
                     publishPlaybackSource(item, PlaybackSourceKind.LOCAL)
-                    controllerHolder.playItem(mediaItem.withPlaybackExtras(autoTransition, startPosition, fadeInMs), playbackQueue.playMode.value, startPosition, playWhenReady)
+                    playOnActiveOutput(
+                        mediaItem = mediaItem,
+                        rawUri = localRecord.mediaStoreUri,
+                        item = item,
+                        index = index,
+                        startPosition = startPosition,
+                        playWhenReady = playWhenReady,
+                        autoTransition = autoTransition,
+                        fadeInMs = fadeInMs,
+                        isLocalOrDownloaded = true,
+                        resolvedQuality = null,
+                        maxQualityCap = maxQualityCap
+                    )
                     return@launch
                 }
-                if (prefetchedUrl != null) {
+                if (prefetchedUrl != null && maxQualityCap == null) {
                     val mediaItem = item.toMediaItem(prefetchedUrl, playbackQueue.playContext.value)
                     setDeclaredQualityLevel(mediaItem.mediaId, prefetchedLevel)
                     _playbackSource.value = prefetchedSource
                     pendingSkipFromIndex = null
-                    controllerHolder.playItem(mediaItem.withPlaybackExtras(autoTransition, startPosition, fadeInMs), playbackQueue.playMode.value, startPosition, playWhenReady)
+                    playOnActiveOutput(
+                        mediaItem = mediaItem,
+                        rawUri = prefetchedUrl,
+                        item = item,
+                        index = index,
+                        startPosition = startPosition,
+                        playWhenReady = playWhenReady,
+                        autoTransition = autoTransition,
+                        fadeInMs = fadeInMs,
+                        isLocalOrDownloaded = false,
+                        resolvedQuality = UnifiedAudioQuality.fromCode(prefetchedLevel, MusicPlatform.KUGOU),
+                        maxQualityCap = maxQualityCap
+                    )
                     return@launch
                 }
                 if (playWhenReady && !autoTransition && _currentTrack.value?.mediaId?.toLongOrNull() != item.songId) {
@@ -1201,7 +1420,8 @@ class PlayerManager(
                 } else {
                     settingsPreferences.mobileQuality.first()
                 }
-                val preferredQuality = UnifiedAudioQuality.fromNeteaseCode(qualityCode) ?: UnifiedAudioQuality.EXHIGH
+                val configuredQuality = UnifiedAudioQuality.fromNeteaseCode(qualityCode) ?: UnifiedAudioQuality.EXHIGH
+                val preferredQuality = DlnaPlaybackPolicy.applyQualityCap(configuredQuality, maxQualityCap)
                 val officialResult = platformPlaybackRouter.resolvePlayback(
                     item.effectiveTrackId,
                     preferredQuality,
@@ -1214,7 +1434,19 @@ class PlayerManager(
                     rememberTrackGain(item.effectiveTrackId, officialInfo)
                     pendingSkipFromIndex = null
                     publishPlaybackSource(item, PlaybackSourceKind.OFFICIAL)
-                    controllerHolder.playItem(mediaItem.withPlaybackExtras(autoTransition, startPosition, fadeInMs), playbackQueue.playMode.value, startPosition, playWhenReady)
+                    playOnActiveOutput(
+                        mediaItem = mediaItem,
+                        rawUri = officialInfo.url,
+                        item = item,
+                        index = index,
+                        startPosition = startPosition,
+                        playWhenReady = playWhenReady,
+                        autoTransition = autoTransition,
+                        fadeInMs = fadeInMs,
+                        isLocalOrDownloaded = false,
+                        resolvedQuality = UnifiedAudioQuality.fromCode(officialInfo.level, MusicPlatform.KUGOU) ?: preferredQuality,
+                        maxQualityCap = maxQualityCap
+                    )
                     return@launch
                 }
                 val fallbackUrl = item.external?.let { externalResolver.resolve(it) }
@@ -1222,7 +1454,19 @@ class PlayerManager(
                     pendingSkipFromIndex = null
                     val mediaItem = item.toMediaItem(fallbackUrl, playbackQueue.playContext.value)
                     publishPlaybackSource(item, PlaybackSourceKind.COMMUNITY)
-                    controllerHolder.playItem(mediaItem.withPlaybackExtras(autoTransition, startPosition, fadeInMs), playbackQueue.playMode.value, startPosition, playWhenReady)
+                    playOnActiveOutput(
+                        mediaItem = mediaItem,
+                        rawUri = fallbackUrl,
+                        item = item,
+                        index = index,
+                        startPosition = startPosition,
+                        playWhenReady = playWhenReady,
+                        autoTransition = autoTransition,
+                        fadeInMs = fadeInMs,
+                        isLocalOrDownloaded = false,
+                        resolvedQuality = null,
+                        maxQualityCap = maxQualityCap
+                    )
                     return@launch
                 }
                 if (officialInfo != null && officialInfo.url.isNotBlank()) {
@@ -1234,7 +1478,19 @@ class PlayerManager(
                     if (playWhenReady) {
                         Toast.makeText(context, "换源失败，当前仅可试听", Toast.LENGTH_SHORT).show()
                     }
-                    controllerHolder.playItem(mediaItem.withPlaybackExtras(autoTransition, startPosition, fadeInMs), playbackQueue.playMode.value, startPosition, playWhenReady)
+                    playOnActiveOutput(
+                        mediaItem = mediaItem,
+                        rawUri = officialInfo.url,
+                        item = item,
+                        index = index,
+                        startPosition = startPosition,
+                        playWhenReady = playWhenReady,
+                        autoTransition = autoTransition,
+                        fadeInMs = fadeInMs,
+                        isLocalOrDownloaded = false,
+                        resolvedQuality = UnifiedAudioQuality.fromCode(officialInfo.level, MusicPlatform.KUGOU) ?: preferredQuality,
+                        maxQualityCap = maxQualityCap
+                    )
                     return@launch
                 }
                 val throwable = officialResult.exceptionOrNull()
@@ -1257,7 +1513,7 @@ class PlayerManager(
                 if (playWhenReady && !autoTransition && _currentTrack.value?.mediaId?.toLongOrNull() != item.songId) {
                     pauseOutgoingWhilePending()
                 }
-                val url = prefetchedUrl ?: externalResolver.resolve(external)
+                val url = (if (maxQualityCap == null) prefetchedUrl else null) ?: externalResolver.resolve(external)
                 if (url == null) {
                     AppLogger.w(TAG, "外部歌曲解析失败 songId=${item.songId} platform=${external.platform.key}")
                     Toast.makeText(context, externalResolver.explainFailure(external), Toast.LENGTH_SHORT).show()
@@ -1269,7 +1525,19 @@ class PlayerManager(
                 _playbackSource.value = prefetchedSource ?: PlaybackSourceInfo(
                     item.songId.toString(), PlaybackSourceKind.COMMUNITY, item.effectivePlatform
                 )
-                controllerHolder.playItem(mediaItem.withPlaybackExtras(autoTransition, startPosition, fadeInMs), playbackQueue.playMode.value, startPosition, playWhenReady)
+                playOnActiveOutput(
+                    mediaItem = mediaItem,
+                    rawUri = url,
+                    item = item,
+                    index = index,
+                    startPosition = startPosition,
+                    playWhenReady = playWhenReady,
+                    autoTransition = autoTransition,
+                    fadeInMs = fadeInMs,
+                    isLocalOrDownloaded = false,
+                    resolvedQuality = null,
+                    maxQualityCap = maxQualityCap
+                )
                 return@launch
             }
 
@@ -1280,17 +1548,41 @@ class PlayerManager(
                     ?: item.coverUrl
                 val mediaItem = item.toMediaItem(localRecord.mediaStoreUri, playbackQueue.playContext.value, artworkUri)
                 publishPlaybackSource(item, PlaybackSourceKind.LOCAL)
-                controllerHolder.playItem(mediaItem.withPlaybackExtras(autoTransition, startPosition, fadeInMs), playbackQueue.playMode.value, startPosition, playWhenReady)
+                playOnActiveOutput(
+                    mediaItem = mediaItem,
+                    rawUri = localRecord.mediaStoreUri,
+                    item = item,
+                    index = index,
+                    startPosition = startPosition,
+                    playWhenReady = playWhenReady,
+                    autoTransition = autoTransition,
+                    fadeInMs = fadeInMs,
+                    isLocalOrDownloaded = true,
+                    resolvedQuality = null,
+                    maxQualityCap = maxQualityCap
+                )
                 return@launch
             }
 
             // 命中预取缓存时跳过网络请求，最大限度缩短切歌间隙
-            if (prefetchedUrl != null) {
+            if (prefetchedUrl != null && maxQualityCap == null) {
                 val mediaItem = item.toMediaItem(prefetchedUrl, playbackQueue.playContext.value)
                 setDeclaredQualityLevel(mediaItem.mediaId, prefetchedLevel)
                 _playbackSource.value = prefetchedSource
                 pendingSkipFromIndex = null
-                controllerHolder.playItem(mediaItem.withPlaybackExtras(autoTransition, startPosition, fadeInMs), playbackQueue.playMode.value, startPosition, playWhenReady)
+                playOnActiveOutput(
+                    mediaItem = mediaItem,
+                    rawUri = prefetchedUrl,
+                    item = item,
+                    index = index,
+                    startPosition = startPosition,
+                    playWhenReady = playWhenReady,
+                    autoTransition = autoTransition,
+                    fadeInMs = fadeInMs,
+                    isLocalOrDownloaded = false,
+                    resolvedQuality = UnifiedAudioQuality.fromCode(prefetchedLevel, MusicPlatform.NETEASE),
+                    maxQualityCap = maxQualityCap
+                )
                 return@launch
             }
 
@@ -1299,7 +1591,19 @@ class PlayerManager(
                 pauseOutgoingWhilePending()
             }
 
-            repository.getSongPlaybackInfo(item.songId).collect { result ->
+            val qualityOverride = if (maxQualityCap != null) {
+                val configuredCode = if (isWifiConnected()) {
+                    settingsPreferences.wifiQuality.first()
+                } else {
+                    settingsPreferences.mobileQuality.first()
+                }
+                val configured = UnifiedAudioQuality.fromNeteaseCode(configuredCode) ?: UnifiedAudioQuality.EXHIGH
+                DlnaPlaybackPolicy.applyQualityCap(configured, maxQualityCap).neteaseCode
+            } else {
+                null
+            }
+
+            repository.getSongPlaybackInfo(item.songId, qualityOverride = qualityOverride).collect { result ->
                 result.onSuccess { info ->
                     val mediaItem = item.toMediaItem(info.url, playbackQueue.playContext.value)
                     setDeclaredQualityLevel(mediaItem.mediaId, info.level)
@@ -1309,7 +1613,19 @@ class PlayerManager(
                     if (info.trialFallback && playWhenReady) {
                         Toast.makeText(context, "换源失败，当前仅可试听", Toast.LENGTH_SHORT).show()
                     }
-                    controllerHolder.playItem(mediaItem.withPlaybackExtras(autoTransition, startPosition, fadeInMs), playbackQueue.playMode.value, startPosition, playWhenReady)
+                    playOnActiveOutput(
+                        mediaItem = mediaItem,
+                        rawUri = info.url,
+                        item = item,
+                        index = index,
+                        startPosition = startPosition,
+                        playWhenReady = playWhenReady,
+                        autoTransition = autoTransition,
+                        fadeInMs = fadeInMs,
+                        isLocalOrDownloaded = false,
+                        resolvedQuality = UnifiedAudioQuality.fromCode(info.level, MusicPlatform.NETEASE),
+                        maxQualityCap = maxQualityCap
+                    )
                 }.onFailure { throwable ->
                     AppLogger.w(TAG, "获取播放URL失败 songId=${item.songId} index=$index networkRetryAttempt=$networkRetryAttempt", throwable)
                     if (throwable is AppError.NetworkError) {
@@ -1318,6 +1634,82 @@ class PlayerManager(
                         skipToNextOnError(index)
                     }
                 }
+            }
+        }
+    }
+
+    private suspend fun playOnActiveOutput(
+        mediaItem: MediaItem,
+        rawUri: String,
+        item: QueueItem,
+        index: Int,
+        startPosition: Long,
+        playWhenReady: Boolean,
+        autoTransition: Boolean,
+        fadeInMs: Long,
+        isLocalOrDownloaded: Boolean,
+        resolvedQuality: UnifiedAudioQuality?,
+        maxQualityCap: UnifiedAudioQuality?
+    ) {
+        val dlnaSession = activeDlnaSession()
+        if (dlnaSession == null) {
+            controllerHolder.playItem(
+                mediaItem.withPlaybackExtras(autoTransition, startPosition, fadeInMs),
+                playbackQueue.playMode.value,
+                startPosition,
+                playWhenReady
+            )
+            return
+        }
+
+        controllerHolder.stopAndClear()
+        MelodiaPlaybackService.stopPendingForeground(context)
+        setCurrentTrack(mediaItem)
+        progress.resetTo(startPosition, preserveDuration = startPosition > 0L)
+        reportStartPlay(mediaItem)
+
+        val track = DlnaCastTrack(
+            id = item.songId.toString(),
+            source = DlnaPlaybackPolicy.mediaSourceForUri(rawUri),
+            mimeType = null,
+            title = item.title,
+            artist = item.artist,
+            album = item.external?.albumName.orEmpty(),
+            coverUrl = mediaItem.mediaMetadata.artworkUri?.toString()?.takeIf { it.startsWith("http", ignoreCase = true) },
+            durationMs = progress.duration.value.takeIf { it > 0L }
+        )
+        when (val result = dlnaSession.load(track, startPositionMs = startPosition, playWhenReady = playWhenReady)) {
+            is DlnaLoadResult.Success -> {
+                consecutiveErrors = 0
+                _playWhenReady.value = playWhenReady
+                saveState()
+            }
+            is DlnaLoadResult.UnsupportedFormat -> {
+                when (val action = DlnaPlaybackPolicy.onUnsupportedFormat(
+                    isLocalOrDownloaded = isLocalOrDownloaded,
+                    currentCap = maxQualityCap,
+                    resolvedQuality = resolvedQuality,
+                    mimeType = result.mimeType
+                )) {
+                    is DlnaPlaybackPolicy.UnsupportedFormatAction.Downgrade -> {
+                        com.lin0721.linmusic.core.ui.components.ToastManager.showToast(action.toastMessage)
+                        fetchUrlAndPlay(
+                            index = index,
+                            startPosition = startPosition,
+                            playWhenReady = playWhenReady,
+                            autoTransition = autoTransition,
+                            maxQualityCap = action.nextQuality
+                        )
+                    }
+                    is DlnaPlaybackPolicy.UnsupportedFormatAction.Skip -> {
+                        com.lin0721.linmusic.core.ui.components.ToastManager.showToast(action.toastMessage)
+                        skipToNextOnError(index, action.toastMessage)
+                    }
+                }
+            }
+            is DlnaLoadResult.Failed -> {
+                val msg = result.reason.ifBlank { "投屏加载失败" }
+                skipToNextOnError(index, msg)
             }
         }
     }
@@ -1651,7 +2043,7 @@ class PlayerManager(
     }
 
     private fun canAutoCrossfade(): Boolean =
-        crossfadeEnabled && playbackQueue.playMode.value != PlayMode.SINGLE_LOOP && playbackQueue.size > 1
+        !isDlnaCasting && crossfadeEnabled && playbackQueue.playMode.value != PlayMode.SINGLE_LOOP && playbackQueue.size > 1
 
     // 下一首的可解码音频：本地 > 已下载 > 预取到的在线链接
     private suspend fun nextTrackSourceUri(nextItem: QueueItem): String? =
@@ -2141,6 +2533,7 @@ class PlayerManager(
 
     // 镜像 ExoPlayer 真实的 playWhenReady：覆盖手动置位覆盖不到的场景（音频焦点丢失、耳机拔出等系统触发的暂停）
     override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+        if (isDlnaCasting) return
         if (playWhenReady) pausedForPendingPlay = false else if (pausedForPendingPlay) return
         _playWhenReady.value = playWhenReady
     }
@@ -2153,6 +2546,7 @@ class PlayerManager(
     }
 
     override fun onIsPlayingChanged(isPlaying: Boolean) {
+        if (isDlnaCasting) return
         updatePlaybackStateAndSyncClock(isPlaying)
         if (isPlaying) {
             consecutiveErrors = 0
@@ -2178,6 +2572,7 @@ class PlayerManager(
     }
 
     override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+        if (isDlnaCasting) return
         lyricRenderClock.reset(controllerHolder.currentPosition, SystemClock.elapsedRealtime(), _isPlaying.value)
         AppLogger.i(TAG, "切歌: songId=${mediaItem?.mediaId} reason=${transitionReasonName(reason)}")
         reportPlayedTrack()
@@ -2233,6 +2628,7 @@ class PlayerManager(
     }
 
     override fun onPlaybackStateChanged(playbackState: Int) {
+        if (isDlnaCasting) return
         AppLogger.i(TAG, "播放状态变化: ${playbackStateName(playbackState)}")
         if (playbackState == Player.STATE_READY) {
             progress.updateDurationFromController()
@@ -2252,6 +2648,7 @@ class PlayerManager(
     @OptIn(UnstableApi::class)
     override fun onPlayerError(error: PlaybackException) {
         super.onPlayerError(error)
+        if (isDlnaCasting) return
         val currentMediaId = _currentTrack.value?.mediaId
         AppLogger.e(TAG, "播放器报错 errorCode=${error.errorCodeName} songId=$currentMediaId", error)
         if (tryRecoverStreamError(error)) return

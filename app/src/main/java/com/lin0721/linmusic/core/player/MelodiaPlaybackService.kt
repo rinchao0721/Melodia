@@ -163,6 +163,7 @@ class MelodiaPlaybackService : MediaSessionService() {
 
     private val playerManager: PlayerManager by inject()
     private val routingPlaybackController: RoutingPlaybackController by inject()
+    private val dlnaCastManager: com.lin0721.linmusic.core.dlna.DlnaCastManager by inject()
     private val lanLinkClient: LanLinkAndroidClient by inject()
     private val lanLinkMediaRouteCoordinator: LanLinkMediaRouteCoordinator by inject()
     private val settingsPreferences: SettingsPreferences by inject()
@@ -194,6 +195,7 @@ class MelodiaPlaybackService : MediaSessionService() {
     private var player: Player? = null
     private var crossfadePlayer: CrossfadePlayer? = null
     private var remoteSessionPlayer: RemoteSessionPlayer? = null
+    private var dlnaSessionPlayer: DlnaSessionPlayer? = null
     private var usbAudio: UsbAudioDeviceManager? = null
     private var mediaSession: MediaSession? = null
     private var sessionActivityPendingIntent: PendingIntent? = null
@@ -405,6 +407,12 @@ class MelodiaPlaybackService : MediaSessionService() {
             routingControllerIdFlow = lanLinkMediaRouteCoordinator.routingControllerId
         )
         remoteSessionPlayer = remotePlayer
+        val dlnaPlayer = DlnaSessionPlayer(
+            playerManager = playerManager,
+            dlnaCastManager = dlnaCastManager,
+            scope = serviceScope
+        )
+        dlnaSessionPlayer = dlnaPlayer
 
         serviceScope.launch {
             settingsPreferences.playWithOtherApps.collect { playWithOtherApps ->
@@ -434,10 +442,11 @@ class MelodiaPlaybackService : MediaSessionService() {
         val initialKeepalive = runBlocking { settingsPreferences.lanLinkBackgroundKeepalive.first() }
         isLanLinkKeepaliveEnabled = initialKeepalive
         val initialTarget = routingPlaybackController.activeTarget.value
-        val initialPlayer: Player = if (shouldUseRemoteSessionPlayer(initialKeepalive, initialTarget)) {
-            remotePlayer
-        } else {
-            sessionPlayer
+        val initialDlnaTarget = dlnaCastManager.target.value
+        val initialPlayer: Player = when {
+            initialDlnaTarget is com.lin0721.linmusic.core.dlna.DlnaCastManager.CastTarget.Dlna -> dlnaPlayer
+            shouldUseRemoteSessionPlayer(initialKeepalive, initialTarget) -> remotePlayer
+            else -> sessionPlayer
         }
         player = initialPlayer
 
@@ -477,17 +486,24 @@ class MelodiaPlaybackService : MediaSessionService() {
         serviceScope.launch {
             combine(
                 routingPlaybackController.activeTarget,
-                settingsPreferences.lanLinkBackgroundKeepalive.distinctUntilChanged()
-            ) { target, keepalive ->
-                target to keepalive
-            }.collect { (target, keepalive) ->
+                settingsPreferences.lanLinkBackgroundKeepalive.distinctUntilChanged(),
+                dlnaCastManager.target
+            ) { target, keepalive, dlnaTarget ->
+                Triple(target, keepalive, dlnaTarget)
+            }.collect { (target, keepalive, dlnaTarget) ->
                 isLanLinkKeepaliveEnabled = keepalive
-                val nextPlayer: Player = if (shouldUseRemoteSessionPlayer(keepalive, target)) {
-                    sessionPlayer.pause()
-                    isPendingForegroundActive = false
-                    remotePlayer
-                } else {
-                    sessionPlayer
+                val nextPlayer: Player = when {
+                    dlnaTarget is com.lin0721.linmusic.core.dlna.DlnaCastManager.CastTarget.Dlna -> {
+                        sessionPlayer.pause()
+                        isPendingForegroundActive = false
+                        dlnaPlayer
+                    }
+                    shouldUseRemoteSessionPlayer(keepalive, target) -> {
+                        sessionPlayer.pause()
+                        isPendingForegroundActive = false
+                        remotePlayer
+                    }
+                    else -> sessionPlayer
                 }
                 if (mediaSession?.player !== nextPlayer) {
                     player = nextPlayer
@@ -717,6 +733,7 @@ class MelodiaPlaybackService : MediaSessionService() {
 
     private fun isMediaPlaybackForegroundActive(): Boolean {
         if (isPendingForegroundActive) return true
+        if (dlnaCastManager.target.value is com.lin0721.linmusic.core.dlna.DlnaCastManager.CastTarget.Dlna) return true
         val currentPlayer = mediaSession?.player ?: player ?: return false
         return !currentPlayer.currentTimeline.isEmpty &&
             (currentPlayer.isPlaying || currentPlayer.playWhenReady)
@@ -862,6 +879,8 @@ class MelodiaPlaybackService : MediaSessionService() {
         }
         remoteSessionPlayer?.release()
         remoteSessionPlayer = null
+        dlnaSessionPlayer?.release()
+        dlnaSessionPlayer = null
         crossfadePlayer?.release()
         crossfadePlayer = null
         player = null
