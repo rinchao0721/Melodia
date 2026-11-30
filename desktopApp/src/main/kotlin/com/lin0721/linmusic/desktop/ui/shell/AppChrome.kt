@@ -19,6 +19,7 @@ import androidx.compose.ui.window.WindowPlacement
 import androidx.compose.ui.window.WindowScope
 import androidx.compose.ui.window.WindowState
 import com.lin0721.linmusic.core.auth.UserProfile
+import com.lin0721.linmusic.core.dlna.DlnaCastManager
 import com.lin0721.linmusic.core.platform.PlatformCapabilities
 import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.desktop.data.LibraryShortcut
@@ -335,10 +336,15 @@ internal fun AppPlayerBar(
     val connectedPeer by deps.lanLink.connectedDevice.collectAsState()
     val pairedDevices by deps.lanLink.pairedDevices.collectAsState()
     val activeTarget by deps.remoteCoordinator.activeTarget.collectAsState()
+    val dlnaTarget by deps.dlnaCastManager.target.collectAsState()
     val peerForSwitch = connectedPeer?.takeIf { lanLinkEnabled }
     val remoteDeviceName = (activeTarget as? PlaybackTarget.Remote)?.peer?.deviceName
+    val dlnaDeviceName = (dlnaTarget as? DlnaCastManager.CastTarget.Dlna)?.device?.friendlyName
     val isRemote = remoteDeviceName != null
-    val volume = controller.volume.collectAsState().value.takeIf { audioOutput != null || isRemote }
+    val isDlnaCasting = dlnaDeviceName != null
+    val activeCastDeviceName = remoteDeviceName ?: dlnaDeviceName
+    val rawVolume by controller.volume.collectAsState()
+    val volume = rawVolume.takeIf { it >= 0 && (audioOutput != null || isRemote || isDlnaCasting) }
     val lastAudibleVolume by controller.lastAudibleVolume.collectAsState()
     val showDesktopLyric by deps.settingsPreferences.showDesktopLrc.collectAsState(initial = false)
     PlayerBar(
@@ -352,11 +358,8 @@ internal fun AppPlayerBar(
         queueOpen = state.isOverlayOpen(DockOverlay.Queue),
         onToggleQueue = { state.toggleOverlay(DockOverlay.Queue) },
         devicesOpen = state.isOverlayOpen(DockOverlay.Devices),
-        // 占位播放器且无任何已连接或已配对联动设备时没有设备面板入口
-        onToggleDevices = if (audioOutput != null || peerForSwitch != null || pairedDevices.isNotEmpty()) {
-            { state.toggleOverlay(DockOverlay.Devices) }
-        } else null,
-        outputDevice = if (isRemote) null else audioOutput?.let { collectSelectedAudioDevice(it) },
+        onToggleDevices = { state.toggleOverlay(DockOverlay.Devices) },
+        outputDevice = if (activeCastDeviceName != null) null else audioOutput?.let { collectSelectedAudioDevice(it) },
         isFullscreen = fullscreen.isFullscreen,
         onToggleFullscreen = fullscreen::toggle,
         lyricVisible = showDesktopLyric,
@@ -364,7 +367,8 @@ internal fun AppPlayerBar(
         lyricsViewOpen = lyricsView.isOpen,
         onToggleLyricsView = state::toggleLyricsView,
         onEnterMiniPlayer = onEnterMiniPlayer,
-        remoteDeviceName = remoteDeviceName,
+        remoteDeviceName = activeCastDeviceName,
+        isDlnaCasting = isDlnaCasting,
         localLibrary = deps.localMusic.repository
     )
 }

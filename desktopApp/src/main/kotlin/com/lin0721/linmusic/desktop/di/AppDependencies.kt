@@ -64,6 +64,7 @@ fun Koin.desktopAppDependencies(): DesktopAppDependencies {
         onboardingCovers = OnboardingCoverSource.fromRepository(get(), File(DesktopPaths.localCacheDir, "onboarding_covers.json")),
         lanLink = get(),
         remoteCoordinator = get(),
+        dlnaCastManager = get(),
         pageViewModels = object : PageViewModelFactory {
             override fun <T : ViewModel> create(modelClass: KClass<T>): T = koin.get(modelClass)
         }

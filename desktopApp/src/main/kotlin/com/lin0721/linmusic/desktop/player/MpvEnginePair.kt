@@ -166,7 +166,14 @@ internal class MpvEnginePair(
     }
 
     // 从中途起播的录制必然不完整，不应传 record
-    fun load(url: String, startMs: Long, record: RecordRequest? = null, gainDb: Double? = null, fadeInMs: Long = 0L) {
+    fun load(
+        url: String,
+        startMs: Long,
+        record: RecordRequest? = null,
+        gainDb: Double? = null,
+        fadeInMs: Long = 0L,
+        paused: Boolean = false
+    ) {
         reset()
         gainJob?.cancel()
         gainJob = null
@@ -178,7 +185,7 @@ internal class MpvEnginePair(
         installGain(slot, gainDb)
         pendingFadeInMs = fadeInMs.coerceAtLeast(0L)
         slot.engine.setVolume(if (pendingFadeInMs > 0L) 0.0 else userVolume)
-        slot.engine.load(url, startMs, recordPath = record?.path)
+        slot.engine.load(url, startMs, paused = paused, recordPath = record?.path)
     }
 
     private fun installGain(slot: Slot, gainDb: Double?) {

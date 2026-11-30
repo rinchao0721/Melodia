@@ -78,6 +78,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.TextUnit
 import com.lin0721.linmusic.core.player.NowPlaying
+import com.lin0721.linmusic.core.ui.icons.Tv
 import com.lin0721.linmusic.core.player.PersonalFmMode
 import com.lin0721.linmusic.core.player.formatSleepTimerRemaining
 import com.lin0721.linmusic.core.preferences.PlayerButton
@@ -270,6 +271,7 @@ fun PlayerBar(
     onEnterMiniPlayer: () -> Unit,
     modifier: Modifier = Modifier,
     remoteDeviceName: String? = null,
+    isDlnaCasting: Boolean = false,
     localLibrary: LocalLibraryRepository? = null
 ) {
     val nowPlaying by controller.nowPlaying.collectAsState()
@@ -316,6 +318,7 @@ fun PlayerBar(
         onToggleDevices = onToggleDevices,
         outputDevice = outputDevice,
         remoteDeviceName = remoteDeviceName,
+        isDlnaCasting = isDlnaCasting,
         isFullscreen = isFullscreen,
         onToggleFullscreen = onToggleFullscreen,
         lyricVisible = lyricVisible,
@@ -497,6 +500,7 @@ internal class PlayerBarParts(
     val onToggleDevices: (() -> Unit)?,
     val outputDevice: AudioDevice?,
     val remoteDeviceName: String?,
+    val isDlnaCasting: Boolean = false,
     val isFullscreen: Boolean,
     val onToggleFullscreen: () -> Unit,
     val lyricVisible: Boolean,
@@ -966,6 +970,7 @@ internal class PlayerBarParts(
                         OutputDeviceButton(
                             device = outputDevice,
                             remoteDeviceName = remoteDeviceName,
+                            isDlnaCasting = isDlnaCasting,
                             open = devicesOpen,
                             onClick = onToggleDevices,
                             modifier = Modifier.weight(1f, fill = false)
@@ -1166,6 +1171,7 @@ private fun VolumeControl(volume: Int, lastAudible: Int, onVolumeChange: (Int) -
 private fun OutputDeviceButton(
     device: AudioDevice?,
     remoteDeviceName: String?,
+    isDlnaCasting: Boolean = false,
     open: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -1173,6 +1179,7 @@ private fun OutputDeviceButton(
     val motion = LocalUiMotion.current
     val isRemote = remoteDeviceName != null
     val icon = when {
+        isRemote && isDlnaCasting -> MelodiaIcons.Tv
         isRemote -> MelodiaIcons.Phone
         device != null -> device.icon()
         else -> MelodiaIcons.Devices

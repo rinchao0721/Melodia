@@ -15,6 +15,7 @@ import com.lin0721.linmusic.core.auth.SessionMonitor
 import com.lin0721.linmusic.core.kugou.KugouConfig
 import com.lin0721.linmusic.core.deeplink.LinkPreviewResolver
 import com.lin0721.linmusic.core.deeplink.SongLinkRequests
+import com.lin0721.linmusic.core.dlna.DlnaCastManager
 import com.lin0721.linmusic.core.lanlink.LanLinkDesktopHost
 import com.lin0721.linmusic.core.lanlink.LanLinkRemoteCoordinator
 import com.lin0721.linmusic.core.player.data.PlaybackRepository
@@ -103,5 +104,6 @@ class DesktopAppDependencies(
     val onboardingCovers: OnboardingCoverSource,
     val lanLink: LanLinkDesktopHost,
     val remoteCoordinator: LanLinkRemoteCoordinator,
+    val dlnaCastManager: DlnaCastManager,
     val pageViewModels: PageViewModelFactory
 )

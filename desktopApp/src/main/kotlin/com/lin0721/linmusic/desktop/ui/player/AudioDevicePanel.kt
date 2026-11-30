@@ -16,9 +16,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -29,6 +31,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lin0721.linmusic.core.dlna.DlnaCastManager
 import com.lin0721.linmusic.core.lanlink.LanLinkDesktopHost
 import com.lin0721.linmusic.core.lanlink.LanLinkRemoteCoordinator
 import com.lin0721.linmusic.core.lanlink.PlaybackTarget
@@ -43,11 +46,13 @@ import com.lin0721.linmusic.desktop.ui.components.TooltipSide
 import com.lin0721.linmusic.desktop.ui.theme.DesktopColors
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
 import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
 import com.lin0721.linmusic.core.ui.icons.Check
 import com.lin0721.linmusic.core.ui.icons.Computer
 import com.lin0721.linmusic.core.ui.icons.Headphones
 import com.lin0721.linmusic.core.ui.icons.Phone
+import com.lin0721.linmusic.core.ui.icons.Refresh
 import com.lin0721.linmusic.core.ui.icons.Speaker
 import com.lin0721.linmusic.core.ui.icons.Tv
 import com.lin0721.linmusic.core.ui.icons.WifiOff
@@ -55,26 +60,40 @@ import androidx.compose.ui.draw.alpha
 
 private const val REFRESH_INTERVAL_MS = 2_000L
 
-// 右侧栏的统一设备面板：顶部展示当前播放设备，下方列出可切换的联动对端、本机音频输出与离线已配对设备。
+// 右侧栏的统一设备面板：顶部展示当前播放设备，下方列出可切换的联动对端、本机音频输出、离线已配对设备与 DLNA 设备。
 @Composable
 fun AudioDevicePanel(
     control: AudioOutputControl?,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
     lanLink: LanLinkDesktopHost? = null,
-    remoteCoordinator: LanLinkRemoteCoordinator? = null
+    remoteCoordinator: LanLinkRemoteCoordinator? = null,
+    dlnaCastManager: DlnaCastManager? = null
 ) {
+    val scope = rememberCoroutineScope()
     val devices by (control?.audioDevices ?: flowOf(emptyList())).collectAsState(emptyList())
     val currentName by (control?.audioDevice ?: flowOf(AUTO_AUDIO_DEVICE)).collectAsState(AUTO_AUDIO_DEVICE)
     val lanLinkEnabled by (lanLink?.enabled ?: flowOf(false)).collectAsState(false)
     val connectedPeer by (lanLink?.connectedDevice ?: flowOf(null)).collectAsState(null)
     val pairedDevices by (lanLink?.pairedDevices ?: flowOf(emptyList())).collectAsState(emptyList())
     val activeTarget by (remoteCoordinator?.activeTarget ?: flowOf(PlaybackTarget.Local)).collectAsState(PlaybackTarget.Local)
+    val dlnaDevices by (dlnaCastManager?.devices ?: flowOf(emptyList())).collectAsState(emptyList())
+    val dlnaScanning by (dlnaCastManager?.scanning ?: flowOf(false)).collectAsState(false)
+    val dlnaTarget by (dlnaCastManager?.target ?: flowOf(DlnaCastManager.CastTarget.None)).collectAsState(DlnaCastManager.CastTarget.None)
 
     val peerForSwitch = connectedPeer?.takeIf { lanLinkEnabled }
     val activeRemotePeer = (activeTarget as? PlaybackTarget.Remote)?.peer
+    val activeDlnaDevice = (dlnaTarget as? DlnaCastManager.CastTarget.Dlna)?.device
     val isRemote = activeRemotePeer != null
+    val isDlna = activeDlnaDevice != null
     val offlinePaired = pairedDevices.filter { paired -> peerForSwitch == null || paired.deviceId != peerForSwitch.deviceId }
+
+    DisposableEffect(dlnaCastManager) {
+        dlnaCastManager?.startDiscovery(scope)
+        onDispose {
+            dlnaCastManager?.stopDiscovery()
+        }
+    }
 
     LaunchedEffect(control) {
         if (control == null) return@LaunchedEffect
@@ -86,21 +105,23 @@ fun AudioDevicePanel(
 
     val current = devices.firstOrNull { it.name == currentName }
         ?: AudioDevice(currentName, currentName, AudioDeviceKind.SPEAKER)
-    val listedLocalDevices = if (isRemote) devices else devices.filter { it.name != currentName }
+    val listedLocalDevices = if (isRemote || isDlna) devices else devices.filter { it.name != currentName }
+    val listedDlnaDevices = dlnaDevices.filter { it.udn != activeDlnaDevice?.udn }
     val hasOtherDevices = (!isRemote && peerForSwitch != null && remoteCoordinator != null) ||
         (control != null && listedLocalDevices.isNotEmpty()) ||
         (isRemote && control == null && remoteCoordinator != null) ||
+        (isDlna && control == null && dlnaCastManager != null) ||
         offlinePaired.isNotEmpty()
     val scrollState = rememberScrollState()
 
     Column(modifier.fillMaxSize().padding(top = 16.dp)) {
         OverlayPanelHeader(
-            if (peerForSwitch != null || pairedDevices.isNotEmpty()) "连接设备" else "输出设备",
+            if (peerForSwitch != null || pairedDevices.isNotEmpty() || dlnaCastManager != null) "连接设备" else "输出设备",
             "关闭设备面板",
             onClose,
             Modifier.padding(horizontal = 16.dp)
         )
-        if (devices.isEmpty() && peerForSwitch == null && offlinePaired.isEmpty() && activeRemotePeer == null) {
+        if (devices.isEmpty() && peerForSwitch == null && offlinePaired.isEmpty() && activeRemotePeer == null && dlnaCastManager == null) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text("未检测到输出设备", color = DesktopColors.TextGray, fontSize = 14.sp)
             }
@@ -118,6 +139,12 @@ fun AudioDevicePanel(
                             icon = MelodiaIcons.Phone,
                             title = activeRemotePeer.deviceName,
                             subtitle = "正在输出"
+                        )
+                    } else if (activeDlnaDevice != null) {
+                        CurrentTargetCard(
+                            icon = MelodiaIcons.Tv,
+                            title = activeDlnaDevice.friendlyName,
+                            subtitle = "DLNA 投放中"
                         )
                     } else if (control != null && devices.isNotEmpty()) {
                         CurrentDeviceCard(current)
@@ -145,18 +172,29 @@ fun AudioDevicePanel(
                                 onClick = { remoteCoordinator.switchToRemote() }
                             )
                         }
-                        if (isRemote && control == null && remoteCoordinator != null) {
+                        if ((isRemote && control == null && remoteCoordinator != null) ||
+                            (isDlna && control == null && dlnaCastManager != null)
+                        ) {
                             PeerDeviceRow(
                                 icon = MelodiaIcons.Computer,
                                 title = "本机",
                                 subtitle = "切换到本机播放",
                                 enabled = true,
-                                onClick = { remoteCoordinator.switchToLocal() }
+                                onClick = {
+                                    if (isDlna) {
+                                        scope.launch { dlnaCastManager?.stopCasting() }
+                                    } else {
+                                        remoteCoordinator?.switchToLocal()
+                                    }
+                                }
                             )
                         }
                         if (control != null) {
                             listedLocalDevices.forEach { device ->
                                 DeviceRow(device) {
+                                    if (isDlna) {
+                                        scope.launch { dlnaCastManager?.stopCasting() }
+                                    }
                                     if (remoteCoordinator == null || remoteCoordinator.switchToLocal()) {
                                         control.setAudioDevice(device.name)
                                     }
@@ -173,6 +211,74 @@ fun AudioDevicePanel(
                                     remoteCoordinator?.emitMessage("需与该设备连接同一 Wi‑Fi 并开启局域网联动")
                                 }
                             )
+                        }
+                    }
+
+                    if (dlnaCastManager != null) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                "DLNA 设备（测试版）",
+                                color = DesktopColors.TextGray,
+                                fontSize = 12.sp,
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (dlnaScanning) {
+                                Text(
+                                    "扫描中…",
+                                    color = DesktopColors.TextGray,
+                                    fontSize = 11.sp,
+                                    modifier = Modifier.padding(end = 6.dp)
+                                )
+                            }
+                            DesktopTooltip("刷新 DLNA 设备", side = TooltipSide.Left) {
+                                Box(
+                                    Modifier
+                                        .size(24.dp)
+                                        .clip(RoundedCornerShape(4.dp))
+                                        .pointerHoverIcon(PointerIcon.Hand)
+                                        .clickable { dlnaCastManager.refresh() },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        MelodiaIcons.Refresh,
+                                        contentDescription = "刷新 DLNA 设备",
+                                        tint = DesktopColors.TextGray,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        if (listedDlnaDevices.isEmpty() && activeDlnaDevice == null) {
+                            Text(
+                                if (dlnaScanning) {
+                                    "正在搜索局域网内的 DLNA 设备…"
+                                } else {
+                                    "未发现 DLNA 设备，请确认设备与电脑在同一局域网且已开启投屏或 DLNA 功能"
+                                },
+                                color = DesktopColors.TextGray,
+                                fontSize = 12.sp,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
+                        } else {
+                            listedDlnaDevices.forEach { dlnaDevice ->
+                                val subtitle = listOfNotNull(
+                                    dlnaDevice.manufacturer.takeIf { it.isNotBlank() },
+                                    dlnaDevice.modelName.takeIf { it.isNotBlank() }
+                                ).joinToString(" · ").ifEmpty { "DLNA 投屏设备" }
+                                PeerDeviceRow(
+                                    icon = MelodiaIcons.Tv,
+                                    title = dlnaDevice.friendlyName,
+                                    subtitle = subtitle,
+                                    enabled = true,
+                                    onClick = {
+                                        scope.launch { dlnaCastManager.startCasting(dlnaDevice) }
+                                    }
+                                )
+                            }
                         }
                     }
                 }

@@ -1,6 +1,9 @@
 package com.lin0721.linmusic.desktop.di
 
+import com.lin0721.linmusic.core.dlna.DlnaCastManager
 import com.lin0721.linmusic.core.lanlink.LanLinkSyncState
+import com.lin0721.linmusic.core.lanlink.PlaybackTarget
+import com.lin0721.linmusic.core.player.data.PlaybackApi
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
 import com.lin0721.linmusic.core.plugin.PluginLyricsSource
@@ -154,7 +157,9 @@ private fun createPlaybackController(
     recognizer: DownloadRecognizer,
     platformPlaybackRouter: PlatformPlaybackRouter? = null,
     userPreferences: UserPreferences? = null,
-    platformDiscoverRouter: com.lin0721.linmusic.core.platform.repository.PlatformDiscoverRouter? = null
+    platformDiscoverRouter: com.lin0721.linmusic.core.platform.repository.PlatformDiscoverRouter? = null,
+    dlnaCastManager: DlnaCastManager? = null,
+    playbackApi: PlaybackApi? = null
 ): DesktopPlaybackController = try {
     MpvPlaybackController(
         repository, settingsPreferences, playbackPreferences, desktopPreferences,
@@ -172,7 +177,9 @@ private fun createPlaybackController(
         loudnessStoreFile = File(DesktopPaths.dataDir, "loudness_v2.json"),
         platformPlaybackRouter = platformPlaybackRouter,
         userPreferences = userPreferences,
-        platformDiscoverRouter = platformDiscoverRouter
+        platformDiscoverRouter = platformDiscoverRouter,
+        dlnaCastManager = dlnaCastManager,
+        playbackApi = playbackApi
     )
 } catch (e: LinkageError) {
     AppLogger.e(TAG, "libmpv 加载失败，播放不可用", e)
@@ -296,8 +303,21 @@ val desktopPlatformModule = module {
         )
     }
     single<SongDownloader> { get<DesktopSongDownloader>() }
+    single {
+        DlnaCastManager(
+            beforeCastStart = {
+                val coordinator = get<LanLinkRemoteCoordinator>()
+                if (coordinator.activeTarget.value is PlaybackTarget.Remote) {
+                    coordinator.switchToLocal()
+                }
+            }
+        )
+    }
     single<DesktopPlaybackController>(named("local")) {
-        createPlaybackController(get(), get(), get(), get(), get(), get(), get(), get(), get(), getOrNull(), getOrNull(), getOrNull())
+        createPlaybackController(
+            get(), get(), get(), get(), get(), get(), get(), get(), get(),
+            getOrNull(), getOrNull(), getOrNull(), getOrNull<DlnaCastManager>(), getOrNull<PlaybackApi>()
+        )
     }
     single { DesktopVolumeBridge(get(named("local"))) }
     single {
@@ -316,7 +336,8 @@ val desktopPlatformModule = module {
         RoutingDesktopPlaybackController(
             localDesktopController = get(named("local")),
             coordinator = get(),
-            scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+            scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+            dlnaCastManager = getOrNull()
         )
     }
     single<RoutingPlaybackController> { get<RoutingDesktopPlaybackController>() }

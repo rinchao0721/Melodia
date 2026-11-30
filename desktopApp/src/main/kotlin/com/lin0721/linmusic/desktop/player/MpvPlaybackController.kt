@@ -1,6 +1,10 @@
 package com.lin0721.linmusic.desktop.player
 
 import com.lin0721.linmusic.core.auth.UserPreferences
+import com.lin0721.linmusic.core.dlna.DlnaCastEvent
+import com.lin0721.linmusic.core.dlna.DlnaCastManager
+import com.lin0721.linmusic.core.dlna.DlnaCastSession
+import com.lin0721.linmusic.core.dlna.DlnaLoadResult
 import com.lin0721.linmusic.core.log.AppLogger
 import com.lin0721.linmusic.core.model.PlaybackQuality
 import com.lin0721.linmusic.core.platform.KugouTrackMeta
@@ -35,8 +39,11 @@ import com.lin0721.linmusic.core.player.SleepTimer
 import com.lin0721.linmusic.core.player.StartupAutoPlayGate
 import com.lin0721.linmusic.core.player.StartupAutoPlayPolicy
 import com.lin0721.linmusic.core.player.TrackLoudnessMeter
+import com.lin0721.linmusic.core.player.data.PlaybackApi
 import com.lin0721.linmusic.core.player.data.PlaybackRepository
 import com.lin0721.linmusic.core.player.data.SongPlaybackInfo
+import com.lin0721.linmusic.core.player.data.SongUrlRequest
+import com.lin0721.linmusic.core.player.data.isTrialAudio
 import com.lin0721.linmusic.core.preferences.SettingsPreferences
 import com.lin0721.linmusic.desktop.data.CacheLimits
 import com.lin0721.linmusic.desktop.data.DesktopCacheManager
@@ -49,6 +56,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -119,7 +127,9 @@ class MpvPlaybackController(
     // 跨平台播放路由（可选，酷狗官方直链/响度/历史接入）
     private val platformPlaybackRouter: PlatformPlaybackRouter? = null,
     private val userPreferences: UserPreferences? = null,
-    private val platformDiscoverRouter: PlatformDiscoverRouter? = null
+    private val platformDiscoverRouter: PlatformDiscoverRouter? = null,
+    private val dlnaCastManager: DlnaCastManager? = null,
+    private val playbackApi: PlaybackApi? = null
 ) : DesktopPlaybackController, MpvEngine.Listener {
 
     private val playbackQueue = PlaybackQueue()
@@ -247,6 +257,14 @@ class MpvPlaybackController(
     // 独占输出设置；独占失败后引擎本次运行改用共享，重新打开开关或下次启动再试
     @Volatile private var exclusiveEnabled = false
 
+    // DLNA 投放状态：非空时出声与控制路由到远端渲染会话，本机 mpv 停止解码
+    @Volatile private var activeDlnaSession: DlnaCastSession? = null
+    private var dlnaSessionJobs: Job? = null
+    private var dlnaFirewallJob: Job? = null
+    private var dlnaHasStartedPlaying = false
+    private var dlnaFirewallHintShown = false
+    private var dlnaDisconnectedHandled = false
+
     // 必须最后创建：mpv 事件线程一启动就可能回调，此前所有状态字段须已初始化
     private val engine = MpvEnginePair(this, scope, engineOptions, onRecordingFinished = ::commitRecording)
 
@@ -284,6 +302,17 @@ class MpvPlaybackController(
                     loudnessJob?.cancel()
                     cancelLoudnessPrediction()
                     engine.setTrackGain(null)
+                }
+            }
+        }
+        dlnaCastManager?.let { manager ->
+            scope.launch {
+                var previousSession: DlnaCastSession? = null
+                manager.session.collect { newSession ->
+                    if (newSession === previousSession) return@collect
+                    val oldSession = previousSession
+                    previousSession = newSession
+                    onDlnaSessionChanged(oldSession, newSession)
                 }
             }
         }
@@ -626,6 +655,13 @@ class MpvPlaybackController(
     }
 
     override fun pause() {
+        val dlna = activeDlnaSession
+        if (dlna != null) {
+            _playWhenReady.value = false
+            scope.launch { dlna.pause() }
+            saveState()
+            return
+        }
         _playWhenReady.value = false
         engine.setPaused(true)
         saveState()
@@ -634,6 +670,12 @@ class MpvPlaybackController(
     override fun resume() {
         startupAutoPlayGate.markHandled()
         if (_nowPlaying.value == null) return
+        val dlna = activeDlnaSession
+        if (dlna != null) {
+            _playWhenReady.value = true
+            scope.launch { dlna.play() }
+            return
+        }
         val current = playbackQueue.currentItem()
         // 恢复出的曲目尚未载入，按记录的进度取地址起播
         if (current != null && loadedSongId != current.songId) {
@@ -651,6 +693,12 @@ class MpvPlaybackController(
     override fun seekTo(positionMs: Long) {
         val target = positionMs.coerceAtLeast(0L)
         _currentPosition.value = target
+        val dlna = activeDlnaSession
+        if (dlna != null) {
+            scope.launch { dlna.seekTo(target) }
+            saveState()
+            return
+        }
         if (loadedSongId != null) engine.seekTo(target)
         saveState()
     }
@@ -782,6 +830,8 @@ class MpvPlaybackController(
     override fun release() {
         restoreQualityJob?.cancel()
         playJob?.cancel()
+        dlnaSessionJobs?.cancel()
+        dlnaFirewallJob?.cancel()
         sleepTimer.cancel()
         roaming.cancel()
         personalFm.cancel()
@@ -944,7 +994,7 @@ class MpvPlaybackController(
     // 漫游/FM续接与定期存档，只在实际发声时推进
     private suspend fun onTick() {
         if (!_isPlaying.value) return
-        val songId = loadedSongId ?: return
+        val songId = loadedSongId ?: (if (activeDlnaSession != null) playbackQueue.currentItem()?.songId else null) ?: return
         val dur = _duration.value
         val isKugouCurrent = playbackQueue.currentItem()?.effectivePlatform == MusicPlatform.KUGOU
         if (dur > 0L && (isOnlineSong(songId) || isKugouCurrent)) {
@@ -967,7 +1017,8 @@ class MpvPlaybackController(
         startMs: Long = 0L,
         knownUrl: String? = null,
         knownDeclaredLevel: String? = null,
-        fadeInMs: Long = 0L
+        fadeInMs: Long = 0L,
+        playWhenReady: Boolean = true
     ) {
         val item = playbackQueue.itemAt(index) ?: return
         startupAutoPlayGate.markHandled()
@@ -977,14 +1028,14 @@ class MpvPlaybackController(
         playJob?.cancel()
         finishReporting()
         // 取播放地址在弱网下可能很久才返回，界面已切到新歌，旧歌不能继续出声；换音质重载同一首不打断
-        if (loadedSongId != item.songId) engine.setPaused(true)
+        if (activeDlnaSession == null && loadedSongId != item.songId) engine.setPaused(true)
         playbackQueue.setCurrentIndex(index)
         loadedSongId = null
         loadedTrackId = null
         clearQuality()
         _currentPosition.value = startMs
         _duration.value = 0L
-        _playWhenReady.value = true
+        _playWhenReady.value = playWhenReady
         _isPlaying.value = false
         _nowPlaying.value = NowPlaying(
             mediaId = item.songId.toString(),
@@ -994,6 +1045,11 @@ class MpvPlaybackController(
         )
         saveQueueState()
         playJob = scope.launch {
+            val dlna = activeDlnaSession
+            if (dlna != null) {
+                castItemToSession(dlna, item, startMs, playWhenReady, knownUrl, knownDeclaredLevel)
+                return@launch
+            }
             val playback = knownUrl?.let { Playback(it, null, knownDeclaredLevel) } ?: resolvePlayback(item).getOrElse { error ->
                 AppLogger.w(TAG, "取播放地址失败 songId=${item.songId}", error)
                 val failMsg = if (item.external != null || item.effectivePlatform == MusicPlatform.KUGOU) {
@@ -1004,20 +1060,256 @@ class MpvPlaybackController(
                 handleFailure(failMsg)
                 return@launch
             }
-            val mediaId = item.songId.toString()
-            currentDeclaredLevel = playback.declaredLevel?.takeIf { it.isNotBlank() }
-            currentAudioInfo = null
-            // 流参数就绪前先发布接口声明档位
-            publishQuality(mediaId, null)
-            val gainDb = resolveGainDb(item.effectiveTrackId, item.songId, playback.url)
-            loadedSongId = item.songId
-            loadedTrackId = item.effectiveTrackId
-            loadedUrl = playback.url
-            // 从中途起播录不出完整文件
-            engine.load(playback.url, startMs, record = playback.record.takeIf { startMs == 0L }, gainDb = gainDb, fadeInMs = fadeInMs)
-            beginReporting(item)
-            prefetchRoaming(item.songId)
-            saveState()
+            loadToLocalEngine(item, playback, startMs, fadeInMs, paused = !playWhenReady)
+        }
+    }
+
+    private suspend fun loadToLocalEngine(
+        item: QueueItem,
+        playback: Playback,
+        startMs: Long,
+        fadeInMs: Long,
+        paused: Boolean
+    ) {
+        val mediaId = item.songId.toString()
+        currentDeclaredLevel = playback.declaredLevel?.takeIf { it.isNotBlank() }
+        currentAudioInfo = null
+        // 流参数就绪前先发布接口声明档位
+        publishQuality(mediaId, null)
+        val gainDb = resolveGainDb(item.effectiveTrackId, item.songId, playback.url)
+        loadedSongId = item.songId
+        loadedTrackId = item.effectiveTrackId
+        loadedUrl = playback.url
+        // 从中途起播录不出完整文件
+        engine.load(
+            playback.url,
+            startMs,
+            record = playback.record.takeIf { startMs == 0L },
+            gainDb = gainDb,
+            fadeInMs = fadeInMs,
+            paused = paused
+        )
+        beginReporting(item)
+        prefetchRoaming(item.songId)
+        saveState()
+    }
+
+    private fun onDlnaSessionChanged(oldSession: DlnaCastSession?, newSession: DlnaCastSession?) {
+        dlnaSessionJobs?.cancel()
+        dlnaSessionJobs = null
+        dlnaFirewallJob?.cancel()
+        dlnaFirewallJob = null
+        activeDlnaSession = newSession
+
+        if (newSession != null) {
+            dlnaDisconnectedHandled = false
+            dlnaFirewallHintShown = false
+            dlnaHasStartedPlaying = false
+            abortCrossfadePlan()
+            restoreQualityJob?.cancel()
+            playJob?.cancel()
+            finishReporting()
+
+            val currentItem = playbackQueue.currentItem()
+            val startPos = _currentPosition.value.coerceAtLeast(0L)
+            val shouldPlay = _playWhenReady.value
+
+            engine.stop()
+            loadedSongId = null
+            loadedTrackId = null
+            loadedUrl = null
+
+            val jobs = SupervisorJob(scope.coroutineContext[Job])
+            val sessionScope = CoroutineScope(scope.coroutineContext + jobs)
+            dlnaSessionJobs = jobs
+
+            sessionScope.launch {
+                newSession.isPlaying.collect { playing ->
+                    if (activeDlnaSession === newSession) {
+                        _isPlaying.value = playing
+                        if (playing) {
+                            dlnaHasStartedPlaying = true
+                            startClock()
+                        } else {
+                            pauseClock()
+                        }
+                    }
+                }
+            }
+            sessionScope.launch {
+                newSession.playWhenReady.collect { ready ->
+                    if (activeDlnaSession === newSession) {
+                        _playWhenReady.value = ready
+                    }
+                }
+            }
+            sessionScope.launch {
+                newSession.positionMs.collect { pos ->
+                    if (activeDlnaSession === newSession) {
+                        if (pos > 0L) dlnaHasStartedPlaying = true
+                        _currentPosition.value = pos
+                    }
+                }
+            }
+            sessionScope.launch {
+                newSession.durationMs.collect { dur ->
+                    if (activeDlnaSession === newSession && dur > 0L) {
+                        _duration.value = dur
+                    }
+                }
+            }
+            sessionScope.launch {
+                newSession.events.collect { event ->
+                    when (event) {
+                        DlnaCastEvent.TrackEnded -> {
+                            nextIndex(fromUser = false)?.let { playIndex(it) } ?: run { _isPlaying.value = false }
+                        }
+                        is DlnaCastEvent.Disconnected -> {
+                            dlnaDisconnectedHandled = true
+                            // 管理器稍后才把 session 置空，先摘掉，否则回本机的 playIndex 会把曲目再推给已断开的设备
+                            if (activeDlnaSession === newSession) activeDlnaSession = null
+                            dlnaFirewallJob?.cancel()
+                            handleReturnToLocalFromDlna(event.lastPositionMs)
+                        }
+                    }
+                }
+            }
+
+            if (currentItem != null) {
+                playJob = scope.launch {
+                    castItemToSession(newSession, currentItem, startPos, shouldPlay)
+                }
+            }
+        } else if (oldSession != null) {
+            if (!dlnaDisconnectedHandled) {
+                handleReturnToLocalFromDlna(oldSession.positionMs.value.coerceAtLeast(0L))
+            }
+            dlnaDisconnectedHandled = false
+        }
+    }
+
+    private fun handleReturnToLocalFromDlna(lastPositionMs: Long) {
+        val safePos = lastPositionMs.coerceAtLeast(0L)
+        playJob?.cancel()
+        finishReporting()
+        _playWhenReady.value = false
+        _isPlaying.value = false
+        pauseClock()
+        _currentPosition.value = safePos
+        loadedSongId = null
+        loadedTrackId = null
+        loadedUrl = null
+        val index = playbackQueue.currentIndex.value
+        if (playbackQueue.itemAt(index) != null) {
+            playIndex(index, startMs = safePos, playWhenReady = false)
+        }
+    }
+
+    private suspend fun castItemToSession(
+        session: DlnaCastSession,
+        item: QueueItem,
+        startMs: Long,
+        playWhenReady: Boolean,
+        knownUrl: String? = null,
+        knownDeclaredLevel: String? = null
+    ) {
+        var currentPlayback = knownUrl?.let { Playback(it, null, knownDeclaredLevel) }
+            ?: resolvePlayback(item).getOrElse { error ->
+                AppLogger.w(TAG, "DLNA 取播放地址失败 songId=${item.songId}", error)
+                val failMsg = if (item.external != null || item.effectivePlatform == MusicPlatform.KUGOU) {
+                    error.message?.takeIf { it.isNotBlank() } ?: "《${item.title}》暂无可用播放源"
+                } else {
+                    "《${item.title}》暂无版权或需要会员"
+                }
+                handleFailure(failMsg)
+                return
+            }
+
+        var currentLevelAttempt = currentPlayback.declaredLevel
+        var downgradedToLevel: String? = null
+        val durationHint = _duration.value.takeIf { it > 0L }
+
+        for (attempt in 0 until 3) {
+            if (activeDlnaSession !== session) return
+            val track = DlnaQualityFallback.buildCastTrack(item, currentPlayback.url, durationHint)
+            when (val result = session.load(track, startPositionMs = startMs, playWhenReady = playWhenReady)) {
+                DlnaLoadResult.Success -> {
+                    if (activeDlnaSession !== session) return
+                    if (downgradedToLevel != null) {
+                        _messages.tryEmit("设备不支持该格式，已切换为 ${DlnaQualityFallback.displayName(downgradedToLevel)} 音质")
+                    }
+                    currentDeclaredLevel = currentPlayback.declaredLevel?.takeIf { it.isNotBlank() }
+                    currentAudioInfo = null
+                    publishQuality(item.songId.toString(), null)
+                    beginReporting(item)
+                    prefetchRoaming(item.songId)
+                    saveState()
+                    if (playWhenReady) {
+                        scheduleDlnaFirewallCheck(session, item.songId, startMs)
+                    }
+                    return
+                }
+                is DlnaLoadResult.UnsupportedFormat -> {
+                    if (DlnaQualityFallback.isLocalOnlyTrack(item)) {
+                        _messages.tryEmit("设备不支持该格式，已跳过")
+                        skipToNextAfterDlnaFailure()
+                        return
+                    }
+                    val nextLevel = DlnaQualityFallback.nextDowngradeLevel(currentLevelAttempt, result.mimeType)
+                    if (nextLevel == null) {
+                        _messages.tryEmit("设备不支持该格式，已跳过")
+                        skipToNextAfterDlnaFailure()
+                        return
+                    }
+                    val downgraded = resolvePlayback(item, maxQualityLevel = nextLevel).getOrNull()
+                    if (downgraded == null) {
+                        _messages.tryEmit("设备不支持该格式，已跳过")
+                        skipToNextAfterDlnaFailure()
+                        return
+                    }
+                    currentPlayback = downgraded
+                    currentLevelAttempt = nextLevel
+                    downgradedToLevel = nextLevel
+                }
+                is DlnaLoadResult.Failed -> {
+                    if (activeDlnaSession !== session) return
+                    handleFailure("《${item.title}》投放失败：${result.reason}")
+                    return
+                }
+            }
+        }
+        _messages.tryEmit("设备不支持该格式，已跳过")
+        skipToNextAfterDlnaFailure()
+    }
+
+    private fun skipToNextAfterDlnaFailure() {
+        consecutiveFailures++
+        if (consecutiveFailures >= MAX_CONSECUTIVE_FAILURES || playbackQueue.size <= 1) {
+            _messages.tryEmit("连续多首无法播放，已停止")
+            consecutiveFailures = 0
+            _playWhenReady.value = false
+            _isPlaying.value = false
+            clearQuality()
+            return
+        }
+        nextIndex(fromUser = true)?.let { playIndex(it) }
+    }
+
+    private fun scheduleDlnaFirewallCheck(session: DlnaCastSession, songId: Long, startMs: Long) {
+        dlnaFirewallJob?.cancel()
+        if (dlnaFirewallHintShown) return
+        dlnaFirewallJob = scope.launch {
+            delay(8_000L)
+            if (activeDlnaSession === session &&
+                !dlnaHasStartedPlaying &&
+                !dlnaFirewallHintShown &&
+                _playWhenReady.value &&
+                playbackQueue.currentItem()?.songId == songId &&
+                session.positionMs.value <= startMs
+            ) {
+                dlnaFirewallHintShown = true
+                _messages.tryEmit("电视未能读取音频，请在 Windows 防火墙中允许 Melodia 访问专用网络")
+            }
         }
     }
 
@@ -1087,11 +1379,16 @@ class MpvPlaybackController(
     }
 
     // 队列项自带直链时直接使用；酷狗优先官方路由并支持换源/试听回退；其余外部平台经换源解析；否则按网易云歌曲 id 解析
-    private suspend fun resolvePlayback(item: QueueItem): Result<Playback> {
-        item.localUri?.takeIf { it.isNotBlank() }?.let { return Result.success(Playback(it, null)) }
+    private suspend fun resolvePlayback(item: QueueItem, maxQualityLevel: String? = null): Result<Playback> {
+        if (maxQualityLevel == null) {
+            item.localUri?.takeIf { it.isNotBlank() }?.let { return Result.success(Playback(it, null)) }
+        }
         if (item.effectivePlatform == MusicPlatform.KUGOU && platformPlaybackRouter != null) {
-            localAudioOf(item)?.let { return Result.success(Playback(it, null)) }
-            val preferredQuality = UnifiedAudioQuality.fromNeteaseCode(settingsPreferences.wifiQuality.first())
+            if (maxQualityLevel == null) {
+                localAudioOf(item)?.let { return Result.success(Playback(it, null)) }
+            }
+            val rawQuality = maxQualityLevel ?: settingsPreferences.wifiQuality.first()
+            val preferredQuality = UnifiedAudioQuality.fromNeteaseCode(rawQuality)
                 ?: UnifiedAudioQuality.EXHIGH
             val meta = buildPlaybackTrackMeta(item)
             val officialResult = platformPlaybackRouter.resolvePlayback(item.effectiveTrackId, preferredQuality, meta)
@@ -1113,23 +1410,43 @@ class MpvPlaybackController(
                 ?: IllegalStateException(item.external?.let { externalResolver?.explainFailure(it) } ?: "当前平台暂无可用播放源")
             return Result.failure(cause)
         }
-        val external = item.external ?: return resolveNeteasePlayback(item)
+        val external = item.external ?: return resolveNeteasePlayback(item, maxQualityLevel)
         val resolver = externalResolver ?: return Result.failure(IllegalStateException("当前平台暂无可用换源插件"))
         val url = resolver.resolve(external) ?: return Result.failure(IllegalStateException(resolver.explainFailure(external)))
         return Result.success(Playback(url, null))
     }
 
-    // 已下载 > 缓存命中 > 联网（同时录制缓存）；联网失败退回任意音质缓存
-    private suspend fun resolveNeteasePlayback(item: QueueItem): Result<Playback> {
+    // 已下载 > 缓存命中 > 联网（同时录制缓存）；联网失败退回任意音质缓存；降级重试时跳过本地缓存直取指定档位
+    private suspend fun resolveNeteasePlayback(item: QueueItem, maxQualityLevel: String? = null): Result<Playback> {
         val songId = item.songId
-        val offline = lookupOfflineNetease(item)
-        offline.path?.let { return Result.success(Playback(it, null)) }
+        val api = playbackApi
+        if (maxQualityLevel != null && api != null) {
+            val cappedResult = runCatching {
+                val resp = api.getSongUrl(SongUrlRequest(ids = "[$songId]", level = maxQualityLevel))
+                val urlItem = resp.data.firstOrNull()
+                if (resp.isSuccess && urlItem != null && !urlItem.url.isNullOrBlank() && !urlItem.isTrialAudio) {
+                    Playback(urlItem.url!!, null, declaredLevel = urlItem.level?.takeIf { it.isNotBlank() } ?: maxQualityLevel)
+                } else {
+                    null
+                }
+            }.getOrNull()
+            if (cappedResult != null) return Result.success(cappedResult)
+        }
+        if (maxQualityLevel == null) {
+            val offline = lookupOfflineNetease(item)
+            offline.path?.let { return Result.success(Playback(it, null)) }
+        }
+        val offline = if (maxQualityLevel == null) lookupOfflineNetease(item) else OfflineNeteaseMatch(null, maxQualityLevel)
         val level = offline.preferredLevel ?: settingsPreferences.wifiQuality.first()
         return repository.getSongPlaybackInfo(songId).first().fold(
             onSuccess = { info ->
                 // 网易返回的有效响度优先于自测，覆盖已缓存的值
                 if (loudnessEnabled) info.loudness?.let { loudnessMeter.remember(songId, it, LoudnessSource.NETEASE) }
-                val record = audioCache?.let { RecordRequest(songId, it.tempFile(songId, level).absolutePath) }
+                val record = if (maxQualityLevel == null) {
+                    audioCache?.let { RecordRequest(songId, it.tempFile(songId, level).absolutePath) }
+                } else {
+                    null
+                }
                 Result.success(Playback(info.url, record, declaredLevel = info.level))
             },
             onFailure = { error ->
@@ -1151,6 +1468,7 @@ class MpvPlaybackController(
     }
 
     private fun maybePrepareCrossfade(songId: Long) {
+        if (activeDlnaSession != null) return
         if (!crossfadeEnabled || exclusiveEnabled || !_playWhenReady.value || crossfadePlan != null) return
         if (crossfadePrepareJob?.isActive == true || engine.isFading || crossfadeAttemptedSongId == songId) return
         val duration = _duration.value

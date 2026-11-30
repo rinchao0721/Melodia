@@ -35,6 +35,7 @@ import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.lin0721.linmusic.core.dlna.DlnaCastManager
 import com.lin0721.linmusic.core.lanlink.LanLinkDesktopHost
 import com.lin0721.linmusic.core.lanlink.LanLinkRemoteCoordinator
 import com.lin0721.linmusic.core.player.PlaybackController
@@ -155,7 +156,8 @@ fun NowPlayingDock(
     onResize: (delta: Dp) -> Unit,
     onResizeEnd: () -> Unit,
     lanLink: LanLinkDesktopHost? = null,
-    remoteCoordinator: LanLinkRemoteCoordinator? = null
+    remoteCoordinator: LanLinkRemoteCoordinator? = null,
+    dlnaCastManager: DlnaCastManager? = null
 ) {
     val hoverSource = remember { MutableInteractionSource() }
     val hovered by hoverSource.collectIsHoveredAsState()
@@ -232,14 +234,15 @@ fun NowPlayingDock(
                     OverlayLayer(visible = open && overlay == DockOverlay.Queue) { modifier ->
                         PlayQueuePanel(controller = controller, playerViewModel = playerViewModel, songActions = songActions, onClose = onCloseOverlay, modifier = modifier)
                     }
-                    if (audioOutput != null || peerForSwitch != null || pairedDevices.isNotEmpty()) {
+                    if (audioOutput != null || peerForSwitch != null || pairedDevices.isNotEmpty() || dlnaCastManager != null) {
                         OverlayLayer(visible = open && overlay == DockOverlay.Devices) { modifier ->
                             AudioDevicePanel(
                                 control = audioOutput,
                                 onClose = onCloseOverlay,
                                 modifier = modifier,
                                 lanLink = lanLink,
-                                remoteCoordinator = remoteCoordinator
+                                remoteCoordinator = remoteCoordinator,
+                                dlnaCastManager = dlnaCastManager
                             )
                         }
                     }
@@ -292,7 +295,8 @@ fun FloatingDockPanel(
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
     lanLink: LanLinkDesktopHost? = null,
-    remoteCoordinator: LanLinkRemoteCoordinator? = null
+    remoteCoordinator: LanLinkRemoteCoordinator? = null,
+    dlnaCastManager: DlnaCastManager? = null
 ) {
     val shape = RoundedCornerShape(DesktopDimens.PaneRadius)
     val playerCommentsHost = remember(playerViewModel) { playerViewModel.asCommentsHost() }
@@ -305,12 +309,13 @@ fun FloatingDockPanel(
             DockOverlay.Comments -> CommentsPanel(host = playerCommentsHost, onClose = onClose)
             DockOverlay.PlaylistComments -> playlistComments?.let { CommentsPanel(host = it, onClose = onClose) }
             DockOverlay.Queue -> PlayQueuePanel(controller = controller, playerViewModel = playerViewModel, songActions = songActions, onClose = onClose)
-            DockOverlay.Devices -> if (audioOutput != null || peerForSwitch != null || pairedDevices.isNotEmpty()) {
+            DockOverlay.Devices -> if (audioOutput != null || peerForSwitch != null || pairedDevices.isNotEmpty() || dlnaCastManager != null) {
                 AudioDevicePanel(
                     control = audioOutput,
                     onClose = onClose,
                     lanLink = lanLink,
-                    remoteCoordinator = remoteCoordinator
+                    remoteCoordinator = remoteCoordinator,
+                    dlnaCastManager = dlnaCastManager
                 )
             }
             DockOverlay.Downloads -> DownloadsPanel(downloader = downloader, onClose = onClose)

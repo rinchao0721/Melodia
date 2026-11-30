@@ -162,7 +162,8 @@ internal fun Workspace(
                     onResize = { delta -> pane.dragDock(delta, measure.dockMax, dockOpen, state::closeDockByDrag) },
                     onResizeEnd = pane::endDockDrag,
                     lanLink = deps.lanLink,
-                    remoteCoordinator = deps.remoteCoordinator
+                    remoteCoordinator = deps.remoteCoordinator,
+                    dlnaCastManager = deps.dlnaCastManager
                 )
             }
         }
@@ -191,7 +192,8 @@ internal fun Workspace(
                     .width(pane.dockWidthPref.coerceIn(DesktopDimens.NowPlayingMinWidth, DesktopDimens.NowPlayingMaxWidth))
                     .fillMaxHeight(),
                 lanLink = deps.lanLink,
-                remoteCoordinator = deps.remoteCoordinator
+                remoteCoordinator = deps.remoteCoordinator,
+                dlnaCastManager = deps.dlnaCastManager
             )
         }
     }
