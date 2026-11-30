@@ -2,6 +2,7 @@ package com.lin0721.linmusic.core.player.data
 
 import com.lin0721.linmusic.core.auth.UserPreferences
 import com.lin0721.linmusic.core.contentfilter.ContentFilter
+import com.lin0721.linmusic.core.dislike.DislikeCache
 import com.lin0721.linmusic.core.log.AppLogger
 import com.lin0721.linmusic.core.network.NetworkStateProvider
 import com.lin0721.linmusic.core.model.Track
@@ -19,6 +20,7 @@ import com.lin0721.linmusic.core.player.domain.LyricLine
 import com.lin0721.linmusic.core.player.domain.LyricParser
 import com.lin0721.linmusic.core.preferences.SettingsPreferences
 import com.lin0721.linmusic.core.userplaylist.UserPlaylistRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -32,6 +34,7 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
 private const val TAG = "PlaybackRepositoryImpl"
+private const val MAX_FM_FILTER_RETRIES = 3
 
 class PlaybackRepositoryImpl(
     private val apiService: PlaybackApi,
@@ -41,7 +44,8 @@ class PlaybackRepositoryImpl(
     private val playbackPreferences: PlaybackPreferences,
     private val contentFilter: ContentFilter,
     private val networkStateProvider: NetworkStateProvider,
-    private val json: Json
+    private val json: Json,
+    private val dislikeCache: DislikeCache? = null
 ) : PlaybackRepository {
 
     override fun getSongPlaybackInfo(songId: Long): Flow<Result<SongPlaybackInfo>> = apiFlow(
@@ -219,22 +223,47 @@ class PlaybackRepositoryImpl(
         isSuccess = { response -> response.isSuccess && response.data.any { it.songInfo != null } },
         code = { it.code },
         transform = { response ->
-            contentFilter.filterBlockedArtists(response.data.mapNotNull { it.songInfo }) { it.ar.map { a -> a.id } }
+            val blockedFiltered = contentFilter.filterBlockedArtists(response.data.mapNotNull { it.songInfo }) { it.ar.map { a -> a.id } }
+            dislikeCache?.filterDisliked(
+                blockedFiltered,
+                songId = { it.id },
+                artistIds = { it.ar.map { a -> a.id } }
+            ) ?: blockedFiltered
         }
     )
 
-    override fun getPersonalFmSongs(mode: PersonalFmMode): Flow<Result<List<Track>>> = apiFlow(
-        request = {
-            apiService.getPersonalFmSongs(
-                PersonalFmRequest(mode = mode.mode, subMode = mode.subMode)
-            )
-        },
-        isSuccess = { it.isSuccess },
-        code = { it.code },
-        transform = { response ->
-            contentFilter.filterBlockedArtists(response.data) { song -> song.ar.map { it.id } }
+    override fun getPersonalFmSongs(mode: PersonalFmMode): Flow<Result<List<Track>>> = flow {
+        val request = PersonalFmRequest(mode = mode.mode, subMode = mode.subMode)
+        var attempt = 0
+        while (true) {
+            try {
+                val response = apiService.getPersonalFmSongs(request)
+                if (!response.isSuccess) {
+                    emit(Result.failure(AppError.BizError(response.code, null)))
+                    return@flow
+                }
+                val raw = response.data
+                val blockedFiltered = contentFilter.filterBlockedArtists(raw) { song -> song.ar.map { it.id } }
+                val filtered = dislikeCache?.filterDisliked(
+                    blockedFiltered,
+                    songId = { it.id },
+                    artistIds = { song -> song.ar.map { it.id } }
+                ) ?: blockedFiltered
+                // 若接口有返回但全被过滤，最多重试有限次拉取下一批，避免死循环
+                if (filtered.isNotEmpty() || raw.isEmpty() || attempt >= MAX_FM_FILTER_RETRIES) {
+                    emit(Result.success(filtered))
+                    return@flow
+                }
+                attempt++
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                AppLogger.e(TAG, "getPersonalFmSongs 请求异常", e)
+                emit(Result.failure(mapToAppError(e)))
+                return@flow
+            }
         }
-    )
+    }
 
     override fun trashFmSong(songId: Long, playedSeconds: Long): Flow<Result<Unit>> = apiFlow(
         request = {

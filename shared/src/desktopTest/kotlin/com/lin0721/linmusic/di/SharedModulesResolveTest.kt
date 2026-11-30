@@ -109,6 +109,7 @@ class SharedModulesResolveTest {
                 SongQualityCache::class, MessageRepositoryImpl::class, PrivateUnreadMonitor::class,
                 com.lin0721.linmusic.core.deeplink.LinkPreviewResolver::class,
                 com.lin0721.linmusic.core.deeplink.SongLinkRequests::class,
+                com.lin0721.linmusic.core.dislike.DislikeCache::class,
                 com.lin0721.linmusic.core.kugou.KugouConfig::class,
                 com.lin0721.linmusic.core.kugou.KugouDeviceStore::class,
                 com.lin0721.linmusic.core.kugou.KugouGatewayClient::class,

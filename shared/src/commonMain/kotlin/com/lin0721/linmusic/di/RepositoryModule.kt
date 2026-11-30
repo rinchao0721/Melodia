@@ -11,6 +11,7 @@ import com.lin0721.linmusic.core.auth.SyncProfileAfterLoginUseCase
 import com.lin0721.linmusic.core.cache.OfflineFallback
 import com.lin0721.linmusic.core.deeplink.LinkPreviewResolver
 import com.lin0721.linmusic.core.deeplink.SongLinkRequests
+import com.lin0721.linmusic.core.dislike.DislikeCache
 import com.lin0721.linmusic.core.offline.OfflinePlayability
 import com.lin0721.linmusic.core.player.data.PlaybackApi
 import com.lin0721.linmusic.core.preferences.SettingsPreferences
@@ -103,6 +104,14 @@ val repositoryModule = module {
     singleOf(::AuthRepositoryImpl) { bind<AuthRepository>() }
 
     // 首页数据仓储（feature/home）
+    single(createdAtStart = true) {
+        DislikeCache(
+            homeApi = get(),
+            userPreferences = get(),
+            onlineStateProvider = getOrNull(),
+            scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        )
+    }
     singleOf(::HomeRepositoryImpl) { bind<HomeRepository>() }
     singleOf(::MusicRepositoryImpl) { bind<MusicRepository>() }
     // 曲风封面地址缓存（偏好与全部曲风共用），随进程存活

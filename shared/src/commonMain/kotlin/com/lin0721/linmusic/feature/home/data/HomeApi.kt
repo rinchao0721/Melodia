@@ -4,8 +4,19 @@ import com.lin0721.linmusic.core.model.Album
 import com.lin0721.linmusic.core.model.Artist
 import com.lin0721.linmusic.core.model.EmptyBody
 import com.lin0721.linmusic.core.model.SongPrivilege
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.descriptors.SerialDescriptor
+import kotlinx.serialization.encoding.Decoder
+import kotlinx.serialization.encoding.Encoder
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonDecoder
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.longOrNull
 import retrofit2.http.Body
 import retrofit2.http.POST
 
@@ -54,6 +65,30 @@ interface HomeApi {
     suspend fun getToplistDetail(
         @Body body: EmptyBody = EmptyBody()
     ): ToplistDetailResponse
+
+    // 获取每日推荐风格配置列表（需登录）
+    @POST("/xeapi/homepage/daily/song/config/get")
+    suspend fun getDailySongCategoryConfig(
+        @Body body: EmptyBody = EmptyBody()
+    ): DailySongCategoryConfigResponse
+
+    // 获取每日推荐风格歌曲列表（需登录）
+    @POST("/xeapi/homepage/category/daily/song/list")
+    suspend fun getCategoryDailySongs(
+        @Body body: EmptyBody = EmptyBody()
+    ): CategoryDailySongsResponse
+
+    // 保存每日推荐风格标签选择（需登录）
+    @POST("/xeapi/homepage/daily/song/tag/save")
+    suspend fun saveDailySongTags(
+        @Body body: DailySongTagSaveRequest
+    ): DailySongTagSaveResponse
+
+    // 获取用户「不感兴趣」列表（歌曲/歌手/播客 id，需登录）
+    @POST("/xeapi/music/dislike/get")
+    suspend fun getDislikeList(
+        @Body body: EmptyBody = EmptyBody()
+    ): DislikeListResponse
 }
 
 // ==================== 个性化推荐 ====================
@@ -181,4 +216,110 @@ data class ToplistDto(
 data class ToplistTrackDto(
     val first: String = "",  // 歌名
     val second: String = "" // 歌手
+)
+
+// ======================= 日推风格 DTO =======================
+
+@Serializable
+data class DailySongCategoryConfigResponse(
+    val code: Int = 0,
+    val data: DailySongCategoryConfigData? = null
+) {
+    val isSuccess: Boolean get() = code == 200
+}
+
+@Serializable
+data class DailySongCategoryConfigData(
+    val categorys: List<DailySongCategoryDto> = emptyList()
+)
+
+@Serializable
+data class DailySongCategoryDto(
+    val categoryId: Long = 0,
+    val categoryName: String = "",
+    val tagVOList: List<DailySongTagDto> = emptyList()
+)
+
+@Serializable
+data class DailySongTagDto(
+    val categoryId: Long = 0,
+    val tagId: Long = 0,
+    val tagName: String = ""
+)
+
+@Serializable
+data class CategoryDailySongsResponse(
+    val code: Int = 0,
+    val data: CategoryDailySongsData? = null
+) {
+    val isSuccess: Boolean get() = code == 200
+}
+
+@Serializable
+data class CategoryDailySongsData(
+    val videoUrl: String? = null,
+    val tags: DailySongCategoryDto? = null,
+    val dailySongs: List<DailySong> = emptyList(),
+    val alg: String? = null,
+    val demote: Boolean = false
+)
+
+@Serializable
+data class DailySongTagSaveRequest(
+    // JSON 字符串：{"tagIds":[..],"categoryId":n}
+    val tags: String
+)
+
+@Serializable
+data class DailySongTagSelectionPayload(
+    val tagIds: List<Long>,
+    val categoryId: Long
+)
+
+@Serializable
+data class DailySongTagSaveResponse(
+    val code: Int = 0
+) {
+    val isSuccess: Boolean get() = code == 200
+}
+
+// ======================= 不感兴趣列表 DTO =======================
+
+// 兼容服务端返回数值或字符串数字 ID
+object FlexibleLongListSerializer : KSerializer<List<Long>> {
+    private val delegate = ListSerializer(JsonElement.serializer())
+    override val descriptor: SerialDescriptor = delegate.descriptor
+
+    override fun serialize(encoder: Encoder, value: List<Long>) {
+        encoder.encodeSerializableValue(ListSerializer(Long.serializer()), value)
+    }
+
+    override fun deserialize(decoder: Decoder): List<Long> {
+        val jsonDecoder = decoder as? JsonDecoder ?: return emptyList()
+        val array = jsonDecoder.decodeJsonElement() as? JsonArray ?: return emptyList()
+        return array.mapNotNull { item ->
+            (item as? JsonPrimitive)?.let { prim ->
+                prim.longOrNull ?: prim.content.trim().toLongOrNull()
+            }
+        }
+    }
+}
+
+@Serializable
+data class DislikeListResponse(
+    val code: Int = 0,
+    val data: DislikeListData? = null
+) {
+    val isSuccess: Boolean get() = code == 200
+}
+
+@Serializable
+data class DislikeListData(
+    @Serializable(with = FlexibleLongListSerializer::class)
+    val songIdList: List<Long> = emptyList(),
+    @Serializable(with = FlexibleLongListSerializer::class)
+    val artistIdList: List<Long> = emptyList(),
+    @Serializable(with = FlexibleLongListSerializer::class)
+    val podcastIds: List<Long> = emptyList(),
+    val checkPoint: Long = 0L
 )

@@ -1222,6 +1222,9 @@ private class StubHomeRepo : HomeRepository {
     override fun dislikeDailySong(songId: Long) = flowOf(Result.success(Unit))
     override fun getHistoryRecommendDates() = flowOf(Result.success(emptyList<String>()))
     override fun getHistoryRecommendDetail(date: String) = flowOf(Result.success(emptyList<DailySong>()))
+    override fun getDailySongCategoryConfigs() = flowOf(Result.success(emptyList<com.lin0721.linmusic.feature.home.domain.DailySongCategory>()))
+    override fun getCategoryDailySongs() = flowOf(Result.success(com.lin0721.linmusic.feature.home.domain.CategoryDailySongs(null, emptyList())))
+    override fun saveDailySongCategoryTags(categoryId: Long, tagIds: List<Long>) = flowOf(Result.success(Unit))
 }
 
 private class StubCommentRepo : CommentRepository {
