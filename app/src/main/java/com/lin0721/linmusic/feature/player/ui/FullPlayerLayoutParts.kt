@@ -116,7 +116,12 @@ class FullPlayerLayoutParts(
     val personalFmMode: PersonalFmMode = PersonalFmMode.DEFAULT,
     val onPersonalFmModeClick: (() -> Unit)? = null,
     val onTrashFm: () -> Unit = {},
-    val onCoverLongClick: ((CoverPreviewBounds?) -> Unit)? = null
+    val onCoverLongClick: ((CoverPreviewBounds?) -> Unit)? = null,
+    val playerButtonLayout: com.lin0721.linmusic.core.preferences.PlayerButtonLayoutConfig = com.lin0721.linmusic.core.preferences.PlayerButtonLayout.DEFAULT,
+    val isIntelligencePreferred: Boolean = false,
+    val isHeartModeAvailable: Boolean = true,
+    val onToggleIntelligence: () -> Unit = {},
+    val onDislikeNotSupported: () -> Unit = {}
 ) {
     // $player 绑定的取值；本对象每次重组都重建，算一次即可
     val binding: PlayerBindingState by lazy {
@@ -289,7 +294,18 @@ class FullPlayerLayoutParts(
                 showModeButtons = !podcast.isPodcast,
                 modifier = modifier,
                 scale = scale,
-                variant = node.variant
+                variant = node.variant,
+                playerButtonLayout = playerButtonLayout,
+                isLiked = songState.isLiked,
+                onToggleLike = onToggleLike,
+                isIntelligencePreferred = isIntelligencePreferred,
+                isHeartModeAvailable = isHeartModeAvailable,
+                onToggleIntelligence = onToggleIntelligence,
+                onSeekBack = { onSeek((currentPositionProvider() - 15_000L).coerceAtLeast(0L)) },
+                onSeekForward = { onSeek((currentPositionProvider() + 15_000L).coerceAtMost(displayDuration.coerceAtLeast(0L))) },
+                sleepTimerActive = sleepTimerActive,
+                onSleepTimerClick = onSleepTimerClick,
+                onDislikeNotSupported = onDislikeNotSupported
             )
             LayoutNodeType.ACTIONS -> PlayerActionRow(
                 buttons = node.buttons,
@@ -306,7 +322,8 @@ class FullPlayerLayoutParts(
                 sleepTimerActive = sleepTimerActive,
                 onCommentsClick = onCommentsClick,
                 onLyricsClick = onOpenFullScreenLyrics,
-                onLyricsSettingsClick = LocalLyricsPageSlots.current?.onOpenSettings ?: {}
+                onLyricsSettingsClick = LocalLyricsPageSlots.current?.onOpenSettings ?: {},
+                playerButtonLayout = playerButtonLayout
             )
             // 歌词卡在浅色页面里保持有色底白字
             LayoutNodeType.LYRICS_CARD -> ImmersiveTheme(colors.base) {

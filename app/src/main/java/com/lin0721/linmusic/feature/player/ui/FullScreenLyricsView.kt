@@ -54,6 +54,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.lin0721.linmusic.core.player.PlayMode
 import com.lin0721.linmusic.core.player.domain.LyricLine
+import com.lin0721.linmusic.core.preferences.PlayerButtonLayout
 import com.lin0721.linmusic.core.ui.theme.uiSpring
 import com.lin0721.linmusic.core.ui.theme.uiTween
 import dev.chrisbanes.haze.HazeState
@@ -443,6 +444,8 @@ fun FullScreenLyricsView(
                         }
                     }
                 ) {
+                    val lyricButtonLayout by settingsPreferences.playerButtonLayout
+                        .collectAsStateWithLifecycle(initialValue = PlayerButtonLayout.DEFAULT)
                     FullScreenControls(
                         isPlaying = isPlaying,
                         currentPositionProvider = currentPositionProvider,
@@ -461,7 +464,8 @@ fun FullScreenLyricsView(
                         onShareLyrics = handleShareLyrics,
                         onLyricsSettingsClick = { showSettingsSheet = true },
                         isPersonalFm = isPersonalFm,
-                        onTrashFm = onTrashFm
+                        onTrashFm = onTrashFm,
+                        playerButtonLayout = lyricButtonLayout
                     )
                 }
                 }

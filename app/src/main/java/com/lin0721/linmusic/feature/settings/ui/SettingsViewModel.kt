@@ -12,6 +12,8 @@ import com.lin0721.linmusic.core.preferences.BottomBarItemSetting
 import com.lin0721.linmusic.core.preferences.BottomBarLayout
 import com.lin0721.linmusic.core.preferences.NotificationButtonLayout
 import com.lin0721.linmusic.core.preferences.NotificationButtonSetting
+import com.lin0721.linmusic.core.preferences.PlayerButtonLayout
+import com.lin0721.linmusic.core.preferences.PlayerButtonLayoutConfig
 import com.lin0721.linmusic.core.preferences.SettingsPreferences
 import com.lin0721.linmusic.core.preferences.ThemeMode
 import com.lin0721.linmusic.core.preferences.ThemeSettings
@@ -187,6 +189,8 @@ class SettingsViewModel(
     val bottomBarGradient = settingsPreferences.bottomBarGradient.asState(false)
 
     val notificationButtons = settingsPreferences.notificationButtons.asState(NotificationButtonLayout.DEFAULT)
+
+    val playerButtonLayout = settingsPreferences.playerButtonLayout.asState(PlayerButtonLayout.DEFAULT)
 
     // 启动默认打开音乐库
     val startInLibrary = settingsPreferences.startInLibrary.asState(false)
@@ -502,6 +506,10 @@ class SettingsViewModel(
 
     fun updateNotificationButtons(layout: List<NotificationButtonSetting>) = launchSave {
         settingsPreferences.saveNotificationButtons(layout)
+    }
+
+    fun updatePlayerButtonLayout(config: PlayerButtonLayoutConfig) = launchSave {
+        settingsPreferences.savePlayerButtonLayout(config)
     }
 
     fun updateStartInLibrary(enabled: Boolean) = launchSave { settingsPreferences.saveStartInLibrary(enabled) }

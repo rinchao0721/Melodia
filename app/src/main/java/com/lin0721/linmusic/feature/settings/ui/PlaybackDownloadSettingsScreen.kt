@@ -90,9 +90,13 @@ fun PlaybackSettingsView(viewModel: SettingsViewModel) {
     val smartCrossfadeEnabled by viewModel.smartCrossfadeEnabled.collectAsStateWithLifecycle()
     val loudnessNormalizationEnabled by viewModel.loudnessNormalizationEnabled.collectAsStateWithLifecycle()
     val notificationButtons by viewModel.notificationButtons.collectAsStateWithLifecycle()
+    val playerButtonLayout by viewModel.playerButtonLayout.collectAsStateWithLifecycle()
+    val playbackController: com.lin0721.linmusic.core.player.PlaybackController = koinInject()
+    val playMode by playbackController.playMode.collectAsStateWithLifecycle()
     val ffmpegState by viewModel.ffmpegComponentState.collectAsStateWithLifecycle()
     val ffmpegCatalogInfo by viewModel.ffmpegCatalogInfo.collectAsStateWithLifecycle()
     var showNotificationButtonsSheet by remember { mutableStateOf(false) }
+    var showPlayerButtonsSheet by remember { mutableStateOf(false) }
     var showFfmpegDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
@@ -111,6 +115,17 @@ fun PlaybackSettingsView(viewModel: SettingsViewModel) {
                     title = "通知栏按钮",
                     subtitle = enabledButtonsSummary,
                     onClick = { showNotificationButtonsSheet = true }
+                )
+                HorizontalDivider(color = MelodiaColors.Divider)
+                val playerButtonsSummary = remember(playerButtonLayout) {
+                    val actionTitles = playerButtonLayout.actionButtons.filter { it.visible }.map { it.item.title }
+                    "左：${playerButtonLayout.leftSlot.title} · 右：${playerButtonLayout.rightSlot.title}" +
+                        if (actionTitles.isNotEmpty()) " · 工具行：${actionTitles.joinToString("、")}" else ""
+                }
+                SettingsRow(
+                    title = "播放页按钮",
+                    subtitle = playerButtonsSummary,
+                    onClick = { showPlayerButtonsSheet = true }
                 )
                 HorizontalDivider(color = MelodiaColors.Divider)
                 SettingsSwitchRow(
@@ -237,6 +252,15 @@ fun PlaybackSettingsView(viewModel: SettingsViewModel) {
             layout = notificationButtons,
             onLayoutChange = { viewModel.updateNotificationButtons(it) },
             onDismiss = { showNotificationButtonsSheet = false }
+        )
+    }
+
+    if (showPlayerButtonsSheet) {
+        PlayerButtonsSheet(
+            config = playerButtonLayout,
+            onConfigChange = { viewModel.updatePlayerButtonLayout(it) },
+            onDismiss = { showPlayerButtonsSheet = false },
+            playMode = playMode
         )
     }
 

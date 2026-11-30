@@ -100,6 +100,7 @@ private const val ACTION_OPEN_SLEEP_TIMER = "ACTION_OPEN_SLEEP_TIMER"
 private const val ACTION_CLOSE_APP = "ACTION_CLOSE_APP"
 private const val ACTION_SEEK_BACK_15 = "ACTION_SEEK_BACK_15"
 private const val ACTION_SEEK_FORWARD_15 = "ACTION_SEEK_FORWARD_15"
+private const val ACTION_TOGGLE_HEART_MODE = "ACTION_TOGGLE_HEART_MODE"
 private const val REQUEST_CODE_SLEEP_TIMER = 1003
 private const val SEEK_STEP_SECONDS = 15L
 private const val ACTION_PREPARE_FOREGROUND = "com.lin0721.linmusic.action.PREPARE_FOREGROUND"
@@ -320,6 +321,13 @@ class MelodiaPlaybackService : MediaSessionService() {
         serviceScope.launch {
             routingPlaybackController.playMode.collect { mode ->
                 currentPlayMode = mode
+                updateMediaSessionButtons()
+                triggerNotificationUpdate()
+            }
+        }
+
+        serviceScope.launch {
+            routingPlaybackController.intelligencePreferred.collect {
                 updateMediaSessionButtons()
                 triggerNotificationUpdate()
             }
@@ -979,6 +987,13 @@ class MelodiaPlaybackService : MediaSessionService() {
                 .setCustomIconResId(R.drawable.ic_forward_15)
                 .setSessionCommand(SessionCommand(ACTION_SEEK_FORWARD_15, Bundle()))
                 .setDisplayName("快进 15 秒")
+            NotificationButton.HEART_MODE -> {
+                val active = routingPlaybackController.intelligencePreferred.value
+                CommandButton.Builder(CommandButton.ICON_UNDEFINED)
+                    .setCustomIconResId(if (active) R.drawable.ic_heart_mode_filled else R.drawable.ic_heart_mode)
+                    .setSessionCommand(SessionCommand(ACTION_TOGGLE_HEART_MODE, Bundle()))
+                    .setDisplayName(if (active) "关闭心动模式" else "心动模式")
+            }
         }
 
         // 绝不占用 SLOT_BACK / SLOT_FORWARD：前 2 个可见自定义项分配次级槽位，其余进入溢出槽位
@@ -1016,6 +1031,7 @@ class MelodiaPlaybackService : MediaSessionService() {
             .add(SessionCommand(ACTION_CLOSE_APP, Bundle()))
             .add(SessionCommand(ACTION_SEEK_BACK_15, Bundle()))
             .add(SessionCommand(ACTION_SEEK_FORWARD_15, Bundle()))
+            .add(SessionCommand(ACTION_TOGGLE_HEART_MODE, Bundle()))
             .add(SessionCommand("ACTION_SET_PREFERRED_AUDIO_DEVICE", Bundle()))
             .build()
     }
@@ -1265,6 +1281,12 @@ class MelodiaPlaybackService : MediaSessionService() {
                     seekBySeconds(SEEK_STEP_SECONDS)
                     return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
                 }
+                ACTION_TOGGLE_HEART_MODE -> {
+                    routingPlaybackController.toggleIntelligence()
+                    updateMediaSessionButtons()
+                    triggerNotificationUpdate()
+                    return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+                }
                 "ACTION_SET_PREFERRED_AUDIO_DEVICE" -> {
                     val deviceId = args.getInt("device_id", -1)
                     val audioManager = getSystemService(AUDIO_SERVICE) as AudioManager
@@ -1409,6 +1431,19 @@ class MelodiaPlaybackService : MediaSessionService() {
                         ACTION_SEEK_FORWARD_15,
                         Bundle.EMPTY
                     )
+                    NotificationButton.HEART_MODE -> {
+                        val active = routingPlaybackController.intelligencePreferred.value
+                        actionFactory.createCustomAction(
+                            session,
+                            IconCompat.createWithResource(
+                                this@MelodiaPlaybackService,
+                                if (active) R.drawable.ic_heart_mode_filled else R.drawable.ic_heart_mode
+                            ),
+                            if (active) "关闭心动模式" else "心动模式",
+                            ACTION_TOGGLE_HEART_MODE,
+                            Bundle.EMPTY
+                        )
+                    }
                 }
                 builder.addAction(action)
             }

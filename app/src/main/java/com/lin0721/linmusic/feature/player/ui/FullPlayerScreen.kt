@@ -1,5 +1,7 @@
 package com.lin0721.linmusic.feature.player.ui
 
+import android.widget.Toast
+import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.feature.localmusic.ui.rememberLocalLikeTarget
 import kotlinx.coroutines.flow.flowOf
 import com.lin0721.linmusic.core.preferences.PlayerCardEntries
@@ -284,9 +286,14 @@ private fun FullPlayerScreenContent(
     val askDownloadQuality by viewModel.askDownloadQuality.collectAsStateWithLifecycle()
     val collectState by viewModel.collectState.collectAsStateWithLifecycle()
     val playMode by viewModel.playerManager.playMode.collectAsStateWithLifecycle()
+    val playerButtonLayout by viewModel.playerButtonLayout.collectAsStateWithLifecycle()
+    val intelligencePreferred by viewModel.playerManager.intelligencePreferred.collectAsStateWithLifecycle()
     val queue by viewModel.playerManager.queue.collectAsStateWithLifecycle()
     val currentQueueIndex by viewModel.playerManager.currentIndex.collectAsStateWithLifecycle()
     val currentQueueItem by viewModel.playerManager.currentQueueItem.collectAsStateWithLifecycle()
+    val onDislikeNotSupported: () -> Unit = {
+        Toast.makeText(context, "仅私人 FM 支持不喜欢", Toast.LENGTH_SHORT).show()
+    }
     val previousQueueItem by viewModel.playerManager.previousQueueItem.collectAsStateWithLifecycle()
     val nextQueueItem by viewModel.playerManager.nextQueueItem.collectAsStateWithLifecycle()
     var showQueueSheet by remember { mutableStateOf(false) }
@@ -325,6 +332,8 @@ private fun FullPlayerScreenContent(
     val composerState by viewModel.composerState.collectAsStateWithLifecycle()
     val floorState by viewModel.floorState.collectAsStateWithLifecycle()
     val userProfile by viewModel.userProfile.collectAsStateWithLifecycle()
+    val isHeartModeAvailable = userProfile != null &&
+        (currentQueueItem == null || currentQueueItem?.effectivePlatform == MusicPlatform.NETEASE)
     val kugouAccount by viewModel.kugouAccount.collectAsStateWithLifecycle()
     var collectSongId by remember { mutableStateOf<Long?>(null) }
     val localLike = rememberLocalLikeTarget(currentQueueItem?.takeIf { it.radioId == 0L }?.localUri)
@@ -862,7 +871,12 @@ private fun FullPlayerScreenContent(
             personalFmMode = personalFmMode,
             onPersonalFmModeClick = { showPersonalFmModeSheet = true },
             onTrashFm = viewModel::trashCurrentFmSong,
-            onCoverLongClick = onCoverLongClick
+            onCoverLongClick = onCoverLongClick,
+            playerButtonLayout = playerButtonLayout,
+            isIntelligencePreferred = intelligencePreferred,
+            isHeartModeAvailable = isHeartModeAvailable,
+            onToggleIntelligence = viewModel.playerManager::toggleIntelligence,
+            onDislikeNotSupported = onDislikeNotSupported
         )
     } else {
         null
@@ -1050,7 +1064,16 @@ private fun FullPlayerScreenContent(
                         itemGap = animatedItemGap,
                         fillGap = if (allCardsHidden) fillGap else null,
                         fillTail = fillTail,
-                        onCoverLongClick = onCoverLongClick
+                        onCoverLongClick = onCoverLongClick,
+                        playerButtonLayout = playerButtonLayout,
+                        isIntelligencePreferred = intelligencePreferred,
+                        isHeartModeAvailable = isHeartModeAvailable,
+                        onToggleIntelligence = viewModel.playerManager::toggleIntelligence,
+                        sleepTimerActive = sleepTimerRemaining > 0L,
+                        onSleepTimerClick = { showTimerSheet = true },
+                        onCommentsClick = { showCommentsSheet = true },
+                        onLyricsClick = { isLyricsFullScreen = true },
+                        onDislikeNotSupported = onDislikeNotSupported
                     )
 
                     if (showInfoCards) fullPlayerInfoSection(
@@ -1216,7 +1239,25 @@ private fun FullPlayerScreenContent(
                         showModeButtons = !podcast.isPodcast,
                         isPodcast = podcast.isPodcast,
                         playbackSpeed = playbackSpeed,
-                        onSpeedClick = openSpeedPicker
+                        onSpeedClick = openSpeedPicker,
+                        playerButtonLayout = playerButtonLayout,
+                        isLiked = effectiveSongDetailState.isLiked,
+                        onToggleLike = onCollectButtonClick,
+                        isIntelligencePreferred = intelligencePreferred,
+                        isHeartModeAvailable = isHeartModeAvailable,
+                        onToggleIntelligence = viewModel.playerManager::toggleIntelligence,
+                        onSeekBack = {
+                            val pos = (currentPositionProvider() - 15_000L).coerceAtLeast(0L)
+                            viewModel.seekToTime(pos)
+                        },
+                        onSeekForward = {
+                            val dur = if (duration > 0L) duration else (songDetail?.dt ?: 0L)
+                            val pos = (currentPositionProvider() + 15_000L).coerceAtMost(dur.coerceAtLeast(0L))
+                            viewModel.seekToTime(pos)
+                        },
+                        sleepTimerActive = sleepTimerRemaining > 0L,
+                        onSleepTimerClick = { showTimerSheet = true },
+                        onDislikeNotSupported = onDislikeNotSupported
                     )
                     ActionButtons(
                         onOutputDeviceClick = { showOutputDeviceSheet = true },
@@ -1231,7 +1272,13 @@ private fun FullPlayerScreenContent(
                         hasTranslation = hasTranslation,
                         hasRoma = hasRoma,
                         onToggleSecondaryMode = handleToggleSecondaryMode,
-                        onLyricsSettingsClick = { showLyricsSettingsSheet = true }
+                        onLyricsSettingsClick = { showLyricsSettingsSheet = true },
+                        playerButtonLayout = playerButtonLayout,
+                        onMoreClick = { showMoreOptionsSheet = true },
+                        onSleepTimerClick = { showTimerSheet = true },
+                        sleepTimerActive = sleepTimerRemaining > 0L,
+                        onCommentsClick = { showCommentsSheet = true },
+                        onLyricsClick = { isLyricsFullScreen = true }
                     )
                 },
                 lyrics = songDetailState.lyrics,

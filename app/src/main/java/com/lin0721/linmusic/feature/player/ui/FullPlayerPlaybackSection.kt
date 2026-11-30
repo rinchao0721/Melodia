@@ -93,7 +93,16 @@ fun LazyListScope.fullPlayerPlaybackSection(
     itemGap: Dp = 0.dp,
     fillGap: Dp? = null,
     fillTail: Dp = 0.dp,
-    onCoverLongClick: ((CoverPreviewBounds?) -> Unit)? = null
+    onCoverLongClick: ((CoverPreviewBounds?) -> Unit)? = null,
+    playerButtonLayout: com.lin0721.linmusic.core.preferences.PlayerButtonLayoutConfig = com.lin0721.linmusic.core.preferences.PlayerButtonLayout.DEFAULT,
+    isIntelligencePreferred: Boolean = false,
+    isHeartModeAvailable: Boolean = true,
+    onToggleIntelligence: () -> Unit = {},
+    sleepTimerActive: Boolean = false,
+    onSleepTimerClick: () -> Unit = {},
+    onCommentsClick: () -> Unit = {},
+    onLyricsClick: () -> Unit = {},
+    onDislikeNotSupported: () -> Unit = {}
 ) {
     fun fillGapItem(index: Int) {
         val gapHeight = fillGap ?: (if (itemGap > 0.dp) itemGap else null) ?: return
@@ -187,6 +196,7 @@ fun LazyListScope.fullPlayerPlaybackSection(
     fillGapItem(3)
 
     item(key = "controls") {
+        val displayDuration = if (duration > 0L) duration else (songState.songDetail?.dt ?: 0L)
         PlaybackControls(
             isPlaying = playWhenReady,
             onTogglePlay = onTogglePlay,
@@ -204,7 +214,18 @@ fun LazyListScope.fullPlayerPlaybackSection(
             showModeButtons = !podcast.isPodcast,
             isPodcast = podcast.isPodcast,
             playbackSpeed = playbackSpeed,
-            onSpeedClick = onSpeedClick
+            onSpeedClick = onSpeedClick,
+            playerButtonLayout = playerButtonLayout,
+            isLiked = songState.isLiked,
+            onToggleLike = onToggleLike,
+            isIntelligencePreferred = isIntelligencePreferred,
+            isHeartModeAvailable = isHeartModeAvailable,
+            onToggleIntelligence = onToggleIntelligence,
+            onSeekBack = { onSeek((currentPositionProvider() - 15_000L).coerceAtLeast(0L)) },
+            onSeekForward = { onSeek((currentPositionProvider() + 15_000L).coerceAtMost(displayDuration.coerceAtLeast(0L))) },
+            sleepTimerActive = sleepTimerActive,
+            onSleepTimerClick = onSleepTimerClick,
+            onDislikeNotSupported = onDislikeNotSupported
         )
     }
 
@@ -218,7 +239,13 @@ fun LazyListScope.fullPlayerPlaybackSection(
             connectedDevice = connectedDevice,
             remoteDeviceName = remoteDeviceName,
             qualityLabel = qualityLabel,
-            onQualityClick = onQualityClick
+            onQualityClick = onQualityClick,
+            playerButtonLayout = playerButtonLayout,
+            onMoreClick = onMoreClick,
+            onSleepTimerClick = onSleepTimerClick,
+            sleepTimerActive = sleepTimerActive,
+            onCommentsClick = onCommentsClick,
+            onLyricsClick = onLyricsClick
         )
     }
 

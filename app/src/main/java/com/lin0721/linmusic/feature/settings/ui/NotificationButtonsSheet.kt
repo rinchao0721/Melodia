@@ -429,11 +429,13 @@ private fun notificationButtonIconRes(item: NotificationButton): Int = when (ite
     NotificationButton.CLOSE_APP -> R.drawable.ic_close
     NotificationButton.SEEK_BACK -> R.drawable.ic_replay_15
     NotificationButton.SEEK_FORWARD -> R.drawable.ic_forward_15
+    NotificationButton.HEART_MODE -> R.drawable.ic_heart_mode
 }
 
 private fun notificationButtonContextTag(item: NotificationButton): String? = when (item) {
     NotificationButton.DISLIKE -> "仅私人 FM 显示"
     NotificationButton.PLAY_MODE -> "私人 FM 自动隐藏"
+    NotificationButton.HEART_MODE -> "仅普通歌曲显示"
     NotificationButton.SEEK_BACK,
     NotificationButton.SEEK_FORWARD -> "仅播客模式显示"
     else -> null

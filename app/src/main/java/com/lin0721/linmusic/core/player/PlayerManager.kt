@@ -255,6 +255,9 @@ class PlayerManager(
     override val sleepTimerRemaining: StateFlow<Long> = sleepTimer.remaining
     override val playContext: StateFlow<String?> = playbackQueue.playContext
     override val playSource: StateFlow<PlaySource?> = playbackQueue.playSource
+    private val _intelligencePreferred = MutableStateFlow(false)
+    override val intelligencePreferred: StateFlow<Boolean> = _intelligencePreferred.asStateFlow()
+    private var intelligenceRequestSeq = 0L
     override val currentIndex: StateFlow<Int> = playbackQueue.currentIndex
     override val playMode: StateFlow<PlayMode> = playbackQueue.playMode
     override val queue: StateFlow<List<QueueItem>> = playbackQueue.items
@@ -349,6 +352,10 @@ class PlayerManager(
         networkGuard.register()
         registerAudioDeviceCallback()
         controllerHolder.onDisconnected = ::onControllerDisconnected
+
+        scope.launch {
+            playbackPreferences.intelligencePreferred.collect { _intelligencePreferred.value = it }
+        }
 
         scope.launch {
             playbackQueue.setPlayMode(stateStore.loadPlayMode())
@@ -549,6 +556,52 @@ class PlayerManager(
 
     // 设置队列并从指定位置开始播放
     override fun playQueue(
+        items: List<QueueItem>,
+        startIndex: Int,
+        playContext: String?,
+        source: PlaySource?,
+        startPositionMs: Long
+    ) {
+        if (items.isEmpty()) return
+        val seq = ++intelligenceRequestSeq
+        playQueueInternal(items, startIndex, playContext, source, startPositionMs)
+        if (playContext == null && _intelligencePreferred.value &&
+            IntelligenceModePolicy.isNeteaseLikedPlaylistSource(source)
+        ) {
+            val seedItem = items.getOrNull(startIndex.coerceIn(items.indices)) ?: return
+            scope.launch {
+                val likedId = repository.getLikedPlaylistId().getOrNull() ?: return@launch
+                if (!IntelligenceModePolicy.canAutoEnter(
+                        intelligencePreferred = _intelligencePreferred.value,
+                        playContext = playContext,
+                        source = source,
+                        likedPlaylistId = likedId,
+                        seedItem = seedItem
+                    ) || intelligenceRequestSeq != seq
+                ) return@launch
+                val tracks = repository.getIntelligenceSongs(seedItem.songId, likedId).first().getOrNull()
+                // 请求期间用户已切歌则放弃替换，避免切回种子歌曲
+                if (intelligenceRequestSeq != seq || playbackQueue.currentItem()?.songId != seedItem.songId) return@launch
+                if (!tracks.isNullOrEmpty()) {
+                    val intelligenceItems = listOf(seedItem) + tracks.map { track ->
+                        QueueItem(
+                            songId = track.id,
+                            title = track.name,
+                            artist = track.ar.joinToString("/") { it.name },
+                            coverUrl = track.al.picUrl
+                        )
+                    }
+                    playQueueInternal(intelligenceItems, 0, CONTEXT_INTELLIGENCE, source, startPositionMs)
+                } else {
+                    withContext(Dispatchers.Main) {
+                        Toast.makeText(context, "心动推荐获取失败，已按原队列播放", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+        }
+    }
+
+    private fun playQueueInternal(
         items: List<QueueItem>,
         startIndex: Int,
         playContext: String?,
@@ -1983,9 +2036,70 @@ class PlayerManager(
 
     // 关闭心动模式并还原进入前备份的队列数据
     override fun disableIntelligence() {
+        setIntelligencePreferred(false)
         if (playbackQueue.playContext.value != CONTEXT_INTELLIGENCE) return
         playbackQueue.exitSpecialContext()
         saveQueueState()
+    }
+
+    override fun setIntelligencePreferred(enabled: Boolean) {
+        _intelligencePreferred.value = enabled
+        scope.launch { playbackPreferences.saveIntelligencePreferred(enabled) }
+    }
+
+    override fun toggleIntelligence() {
+        // 旧版本遗留的心动队列没有偏好记录，同样视为开启
+        if (_intelligencePreferred.value || playbackQueue.playContext.value == CONTEXT_INTELLIGENCE) {
+            setIntelligencePreferred(false)
+            disableIntelligence()
+            return
+        }
+        val seq = ++intelligenceRequestSeq
+        scope.launch {
+            val isLoggedIn = userPreferences?.userProfile?.first()?.uid != null
+            if (!isLoggedIn) {
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(context, "请先登录网易云账号", Toast.LENGTH_SHORT).show()
+                }
+                return@launch
+            }
+            val currentItem = playbackQueue.currentItem()
+            if (currentItem != null && currentItem.effectivePlatform != MusicPlatform.NETEASE) {
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(context, "仅网易云歌曲支持心动模式", Toast.LENGTH_SHORT).show()
+                }
+                return@launch
+            }
+            setIntelligencePreferred(true)
+            val source = playbackQueue.playSource.value
+            // 手动开启不限歌单，以当前歌为种子立即进入；playlistId 传 0 由仓库取红心歌单
+            if (currentItem != null) {
+                val tracks = repository.getIntelligenceSongs(currentItem.songId, 0L).first().getOrNull()
+                if (intelligenceRequestSeq != seq || playbackQueue.currentItem()?.songId != currentItem.songId) return@launch
+                if (!tracks.isNullOrEmpty()) {
+                    val intelligenceItems = listOf(currentItem) + tracks.map { track ->
+                        QueueItem(
+                            songId = track.id,
+                            title = track.name,
+                            artist = track.ar.joinToString("/") { it.name },
+                            coverUrl = track.al.picUrl
+                        )
+                    }
+                    playQueueInternal(intelligenceItems, 0, CONTEXT_INTELLIGENCE, source, 0L)
+                    withContext(Dispatchers.Main) {
+                        Toast.makeText(context, "已开启心动模式", Toast.LENGTH_SHORT).show()
+                    }
+                } else {
+                    withContext(Dispatchers.Main) {
+                        Toast.makeText(context, "获取心动推荐失败", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            } else {
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(context, "播放「我喜欢的音乐」时生效", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
     }
 
     override fun startPersonalFm(items: List<QueueItem>) {
