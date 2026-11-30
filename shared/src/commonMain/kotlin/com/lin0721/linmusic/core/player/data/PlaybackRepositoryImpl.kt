@@ -1,5 +1,6 @@
 package com.lin0721.linmusic.core.player.data
 
+import com.lin0721.linmusic.core.auth.AuthEvents
 import com.lin0721.linmusic.core.auth.UserPreferences
 import com.lin0721.linmusic.core.contentfilter.ContentFilter
 import com.lin0721.linmusic.core.dislike.DislikeCache
@@ -239,7 +240,12 @@ class PlaybackRepositoryImpl(
             try {
                 val response = apiService.getPersonalFmSongs(request)
                 if (!response.isSuccess) {
-                    emit(Result.failure(AppError.BizError(response.code, null)))
+                    if (response.code == 301) {
+                        AuthEvents.notifyUnauthorized()
+                        emit(Result.failure(AppError.Unauthorized))
+                    } else {
+                        emit(Result.failure(AppError.BizError(response.code, null)))
+                    }
                     return@flow
                 }
                 val raw = response.data
