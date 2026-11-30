@@ -17,7 +17,6 @@ import androidx.compose.material3.*
 import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
 import com.lin0721.linmusic.core.ui.icons.ChevronRight
 import com.lin0721.linmusic.core.ui.icons.Locate
-import com.lin0721.linmusic.core.ui.icons.Sparkle
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -196,7 +195,7 @@ fun PlaylistContent(
     // 曲目行在 LazyColumn 里的起始下标：header + 视条件出现的胶囊行/日期行
     val trackListStartIndex = 1 +
         (if (canRemoveFromPlaylist && !isDailyRecommend) 1 else 0) +
-        (if (playlist.id == -1L && showDailyStyleEntry) 1 else 0) +
+        (if (playlist.id == -1L && showDailyStyleEntry && !showHistoryDatePicker) 1 else 0) +
         (if (playlist.id == -1L && showHistoryDatePicker) 1 else 0) +
         (if (playlist.id == -2L) 1 else 0)
 
@@ -369,44 +368,17 @@ fun PlaylistContent(
                 }
             }
 
-            if (playlist.id == -1L && showDailyStyleEntry) {
+            // 日期行在时风格入口并入日期行，否则单独一行
+            if (playlist.id == -1L && showDailyStyleEntry && !showHistoryDatePicker) {
                 item(key = "daily_style_entry") {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .paneBackdrop(MaterialTheme.colorScheme.background)
-                            .padding(horizontal = 20.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                            .padding(horizontal = 20.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.End
                     ) {
-                        Row(
-                            modifier = Modifier
-                                .height(36.dp)
-                                .pressable(MelodiaPress.Pill, onClick = onDailyStyleClick)
-                                .clip(RoundedCornerShape(PillRadius))
-                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
-                                .padding(horizontal = 16.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Icon(
-                                imageVector = MelodiaIcons.Sparkle,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Text(
-                                text = "风格",
-                                color = MaterialTheme.colorScheme.primary,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Medium
-                            )
-                            Icon(
-                                imageVector = MelodiaIcons.ChevronRight,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
+                        DailyStylePill(onClick = onDailyStyleClick)
                     }
                 }
             }
@@ -418,7 +390,8 @@ fun PlaylistContent(
                         selectedHistoryDate         = selectedHistoryDate,
                         onSelectedHistoryDateChange = onSelectedHistoryDateChange,
                         onLoadHistoryDetail         = onLoadHistoryDetail,
-                        onLoadDailyRecommend        = onLoadDailyRecommend
+                        onLoadDailyRecommend        = onLoadDailyRecommend,
+                        onStyleClick                = onDailyStyleClick.takeIf { showDailyStyleEntry }
                     )
                 }
             }

@@ -684,7 +684,8 @@ class PlaylistViewModel(
                                     ar = song.ar,
                                     al = song.al,
                                     fee = song.fee,
-                                    privilege = song.privilege
+                                    privilege = song.privilege,
+                                    dt = song.dt
                                 )
                             }
                             songQualityCache?.prefetch(tracks)
@@ -1783,7 +1784,8 @@ class PlaylistViewModel(
                             ar = song.ar,
                             al = song.al,
                             fee = song.fee,
-                            privilege = song.privilege
+                            privilege = song.privilege,
+                            dt = song.dt
                         )
                     }
                     songQualityCache?.prefetch(newTracks)

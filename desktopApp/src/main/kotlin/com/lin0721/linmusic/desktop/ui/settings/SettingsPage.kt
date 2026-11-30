@@ -39,6 +39,9 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -63,6 +66,7 @@ private val ContentMaxWidth = 944.dp
 private val ContentHorizontalPadding = 32.dp
 private val SpyOffset = 40.dp
 private val BottomPadding = 24.dp
+private val CategoryWheelStep = 48.dp
 
 @Composable
 fun SettingsPage(
@@ -186,6 +190,7 @@ fun SettingsPage(
     }
 }
 
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun SettingsHeader(
     query: String,
@@ -211,7 +216,23 @@ private fun SettingsHeader(
             if (searching) {
                 Text("找到 $resultCount 项设置", color = DesktopColors.TextGray, fontSize = 13.sp)
             } else {
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val categoryScroll = rememberScrollState()
+                val wheelStepPx = with(LocalDensity.current) { CategoryWheelStep.toPx() }
+                // 分类超出宽度时，竖向滚轮转为横向滚动
+                Row(
+                    Modifier
+                        .onPointerEvent(PointerEventType.Scroll) { event ->
+                            val change = event.changes.firstOrNull() ?: return@onPointerEvent
+                            val delta = change.scrollDelta.let { if (it.x != 0f) it.x else it.y }
+                            if (delta != 0f && categoryScroll.maxValue > 0 &&
+                                categoryScroll.dispatchRawDelta(delta * wheelStepPx) != 0f
+                            ) {
+                                change.consume()
+                            }
+                        }
+                        .horizontalScroll(categoryScroll),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     categories.forEach { category ->
                         FilterChip(
                             selected = category == active,

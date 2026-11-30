@@ -248,6 +248,7 @@ class NeteasePlatformDiscoverRepository(
             coverUrl = al.picUrl,
             maxQuality = UnifiedAudioQuality.fromNeteaseCode(privilege?.maxBrLevel),
             fee = fee,
+            durationMs = dt,
             playable = privilege?.st?.let { it >= 0 } ?: true
         )
     }

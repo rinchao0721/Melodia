@@ -585,5 +585,6 @@ private fun DailySong.toTrack(): Track = Track(
     ar = ar,
     al = al,
     fee = fee,
-    privilege = privilege
+    privilege = privilege,
+    dt = dt
 )
