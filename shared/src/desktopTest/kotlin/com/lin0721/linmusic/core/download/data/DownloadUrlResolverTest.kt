@@ -379,4 +379,34 @@ class DownloadUrlResolverTest {
         assertEquals("mp3", picked.encodeType)
         assertEquals(1, platformCalls)
     }
+
+    @Test
+    fun `跨平台曲目关闭降级开关时官方返回压缩格式仍直接下载且不询问插件`() = runBlocking {
+        val kugouTrack = TrackId.kugou("aabbccdd")
+        val kugouQuery = PluginTrackQuery("aabbccdd", "酷狗歌", "歌手", "专辑", 200_000, MusicPlatform.KUGOU)
+        val fixture = Fixture(
+            response = SongDownloadUrlResponse(code = -1),
+            link = link(quality = "lossless"),
+            platformInfo = SongPlaybackInfo(url = "https://trackercdn.kugou.com/320.mp3", level = "exhigh", isFreeTrial = false)
+        )
+        val download = ready(fixture.resolver.resolvePlatform(kugouTrack, "lossless", kugouQuery))
+        assertFalse(download.fromPlugin)
+        assertEquals("https://trackercdn.kugou.com/320.mp3", download.url)
+        assertEquals(0, fixture.pluginCalls)
+    }
+
+    @Test
+    fun `普通歌曲官方无下载直链时不改用播放链接`() = runBlocking {
+        var playerCalls = 0
+        val resolver = DownloadUrlResolver(
+            official = { _, _ -> official(null) },
+            fallbackEnabled = { false },
+            playerUrlFallback = { _, _ ->
+                playerCalls++
+                SongUrlItem(id = 1L, url = "https://music.126.net/play.mp3", level = "exhigh", type = "mp3")
+            }
+        )
+        assertEquals("获取下载链接失败", rejected(resolver.resolve(1L, "exhigh", query)))
+        assertEquals(0, playerCalls)
+    }
 }

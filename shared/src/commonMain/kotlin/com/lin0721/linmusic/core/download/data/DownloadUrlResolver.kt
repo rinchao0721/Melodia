@@ -105,8 +105,8 @@ class DownloadUrlResolver(
             }
         }
 
-        // 仅在无下载直链或播客场景做单次 player/url/v1 兜底，避免多档位探测触发风控
-        val playerFallback = if (officialDowngrade == null && (reason == NO_URL || preferPlayerFallback)) {
+        // 仅播客做单次 player/url/v1 兜底，普通歌曲无下载直链时不改用播放链接
+        val playerFallback = if (officialDowngrade == null && preferPlayerFallback) {
             resolveFromPlayerFallback(songId, level, allowCompressedDowngrade = allowDowngrade)
         } else {
             null
@@ -187,16 +187,12 @@ class DownloadUrlResolver(
         val requestedRank = qualityRank(level)
 
         if (best != null) {
-            if (fallbackEnabled() && requestedRank > 0 && qualityRank(best.level) < requestedRank) {
+            // 关闭降级时沿用原逻辑：拿到官方直链即下载，不按格式拒绝
+            if (allowDowngrade && fallbackEnabled() && requestedRank > 0 && qualityRank(best.level) < requestedRank) {
                 val pluginDownload = resolvePluginCandidate(level, query, logKey = "trackId=$trackId")
                 if (pluginDownload != null && qualityRank(pluginDownload.level) > qualityRank(best.level)) {
                     return DownloadUrlOutcome.Ready(pluginDownload)
                 }
-                if (!allowDowngrade && level in LOSSLESS_AND_ABOVE && best.encodeType in COMPRESSED_ENCODE_TYPES) {
-                    return DownloadUrlOutcome.Rejected(NEED_HIGHER_PLAN)
-                }
-            } else if (!allowDowngrade && level in LOSSLESS_AND_ABOVE && best.encodeType in COMPRESSED_ENCODE_TYPES) {
-                return DownloadUrlOutcome.Rejected(NEED_HIGHER_PLAN)
             }
             return DownloadUrlOutcome.Ready(best)
         }
