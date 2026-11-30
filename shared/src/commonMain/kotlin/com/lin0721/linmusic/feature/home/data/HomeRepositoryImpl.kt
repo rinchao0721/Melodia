@@ -76,7 +76,19 @@ class HomeRepositoryImpl(
                 request = { apiService.getDailyRecommendSongs() },
                 isSuccess = { it.isSuccess && it.data != null },
                 code = { it.code },
-                transform = { filterDailySongs(it.data!!.dailySongs) }
+                transform = { response ->
+                    val data = response.data!!
+                    val reasonMap = data.recommendReasons
+                        .asSequence()
+                        .filter { it.songId > 0L && it.reason.isNotBlank() }
+                        .associate { it.songId to it.reason }
+                    val merged = data.dailySongs.map { song ->
+                        val resolved = reasonMap[song.id]?.takeIf { it.isNotBlank() }
+                            ?: song.reason?.takeIf { it.isNotBlank() }
+                        if (resolved != song.reason) song.copy(reason = resolved) else song
+                    }
+                    filterDailySongs(merged)
+                }
             )
         }
 

@@ -112,6 +112,12 @@ val repositoryModule = module {
             scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         )
     }
+    single {
+        com.lin0721.linmusic.feature.home.data.DailyStyleRecentPreferences(
+            dataStore = getOrNull(org.koin.core.qualifier.named(com.lin0721.linmusic.core.preferences.PreferencesStores.STYLE_COVER)),
+            userPreferences = get()
+        )
+    }
     singleOf(::HomeRepositoryImpl) { bind<HomeRepository>() }
     singleOf(::MusicRepositoryImpl) { bind<MusicRepository>() }
     // 曲风封面地址缓存（偏好与全部曲风共用），随进程存活

@@ -96,6 +96,7 @@ class SharedModulesResolveTest {
             listOf(
                 AuthRepositoryImpl::class, AccountSwitcher::class, SessionMonitor::class, HomeRepositoryImpl::class, MusicRepositoryImpl::class,
                 com.lin0721.linmusic.feature.music.data.StyleCoverCache::class,
+                com.lin0721.linmusic.feature.home.data.DailyStyleRecentPreferences::class,
                 PodcastRepositoryImpl::class, SearchRepositoryImpl::class, LibraryRepositoryImpl::class,
                 RecentRepositoryImpl::class, CloudRepositoryImpl::class, ListenDataRepositoryImpl::class,
                 NewWorksRepositoryImpl::class, ArtistRepositoryImpl::class, CommentRepositoryImpl::class,

@@ -133,8 +133,15 @@ data class DailyRecommendSongsResponse(
 }
 
 @Serializable
+data class RecommendReasonDto(
+    val songId: Long = 0,
+    val reason: String = ""
+)
+
+@Serializable
 data class DailyRecommendData(
-    val dailySongs: List<DailySong> = emptyList()
+    val dailySongs: List<DailySong> = emptyList(),
+    val recommendReasons: List<RecommendReasonDto> = emptyList()
 )
 
 @Serializable

@@ -165,4 +165,28 @@ class HomeRepositoryImplTest {
         val daily = repo.getDailyRecommendSongs().first().getOrThrow()
         assertEquals(listOf(1L), daily.map { it.id })
     }
+
+    @Test
+    fun `推荐理由映射优先取recommendReasons其次取DailySong的reason`() = runBlocking {
+        val json = Json { ignoreUnknownKeys = true; coerceInputValues = true }
+        val raw = """
+            {"code":200,"data":{
+                "dailySongs":[
+                    {"id":1,"name":"A","reason":"单曲自带"},
+                    {"id":2,"name":"B","reason":"单曲自带"},
+                    {"id":3,"name":"C"}
+                ],
+                "recommendReasons":[
+                    {"songId":1,"reason":"接口推荐理由"}
+                ]
+            }}
+        """.trimIndent()
+        val api = FakeHomeApi(dailyRecommend = { json.decodeFromString(DailyRecommendSongsResponse.serializer(), raw) })
+
+        val songs = repository(api).getDailyRecommendSongs().first().getOrThrow()
+
+        assertEquals("接口推荐理由", songs[0].reason)
+        assertEquals("单曲自带", songs[1].reason)
+        assertEquals(null, songs[2].reason)
+    }
 }
