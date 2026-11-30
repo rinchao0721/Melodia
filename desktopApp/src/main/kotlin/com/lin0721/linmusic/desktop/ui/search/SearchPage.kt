@@ -29,8 +29,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import com.lin0721.linmusic.core.localmusic.data.LocalSearch
 import com.lin0721.linmusic.core.localmusic.domain.LocalAlbum
 import com.lin0721.linmusic.core.localmusic.domain.LocalArtist
@@ -70,6 +75,17 @@ import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
 import com.lin0721.linmusic.core.ui.icons.Play
 
 private const val RESULT_LOAD_MORE_THRESHOLD = 5
+
+// 网易云搜索分类顺序：将“歌词”紧跟在“单曲”之后
+internal val NeteaseSearchTypes = listOf(
+    SearchType.SONG,
+    SearchType.LYRIC,
+    SearchType.ALBUM,
+    SearchType.ARTIST,
+    SearchType.PLAYLIST,
+    SearchType.RADIO,
+    SearchType.PROGRAM
+)
 
 // 最近搜索与联想在标题栏的下拉浮层里，这里只承载搜索结果
 @Composable
@@ -241,7 +257,7 @@ private fun ResultsContent(
         when {
             selectedPlatform == MusicPlatform.NETEASE -> {
                 Row(Modifier.padding(horizontal = 24.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SearchType.entries.forEach { type ->
+                    NeteaseSearchTypes.forEach { type ->
                         SearchTypeFilterChip(
                             selected = selectedType == type,
                             label = type.label,
@@ -584,14 +600,90 @@ private fun ResultEntry(
                 PodcastProgramRow(program = item.program, progress = null, onPlay = onPlay, index = null)
             }
         }
-        is SearchResultItem.LyricItem -> TrackRow(
-            index = index,
-            track = item.track,
-            qualitySongId = item.track.id.takeIf { it > 0L },
-            isCurrent = currentSongId == item.track.id,
-            onPlay = { viewModel.playSong(item.track) },
-            actions = actions
-        )
+        is SearchResultItem.LyricItem -> {
+            val unified = unifiedTracks[item.track.id]
+            val artistEntityIds = remember(unified, item.track) {
+                unified?.artists?.mapNotNull { artist ->
+                    artist.id?.let { aid -> aid.toDeterministicLegacyId() to aid.canonical }
+                }?.toMap()
+                    ?: item.track.ar.filter { it.id > 0L }
+                        .associate { it.id to ArtistId.of(MusicPlatform.NETEASE, it.id.toString()).canonical }
+            }
+            val albumEntityIds = remember(unified) {
+                unified?.album?.id?.let { aid ->
+                    mapOf(aid.toDeterministicLegacyId() to aid.canonical)
+                }.orEmpty()
+            }
+            val matchedLines = remember(item.matchedLyric) { item.matchedLines.take(2) }
+            TrackRow(
+                index = index,
+                track = item.track,
+                qualitySongId = item.track.id.takeIf { it > 0L },
+                isCurrent = currentSongId == item.track.id,
+                onPlay = { viewModel.playSong(item.track) },
+                actions = actions,
+                artistEntityIds = artistEntityIds,
+                albumEntityIds = albumEntityIds,
+                extraSubtitle = if (matchedLines.isEmpty()) null else {
+                    {
+                        LyricMatchLines(
+                            lines = matchedLines,
+                            highlightText = item.highlightText
+                        )
+                    }
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun LyricMatchLines(
+    lines: List<String>,
+    highlightText: String
+) {
+    val accent = DesktopColors.AccentText
+    Column(
+        modifier = Modifier.padding(top = 2.dp),
+        verticalArrangement = Arrangement.spacedBy(1.dp)
+    ) {
+        lines.forEach { line ->
+            val annotated = remember(line, highlightText, accent) {
+                buildLyricHighlightText(line, highlightText, accent)
+            }
+            Text(
+                text = annotated,
+                color = DesktopColors.TextGray,
+                fontSize = 12.sp,
+                lineHeight = 16.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+internal fun buildLyricHighlightText(
+    line: String,
+    highlightText: String,
+    accentColor: Color
+): AnnotatedString {
+    val query = highlightText.trim()
+    if (query.isEmpty()) return AnnotatedString(line)
+    return buildAnnotatedString {
+        var cursor = 0
+        while (cursor < line.length) {
+            val idx = line.indexOf(query, cursor, ignoreCase = true)
+            if (idx < 0) {
+                append(line.substring(cursor))
+                break
+            }
+            if (idx > cursor) append(line.substring(cursor, idx))
+            withStyle(SpanStyle(color = accentColor)) {
+                append(line.substring(idx, idx + query.length))
+            }
+            cursor = idx + query.length
+        }
     }
 }
 

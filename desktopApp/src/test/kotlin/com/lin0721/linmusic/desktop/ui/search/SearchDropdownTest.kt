@@ -2,9 +2,13 @@ package com.lin0721.linmusic.desktop.ui.search
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import com.lin0721.linmusic.core.model.Artist
 import com.lin0721.linmusic.core.model.Track
 import com.lin0721.linmusic.feature.search.domain.SearchSuggestion
+import com.lin0721.linmusic.feature.search.domain.SearchType
+import com.lin0721.linmusic.feature.search.domain.SuggestionHighlightSpan
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -72,6 +76,65 @@ class SearchDropdownTest {
             entriesOf(rows)
         )
         assertEquals(listOf(0, 1), rows.filterIsInstance<DropdownRow.Item>().map { it.index })
+    }
+
+    @Test
+    fun `联想直达歌曲排在普通歌曲命中之前并按 track id 去重`() {
+        val song2 = Track(id = 2, name = "晴天", ar = listOf(Artist(id = 9, name = "周杰伦")))
+        val spans = listOf(SuggestionHighlightSpan("七里香", true))
+        val suggestions = listOf(
+            SearchSuggestion.SongMatch(track = song, tag = "原唱", highlights = spans),
+            SearchSuggestion.Keyword(text = "七里香 现场", tag = "Live", highlights = spans)
+        )
+        val entries = entriesOf(buildRows("七里香", emptyList(), listOf(song2, song), suggestions))
+        assertEquals(
+            listOf(
+                DropdownEntry.Literal("七里香"),
+                DropdownEntry.SongHit(song, tag = "原唱", highlights = spans),
+                DropdownEntry.SongHit(song2),
+                DropdownEntry.Keyword("七里香 现场", tag = "Live", highlights = spans)
+            ),
+            entries
+        )
+    }
+
+    @Test
+    fun `联想词高亮片段生成加粗与主色样式`() {
+        val accent = Color(0xFF123456)
+        val annotated = buildSuggestionAnnotatedText(
+            text = "周杰伦 七里香",
+            highlights = listOf(
+                SuggestionHighlightSpan("周杰伦 ", false),
+                SuggestionHighlightSpan("七里香", true)
+            ),
+            accentColor = accent
+        )
+        assertEquals("周杰伦 七里香", annotated.text)
+        assertEquals(1, annotated.spanStyles.size)
+        val span = annotated.spanStyles.single()
+        assertEquals(4, span.start)
+        assertEquals(7, span.end)
+        assertEquals(FontWeight.SemiBold, span.item.fontWeight)
+        assertEquals(accent, span.item.color)
+    }
+
+    @Test
+    fun `歌词高亮匹配忽略大小写并标注主色`() {
+        val accent = Color(0xFF123456)
+        val annotated = buildLyricHighlightText("Hello World hello", "hello", accent)
+        assertEquals("Hello World hello", annotated.text)
+        assertEquals(2, annotated.spanStyles.size)
+        assertEquals(0, annotated.spanStyles[0].start)
+        assertEquals(5, annotated.spanStyles[0].end)
+        assertEquals(accent, annotated.spanStyles[0].item.color)
+        assertEquals(12, annotated.spanStyles[1].start)
+        assertEquals(17, annotated.spanStyles[1].end)
+    }
+
+    @Test
+    fun `网易云搜索分类中歌词紧跟在单曲后面`() {
+        assertEquals(SearchType.SONG, NeteaseSearchTypes[0])
+        assertEquals(SearchType.LYRIC, NeteaseSearchTypes[1])
     }
 
     private fun shown(count: Int, onActivate: (Int) -> Unit = {}, onRelease: () -> Unit = {}) =

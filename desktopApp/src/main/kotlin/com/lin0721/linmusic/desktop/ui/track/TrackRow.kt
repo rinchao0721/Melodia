@@ -178,7 +178,9 @@ fun TrackRow(
     localQualityLevel: String? = null,
     // 跨平台歌手/专辑 entityId 映射，供非网易云条目点击跳转
     artistEntityIds: Map<Long, String> = emptyMap(),
-    albumEntityIds: Map<Long, String> = emptyMap()
+    albumEntityIds: Map<Long, String> = emptyMap(),
+    // 歌手行下方附加内容（如歌词搜歌命中的歌词行）
+    extraSubtitle: (@Composable () -> Unit)? = null
 ) {
     val activeActions = actions.takeIf { selection == null }
     val activeMenu = menuContent.takeIf { selection == null }
@@ -322,6 +324,7 @@ fun TrackRow(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
+                extraSubtitle?.invoke()
             }
             Text(
                 albumLink(
