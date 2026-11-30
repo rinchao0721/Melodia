@@ -154,6 +154,8 @@ class DailyStyleViewModel(
                 updatePageState(index, cached)
                 if (lastSavedPageIndex != index) {
                     if (page.categoryId > 0L && page.tagIds.isNotEmpty()) {
+                        // 保存可能在服务端已生效但本地被取消，发出前先置为未知
+                        lastSavedPageIndex = null
                         val saveResult = homeRepository.saveDailySongCategoryTags(page.categoryId, page.tagIds).first()
                         val saveErr = saveResult.exceptionOrNull()
                         if (isUnauthorized(saveErr)) {
@@ -180,6 +182,7 @@ class DailyStyleViewModel(
                 true
             }
             if (shouldSave) {
+                lastSavedPageIndex = null
                 val saveResult = homeRepository.saveDailySongCategoryTags(page.categoryId, page.tagIds).first()
                 val saveErr = saveResult.exceptionOrNull()
                 if (saveErr != null) {
