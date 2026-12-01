@@ -152,7 +152,7 @@ class SessionMonitor(
                 return@withLock
             }
             if (isExplicitKugouTokenInvalid(refreshErr)) {
-                expireKugouLocked(activeKugou, provider)
+                expireKugouLocked(activeKugou, provider, "运行期续期", refreshErr)
             } else {
                 AppLogger.w(TAG, "酷狗运行期续期遇到非致命异常，保留当前账号 accountId=${activeKugou.accountId.canonical}", refreshErr)
             }
@@ -198,7 +198,7 @@ class SessionMonitor(
                 val refreshErr = refreshResult.exceptionOrNull()
                 if (refreshErr != null) {
                     if (isExplicitKugouTokenInvalid(refreshErr)) {
-                        expireKugouLocked(currentAccount, provider)
+                        expireKugouLocked(currentAccount, provider, "启动续期", refreshErr)
                         return@repeat
                     }
                     AppLogger.w(TAG, "酷狗会话续期遇到非致命异常，保留当前账号 accountId=${currentAccount.accountId.canonical}", refreshErr)
@@ -213,7 +213,7 @@ class SessionMonitor(
             val detailErr = detailResult.exceptionOrNull()
             if (detailErr != null) {
                 if (isExplicitKugouTokenInvalid(detailErr)) {
-                    expireKugouLocked(currentAccount, provider)
+                    expireKugouLocked(currentAccount, provider, "启动拉取资料", detailErr)
                     return@repeat
                 }
                 AppLogger.w(TAG, "酷狗拉取用户资料失败，保留当前账号 accountId=${currentAccount.accountId.canonical}", detailErr)
@@ -236,9 +236,18 @@ class SessionMonitor(
 
     private suspend fun expireKugouLocked(
         expiredAccount: StoredAccount,
-        provider: PlatformAuthProvider
+        provider: PlatformAuthProvider,
+        stage: String,
+        reason: Throwable
     ) {
-        AppLogger.w(TAG, "酷狗会话已明确失效，移除失效酷狗账号 accountId=${expiredAccount.accountId.canonical}")
+        val reasonDesc = (reason as? AppError.BizError)
+            ?.let { "BizError(code=${it.code}, msg=${it.rawMsg})" }
+            ?: reason::class.simpleName
+        AppLogger.w(
+            TAG,
+            "酷狗会话已明确失效，移除失效酷狗账号 accountId=${expiredAccount.accountId.canonical} stage=$stage reason=$reasonDesc",
+            reason
+        )
         runCatching { provider.logout(expiredAccount) }
         val nextId = userPreferences.removePlatformAccount(expiredAccount.accountId)
         metadataCache?.clearScope(MusicPlatform.KUGOU.key)

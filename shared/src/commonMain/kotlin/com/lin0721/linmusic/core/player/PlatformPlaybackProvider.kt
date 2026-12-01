@@ -131,6 +131,11 @@ class KugouPlaybackProvider(
         return if (chosen != null) {
             Result.success(chosen.toPlaybackInfo())
         } else {
+            AppLogger.w(
+                "KugouPlaybackProvider",
+                "酷狗直链主备链路均不可用 hash=$hash loggedIn=${playbackService.hasActiveAccount()} " +
+                    "primary=${describeUrlAttempt(primaryResult)} fallback=${describeUrlAttempt(fallbackResult)}"
+            )
             val cause = fallbackResult.exceptionOrNull()
                 ?: primaryResult.exceptionOrNull()
                 ?: AppError.BizError(-1, "酷狗未能获取到可用播放直链")
@@ -235,6 +240,18 @@ class KugouPlaybackProvider(
             level = unifiedQuality?.neteaseCode ?: quality.takeIf { it.isNotBlank() },
             loudness = volume?.let { TrackLoudness(lufs = it, peak = volumePeak) }
         )
+
+    private fun describeUrlAttempt(result: Result<KugouSongUrlResult>): String {
+        result.exceptionOrNull()?.let { err ->
+            return if (err is AppError.BizError) {
+                "BizError(code=${err.code}, msg=${err.rawMsg})"
+            } else {
+                err::class.simpleName ?: "Throwable"
+            }
+        }
+        val value = result.getOrNull() ?: return "null"
+        return "ok(urlBlank=${value.url.isBlank()}, freeTrial=${value.isFreeTrial}, quality=${value.quality})"
+    }
 }
 
 // 跨平台播放路由聚合器：根据 TrackId.platform 分发至对应的 PlatformPlaybackProvider

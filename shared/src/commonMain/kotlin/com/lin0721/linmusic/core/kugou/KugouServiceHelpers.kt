@@ -2,6 +2,7 @@ package com.lin0721.linmusic.core.kugou
 
 import com.lin0721.linmusic.core.auth.AuthEvents
 import com.lin0721.linmusic.core.auth.UserPreferences
+import com.lin0721.linmusic.core.log.AppLogger
 import com.lin0721.linmusic.core.network.AppError
 import com.lin0721.linmusic.core.platform.UnifiedAudioQuality
 import com.lin0721.linmusic.core.source.MusicPlatform
@@ -23,6 +24,8 @@ import java.time.format.DateTimeFormatter
 
 // 酷狗显式 token 失效业务码，供业务层与 SessionMonitor 共用
 internal val KUGOU_EXPLICIT_TOKEN_INVALID_CODES = setOf(20018, 20019, 30013)
+
+private const val KUGOU_BIZ_LOG_BODY_LIMIT = 300
 
 inline fun <T> runCatchingCancellable(block: () -> T): Result<T> = try {
     Result.success(block())
@@ -79,6 +82,11 @@ internal fun ensureKugouBizSuccess(
             throw AppError.NetworkError()
         }
         val code = response.errorCode.takeIf { it != 0 } ?: response.status
+        AppLogger.w(
+            "KugouBiz",
+            "$fallbackMessage http=${response.httpCode} status=${response.statusOrNull} " +
+                "errorCode=${response.errorCode} body=${response.bodyText.take(KUGOU_BIZ_LOG_BODY_LIMIT)}"
+        )
         if (notifyUnauthorized && code in KUGOU_EXPLICIT_TOKEN_INVALID_CODES) {
             AuthEvents.notifyPlatformUnauthorized(MusicPlatform.KUGOU)
         }

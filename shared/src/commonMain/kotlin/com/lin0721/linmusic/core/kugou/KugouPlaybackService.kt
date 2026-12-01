@@ -41,6 +41,9 @@ class KugouPlaybackService(
     private val authVerifyMutex = Mutex()
     private val authVerifyLastAttemptByUid = ConcurrentHashMap<String, Long>()
 
+    suspend fun hasActiveAccount(): Boolean =
+        userPreferences.activeAccountOf(MusicPlatform.KUGOU).first() != null
+
     companion object {
         private const val AUTH_VERIFY_COOLDOWN_MS = 5 * 60_000L
         private val PRIVILEGE_QUALITIES = listOf(
