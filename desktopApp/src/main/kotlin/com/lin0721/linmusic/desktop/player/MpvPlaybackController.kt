@@ -236,6 +236,7 @@ class MpvPlaybackController(
     @Volatile private var crossfadeEnabled = false
     private var crossfadeSettingMs = CrossfadePolicy.DEFAULT_DURATION_MS
     @Volatile private var smartCrossfadeEnabled = false
+    @Volatile private var previousRestartsTrack = true
     private val pcmDecoder = MpvPcmDecoder()
     private val edgeAnalyzer = MpvEdgeAnalyzer(pcmDecoder)
 
@@ -281,6 +282,7 @@ class MpvPlaybackController(
         }
         scope.launch { settingsPreferences.crossfadeDurationMs.collect { crossfadeSettingMs = it } }
         scope.launch { settingsPreferences.smartCrossfadeEnabled.collect { smartCrossfadeEnabled = it } }
+        scope.launch { settingsPreferences.previousRestartsTrack.collect { previousRestartsTrack = it } }
         scope.launch {
             settingsPreferences.exclusiveOutput.collect { enabled ->
                 exclusiveEnabled = enabled
@@ -558,7 +560,7 @@ class MpvPlaybackController(
 
     override fun skipToPrevious() {
         if (personalFm.isPersonalFm) return
-        if (_currentPosition.value > RESTART_THRESHOLD_MS) seekTo(0) else playPrevious()
+        if (previousRestartsTrack && _currentPosition.value > RESTART_THRESHOLD_MS) seekTo(0) else playPrevious()
     }
 
     override fun playAtIndex(index: Int) {

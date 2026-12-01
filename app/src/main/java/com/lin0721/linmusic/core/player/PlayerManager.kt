@@ -134,6 +134,7 @@ class PlayerManager(
 
     companion object {
         const val CONTEXT_INTELLIGENCE = PlaybackController.CONTEXT_INTELLIGENCE
+        private const val PREVIOUS_RESTART_THRESHOLD_MS = 3_000L
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
@@ -320,6 +321,7 @@ class PlayerManager(
     @Volatile private var crossfadeDurationMs = CrossfadePolicy.DEFAULT_DURATION_MS
     @Volatile private var smartCrossfadeEnabled = false
     @Volatile private var loudnessEnabled = false
+    @Volatile private var previousRestartsTrack = true
 
     // 已提前触发自动交叉淡化的歌曲，防止随后到达的 ENDED 再推进一次队列
     private var autoCrossfadeTriggeredSongId: Long = -1L
@@ -521,6 +523,9 @@ class PlayerManager(
         }
         scope.launch {
             settingsPreferences.smartCrossfadeEnabled.collect { smartCrossfadeEnabled = it }
+        }
+        scope.launch {
+            settingsPreferences.previousRestartsTrack.collect { previousRestartsTrack = it }
         }
         scope.launch {
             settingsPreferences.loudnessNormalizationEnabled.collect { enabled ->
@@ -896,8 +901,7 @@ class PlayerManager(
 
     override fun playPrevious() {
         if (personalFm.isPersonalFm || playbackQueue.isEmpty) return
-        val position = controllerHolder.currentPosition
-        if (position > 3000) {
+        if (previousRestartsTrack && controllerHolder.currentPosition > PREVIOUS_RESTART_THRESHOLD_MS) {
             seekTo(0)
             return
         }

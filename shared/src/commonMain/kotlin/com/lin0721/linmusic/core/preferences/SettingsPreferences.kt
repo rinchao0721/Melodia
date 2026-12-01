@@ -96,6 +96,8 @@ class SettingsPreferences(
         private val KEY_RESUME_AFTER_EXTERNAL_INTERRUPTION = booleanPreferencesKey("resume_after_external_interruption")
         // 启动时自动播放，默认 false
         private val KEY_AUTO_PLAY_ON_STARTUP = booleanPreferencesKey("auto_play_on_startup")
+        // 上一首在播放超过 3 秒时先回到本曲开头，默认 true
+        private val KEY_PREVIOUS_RESTARTS_TRACK = booleanPreferencesKey("previous_restarts_track")
         // 切歌交叉淡化，默认 false
         private val KEY_CROSSFADE_ENABLED = booleanPreferencesKey("crossfade_enabled")
         // 自动切歌交叉淡化时长 (ms)，默认 3000
@@ -491,6 +493,17 @@ class SettingsPreferences(
     suspend fun saveAutoPlayOnStartup(enabled: Boolean) {
         dataStore.edit { prefs ->
             prefs[KEY_AUTO_PLAY_ON_STARTUP] = enabled
+        }
+    }
+
+    // 上一首先回到本曲开头 Flow
+    val previousRestartsTrack: Flow<Boolean> = dataStore.data.map { prefs ->
+        prefs[KEY_PREVIOUS_RESTARTS_TRACK] ?: true
+    }
+
+    suspend fun savePreviousRestartsTrack(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[KEY_PREVIOUS_RESTARTS_TRACK] = enabled
         }
     }
 

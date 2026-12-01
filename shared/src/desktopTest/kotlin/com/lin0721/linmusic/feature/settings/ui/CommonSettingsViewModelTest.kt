@@ -59,16 +59,19 @@ class CommonSettingsViewModelTest {
     fun playbackSettingsArePersisted() {
         settings.showPlaybackQuality.awaitValue(false)
         settings.autoPlayOnStartup.awaitValue(false)
+        settings.previousRestartsTrack.awaitValue(true)
 
         vm.updateWifiQuality("hires")
         vm.updateShowPlaybackQuality(true)
         vm.updateAutoPlayOnStartup(true)
+        vm.updatePreviousRestartsTrack(false)
         vm.updateCrossfadeEnabled(true)
         vm.updateCrossfadeDurationMs(6_000)
 
         settings.wifiQuality.awaitValue("hires")
         settings.showPlaybackQuality.awaitValue(true)
         settings.autoPlayOnStartup.awaitValue(true)
+        settings.previousRestartsTrack.awaitValue(false)
         settings.crossfadeEnabled.awaitValue(true)
         settings.crossfadeDurationMs.awaitValue(6_000)
     }

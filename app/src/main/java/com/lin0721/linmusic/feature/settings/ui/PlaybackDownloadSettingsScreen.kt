@@ -85,6 +85,7 @@ fun PlaybackSettingsView(viewModel: SettingsViewModel) {
     val exclusiveOutput by viewModel.exclusiveOutput.collectAsStateWithLifecycle()
     val resumeAfterExternalInterruption by viewModel.resumeAfterExternalInterruption.collectAsStateWithLifecycle()
     val autoPlayOnStartup by viewModel.autoPlayOnStartup.collectAsStateWithLifecycle()
+    val previousRestartsTrack by viewModel.previousRestartsTrack.collectAsStateWithLifecycle()
     val crossfadeEnabled by viewModel.crossfadeEnabled.collectAsStateWithLifecycle()
     val crossfadeDurationMs by viewModel.crossfadeDurationMs.collectAsStateWithLifecycle()
     val smartCrossfadeEnabled by viewModel.smartCrossfadeEnabled.collectAsStateWithLifecycle()
@@ -168,6 +169,13 @@ fun PlaybackSettingsView(viewModel: SettingsViewModel) {
                     subtitle = "打开应用时自动恢复上次播放的歌曲并淡入音量",
                     checked = autoPlayOnStartup,
                     onCheckedChange = { viewModel.updateAutoPlayOnStartup(it) }
+                )
+                HorizontalDivider(color = MelodiaColors.Divider)
+                SettingsSwitchRow(
+                    title = "上一首先回到本曲开头",
+                    subtitle = "播放超过 3 秒时，点上一首先从头播放本曲，再点一次才切到上一首",
+                    checked = previousRestartsTrack,
+                    onCheckedChange = { viewModel.updatePreviousRestartsTrack(it) }
                 )
                 HorizontalDivider(color = MelodiaColors.Divider)
                 SettingsSwitchRow(

@@ -442,6 +442,7 @@ internal fun settingsEntries(
     val quality by common.wifiQuality.collectAsState()
     val downloadFallbackHighestQuality by common.downloadFallbackHighestQuality.collectAsState()
     val autoPlayOnStartup by common.autoPlayOnStartup.collectAsState()
+    val previousRestartsTrack by common.previousRestartsTrack.collectAsState()
     val searchAggregationEnabled by common.searchAggregationEnabled.collectAsState()
     val searchDefaultKeywordEnabled by common.searchDefaultKeywordEnabled.collectAsState()
     val hotSearchEnabled by common.hotSearchEnabled.collectAsState()
@@ -632,6 +633,15 @@ internal fun settingsEntries(
                 keywords = listOf("启动", "自动播放", "恢复", "淡入")
             ) {
                 SettingSwitch(autoPlayOnStartup, onChange = common::updateAutoPlayOnStartup)
+            }
+        )
+        add(
+            rowEntry(
+                "previousRestartsTrack", SettingsCategory.Playback, "上一首先回到本曲开头",
+                subtitle = "播放超过 3 秒时，点上一首先从头播放本曲，再点一次才切到上一首",
+                keywords = listOf("上一首", "从头", "重播", "开头")
+            ) {
+                SettingSwitch(previousRestartsTrack, onChange = common::updatePreviousRestartsTrack)
             }
         )
         add(
