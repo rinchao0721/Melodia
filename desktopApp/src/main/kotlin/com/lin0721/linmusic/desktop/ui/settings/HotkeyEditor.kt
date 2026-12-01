@@ -3,7 +3,6 @@ package com.lin0721.linmusic.desktop.ui.settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -24,6 +23,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.awt.awtEventOrNull
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -143,7 +143,7 @@ private fun HotkeyRecorder(
             .onFocusChanged { if (!it.isFocused && isRecording) onCancel() }
             .onPreviewKeyEvent { event ->
                 if (!isRecording || event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                val awtCode = (event.nativeKeyEvent as? AwtKeyEvent)?.keyCode ?: return@onPreviewKeyEvent true
+                val awtCode = event.awtEventOrNull?.keyCode ?: return@onPreviewKeyEvent true
                 when (awtCode) {
                     AwtKeyEvent.VK_ESCAPE -> onCancel()
                     AwtKeyEvent.VK_CONTROL, AwtKeyEvent.VK_ALT, AwtKeyEvent.VK_SHIFT, AwtKeyEvent.VK_WINDOWS,
@@ -160,7 +160,6 @@ private fun HotkeyRecorder(
                 }
                 true
             }
-            .focusable()
             .clickable(onClick = onStart)
             .padding(horizontal = 12.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center
