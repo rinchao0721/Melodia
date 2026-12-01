@@ -1,10 +1,12 @@
 package com.lin0721.linmusic.desktop.ui.home
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
+import androidx.compose.animation.SizeTransform
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -39,6 +41,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -70,7 +73,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil3.PlatformContext
+import coil3.SingletonImageLoader
 import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
 import com.lin0721.linmusic.core.model.Track
 import com.lin0721.linmusic.core.player.PlaybackController
 import com.lin0721.linmusic.core.player.QueueItem
@@ -112,14 +118,17 @@ import com.lin0721.linmusic.feature.home.domain.DailySongCategory
 import com.lin0721.linmusic.feature.home.ui.DailyRecommendHistoryState
 import com.lin0721.linmusic.feature.home.ui.DailyRecommendSource
 import com.lin0721.linmusic.feature.home.ui.DailyRecommendSourceState
-import com.lin0721.linmusic.feature.home.ui.DailyRecommendTrackItem
 import com.lin0721.linmusic.feature.home.ui.DailyRecommendUiState
 import com.lin0721.linmusic.feature.home.ui.DailyRecommendViewModel
 import com.lin0721.linmusic.feature.playlist.presentation.PlaylistSortOrder
 import com.lin0721.linmusic.feature.playlist.presentation.filterTracks
 import com.lin0721.linmusic.feature.playlist.presentation.sortTracks
 import com.lin0721.linmusic.feature.playlist.ui.PlaylistImportState
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
@@ -128,10 +137,18 @@ import kotlin.math.abs
 private val HeroHeight = 300.dp
 private val EdgePadding = 24.dp
 private const val HERO_FADE_MS = 200
+private const val HERO_TEXT_OUT_MS = 100
+private const val HERO_COVER_CROSSFADE_MS = 450
+// 连续切换只预加载最后停留的一组
+private const val HERO_COVER_SETTLE_MS = 120L
+private const val HERO_COVER_PRELOAD_TIMEOUT_MS = 2_500L
+private const val HERO_BACKDROP_COVER_PX = 300
+// 与 Cover 按 2 倍尺寸请求的地址一致
+private const val HERO_THUMB_COVER_PX = 112
 internal const val WHEEL_THROTTLE_MS = 280L
 private const val WHEEL_DELTA_THRESHOLD = 0.05f
 
-// 页头浅色文字与压暗遮罩（铺底封面为任意亮暗色调，需深色半透明压暗保证前景对比度）
+// 页头遮罩与前景色，封面亮暗不定需固定压暗
 private val HeroForeground = Color.White
 private val HeroSubtleForeground = Color.White.copy(alpha = 0.8f)
 private val HeroScrimTop = Color.Black.copy(alpha = 0.35f)
@@ -139,7 +156,7 @@ private val HeroScrimMid = Color.Black.copy(alpha = 0.6f)
 private val HeroPillBg = Color.White.copy(alpha = 0.16f)
 private val HeroArrowBg = Color.Black.copy(alpha = 0.35f)
 
-// 横向滚轮/触控板切页节流判断：达到间隔阈值且滚动量有效时返回方向（1 下一组，-1 上一组，0 忽略）
+// 滚轮切页节流，返回 1 / -1 / 0
 internal fun resolveWheelPageStep(
     deltaX: Float,
     deltaY: Float,
@@ -153,7 +170,6 @@ internal fun resolveWheelPageStep(
     return if (dominant > 0f) 1 else -1
 }
 
-// 推荐理由图标映射：喜欢 -> 心形；常听/最近 -> 循环；其余 -> 星形
 internal fun resolveReasonIcon(reason: String): ImageVector = when {
     reason.contains("喜欢") -> MelodiaIcons.Favorite
     reason.contains("常听") || reason.contains("最近") -> MelodiaIcons.Repeat
@@ -494,9 +510,9 @@ private fun DailyRecommendHero(
     val sources = state.sources
     val selectedIdx = state.selectedSourceIndex.coerceIn(0, (sources.lastIndex).coerceAtLeast(0))
     val currentSource = sources.getOrNull(selectedIdx)
-    val coverUrls = (activeContentState as? DailyRecommendSourceState.Success)?.coverUrls.orEmpty()
+    val loadedCoverUrls = (activeContentState as? DailyRecommendSourceState.Success)?.coverUrls.orEmpty()
+    val coverUrls = rememberPreloadedHeroCovers(loadedCoverUrls)
     val songCount = (activeContentState as? DailyRecommendSourceState.Success)?.songs?.size
-    val contentKey = if (isHistoryMode) "history_${state.historyState.activeDate}" else currentSource?.id ?: "empty"
 
     var hovered by remember { mutableStateOf(false) }
     var lastWheelSwitchMs by remember { mutableLongStateOf(0L) }
@@ -537,79 +553,91 @@ private fun DailyRecommendHero(
                 }
             }
     ) {
-        // 模糊拼图背景 + 压暗渐变
         BlurredCoverBackdrop(coverUrls = coverUrls)
 
-        // 中部主信息（带淡入过渡）
-        AnimatedContent(
-            targetState = contentKey,
-            transitionSpec = { fadeIn(tween(HERO_FADE_MS)) togetherWith fadeOut(tween(150)) },
+        val badgeText = when {
+            isHistoryMode -> "历史日推"
+            currentSource is DailyRecommendSource.MyStyle -> "风格 · ${currentSource.categoryName.ifBlank { "我的风格" }}"
+            currentSource is DailyRecommendSource.RecentStyle -> "风格 · ${currentSource.categoryName.ifBlank { "精选" }}"
+            else -> formatTodayBadge()
+        }
+        val titleText = when {
+            isHistoryMode -> state.historyState.activeDate.orEmpty()
+            currentSource is DailyRecommendSource.MyStyle ->
+                currentSource.tagNames.takeIf { it.isNotEmpty() }?.joinToString(" · ") ?: "我的风格"
+            currentSource is DailyRecommendSource.RecentStyle -> currentSource.name
+            else -> "每日推荐"
+        }
+        val descText = when (activeContentState) {
+            is DailyRecommendSourceState.Success -> "今天为你挑了 ${songCount ?: 0} 首"
+            DailyRecommendSourceState.Idle,
+            DailyRecommendSourceState.Loading -> "正在为你挑选歌曲…"
+            is DailyRecommendSourceState.Error -> "加载失败，请重试"
+        }
+
+        // 先淡出再淡入，避免新旧文字重叠
+        Row(
             modifier = Modifier
                 .align(Alignment.CenterStart)
                 .fillMaxWidth()
                 .padding(horizontal = 60.dp),
-            label = "dailyHeroContent"
-        ) { _ ->
-            val badgeText = when {
-                isHistoryMode -> "历史日推"
-                currentSource is DailyRecommendSource.MyStyle -> "风格 · ${currentSource.categoryName.ifBlank { "我的风格" }}"
-                currentSource is DailyRecommendSource.RecentStyle -> "风格 · ${currentSource.categoryName.ifBlank { "精选" }}"
-                else -> formatTodayBadge()
-            }
-            val titleText = when {
-                isHistoryMode -> state.historyState.activeDate.orEmpty()
-                currentSource is DailyRecommendSource.MyStyle ->
-                    currentSource.tagNames.takeIf { it.isNotEmpty() }?.joinToString(" · ") ?: "我的风格"
-                currentSource is DailyRecommendSource.RecentStyle -> currentSource.name
-                else -> "每日推荐"
-            }
-            val descText = when (activeContentState) {
-                is DailyRecommendSourceState.Success -> "今天为你挑了 ${songCount ?: 0} 首"
-                DailyRecommendSourceState.Idle,
-                DailyRecommendSourceState.Loading -> "正在为你挑选歌曲…"
-                is DailyRecommendSourceState.Error -> "加载失败，请重试"
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(24.dp)
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(24.dp)
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(HeroPillBg)
-                            .padding(horizontal = 10.dp, vertical = 4.dp)
-                    ) {
-                        Text(badgeText, color = HeroForeground, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                AnimatedContent(
+                    targetState = badgeText to titleText,
+                    transitionSpec = { heroTextTransform() },
+                    contentAlignment = Alignment.CenterStart,
+                    label = "dailyHeroTitle"
+                ) { (badge, title) ->
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(HeroPillBg)
+                                .padding(horizontal = 10.dp, vertical = 4.dp)
+                        ) {
+                            Text(badge, color = HeroForeground, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                        }
+                        Text(
+                            text = title,
+                            color = HeroForeground,
+                            fontSize = 40.sp,
+                            lineHeight = 48.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
+                }
+                AnimatedContent(
+                    targetState = descText,
+                    transitionSpec = { heroTextTransform() },
+                    contentAlignment = Alignment.CenterStart,
+                    label = "dailyHeroDesc"
+                ) { desc ->
                     Text(
-                        text = titleText,
-                        color = HeroForeground,
-                        fontSize = 40.sp,
-                        lineHeight = 48.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = descText,
+                        text = desc,
                         color = HeroSubtleForeground,
                         fontSize = 14.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                if (coverUrls.isNotEmpty()) {
-                    StackedCoverThumbnails(coverUrls = coverUrls)
-                }
+            }
+            Crossfade(
+                targetState = coverUrls,
+                animationSpec = tween(HERO_COVER_CROSSFADE_MS),
+                label = "dailyHeroThumbs"
+            ) { urls ->
+                if (urls.isNotEmpty()) StackedCoverThumbnails(coverUrls = urls)
             }
         }
 
-        // 左右 HoverReveal 切换箭头
         if (!isHistoryMode) {
             Box(Modifier.align(Alignment.CenterStart).padding(start = 12.dp)) {
                 HoverReveal(revealed = hovered && canPrev) {
@@ -633,7 +661,7 @@ private fun DailyRecommendHero(
             }
         }
 
-        // 底部导航条：历史模式显示“回到今日”，否则显示前后来源与圆点指示器
+        // 历史模式显示「回到今日」，否则显示前后来源与圆点
         Box(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -708,8 +736,58 @@ private fun DailyRecommendHero(
     }
 }
 
+// 新封面预加载完再替换，加载中保留上一组
+private fun heroTextTransform(): ContentTransform =
+    ContentTransform(
+        targetContentEnter = fadeIn(tween(HERO_FADE_MS, delayMillis = HERO_TEXT_OUT_MS)),
+        initialContentExit = fadeOut(tween(HERO_TEXT_OUT_MS)),
+        sizeTransform = SizeTransform(clip = false)
+    )
+
+@Composable
+private fun rememberPreloadedHeroCovers(target: List<String>): List<String> {
+    var displayed by remember { mutableStateOf(target) }
+    LaunchedEffect(target) {
+        if (target.isEmpty() || target == displayed) return@LaunchedEffect
+        delay(HERO_COVER_SETTLE_MS)
+        withTimeoutOrNull(HERO_COVER_PRELOAD_TIMEOUT_MS) {
+            val context = PlatformContext.INSTANCE
+            val loader = SingletonImageLoader.get(context)
+            val urls = target.take(4).flatMap { url ->
+                listOfNotNull(sizedCoverUrl(url, HERO_BACKDROP_COVER_PX), sizedCoverUrl(url, HERO_THUMB_COVER_PX))
+            }
+            coroutineScope {
+                urls.distinct().forEach { model ->
+                    launch {
+                        try {
+                            loader.execute(ImageRequest.Builder(context).data(model).build())
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                        }
+                    }
+                }
+            }
+        }
+        displayed = target
+    }
+    return displayed
+}
+
 @Composable
 private fun BlurredCoverBackdrop(coverUrls: List<String>) {
+    Crossfade(
+        targetState = coverUrls,
+        animationSpec = tween(HERO_COVER_CROSSFADE_MS),
+        modifier = Modifier.fillMaxSize(),
+        label = "dailyHeroBackdrop"
+    ) { urls ->
+        BlurredCoverMosaic(urls)
+    }
+}
+
+@Composable
+private fun BlurredCoverMosaic(coverUrls: List<String>) {
     Box(Modifier.fillMaxSize()) {
         if (coverUrls.isNotEmpty()) {
             val slots = List(4) { idx -> coverUrls[idx % coverUrls.size] }
@@ -717,7 +795,7 @@ private fun BlurredCoverBackdrop(coverUrls: List<String>) {
                 Row(Modifier.weight(1f).fillMaxWidth()) {
                     slots.take(2).forEach { url ->
                         AsyncImage(
-                            model = sizedCoverUrl(url, 300) ?: url,
+                            model = sizedCoverUrl(url, HERO_BACKDROP_COVER_PX) ?: url,
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.weight(1f).fillMaxHeight()
@@ -727,7 +805,7 @@ private fun BlurredCoverBackdrop(coverUrls: List<String>) {
                 Row(Modifier.weight(1f).fillMaxWidth()) {
                     slots.drop(2).forEach { url ->
                         AsyncImage(
-                            model = sizedCoverUrl(url, 300) ?: url,
+                            model = sizedCoverUrl(url, HERO_BACKDROP_COVER_PX) ?: url,
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.weight(1f).fillMaxHeight()
@@ -1103,7 +1181,6 @@ private fun HistoryCalendarDialog(
         if (historyState.availableDates.isEmpty()) {
             Text("暂无可用的历史日推记录", color = DesktopColors.TextGray, fontSize = 13.sp)
         } else {
-            // 月份切换行
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -1137,7 +1214,6 @@ private fun HistoryCalendarDialog(
                 }
             }
             Spacer(Modifier.height(10.dp))
-            // 星期表头（周一起始）
             Row(Modifier.fillMaxWidth()) {
                 listOf("一", "二", "三", "四", "五", "六", "日").forEach { label ->
                     Text(

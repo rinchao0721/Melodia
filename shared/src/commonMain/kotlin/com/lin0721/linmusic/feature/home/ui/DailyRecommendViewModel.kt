@@ -15,7 +15,6 @@ import com.lin0721.linmusic.feature.home.data.DailySong
 import com.lin0721.linmusic.feature.home.data.DailyStyleRecentPreferences
 import com.lin0721.linmusic.feature.home.data.HomeRepository
 import com.lin0721.linmusic.feature.home.data.RecentStyleRecord
-import com.lin0721.linmusic.feature.home.domain.DailySongCategory
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -292,7 +291,7 @@ class DailyRecommendViewModel(
         )
     }
 
-    // 等待前序在途请求退出后再执行，确保最后一次停留的风格保存最终生效
+    // 等上一次保存退出，保证最后停留的风格最终生效
     private suspend fun executeSourceLoad(sourceId: String) {
         activeRequestJob?.cancelAndJoin()
         val requestJob = viewModelScope.launch {

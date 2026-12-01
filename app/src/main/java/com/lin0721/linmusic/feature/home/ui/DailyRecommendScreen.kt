@@ -3,12 +3,12 @@ package com.lin0721.linmusic.feature.home.ui
 import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -51,7 +51,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.SheetValue
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -82,7 +81,10 @@ import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil3.SingletonImageLoader
+import coil3.compose.LocalPlatformContext
 import coil3.compose.SubcomposeAsyncImage
+import coil3.request.ImageRequest
 import com.lin0721.linmusic.LocalBottomOverlayInset
 import com.lin0721.linmusic.LocalGlobalOverlayOpen
 import com.lin0721.linmusic.core.model.Track
@@ -134,7 +136,6 @@ import com.lin0721.linmusic.core.ui.theme.MelodiaSpacing
 import com.lin0721.linmusic.core.ui.theme.PillRadius
 import com.lin0721.linmusic.core.ui.theme.RadiusCompact
 import com.lin0721.linmusic.core.ui.theme.headerCoverBase
-import com.lin0721.linmusic.core.ui.theme.uiTween
 import com.lin0721.linmusic.feature.home.data.DailySong
 import com.lin0721.linmusic.feature.player.share.TrackShareCardSheet
 import com.lin0721.linmusic.feature.playlist.domain.SongCollectDelegate
@@ -142,13 +143,16 @@ import com.lin0721.linmusic.feature.playlist.ui.PlaylistSongOptionsSheet
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
-import kotlin.math.absoluteValue
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
 
-// 页头封面背景叠加的固定高对比度遮罩与前景色
+// 页头遮罩与前景色，封面亮暗不定需固定压暗
 private val HeaderForeground = Color.White
 private val HeaderSubtle = Color.White.copy(alpha = 0.78f)
 private val HeaderGlass = Color.White.copy(alpha = 0.16f)
@@ -547,7 +551,6 @@ private fun DailyRecommendReadyContent(
             }
         }
 
-        // 多选浮层
         TrackSelectionOverlay(
             selectionUi = selectionUi,
             actions = remember(allItems, selectedIds) {
@@ -583,7 +586,6 @@ private fun DailyRecommendReadyContent(
             }
         )
 
-        // 定位当前播放歌曲
         if (showLocateButton) {
             FloatingActionButton(
                 onClick = {
@@ -754,6 +756,7 @@ private fun DailyRecommendHeader(
     )
     val scope = rememberCoroutineScope()
     val isHistory = ready.historyState.isActive
+    val displayedCovers = rememberPreloadedHeaderCovers(coverUrls)
 
     LaunchedEffect(pagerState.settledPage, isHistory) {
         if (!isHistory && pagerState.settledPage != ready.selectedSourceIndex) {
@@ -774,15 +777,20 @@ private fun DailyRecommendHeader(
             .fillMaxWidth()
             .height(308.dp)
     ) {
-        // 2x2 模糊背景铺底 + 压暗至页面背景的渐变
-        HeaderBlurredBackdrop(coverUrls = coverUrls)
+        Crossfade(
+            targetState = displayedCovers,
+            animationSpec = tween(HEADER_COVER_CROSSFADE_MS),
+            modifier = Modifier.fillMaxSize(),
+            label = "header_backdrop"
+        ) { urls ->
+            HeaderBlurredBackdrop(coverUrls = urls)
+        }
 
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
         ) {
-            // 顶部返回与更多
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -820,7 +828,7 @@ private fun DailyRecommendHeader(
                         badgeText = "历史日推",
                         title = activeDate,
                         subtitle = if (songsCount != null) "$songsCount 首 · 当日每日推荐歌单" else "正在加载历史日推…",
-                        coverUrls = coverUrls
+                        coverUrls = displayedCovers.takeIf { it == coverUrls }.orEmpty()
                     )
                 }
                 Row(
@@ -871,24 +879,21 @@ private fun DailyRecommendHeader(
                             .padding(horizontal = MelodiaSpacing.lg),
                         contentAlignment = Alignment.CenterStart
                     ) {
-                        val enterSpec = uiTween<Float>(220)
-                        val exitSpec = uiTween<Float>(150)
-                        AnimatedContent(
-                            targetState = Triple(badge, title, subtitle),
-                            transitionSpec = { fadeIn(enterSpec).togetherWith(fadeOut(exitSpec)) },
-                            label = "header_text_fade"
-                        ) { (b, t, s) ->
-                            HeaderSlideContent(
-                                badgeText = b,
-                                title = t,
-                                subtitle = s,
-                                coverUrls = pageCovers
-                            )
+                        // 当前页小封面等预加载完成再出现
+                        val pageThumbs = when {
+                            pageIdx != ready.selectedSourceIndex -> pageCovers
+                            pageCovers.isNotEmpty() && pageCovers == displayedCovers -> pageCovers
+                            else -> emptyList()
                         }
+                        HeaderSlideContent(
+                            badgeText = badge,
+                            title = title,
+                            subtitle = subtitle,
+                            coverUrls = pageThumbs
+                        )
                     }
                 }
 
-                // 底部圆点与左右来源名称指示
                 val currentIdx = pagerState.currentPage
                 val prevSource = ready.sources.getOrNull(currentIdx - 1)
                 val nextSource = ready.sources.getOrNull(currentIdx + 1)
@@ -952,6 +957,56 @@ private fun DailyRecommendHeader(
     }
 }
 
+private const val HEADER_COVER_CROSSFADE_MS = 450
+private const val HEADER_TEXT_IN_MS = 220
+private const val HEADER_TEXT_OUT_MS = 100
+// 连续切换只预加载最后停留的一组
+private const val HEADER_COVER_SETTLE_MS = 120L
+private const val HEADER_COVER_PRELOAD_TIMEOUT_MS = 2_500L
+private const val BACKDROP_COVER_PX = 200
+private const val MINI_COVER_PX = 120
+
+private fun headerTextTransform(): ContentTransform =
+    ContentTransform(
+        targetContentEnter = fadeIn(tween(HEADER_TEXT_IN_MS, delayMillis = HEADER_TEXT_OUT_MS)),
+        initialContentExit = fadeOut(tween(HEADER_TEXT_OUT_MS)),
+        sizeTransform = SizeTransform(clip = false)
+    )
+
+private fun neteaseSizedCover(url: String, px: Int): String =
+    if ('?' !in url && ("126.net" in url || "163.com" in url)) "$url?param=${px}y$px" else url
+
+// 新封面预加载完再替换，加载中保留上一组
+@Composable
+private fun rememberPreloadedHeaderCovers(target: List<String>): List<String> {
+    val context = LocalPlatformContext.current
+    var displayed by remember { mutableStateOf(target) }
+    LaunchedEffect(target) {
+        if (target.isEmpty() || target == displayed) return@LaunchedEffect
+        delay(HEADER_COVER_SETTLE_MS)
+        withTimeoutOrNull(HEADER_COVER_PRELOAD_TIMEOUT_MS) {
+            val loader = SingletonImageLoader.get(context)
+            val models = target.take(4).flatMap { url ->
+                listOf(neteaseSizedCover(url, BACKDROP_COVER_PX), neteaseSizedCover(url, MINI_COVER_PX))
+            }.distinct()
+            coroutineScope {
+                models.forEach { model ->
+                    launch {
+                        try {
+                            loader.execute(ImageRequest.Builder(context).data(model).build())
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                        }
+                    }
+                }
+            }
+        }
+        displayed = target
+    }
+    return displayed
+}
+
 @Composable
 private fun HeaderBlurredBackdrop(coverUrls: List<String>) {
     Box(modifier = Modifier.fillMaxSize()) {
@@ -977,7 +1032,7 @@ private fun HeaderBlurredBackdrop(coverUrls: List<String>) {
                     }
                 }
             } else {
-                // API < 31 降级为压暗的首封面
+                // API < 31 不支持 blur，退化为首封面
                 BackdropTile(covers[0], Modifier.fillMaxSize())
             }
             Box(modifier = Modifier.fillMaxSize().background(HeaderBlurDim))
@@ -1014,9 +1069,7 @@ private fun HeaderBlurredBackdrop(coverUrls: List<String>) {
 
 @Composable
 private fun BackdropTile(url: String, modifier: Modifier) {
-    val model = remember(url) {
-        if ('?' !in url && ("126.net" in url || "163.com" in url)) "$url?param=200y200" else url
-    }
+    val model = remember(url) { neteaseSizedCover(url, BACKDROP_COVER_PX) }
     SubcomposeAsyncImage(
         model = model,
         contentDescription = null,
@@ -1042,40 +1095,61 @@ private fun HeaderSlideContent(
                 .padding(end = MelodiaSpacing.md),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(PillRadius))
-                    .background(HeaderGlass)
-                    .padding(horizontal = 10.dp, vertical = 4.dp)
-            ) {
+            // 先淡出再淡入，避免新旧文字重叠
+            AnimatedContent(
+                targetState = badgeText to title,
+                transitionSpec = { headerTextTransform() },
+                contentAlignment = Alignment.CenterStart,
+                label = "header_title_fade"
+            ) { (badge, titleText) ->
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(PillRadius))
+                            .background(HeaderGlass)
+                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                    ) {
+                        Text(
+                            text = badge,
+                            color = HeaderForeground,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1
+                        )
+                    }
+                    Text(
+                        text = titleText,
+                        color = HeaderForeground,
+                        fontSize = 26.sp,
+                        lineHeight = 32.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            AnimatedContent(
+                targetState = subtitle,
+                transitionSpec = { headerTextTransform() },
+                contentAlignment = Alignment.CenterStart,
+                label = "header_subtitle_fade"
+            ) { text ->
                 Text(
-                    text = badgeText,
-                    color = HeaderForeground,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1
+                    text = text,
+                    color = HeaderSubtle,
+                    fontSize = 13.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
-            Text(
-                text = title,
-                color = HeaderForeground,
-                fontSize = 26.sp,
-                lineHeight = 32.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = subtitle,
-                color = HeaderSubtle,
-                fontSize = 13.sp,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
         }
 
-        if (coverUrls.isNotEmpty()) {
-            StackedMiniCovers(coverUrls = coverUrls)
+        Crossfade(
+            targetState = coverUrls,
+            animationSpec = tween(HEADER_COVER_CROSSFADE_MS),
+            label = "header_mini_covers"
+        ) { urls ->
+            if (urls.isNotEmpty()) StackedMiniCovers(coverUrls = urls)
         }
     }
 }
@@ -1091,9 +1165,7 @@ private fun StackedMiniCovers(coverUrls: List<String>) {
     ) {
         displayUrls.forEachIndexed { index, url ->
             val offsetX = -(displayUrls.lastIndex - index) * 10
-            val model = remember(url) {
-                if ('?' !in url && ("126.net" in url || "163.com" in url)) "$url?param=120y120" else url
-            }
+            val model = remember(url) { neteaseSizedCover(url, MINI_COVER_PX) }
             SubcomposeAsyncImage(
                 model = model,
                 contentDescription = null,
@@ -1585,7 +1657,6 @@ private fun DailyRecommendHistorySheet(
                 }
             } else {
                 Spacer(Modifier.height(MelodiaSpacing.sm))
-                // 周一起始星期表头
                 val weekHeaders = listOf("一", "二", "三", "四", "五", "六", "日")
                 Row(modifier = Modifier.fillMaxWidth()) {
                     weekHeaders.forEach { dayName ->

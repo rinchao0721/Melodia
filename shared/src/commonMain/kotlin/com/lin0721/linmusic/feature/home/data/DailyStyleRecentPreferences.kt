@@ -31,7 +31,7 @@ data class RecentStyleRecord(
     val categoryName: String = ""
 )
 
-// 最近使用日推风格持久化，按网易账号 UID 隔离；去重、置顶、最多保留 3 个
+// 最近用过的日推风格，按账号隔离，最多 3 个
 class DailyStyleRecentPreferences(
     private val dataStore: DataStore<Preferences>? = null,
     private val userPreferences: UserPreferences? = null
