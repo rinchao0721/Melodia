@@ -22,6 +22,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import com.lin0721.linmusic.core.model.Album
 import com.lin0721.linmusic.core.model.Artist
@@ -85,7 +86,8 @@ internal fun NowPlayingMoreMenu(
     controller: PlaybackController,
     playerViewModel: PlayerViewModel,
     expanded: Boolean,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    offset: DpOffset = DpOffset.Zero
 ) {
     val navigator = LocalDesktopNavigator.current
     val scope = rememberCoroutineScope()
@@ -134,7 +136,7 @@ internal fun NowPlayingMoreMenu(
         )
     }
 
-    DesktopMenu(expanded = expanded, onDismiss = onDismiss, width = MoreMenuWidth) {
+    DesktopMenu(expanded = expanded, onDismiss = onDismiss, offset = offset, width = MoreMenuWidth) {
         if (isPersonalFm) {
             SubMenuItem("FM 模式: ${personalFmMode.displayName}", icon = MelodiaIcons.Radio, width = 300.dp) {
                 PersonalFmModeGrid(
