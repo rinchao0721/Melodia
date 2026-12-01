@@ -1,8 +1,9 @@
 package com.lin0721.linmusic.desktop.player
 
 import com.lin0721.linmusic.core.dlna.DlnaCastTrack
-import com.lin0721.linmusic.core.dlna.DlnaFormatPolicy
 import com.lin0721.linmusic.core.dlna.DlnaMediaSource
+import com.lin0721.linmusic.core.dlna.DlnaQualityLadder
+import com.lin0721.linmusic.core.platform.UnifiedAudioQuality
 import com.lin0721.linmusic.core.player.QueueItem
 import com.lin0721.linmusic.core.source.MusicPlatform
 import java.io.File
@@ -11,22 +12,12 @@ import java.net.URI
 internal object DlnaQualityFallback {
 
     fun nextDowngradeLevel(currentLevel: String?, mimeType: String?): String? {
-        val normalized = currentLevel?.trim()?.lowercase()
-        return when (normalized) {
-            "higher", "standard" -> null
-            "exhigh" -> "higher"
-            "lossless", "hires", "jymaster", "sky", "jyeffect", "dolby" -> "exhigh"
-            else -> {
-                if (mimeType != null && DlnaFormatPolicy.isLossless(mimeType)) "exhigh" else "higher"
-            }
-        }
+        val current = UnifiedAudioQuality.fromNeteaseCode(currentLevel)
+        return DlnaQualityLadder.nextQuality(current, mimeType)?.neteaseCode
     }
 
-    fun displayName(level: String): String = when (level.trim().lowercase()) {
-        "exhigh" -> "极高"
-        "higher" -> "较高"
-        else -> level
-    }
+    fun downgradeMessage(level: String): String =
+        DlnaQualityLadder.downgradeMessage(UnifiedAudioQuality.fromNeteaseCode(level)?.displayName ?: level)
 
     fun toMediaSource(urlOrPath: String): DlnaMediaSource {
         val trimmed = urlOrPath.trim()

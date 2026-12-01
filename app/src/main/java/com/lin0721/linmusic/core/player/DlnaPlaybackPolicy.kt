@@ -1,7 +1,7 @@
 package com.lin0721.linmusic.core.player
 
-import com.lin0721.linmusic.core.dlna.DlnaFormatPolicy
 import com.lin0721.linmusic.core.dlna.DlnaMediaSource
+import com.lin0721.linmusic.core.dlna.DlnaQualityLadder
 import com.lin0721.linmusic.core.platform.UnifiedAudioQuality
 import java.net.URI
 
@@ -39,25 +39,16 @@ object DlnaPlaybackPolicy {
         mimeType: String
     ): UnsupportedFormatAction {
         if (isLocalOrDownloaded) {
-            return UnsupportedFormatAction.Skip("设备不支持该格式，已跳过")
+            return UnsupportedFormatAction.Skip(DlnaQualityLadder.SKIP_TOAST_MESSAGE)
         }
-        val effectiveCurrent = currentCap ?: resolvedQuality
-        val nextQuality = when {
-            effectiveCurrent != null -> when {
-                effectiveCurrent.rank >= UnifiedAudioQuality.LOSSLESS.rank -> UnifiedAudioQuality.EXHIGH
-                effectiveCurrent == UnifiedAudioQuality.EXHIGH -> UnifiedAudioQuality.HIGHER
-                else -> null
-            }
-            DlnaFormatPolicy.isLossless(mimeType) -> UnifiedAudioQuality.EXHIGH
-            else -> UnifiedAudioQuality.HIGHER
-        }
+        val nextQuality = DlnaQualityLadder.nextQuality(currentCap ?: resolvedQuality, mimeType)
         return if (nextQuality != null) {
             UnsupportedFormatAction.Downgrade(
                 nextQuality = nextQuality,
-                toastMessage = "设备不支持该格式，已切换为 ${nextQuality.displayName} 音质"
+                toastMessage = DlnaQualityLadder.downgradeMessage(nextQuality.displayName)
             )
         } else {
-            UnsupportedFormatAction.Skip("设备不支持该格式，已跳过")
+            UnsupportedFormatAction.Skip(DlnaQualityLadder.SKIP_TOAST_MESSAGE)
         }
     }
 

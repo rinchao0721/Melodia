@@ -26,9 +26,9 @@ class DlnaPlaybackSupportTest {
     }
 
     @Test
-    fun displayNameMapsQualityLabels() {
-        assertEquals("极高", DlnaQualityFallback.displayName("exhigh"))
-        assertEquals("较高", DlnaQualityFallback.displayName("higher"))
+    fun downgradeMessageUsesQualityLabels() {
+        assertEquals("设备不支持该格式，已切换为 极高 音质", DlnaQualityFallback.downgradeMessage("exhigh"))
+        assertEquals("设备不支持该格式，已切换为 较高 音质", DlnaQualityFallback.downgradeMessage("higher"))
     }
 
     @Test

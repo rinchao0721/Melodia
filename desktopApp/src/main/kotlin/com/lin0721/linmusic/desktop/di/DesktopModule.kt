@@ -3,7 +3,6 @@ package com.lin0721.linmusic.desktop.di
 import com.lin0721.linmusic.core.dlna.DlnaCastManager
 import com.lin0721.linmusic.core.lanlink.LanLinkSyncState
 import com.lin0721.linmusic.core.lanlink.PlaybackTarget
-import com.lin0721.linmusic.core.player.data.PlaybackApi
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
 import com.lin0721.linmusic.core.plugin.PluginLyricsSource
@@ -158,8 +157,7 @@ private fun createPlaybackController(
     platformPlaybackRouter: PlatformPlaybackRouter? = null,
     userPreferences: UserPreferences? = null,
     platformDiscoverRouter: com.lin0721.linmusic.core.platform.repository.PlatformDiscoverRouter? = null,
-    dlnaCastManager: DlnaCastManager? = null,
-    playbackApi: PlaybackApi? = null
+    dlnaCastManager: DlnaCastManager? = null
 ): DesktopPlaybackController = try {
     MpvPlaybackController(
         repository, settingsPreferences, playbackPreferences, desktopPreferences,
@@ -178,8 +176,7 @@ private fun createPlaybackController(
         platformPlaybackRouter = platformPlaybackRouter,
         userPreferences = userPreferences,
         platformDiscoverRouter = platformDiscoverRouter,
-        dlnaCastManager = dlnaCastManager,
-        playbackApi = playbackApi
+        dlnaCastManager = dlnaCastManager
     )
 } catch (e: LinkageError) {
     AppLogger.e(TAG, "libmpv 加载失败，播放不可用", e)
@@ -316,7 +313,7 @@ val desktopPlatformModule = module {
     single<DesktopPlaybackController>(named("local")) {
         createPlaybackController(
             get(), get(), get(), get(), get(), get(), get(), get(), get(),
-            getOrNull(), getOrNull(), getOrNull(), getOrNull<DlnaCastManager>(), getOrNull<PlaybackApi>()
+            getOrNull(), getOrNull(), getOrNull(), getOrNull<DlnaCastManager>()
         )
     }
     single { DesktopVolumeBridge(get(named("local"))) }

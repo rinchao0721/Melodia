@@ -169,4 +169,29 @@ class DlnaMediaServerTest {
             assertEquals("ABCDEFGHIJKLMNOPQRSTUVWXYZ", resp.body?.string())
         }
     }
+
+    @Test
+    fun requestCountTracksGetAndHeadPerRegisteredEntry() {
+        val urlA = mediaServer.register(DlnaMediaSource.LocalFile(tempFile.absolutePath), "audio/mpeg", "mp3")
+        val urlB = mediaServer.register(DlnaMediaSource.LocalFile(tempFile.absolutePath), "audio/mpeg", "mp3")
+        val tokenA = urlA.substringAfterLast("/m/").substringBefore('.')
+        val tokenB = urlB.substringAfterLast("/m/").substringBefore('.')
+
+        assertEquals(0, mediaServer.requestCount(tokenA))
+        assertEquals(0, mediaServer.requestCount(tokenB))
+        assertEquals(0, mediaServer.requestCount("unknown"))
+
+        client.newCall(Request.Builder().url(urlA).head().build()).execute().use { resp ->
+            assertEquals(200, resp.code)
+        }
+        assertEquals(1, mediaServer.requestCount(tokenA))
+        assertEquals(0, mediaServer.requestCount(tokenB))
+
+        client.newCall(Request.Builder().url(urlA).get().build()).execute().use { resp ->
+            assertEquals(200, resp.code)
+            resp.body?.string()
+        }
+        assertEquals(2, mediaServer.requestCount(tokenA))
+        assertEquals(0, mediaServer.requestCount(tokenB))
+    }
 }

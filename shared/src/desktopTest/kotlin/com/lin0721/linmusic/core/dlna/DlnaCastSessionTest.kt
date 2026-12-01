@@ -317,4 +317,33 @@ class DlnaCastSessionTest {
 
         session.stopAndRelease()
     }
+
+    @Test
+    fun currentTrackRequestCountReflectsMediaServerFetches() = runTest {
+        val fakeSoap = FakeDlnaSoapApi()
+        val session = createSession(fakeSoap)
+
+        assertEquals(0, session.currentTrackRequestCount)
+        fakeSoap.transportResponses.addLast(DlnaSoapResult.Success(DlnaTransportInfo("STOPPED", "OK", "1")))
+        assertTrue(session.connect())
+
+        val tempFile = java.nio.file.Files.createTempFile("dlna_session_", ".mp3").toFile().apply {
+            writeBytes("0123456789".toByteArray(Charsets.US_ASCII))
+        }
+        try {
+            val localTrack = testTrack("local").copy(source = DlnaMediaSource.LocalFile(tempFile.absolutePath))
+            assertIs<DlnaLoadResult.Success>(session.load(localTrack, playWhenReady = false))
+            assertEquals(0, session.currentTrackRequestCount)
+
+            okhttp3.OkHttpClient().newCall(
+                okhttp3.Request.Builder().url(fakeSoap.lastRegisteredUri).head().build()
+            ).execute().use { resp ->
+                assertEquals(200, resp.code)
+            }
+            assertEquals(1, session.currentTrackRequestCount)
+        } finally {
+            tempFile.delete()
+            session.stopAndRelease()
+        }
+    }
 }

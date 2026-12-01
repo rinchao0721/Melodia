@@ -23,6 +23,7 @@ import java.net.ServerSocket
 import java.net.Socket
 import java.security.SecureRandom
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 private const val TAG = "DlnaMediaServer"
 private const val MAX_HEADER_BYTES = 16 * 1024
@@ -55,7 +56,8 @@ class DlnaMediaServer(
     private data class RegisteredEntry(
         val source: DlnaMediaSource,
         val mimeHint: String?,
-        val ext: String
+        val ext: String,
+        val requestCount: AtomicInteger = AtomicInteger(0)
     )
 
     private data class ByteRange(
@@ -145,6 +147,9 @@ class DlnaMediaServer(
         }
     }
 
+    fun requestCount(token: String): Int =
+        synchronized(lock) { entries[token] }?.requestCount?.get() ?: 0
+
     suspend fun probeMimeType(source: DlnaMediaSource): String? = withContext(Dispatchers.IO) {
         when (source) {
             is DlnaMediaSource.LocalFile -> guessMimeFromPath(source.path)
@@ -223,6 +228,7 @@ class DlnaMediaServer(
                     writeSimpleResponse(socket.getOutputStream(), 404, "Not Found")
                     return
                 }
+                entry.requestCount.incrementAndGet()
 
                 val rangeHeader = head.headers["range"]
                 val parsedRange = if (rangeHeader != null) {

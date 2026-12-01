@@ -86,6 +86,9 @@ class DlnaCastSession(
     @Volatile
     private var currentTrackToken: String? = null
 
+    val currentTrackRequestCount: Int
+        get() = currentTrackToken?.let { mediaServer.requestCount(it) } ?: 0
+
     @Volatile
     private var currentTrackDurationHintMs: Long? = null
 
