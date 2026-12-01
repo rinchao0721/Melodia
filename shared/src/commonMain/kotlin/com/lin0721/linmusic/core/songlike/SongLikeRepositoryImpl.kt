@@ -23,7 +23,7 @@ import kotlinx.coroutines.launch
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.absoluteValue
 
-// 歌曲红心仓储：对外状态只反映当前账号平台（网易=网易红心+本机外部红心，酷狗=酷狗云端红心），写入路由不受平台影响
+// 歌曲红心仓储：对外状态合并各平台红心，每首歌只由其所属平台的数据决定，与当前主平台无关
 class SongLikeRepositoryImpl(
     private val apiService: SongLikeApi,
     private val externalLikes: ExternalSongLikes? = null,
@@ -39,7 +39,6 @@ class SongLikeRepositoryImpl(
     private var manualNegativeIds: Set<Long> = emptySet()
     private var localExternalLikedIds: Set<Long> = emptySet()
     private var kugouLikedTracks: Set<TrackId> = emptySet()
-    private var activePlatform: MusicPlatform = MusicPlatform.NETEASE
     private val localTrackByLegacyId = ConcurrentHashMap<Long, TrackId>()
     private val kugouLegacyIdsByTrack = ConcurrentHashMap<TrackId, MutableSet<Long>>()
 
@@ -55,16 +54,6 @@ class SongLikeRepositoryImpl(
                 externalLikes.likedIds.collect { external ->
                     synchronized(stateLock) {
                         localExternalLikedIds = external
-                        rebuildStatesLocked()
-                    }
-                }
-            }
-        }
-        if (userPreferences != null) {
-            scope.launch {
-                userPreferences.currentPlatform.collect { platform ->
-                    synchronized(stateLock) {
-                        activePlatform = platform
                         rebuildStatesLocked()
                     }
                 }
@@ -194,10 +183,10 @@ class SongLikeRepositoryImpl(
 
     override fun syncLikedSongIds(ids: Set<Long>) {
         synchronized(stateLock) {
-            // 酷狗账号下暴露集合不含网易数据，回写会污染网易状态
-            if (activePlatform == MusicPlatform.KUGOU) return
+            // 对外集合含酷狗云端红心派生的负数 id，回写时剔除，否则酷狗取消红心后仍残留
+            val kugouDerived = kugouDerivedSongIdsLocked()
             neteaseLikedIds = ids.filterTo(HashSet()) { it > 0L }
-            manualNegativeIds = ids.filterTo(HashSet()) { it < 0L }
+            manualNegativeIds = ids.filterTo(HashSet()) { it < 0L && it !in kugouDerived }
             rebuildStatesLocked()
         }
     }
@@ -371,23 +360,26 @@ class SongLikeRepositoryImpl(
     private fun rebuildStatesLocked() {
         val songIds = HashSet<Long>()
         val trackIds = LinkedHashSet<TrackId>()
-        if (activePlatform == MusicPlatform.KUGOU) {
-            kugouLikedTracks.forEach { trackId ->
-                trackIds.add(trackId)
-                songIds.add(canonicalLegacySongId(trackId))
-                kugouLegacyIdsByTrack[trackId]?.let(songIds::addAll)
-            }
-        } else {
-            songIds.addAll(neteaseLikedIds)
-            songIds.addAll(localExternalLikedIds)
-            songIds.addAll(manualNegativeIds)
-            neteaseLikedIds.forEach { id -> trackIds.add(TrackId.netease(id)) }
-            localExternalLikedIds.forEach { legacyId ->
-                localTrackByLegacyId[legacyId]?.let(trackIds::add)
-            }
+        songIds.addAll(neteaseLikedIds)
+        songIds.addAll(localExternalLikedIds)
+        songIds.addAll(manualNegativeIds)
+        songIds.addAll(kugouDerivedSongIdsLocked())
+        neteaseLikedIds.forEach { id -> trackIds.add(TrackId.netease(id)) }
+        localExternalLikedIds.forEach { legacyId ->
+            localTrackByLegacyId[legacyId]?.let(trackIds::add)
         }
+        trackIds.addAll(kugouLikedTracks)
         _likedSongIds.value = songIds
         _likedTrackIds.value = trackIds
+    }
+
+    private fun kugouDerivedSongIdsLocked(): Set<Long> {
+        val ids = HashSet<Long>()
+        kugouLikedTracks.forEach { trackId ->
+            ids.add(canonicalLegacySongId(trackId))
+            kugouLegacyIdsByTrack[trackId]?.let(ids::addAll)
+        }
+        return ids
     }
 
     private fun canonicalLegacySongId(trackId: TrackId): Long =
