@@ -390,7 +390,9 @@ val desktopPlatformModule = module {
             platformCloudRouter = getOrNull(),
             settingsPreferences = getOrNull(),
             resourceProvider = getOrNull(),
-            scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+            scope = CoroutineScope(SupervisorJob() + Dispatchers.Main),
+            trackBatchActions = getOrNull(),
+            songDownloader = getOrNull()
         )
     }
     single { RecognitionHistoryPreferences(store(PreferencesStores.RECOGNITION_HISTORY), userPreferences = get()) }
