@@ -55,8 +55,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -135,16 +137,39 @@ class CloudViewModel(
 
     private var matchSearchJob: Job? = null
     private var fetchAllSongsJob: Job? = null
+    private var loadJob: Job? = null
+    private var loadMoreJob: Job? = null
 
     init {
         load()
         loadLikedSongIds()
-        // 云盘平台跟随当前账号平台
+        // 云盘平台跟随当前账号平台；本地模式不改动云盘标签
         viewModelScope.launch {
             userPreferences.currentPlatform.distinctUntilChanged().collect { platform ->
+                if (platform != MusicPlatform.NETEASE && platform != MusicPlatform.KUGOU) return@collect
                 if (platform == MusicPlatform.KUGOU && kugouCloudHolder == null) return@collect
                 if (platform != _selectedCloudPlatform.value) selectCloudPlatform(platform)
             }
+        }
+        viewModelScope.launch {
+            userPreferences.activeUid.drop(1).collect {
+                exitSelection()
+                dismissOverlay()
+                load()
+                loadLikedSongIds()
+            }
+        }
+        viewModelScope.launch {
+            userPreferences.activeAccountOf(MusicPlatform.KUGOU)
+                .map { it?.platformUid }
+                .distinctUntilChanged()
+                .drop(1)
+                .collect {
+                    if (_selectedCloudPlatform.value == MusicPlatform.KUGOU) {
+                        exitSelection()
+                        kugouCloudHolder?.load(refresh = true)
+                    }
+                }
         }
         viewModelScope.launch {
             kugouCloudHolder?.toastEvent?.collect { _toastEvent.emit(it) }
@@ -225,7 +250,9 @@ class CloudViewModel(
 
     fun load() {
         fetchAllSongsJob?.cancel()
-        viewModelScope.launch {
+        loadMoreJob?.cancel()
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch {
             val currentSuccess = _uiState.value as? CloudUiState.Success
             _uiState.value = CloudUiState.Loading
             cloudRepository.getCloudSongs(limit = PAGE_SIZE, offset = 0).first()
@@ -252,7 +279,7 @@ class CloudViewModel(
         val state = _uiState.value as? CloudUiState.Success ?: return
         if (!state.hasMore || state.isLoadingMore || state.isSearchActive) return
 
-        viewModelScope.launch {
+        loadMoreJob = viewModelScope.launch {
             _uiState.value = state.copy(isLoadingMore = true)
             cloudRepository.getCloudSongs(limit = PAGE_SIZE, offset = state.songs.size).first()
                 .onSuccess { page ->
