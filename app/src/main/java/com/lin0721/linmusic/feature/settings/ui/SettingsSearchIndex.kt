@@ -23,6 +23,10 @@ object SettingsSearchIndex {
             entry(ACCOUNT, 1, "启用酷狗音乐平台", "kugou 酷狗 总开关"),
             entry(ACCOUNT, 1, "酷狗客户端模式", "概念版 lite 标准版 standard appid"),
 
+            entry(LOCAL_SCAN, 0, "忽略短于此时长的音频", "本地 过滤 铃声 录音 短音频 时长"),
+            entry(LOCAL_SCAN, 1, "扫描目录", "本地 文件夹 排除 扫描"),
+            entry(LOCAL_SCAN, 2, "授权文件夹", "本地 添加文件夹 移除 导入 lrc 歌词"),
+
             entry(PLAYBACK, 0, "自动播放推荐新歌", "相似推荐 连续播放"),
             entry(PLAYBACK, 0, "与其他应用同时播放", "音频焦点 打断 混音"),
             entry(PLAYBACK, 0, "硬件音频解码", "offload 省电 后台"),
@@ -114,10 +118,11 @@ object SettingsSearchIndex {
     }
 
     // 空白分词后要求每个词都命中标题、关键词或所属页名
-    fun search(query: String): List<SettingsSearchEntry> {
+    fun search(query: String, localMode: Boolean = false): List<SettingsSearchEntry> {
         val terms = query.trim().lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
         if (terms.isEmpty()) return emptyList()
         return entries.filter { e ->
+            if (!SettingsPlatformFilter.isEntryVisible(e, localMode)) return@filter false
             val haystack = "${e.title} ${e.keywords} ${e.subMenu.title} ${e.section}".lowercase()
             terms.all { haystack.contains(it) }
         }

@@ -42,6 +42,10 @@ fun NetworkSettingsView(viewModel: SettingsViewModel) {
     val realIpValue by viewModel.realIpValue.collectAsStateWithLifecycle()
     val wifiOnlyPlay by viewModel.wifiOnlyPlay.collectAsStateWithLifecycle()
     val mobileAlert by viewModel.mobileAlert.collectAsStateWithLifecycle()
+    val localMode by viewModel.isLocalMode.collectAsStateWithLifecycle()
+    val sectionVisible = { index: Int ->
+        SettingsPlatformFilter.isSectionVisible(SettingsSubMenu.NETWORK, SettingsSubMenu.NETWORK.sectionTitles[index], localMode)
+    }
 
     val lanLinkEnabled by viewModel.lanLinkEnabled.collectAsStateWithLifecycle()
     val lanLinkBackgroundKeepalive by viewModel.lanLinkBackgroundKeepalive.collectAsStateWithLifecycle()
@@ -62,7 +66,7 @@ fun NetworkSettingsView(viewModel: SettingsViewModel) {
         verticalArrangement = Arrangement.spacedBy(MelodiaSpacing.md),
         contentPadding = PaddingValues(top = 8.dp, bottom = LocalBottomOverlayInset.current + 16.dp)
     ) {
-        item {
+        if (sectionVisible(0)) item {
             SettingsGroupCard(SettingsSubMenu.NETWORK.sectionTitles[0]) {
                 SettingsSwitchRow(
                     title = "仅 Wi-Fi 网络下联网播放",
@@ -80,7 +84,7 @@ fun NetworkSettingsView(viewModel: SettingsViewModel) {
             }
         }
 
-        item {
+        if (sectionVisible(1)) item {
             SettingsGroupCard(SettingsSubMenu.NETWORK.sectionTitles[1]) {
                 SettingsSwitchRow(
                     title = "使用国内 IP 地址",

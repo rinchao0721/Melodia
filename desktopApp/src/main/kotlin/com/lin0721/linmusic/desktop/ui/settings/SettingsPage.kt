@@ -59,6 +59,9 @@ import com.lin0721.linmusic.desktop.ui.theme.DesktopColors
 import com.lin0721.linmusic.feature.settings.ui.CommonSettingsViewModel
 import com.lin0721.linmusic.feature.settings.ui.LxPluginSettingsViewModel
 import com.lin0721.linmusic.core.plugin.PluginRepository
+import com.lin0721.linmusic.core.source.MusicPlatform
+import androidx.compose.runtime.collectAsState
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -96,7 +99,9 @@ fun SettingsPage(
     LaunchedEffect(desktop) { desktop.messages.collect { navigator.showMessage(it) } }
     LaunchedEffect(lanLink) { lanLink.messages.collect { navigator.showMessage(it) } }
 
-    val entries = settingsEntries(
+    val platformFlow = remember(userPreferences) { userPreferences?.currentPlatform ?: flowOf(MusicPlatform.NETEASE) }
+    val currentPlatform by platformFlow.collectAsState(initial = MusicPlatform.NETEASE)
+    val allEntries = settingsEntries(
         common = common,
         desktop = desktop,
         lxPlugins = lxPlugins,
@@ -110,6 +115,7 @@ fun SettingsPage(
         onOpenNeteaseLogin = onOpenNeteaseLogin,
         onOpenKugouLogin = onOpenKugouLogin
     )
+    val entries = SettingsPlatformFilter.apply(allEntries, localMode = currentPlatform == MusicPlatform.LOCAL)
     var query by remember { mutableStateOf("") }
     val searching = query.isNotBlank()
     val sections = SettingsCategory.entries.mapNotNull { category ->

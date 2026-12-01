@@ -61,6 +61,8 @@ fun MultiPlatformAccountSettingsView(viewModel: SettingsViewModel) {
     val hasNeteaseAccount = allAccounts.any { it.platform == MusicPlatform.NETEASE }
     val hasKugouAccount = allAccounts.any { it.platform == MusicPlatform.KUGOU }
 
+    val localMode by viewModel.isLocalMode.collectAsStateWithLifecycle()
+
     SettingsPageColumn {
         item {
             SettingsGroupCard(SettingsSubMenu.ACCOUNT.sectionTitles[0]) {
@@ -81,7 +83,7 @@ fun MultiPlatformAccountSettingsView(viewModel: SettingsViewModel) {
             }
         }
 
-        item {
+        if (SettingsPlatformFilter.isSectionVisible(SettingsSubMenu.ACCOUNT, SettingsSubMenu.ACCOUNT.sectionTitles[1], localMode)) item {
             SettingsGroupCard(SettingsSubMenu.ACCOUNT.sectionTitles[1]) {
                 SettingsSwitchRow(
                     title = "启用酷狗音乐平台",

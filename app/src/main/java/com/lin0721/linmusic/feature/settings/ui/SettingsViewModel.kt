@@ -916,6 +916,7 @@ class SettingsViewModel(
     val allAccounts = userPreferences.allAccounts.asState(emptyList())
     val currentAccountId = userPreferences.currentAccountId.asState(null)
     val currentPlatform = userPreferences.currentPlatform.asState(MusicPlatform.NETEASE)
+    val isLocalMode = userPreferences.currentPlatform.map { it == MusicPlatform.LOCAL }.asState(false)
     val activeNeteaseAccount = userPreferences.activeAccountOf(MusicPlatform.NETEASE).asState(null)
     val kugouPlatformEnabled = settingsPreferences.kugouPlatformEnabled.asState(true)
     val kugouClientMode = settingsPreferences.kugouClientMode.asState(KugouClientMode.LITE)

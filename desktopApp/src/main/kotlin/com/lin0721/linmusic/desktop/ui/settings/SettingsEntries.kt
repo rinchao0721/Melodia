@@ -136,6 +136,7 @@ import androidx.compose.ui.text.style.TextOverflow
 
 internal enum class SettingsCategory(val label: String) {
     Account("多平台账号"),
+    LocalScan("扫描设置"),
     Playback("播放"),
     Source("音源与换源"),
     Storage("存储与下载"),
