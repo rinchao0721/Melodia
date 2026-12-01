@@ -176,6 +176,7 @@ fun LyricsViewOverlay(
     ) {
         val nowPlaying by controller.nowPlaying.collectAsState()
         val track = nowPlaying ?: return@AnimatedVisibility
+        val currentIndex by controller.currentIndex.collectAsState()
         val detail by playerViewModel.songDetailState.collectAsState()
         val primaryIndex by playerViewModel.primaryLyricIndex.collectAsState()
         val activeIndices by playerViewModel.activeLyricIndices.collectAsState()
@@ -193,6 +194,7 @@ fun LyricsViewOverlay(
             controller = controller,
             playerViewModel = playerViewModel,
             track = track,
+            currentIndex = currentIndex,
             lines = detail.lyrics,
             isLoading = detail.isLyricsLoading,
             primaryIndex = primaryIndex,
@@ -216,7 +218,13 @@ fun LyricsViewOverlay(
 
 private fun slideSpec() = tween<IntOffset>(LYRICS_OVERLAY_SLIDE_MS, easing = FastOutSlowInEasing)
 
-private data class LyricsPage(val trackKey: String, val lines: List<LyricLine>, val isLoading: Boolean)
+private data class LyricsPage(
+    val trackKey: String,
+    val track: NowPlaying,
+    val queueIndex: Int,
+    val lines: List<LyricLine>,
+    val isLoading: Boolean
+)
 
 private fun trackKey(track: NowPlaying): String =
     track.songId?.toString() ?: track.mediaId.ifBlank { "${track.title}|${track.artist}" }
@@ -227,6 +235,7 @@ private fun LyricsViewContent(
     controller: PlaybackController,
     playerViewModel: PlayerViewModel,
     track: NowPlaying,
+    currentIndex: Int,
     lines: List<LyricLine>,
     isLoading: Boolean,
     primaryIndex: Int,
@@ -249,7 +258,6 @@ private fun LyricsViewContent(
     // 深色与移动端全屏歌词同一配方；浅色下封面浅调铺底配深字
     val base = rememberCoverBase(track.artworkUri)
     val immersive = rememberLyricsViewColors(base)
-    val fill = immersive.fill
     val hasTranslation = remember(lines) { hasSecondaryText(lines, "translation") }
     val hasRoma = remember(lines) { hasSecondaryText(lines, "roma") }
 
@@ -278,13 +286,13 @@ private fun LyricsViewContent(
 
     // 切歌后 lyrics 仍是上一首的，等新歌词到达（引用变化或加载结束）再换页，超时兜底
     val currentTrackKey = trackKey(track)
-    var page by remember { mutableStateOf(LyricsPage(currentTrackKey, lines, isLoading)) }
+    var page by remember { mutableStateOf(LyricsPage(currentTrackKey, track, currentIndex, lines, isLoading)) }
     var sawLoading by remember(currentTrackKey) { mutableStateOf(isLoading) }
-    val latestPage by rememberUpdatedState(LyricsPage(currentTrackKey, lines, isLoading))
-    LaunchedEffect(currentTrackKey, lines, isLoading) {
+    val latestPage by rememberUpdatedState(LyricsPage(currentTrackKey, track, currentIndex, lines, isLoading))
+    LaunchedEffect(currentTrackKey, lines, isLoading, currentIndex) {
         if (isLoading) sawLoading = true
         if (page.trackKey == currentTrackKey || lines !== page.lines || (sawLoading && !isLoading)) {
-            page = LyricsPage(currentTrackKey, lines, isLoading)
+            page = LyricsPage(currentTrackKey, track, currentIndex, lines, isLoading)
         }
     }
     LaunchedEffect(currentTrackKey) {
@@ -307,12 +315,10 @@ private fun LyricsViewContent(
     val windowBackground = DesktopColors.WindowBackground
     ImmersiveSurface(immersive) {
         Box(
-            // 先铺窗口底色再留边，边里不会露出下层的侧栏和面板
+            // 先铺窗口底色再留边，边里不会露出下层的侧栏和面板；圆角裁切在滑动容器外层
             Modifier.fillMaxSize().canvasBackdrop(windowBackground)
                 .padding(horizontal = DesktopDimens.PaneGap, vertical = verticalGap)
                 .clip(RoundedCornerShape(DesktopDimens.PaneRadius))
-                .then(if (immersive.backdrop) Modifier.playerBackdrop(fill) else Modifier.background(fill))
-                .then(if (immersive.onLight && !immersive.backdrop) Modifier.drawBehind { drawLightTopTint(immersive) } else Modifier)
                 .onGloballyPositioned { boxOrigin = it.positionInWindow() }
                 .onPointerEvent(PointerEventType.Scroll) { if (!manuallyHidden) moveTick++ }
                 .onPointerEvent(PointerEventType.Move) { event ->
@@ -331,40 +337,87 @@ private fun LyricsViewContent(
                 }
         ) {
             val motion = LocalUiMotion.current
-            val lyricsArea: @Composable (Modifier) -> Unit = { areaModifier ->
-                Box(areaModifier) {
-                    AnimatedContent(
-                        targetState = page,
-                        transitionSpec = {
-                            motion.transform(
-                                ContentTransform(slideInHorizontally(slideSpec()) { it }, slideOutHorizontally(slideSpec()) { -it }, sizeTransform = null)
+            val renderLyricsBody: @Composable (LyricsPage, Boolean, Modifier) -> Unit = { shown, isCurrentPage, bodyModifier ->
+                Box(bodyModifier) {
+                    when (lyricsPlaceholder(shown.lines, shown.isLoading)) {
+                        LyricsPlaceholder.Loading -> CircularProgressIndicator(
+                            color = LocalImmersiveColors.current.content,
+                            modifier = Modifier.align(Alignment.Center).size(28.dp),
+                            strokeWidth = 2.dp
+                        )
+                        LyricsPlaceholder.Empty -> Placeholder("暂无歌词")
+                        LyricsPlaceholder.PureMusic -> Placeholder("纯音乐，请欣赏")
+                        null -> LyricsList(
+                            lines = shown.lines,
+                            primaryIndex = if (isCurrentPage) primaryIndex else -1,
+                            activeIndices = if (isCurrentPage) activeIndices else emptySet(),
+                            settings = settings,
+                            isPlaying = isPlaying,
+                            clock = clock,
+                            onSeek = onSeek,
+                            frozen = !isCurrentPage,
+                            onScrolledUnderHeaderChange = { listScrolledUnderHeader = it }
+                        )
+                    }
+                }
+            }
+            val lyricsAnimatedContent: @Composable (Modifier, Boolean) -> Unit = { areaModifier, standalonePage ->
+                AnimatedContent(
+                    targetState = page,
+                    modifier = areaModifier,
+                    transitionSpec = {
+                        // 返回上一首（队列索引变小）从左滑入，其余从右滑入
+                        val forward = targetState.queueIndex < 0 || initialState.queueIndex < 0 || targetState.queueIndex >= initialState.queueIndex
+                        val enterOffset: (Int) -> Int = if (forward) { { it } } else { { -it } }
+                        val exitOffset: (Int) -> Int = if (forward) { { -it } } else { { it } }
+                        motion.transform(
+                            ContentTransform(
+                                slideInHorizontally(slideSpec(), enterOffset),
+                                slideOutHorizontally(slideSpec(), exitOffset),
+                                sizeTransform = null
                             )
-                        },
-                        contentKey = { it.trackKey },
-                        label = "lyricsPage"
-                    ) { shown ->
-                        Box(Modifier.fillMaxSize()) {
-                            // 非当前曲目的页（滑出中或等待新歌词）不跟随新歌进度
-                            val isCurrentPage = shown.trackKey == currentTrackKey
-                            when (lyricsPlaceholder(shown.lines, shown.isLoading)) {
-                                LyricsPlaceholder.Loading -> CircularProgressIndicator(
-                                    color = LocalImmersiveColors.current.content,
-                                    modifier = Modifier.align(Alignment.Center).size(28.dp),
-                                    strokeWidth = 2.dp
-                                )
-                                LyricsPlaceholder.Empty -> Placeholder("暂无歌词")
-                                LyricsPlaceholder.PureMusic -> Placeholder("纯音乐，请欣赏")
-                                null -> LyricsList(
-                                    lines = shown.lines,
-                                    primaryIndex = if (isCurrentPage) primaryIndex else -1,
-                                    activeIndices = if (isCurrentPage) activeIndices else emptySet(),
-                                    settings = settings,
-                                    isPlaying = isPlaying,
-                                    clock = clock,
-                                    onSeek = onSeek,
-                                    frozen = !isCurrentPage,
-                                    onScrolledUnderHeaderChange = { listScrolledUnderHeader = it }
-                                )
+                        )
+                    },
+                    contentKey = { it.trackKey },
+                    label = "lyricsPage"
+                ) { shown ->
+                    // 非当前曲目的页（滑出中或等待新歌词）不跟随新歌进度，也不提供专辑/歌手跳转
+                    val isCurrentPage = shown.trackKey == currentTrackKey
+                    if (!standalonePage) {
+                        renderLyricsBody(shown, isCurrentPage, Modifier.fillMaxSize())
+                    } else {
+                        val pageBase = rememberCoverBase(shown.track.artworkUri)
+                        val pageImmersive = rememberLyricsViewColors(pageBase)
+                        ImmersiveSurface(pageImmersive) {
+                            Box(Modifier.fillMaxSize().immersiveBackdrop(pageImmersive)) {
+                                renderLyricsBody(shown, isCurrentPage, Modifier.fillMaxSize().padding(top = headerInset))
+                                AnimatedVisibility(
+                                    visible = !controlsHidden,
+                                    modifier = Modifier.align(Alignment.TopCenter),
+                                    enter = fadeIn(uiTween(HEADER_FADE_MS)),
+                                    exit = fadeOut(uiTween(HEADER_FADE_MS))
+                                ) {
+                                    HeaderTrackInfo(
+                                        track = shown.track,
+                                        album = if (isCurrentPage) album else null,
+                                        artists = if (isCurrentPage) artists else emptyList(),
+                                        onClose = onClose,
+                                        modifier = Modifier.drawBehind {
+                                            if (headerShadowAlpha <= 0f) return@drawBehind
+                                            // 阴影从顶边压到歌名行底部，越靠近顶边越深；歌词滚到顶栏下方才出现
+                                            drawRect(
+                                                Brush.verticalGradient(
+                                                    0f to pageImmersive.scrim.copy(alpha = 0.75f),
+                                                    0.5f to pageImmersive.scrim.copy(alpha = 0.32f),
+                                                    1f to Color.Transparent,
+                                                    endY = HeaderTitleRowBottom.toPx()
+                                                ),
+                                                size = Size(size.width, HeaderTitleRowBottom.toPx()),
+                                                alpha = headerShadowAlpha
+                                            )
+                                        }
+                                    )
+                                }
                             }
                         }
                     }
@@ -372,55 +425,38 @@ private fun LyricsViewContent(
             }
             val onShowMoreMenu: (Offset) -> Unit = { moreMenuAnchor = it }
             if (plugin != null) {
-                PluginLyricsContent(
-                    plugin = plugin,
-                    track = track,
-                    lyricsArea = lyricsArea,
-                    controlsVisible = !controlsHidden,
-                    isFullscreen = isFullscreen,
-                    settingsOpen = settingsOpen,
-                    onSettingsOpenChange = { settingsOpen = it },
-                    settingsContent = { LyricsSettingsPanel(settings, actions, hasTranslation, hasRoma) },
-                    onShowMoreMenu = onShowMoreMenu,
-                    onToggleFullscreen = onToggleFullscreen,
-                    onClose = onClose
-                )
-            } else {
-                // 让位高度与自动隐藏开关无关，切换开关不会让歌词移位
-                lyricsArea(Modifier.fillMaxSize().padding(top = headerInset))
-                // 退出组合后不再拦截点击
-                AnimatedVisibility(
-                    visible = !controlsHidden,
-                    modifier = Modifier.align(Alignment.TopCenter),
-                    enter = fadeIn(uiTween(HEADER_FADE_MS)),
-                    exit = fadeOut(uiTween(HEADER_FADE_MS))
-                ) {
-                    Header(
+                Box(Modifier.fillMaxSize().immersiveBackdrop(immersive)) {
+                    PluginLyricsContent(
+                        plugin = plugin,
                         track = track,
+                        lyricsArea = { areaModifier -> lyricsAnimatedContent(areaModifier, false) },
+                        controlsVisible = !controlsHidden,
                         isFullscreen = isFullscreen,
                         settingsOpen = settingsOpen,
                         onSettingsOpenChange = { settingsOpen = it },
                         settingsContent = { LyricsSettingsPanel(settings, actions, hasTranslation, hasRoma) },
                         onShowMoreMenu = onShowMoreMenu,
-                        album = album,
-                        artists = artists,
                         onToggleFullscreen = onToggleFullscreen,
-                        onClose = onClose,
-                        modifier = Modifier
-                            .drawBehind {
-                                if (headerShadowAlpha <= 0f) return@drawBehind
-                                // 阴影从顶边压到歌名行底部，越靠近顶边越深；歌词滚到顶栏下方才出现
-                                drawRect(
-                                    Brush.verticalGradient(
-                                        0f to immersive.scrim.copy(alpha = 0.75f),
-                                        0.5f to immersive.scrim.copy(alpha = 0.32f),
-                                        1f to Color.Transparent,
-                                        endY = HeaderTitleRowBottom.toPx()
-                                    ),
-                                    size = Size(size.width, HeaderTitleRowBottom.toPx()),
-                                    alpha = headerShadowAlpha
-                                )
-                            }
+                        onClose = onClose
+                    )
+                }
+            } else {
+                lyricsAnimatedContent(Modifier.fillMaxSize(), true)
+                // 右上角按钮组固定在最上层，不随切歌页面滑动
+                AnimatedVisibility(
+                    visible = !controlsHidden,
+                    modifier = Modifier.align(Alignment.TopEnd),
+                    enter = fadeIn(uiTween(HEADER_FADE_MS)),
+                    exit = fadeOut(uiTween(HEADER_FADE_MS))
+                ) {
+                    HeaderActions(
+                        isFullscreen = isFullscreen,
+                        settingsOpen = settingsOpen,
+                        onSettingsOpenChange = { settingsOpen = it },
+                        settingsContent = { LyricsSettingsPanel(settings, actions, hasTranslation, hasRoma) },
+                        onShowMoreMenu = onShowMoreMenu,
+                        onToggleFullscreen = onToggleFullscreen,
+                        onClose = onClose
                     )
                 }
             }
@@ -439,6 +475,11 @@ private fun LyricsViewContent(
     }
 }
 
+@Composable
+private fun Modifier.immersiveBackdrop(colors: ImmersiveColors): Modifier = this
+    .then(if (colors.backdrop) Modifier.playerBackdrop(colors.fill) else Modifier.background(colors.fill))
+    .then(if (colors.onLight && !colors.backdrop) Modifier.drawBehind { drawLightTopTint(colors) } else Modifier)
+
 // 浅色顶部封面浅调，向下渐隐到整页淡底
 private fun DrawScope.drawLightTopTint(colors: ImmersiveColors) {
     val height = LightTopTintHeight.toPx().coerceAtMost(size.height)
@@ -446,24 +487,16 @@ private fun DrawScope.drawLightTopTint(colors: ImmersiveColors) {
 }
 
 @Composable
-private fun Header(
+private fun HeaderTrackInfo(
     track: NowPlaying,
-    isFullscreen: Boolean,
-    settingsOpen: Boolean,
-    onSettingsOpenChange: (Boolean) -> Unit,
-    settingsContent: @Composable () -> Unit,
-    onShowMoreMenu: (Offset) -> Unit,
     album: Album?,
     artists: List<Artist>,
-    onToggleFullscreen: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val navigator = LocalDesktopNavigator.current
-    val density = LocalDensity.current
-    val popupOffset = IntOffset(0, with(density) { (HeaderButtonSize + 8.dp).roundToPx() })
     Row(
-        modifier.fillMaxWidth().padding(start = 32.dp, end = 16.dp, top = HeaderTopPadding, bottom = 8.dp),
+        modifier.fillMaxWidth().padding(start = 32.dp, end = 16.dp + HeaderButtonSize * 4, top = HeaderTopPadding, bottom = 8.dp),
         verticalAlignment = Alignment.Top
     ) {
         // 按钮顶对齐，与首行歌名垂直居中对齐；跳转后歌词界面收起，露出目标页
@@ -489,6 +522,27 @@ private fun Header(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun HeaderActions(
+    isFullscreen: Boolean,
+    settingsOpen: Boolean,
+    onSettingsOpenChange: (Boolean) -> Unit,
+    settingsContent: @Composable () -> Unit,
+    onShowMoreMenu: (Offset) -> Unit,
+    onToggleFullscreen: () -> Unit,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val navigator = LocalDesktopNavigator.current
+    val density = LocalDensity.current
+    val popupOffset = IntOffset(0, with(density) { (HeaderButtonSize + 8.dp).roundToPx() })
+    Row(
+        modifier.padding(end = 16.dp, top = HeaderTopPadding, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
         HeaderButton(MelodiaIcons.Share, "分享歌词", onShowMoreMenu) { navigator.openShareCard(ShareCardKind.LYRIC) }
         Box {
             HeaderButton(MelodiaIcons.Tune, "歌词设置", onShowMoreMenu) { onSettingsOpenChange(!settingsOpen) }
