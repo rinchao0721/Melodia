@@ -133,6 +133,7 @@ fun LocalPlaylistPage(
     val tracks by remember(playlistId) { repository.tracksOf(playlistId) }
         .collectAsState(initial = remember(playlistId) { repository.currentTracks(playlistId) })
     val scanState by repository.scanState.collectAsState()
+    val loadFailed by repository.loadFailed.collectAsState()
     val nowPlaying by controller.nowPlaying.collectAsState()
     val playMode by controller.playMode.collectAsState()
     val playWhenReady by controller.playWhenReady.collectAsState()
@@ -259,6 +260,14 @@ fun LocalPlaylistPage(
                             Spacer(Modifier.width(8.dp))
                             Text("正在扫描本地音乐 ${scanning.done}/${scanning.total}", color = DesktopColors.TextGray, fontSize = 12.sp)
                         }
+                    }
+                    if (loadFailed) {
+                        Text(
+                            "本地曲库加载失败，仅显示下载记录，时长与封面可能缺失",
+                            color = DesktopColors.Error,
+                            fontSize = 12.sp,
+                            modifier = Modifier.padding(start = HeaderPadding, end = HeaderPadding, bottom = 12.dp)
+                        )
                     }
                 }
             }

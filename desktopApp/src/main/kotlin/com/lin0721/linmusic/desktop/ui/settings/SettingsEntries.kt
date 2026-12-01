@@ -489,6 +489,7 @@ internal fun settingsEntries(
     val downloadScanning by downloadScanner.scanning.collectAsState()
     val localData by localLibrary.data.collectAsState()
     val localScan by localLibrary.scanState.collectAsState()
+    val localLoadFailed by localLibrary.loadFailed.collectAsState()
     val defaultPlaylistPrivate by common.defaultPlaylistPrivate.collectAsState()
     val cardLayout by common.fullPlayerCardLayout.collectAsState()
     val playerButtonLayout by common.playerButtonLayout.collectAsState()
@@ -970,7 +971,7 @@ internal fun settingsEntries(
                 SettingSwitch(defaultPlaylistPrivate, onChange = common::updateDefaultPlaylistPrivate)
             }
         )
-        addAll(localMusicEntries(localLibrary, localData.filter, localScan, scope))
+        addAll(localMusicEntries(localLibrary, localData.filter, localScan, localLoadFailed, scope))
 
         add(
             SettingsEntry(
@@ -1511,11 +1512,13 @@ private fun localMusicEntries(
     repository: LocalLibraryRepository,
     filter: LocalScanFilter,
     scan: LocalScanState,
+    loadFailed: Boolean,
     scope: CoroutineScope
 ): List<SettingsEntry> {
-    val scanSubtitle = when (scan) {
-        is LocalScanState.Scanning -> "正在扫描 ${scan.done}/${scan.total}"
-        LocalScanState.Idle -> "启动时会自动扫描本地歌单绑定的文件夹"
+    val scanSubtitle = when {
+        loadFailed -> "本地曲库加载失败，请查看日志"
+        scan is LocalScanState.Scanning -> "正在扫描 ${scan.done}/${scan.total}"
+        else -> "启动时会自动扫描本地歌单绑定的文件夹"
     }
     val excludedSubtitle = if (filter.excludedFolders.isEmpty()) "扫描文件夹时跳过这些子文件夹" else "已排除 ${filter.excludedFolders.size} 个文件夹"
     return listOf(

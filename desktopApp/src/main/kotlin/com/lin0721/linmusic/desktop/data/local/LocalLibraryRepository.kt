@@ -34,6 +34,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
@@ -50,6 +51,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.text.Collator
 import java.util.Locale
+import kotlin.coroutines.cancellation.CancellationException
 
 private const val TAG = "LocalLibrary"
 private const val MATCH_INTERVAL_MS = 400L
@@ -85,13 +87,19 @@ class LocalLibraryRepository(
     private val _scanState = MutableStateFlow<LocalScanState>(LocalScanState.Idle)
     val scanState: StateFlow<LocalScanState> = _scanState.asStateFlow()
 
+    // 数据库打不开时界面只剩下载记录兜底，需要明确提示
+    private val _loadFailed = MutableStateFlow(false)
+    val loadFailed: StateFlow<Boolean> = _loadFailed.asStateFlow()
+
     private val _builtinStates = MutableStateFlow<Map<Long, LocalBuiltinState>>(emptyMap())
 
-    private val sharedTracksFlow: StateFlow<List<SharedLocalTrack>> =
-        sharedLibrary.observeFilteredTracks().stateIn(scope, SharingStarted.Eagerly, emptyList())
+    private val sharedTracksFlow: StateFlow<List<SharedLocalTrack>> = sharedLibrary.observeFilteredTracks()
+        .catch { reportDbFailure(it); emit(emptyList()) }
+        .stateIn(scope, SharingStarted.Eagerly, emptyList())
 
-    private val sharedPlaylistsFlow: StateFlow<List<SharedLocalPlaylist>> =
-        sharedPlaylists.observePlaylists().stateIn(scope, SharingStarted.Eagerly, emptyList())
+    private val sharedPlaylistsFlow: StateFlow<List<SharedLocalPlaylist>> = sharedPlaylists.observePlaylists()
+        .catch { reportDbFailure(it); emit(emptyList()) }
+        .stateIn(scope, SharingStarted.Eagerly, emptyList())
 
     val data: StateFlow<LocalLibraryData> = combine(
         sharedTracksFlow,
@@ -127,6 +135,7 @@ class LocalLibraryRepository(
         .stateIn(scope, SharingStarted.Eagerly, emptyList())
 
     val likedLocations: StateFlow<Set<String>> = sharedPlaylists.likedLocations
+        .catch { reportDbFailure(it); emit(emptySet()) }
         .stateIn(scope, SharingStarted.Eagerly, emptySet())
 
     @Volatile
@@ -135,7 +144,7 @@ class LocalLibraryRepository(
     init {
         scope.launch {
             val imported = legacyJsonFile?.let { file ->
-                withContext(ioDispatcher) { jsonImporter.importIfNeeded(file) }
+                guardDb { withContext(ioDispatcher) { jsonImporter.importIfNeeded(file) } }
             }
             val initialFilter = if (imported?.imported == true && imported.filter != null) {
                 val f = imported.filter!!
@@ -152,7 +161,7 @@ class LocalLibraryRepository(
         scope.launch { view.collect { pathIndex = it.pathIndex } }
         scope.launch {
             records.drop(1).collect { list ->
-                val known = trackDao.getAllLocations().mapTo(HashSet()) { it.lowercase() }
+                val known = guardDb { trackDao.getAllLocations().mapTo(HashSet()) { it.lowercase() } } ?: return@collect
                 val fresh = list.map { normalizePath(it.mediaStoreUri) }.filter { it.lowercase() !in known }
                 if (fresh.isNotEmpty()) refreshPaths(fresh)
             }
@@ -323,7 +332,11 @@ class LocalLibraryRepository(
     }
 
     fun rescan() {
-        scope.launch { scanMutex.withLock { scanAll() } }
+        scope.launch {
+            scanMutex.withLock {
+                if (guardDb { scanAll() } == null) _scanState.value = LocalScanState.Idle
+            }
+        }
     }
 
     fun refreshPaths(paths: List<String>) {
@@ -331,7 +344,7 @@ class LocalLibraryRepository(
         scope.launch {
             ready.await()
             val normalized = paths.map(::normalizePath).distinctBy { it.lowercase() }
-            val existingByLoc = trackDao.getAll().associateBy { it.location.lowercase() }
+            val existingByLoc = guardDb { trackDao.getAll() }?.associateBy { it.location.lowercase() } ?: return@launch
             val downloads = records.value.associateBy { normalizePath(it.mediaStoreUri).lowercase() }
             val upserts = ArrayList<LocalTrackEntity>(normalized.size)
             withContext(ioDispatcher) {
@@ -348,9 +361,7 @@ class LocalLibraryRepository(
                     )
                 }
             }
-            if (upserts.isNotEmpty()) {
-                trackDao.upsert(upserts)
-            }
+            if (upserts.isNotEmpty() && guardDb { trackDao.upsert(upserts) } == null) return@launch
             if (onlineState.isOnline()) startAutoMatch()
         }
     }
@@ -471,6 +482,24 @@ class LocalLibraryRepository(
             ready.await()
             trackDao.updateMatch(normalizePath(path), SharedMatchState.DETACHED.name, null)
         }
+    }
+
+
+    private suspend fun <T> guardDb(block: suspend () -> T): T? = try {
+        block()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        reportDbFailure(e)
+        null
+    } catch (e: LinkageError) {
+        reportDbFailure(e)
+        null
+    }
+
+    private fun reportDbFailure(e: Throwable) {
+        if (!_loadFailed.value) AppLogger.e(TAG, "本地曲库数据库不可用", e)
+        _loadFailed.value = true
     }
 
     private fun startAutoMatch() {
