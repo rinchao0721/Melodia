@@ -5,6 +5,7 @@ import com.lin0721.linmusic.core.platform.KugouTrackMeta
 import com.lin0721.linmusic.core.platform.TrackId
 import com.lin0721.linmusic.core.platform.UnifiedTrack
 import com.lin0721.linmusic.core.source.MusicPlatform
+import com.lin0721.linmusic.feature.cloud.domain.CloudSong
 import java.util.UUID
 import kotlin.math.absoluteValue
 
@@ -61,6 +62,15 @@ fun UnifiedTrack.toDownloadTrackInfo(): DownloadTrackInfo {
         kugouMeta = kugouMeta
     )
 }
+
+fun CloudSong.toDownloadTrackInfo(): DownloadTrackInfo = DownloadTrackInfo(
+    songId = playSongId,
+    songName = name,
+    artistName = artist,
+    albumName = album,
+    coverUrl = coverUrl?.takeIf { it.isNotBlank() },
+    durationMs = durationMs
+)
 
 // 批量入队结果：已下载过同等或更高音质、或已在下载队列中的歌曲不会重复入队
 data class BatchEnqueueResult(

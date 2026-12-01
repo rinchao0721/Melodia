@@ -8,13 +8,19 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.lin0721.linmusic.core.auth.StoredAccount
 import com.lin0721.linmusic.core.auth.UserPreferences
+import com.lin0721.linmusic.core.download.SongDownloader
+import com.lin0721.linmusic.core.download.toDownloadTrackInfo
+import com.lin0721.linmusic.core.download.toToastMessage
 import com.lin0721.linmusic.core.log.AppLogger
+import com.lin0721.linmusic.core.model.Album
+import com.lin0721.linmusic.core.model.Artist
 import com.lin0721.linmusic.core.model.Track
 import com.lin0721.linmusic.core.network.ResourceProvider
 import com.lin0721.linmusic.core.network.toUserMessage
 import com.lin0721.linmusic.core.platform.UnifiedTrack
 import com.lin0721.linmusic.core.platform.repository.PlatformCloudRouter
 import com.lin0721.linmusic.core.platform.repository.UnifiedCloudTrack
+import com.lin0721.linmusic.core.platform.toDisplayTrack
 import com.lin0721.linmusic.core.player.PlaybackController
 import com.lin0721.linmusic.core.player.QueueItem
 import com.lin0721.linmusic.core.preferences.SettingsPreferences
@@ -33,6 +39,9 @@ import com.lin0721.linmusic.feature.cloud.upload.EXTRA_CLOUD_UPLOAD_TASK_ID
 import com.lin0721.linmusic.feature.cloud.upload.EXTRA_CLOUD_UPLOAD_URIS
 import com.lin0721.linmusic.feature.cloud.upload.UploadTask
 import com.lin0721.linmusic.feature.playlist.domain.SongCollectDelegate
+import com.lin0721.linmusic.feature.playlist.domain.TrackBatchActionsDelegate
+import com.lin0721.linmusic.feature.playlist.presentation.TrackSelection
+import com.lin0721.linmusic.feature.playlist.ui.PlaylistImportState
 import com.lin0721.linmusic.feature.search.data.SearchRepository
 import com.lin0721.linmusic.feature.search.domain.SearchResultItem
 import com.lin0721.linmusic.feature.search.domain.SearchType
@@ -49,6 +58,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 private const val TAG = "CloudViewModel"
@@ -62,6 +72,8 @@ class CloudViewModel(
     private val songCollectDelegate: SongCollectDelegate,
     private val loadLikedSongIdsUseCase: LoadLikedSongIdsUseCase,
     private val songLikeRepository: SongLikeRepository,
+    private val trackBatchActions: TrackBatchActionsDelegate,
+    private val songDownloader: SongDownloader,
     private val uploadManager: CloudUploadManager,
     private val userPreferences: UserPreferences,
     val playerManager: PlaybackController,
@@ -112,6 +124,15 @@ class CloudViewModel(
     val collectState: StateFlow<PlaylistCollectState> = songCollectDelegate.state
     val uploadTasks: StateFlow<List<UploadTask>> = uploadManager.state
 
+    private val _selection = MutableStateFlow(TrackSelection())
+    val selection: StateFlow<TrackSelection> = _selection.asStateFlow()
+
+    private val _importState = MutableStateFlow(PlaylistImportState())
+    val importState: StateFlow<PlaylistImportState> = _importState.asStateFlow()
+
+    private val _isBatchDeleting = MutableStateFlow(false)
+    val isBatchDeleting: StateFlow<Boolean> = _isBatchDeleting.asStateFlow()
+
     private var matchSearchJob: Job? = null
     private var fetchAllSongsJob: Job? = null
 
@@ -143,6 +164,9 @@ class CloudViewModel(
 
     fun selectCloudPlatform(platform: MusicPlatform) {
         val effective = if (platform == MusicPlatform.KUGOU && !isKugouEnabled.value) MusicPlatform.NETEASE else platform
+        if (_selectedCloudPlatform.value != effective) {
+            exitSelection()
+        }
         _selectedCloudPlatform.value = effective
         if (effective == MusicPlatform.KUGOU) {
             kugouCloudHolder?.selectPlatform(MusicPlatform.KUGOU)
@@ -318,7 +342,8 @@ class CloudViewModel(
                 songId = item.playSongId,
                 title = item.name,
                 artist = item.artist,
-                coverUrl = item.coverUrl.orEmpty()
+                coverUrl = item.coverUrl.orEmpty(),
+                durationMs = item.durationMs
             )
         }
         val startIndex = currentList.indexOfFirst { it.songId == song.songId }.coerceAtLeast(0)
@@ -506,5 +531,206 @@ class CloudViewModel(
                 }
             }
         )
+    }
+
+    // ======================= 多选与批量操作 =======================
+
+    fun enterSelection(firstId: Long? = null) {
+        _selection.update { if (it.active) it else it.enter(firstId) }
+    }
+
+    fun toggleSelected(id: Long) {
+        _selection.update { it.toggle(id) }
+    }
+
+    fun toggleSelectAll(visibleIds: List<Long>) {
+        _selection.update { it.toggleAll(visibleIds) }
+    }
+
+    fun exitSelection() {
+        _selection.value = TrackSelection()
+    }
+
+    private fun selectedNeteaseSongs(): List<CloudSong> {
+        val songs = (_uiState.value as? CloudUiState.Success)?.songs ?: return emptyList()
+        val ids = _selection.value.selectedIds
+        return songs.filter { it.songId in ids }
+    }
+
+    private fun selectedKugouTracks(): List<UnifiedCloudTrack> {
+        val tracks = (kugouUiState.value as? PlatformCloudUiState.Success)?.tracks ?: return emptyList()
+        val ids = _selection.value.selectedIds
+        return tracks.filter { it.track.toDisplayTrack().id in ids }
+    }
+
+    fun selectedDownloadSongIds(): List<Long> =
+        if (_selectedCloudPlatform.value == MusicPlatform.KUGOU) {
+            selectedKugouTracks().map { it.track.toDownloadTrackInfo().songId }
+        } else {
+            selectedNeteaseSongs().map { it.playSongId }
+        }
+
+    private fun CloudSong.toPlayTrack(): Track = Track(
+        id = playSongId,
+        name = name,
+        ar = artist.split(" / ").filter { it.isNotBlank() }.map { Artist(name = it) },
+        al = Album(name = album, picUrl = coverUrl.orEmpty()),
+        dt = durationMs
+    )
+
+    fun batchPlayNext() {
+        viewModelScope.launch {
+            if (_selectedCloudPlatform.value == MusicPlatform.KUGOU) {
+                val selected = selectedKugouTracks()
+                if (selected.isEmpty()) return@launch
+                playerManager.addToPlayNext(selected.map { QueueItem.fromUnified(it.track) })
+                _toastEvent.emit("已添加 ${selected.size} 首歌曲至下一首播放")
+                exitSelection()
+            } else {
+                val selected = selectedNeteaseSongs()
+                if (selected.isEmpty()) return@launch
+                val items = selected.map {
+                    QueueItem(
+                        songId = it.playSongId,
+                        title = it.name,
+                        artist = it.artist,
+                        coverUrl = it.coverUrl.orEmpty(),
+                        durationMs = it.durationMs
+                    )
+                }
+                playerManager.addToPlayNext(items)
+                _toastEvent.emit("已添加 ${items.size} 首歌曲至下一首播放")
+                exitSelection()
+            }
+        }
+    }
+
+    fun prepareImportTargets() {
+        viewModelScope.launch {
+            _importState.value = _importState.value.copy(isLoading = true)
+            val targets = trackBatchActions.loadTargetPlaylists(excludePlaylistId = null) { _toastEvent.emit(it) }
+            _importState.value = PlaylistImportState(items = targets.orEmpty(), isLoading = false)
+        }
+    }
+
+    fun batchAddToPlaylist(targetPlaylistId: Long) {
+        val selected = selectedNeteaseSongs()
+        if (selected.isEmpty()) return
+        viewModelScope.launch {
+            val ok = trackBatchActions.addToPlaylist(
+                targetPlaylistId = targetPlaylistId,
+                tracks = selected.map { it.toPlayTrack() }
+            ) { _toastEvent.emit(it) }
+            if (ok) exitSelection()
+        }
+    }
+
+    fun batchCreatePlaylistAndAdd(name: String, isPrivate: Boolean = false) {
+        val selected = selectedNeteaseSongs()
+        if (selected.isEmpty()) return
+        viewModelScope.launch {
+            val ok = trackBatchActions.createPlaylistAndAdd(
+                name = name,
+                privacy = if (isPrivate) 10 else 0,
+                tracks = selected.map { it.toPlayTrack() }
+            ) { _toastEvent.emit(it) }
+            if (ok) exitSelection()
+        }
+    }
+
+    fun batchLike() {
+        val selected = selectedNeteaseSongs()
+        if (selected.isEmpty()) return
+        viewModelScope.launch {
+            if (trackBatchActions.like(selected.map { it.toPlayTrack() }) { _toastEvent.emit(it) } > 0) {
+                exitSelection()
+            }
+        }
+    }
+
+    fun batchDownload(level: String) {
+        viewModelScope.launch {
+            if (_selectedCloudPlatform.value == MusicPlatform.KUGOU) {
+                val selected = selectedKugouTracks()
+                if (selected.isEmpty()) return@launch
+                val result = songDownloader.enqueueBatch(
+                    tracks = selected.map { it.track.toDownloadTrackInfo() },
+                    level = level,
+                    batchTag = "cloud_kugou",
+                    batchLabel = "酷狗云盘"
+                )
+                _toastEvent.emit(result.toToastMessage())
+                exitSelection()
+            } else {
+                val selected = selectedNeteaseSongs()
+                if (selected.isEmpty()) return@launch
+                val result = songDownloader.enqueueBatch(
+                    tracks = selected.map { it.toDownloadTrackInfo() },
+                    level = level,
+                    batchTag = "cloud_netease",
+                    batchLabel = "我的云盘"
+                )
+                _toastEvent.emit(result.toToastMessage())
+                exitSelection()
+            }
+        }
+    }
+
+    fun batchDelete(onComplete: () -> Unit = {}) {
+        if (_isBatchDeleting.value) return
+        if (_selectedCloudPlatform.value == MusicPlatform.KUGOU) {
+            val selected = selectedKugouTracks()
+            if (selected.isEmpty()) {
+                onComplete()
+                return
+            }
+            _isBatchDeleting.value = true
+            kugouCloudHolder?.delete(selected) { ok ->
+                _isBatchDeleting.value = false
+                if (ok) {
+                    exitSelection()
+                    onComplete()
+                }
+            } ?: run {
+                _isBatchDeleting.value = false
+                onComplete()
+            }
+            return
+        }
+
+        val selected = selectedNeteaseSongs()
+        if (selected.isEmpty()) {
+            onComplete()
+            return
+        }
+        viewModelScope.launch {
+            _isBatchDeleting.value = true
+            var succeeded = 0
+            var firstError: Throwable? = null
+            for (song in selected) {
+                cloudRepository.deleteCloudSong(song.songId).first()
+                    .onSuccess {
+                        removeSongFromList(song)
+                        succeeded++
+                    }
+                    .onFailure { e ->
+                        AppLogger.w(TAG, "批量删除云盘歌曲失败 songId=${song.songId}", e)
+                        if (firstError == null) firstError = e
+                    }
+            }
+            _isBatchDeleting.value = false
+            val failed = selected.size - succeeded
+            _toastEvent.emit(
+                when {
+                    failed == 0 -> "已从云盘移除 $succeeded 首歌曲"
+                    succeeded == 0 -> firstError?.toUserMessage(resourceProvider) ?: "删除失败"
+                    else -> "已从云盘移除 $succeeded 首歌曲，$failed 首失败"
+                }
+            )
+            if (succeeded > 0) {
+                exitSelection()
+                onComplete()
+            }
+        }
     }
 }

@@ -14,9 +14,11 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -123,6 +125,7 @@ private const val SELECTION_ANIM_MS = 250
 
 // 通用歌曲行：Playlist/Artist/Home/Search 共用，compact 控制紧凑尺寸，index 控制是否显示序号列，enabled 为假时置灰且不响应点击，
 // copyable 为真时长按歌名/歌手文字分别复制
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun SongRow(
     data: SongRowData,
@@ -131,6 +134,7 @@ fun SongRow(
     compact: Boolean = false,
     index: Int? = null,
     onClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null,
     onArtistClick: (() -> Unit)? = null,
     showDownloadBadge: Boolean = true,
     enabled: Boolean = true,
@@ -176,11 +180,17 @@ fun SongRow(
         else -> 10.dp
     }
 
+    val clickModifier = if (onLongClick != null) {
+        Modifier.combinedClickable(enabled = enabled, onClick = onClick, onLongClick = onLongClick)
+    } else {
+        Modifier.clickable(enabled = enabled, onClick = onClick)
+    }
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .alpha(if (enabled) 1f else DISABLED_ROW_ALPHA)
-            .clickable(enabled = enabled, onClick = onClick)
+            .then(clickModifier)
             .padding(horizontal = MelodiaSpacing.md, vertical = densityScaled(verticalPadding)),
         verticalAlignment = Alignment.CenterVertically
     ) {

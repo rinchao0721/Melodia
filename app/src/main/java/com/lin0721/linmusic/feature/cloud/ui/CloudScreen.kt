@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lin0721.linmusic.LocalBottomOverlayInset
+import com.lin0721.linmusic.core.download.ui.DownloadQualityPickerSheet
 import com.lin0721.linmusic.core.platform.repository.UnifiedCloudQuota
 import com.lin0721.linmusic.core.platform.repository.UnifiedCloudTrack
 import com.lin0721.linmusic.core.platform.toDisplayTrack
@@ -60,9 +61,13 @@ import com.lin0721.linmusic.core.ui.components.MelodiaIconButton
 import com.lin0721.linmusic.core.ui.components.PlaylistCollectSheet
 import com.lin0721.linmusic.core.ui.components.SearchResultRowSkeleton
 import com.lin0721.linmusic.core.ui.components.SecondaryScreenScaffold
+import com.lin0721.linmusic.core.ui.components.SelectionAction
 import com.lin0721.linmusic.core.ui.components.SongRow
 import com.lin0721.linmusic.core.ui.components.SongRowData
 import com.lin0721.linmusic.core.ui.components.ToastManager
+import com.lin0721.linmusic.core.ui.components.TrackSelectionOverlay
+import com.lin0721.linmusic.core.ui.components.TrackSelectionUi
+import com.lin0721.linmusic.core.ui.components.rememberSelectionBottomPadding
 import com.lin0721.linmusic.core.ui.interaction.pressScale
 import com.lin0721.linmusic.core.ui.theme.MelodiaColors
 import com.lin0721.linmusic.core.ui.theme.MelodiaPress
@@ -72,10 +77,15 @@ import com.lin0721.linmusic.core.ui.theme.themedShadow
 import com.lin0721.linmusic.core.ui.theme.uiTween
 import com.lin0721.linmusic.feature.cloud.domain.formatFileSize
 import com.lin0721.linmusic.feature.cloud.upload.UploadStatus
+import com.lin0721.linmusic.feature.playlist.ui.PlaylistImportTargetSheet
 import org.koin.androidx.compose.koinViewModel
 import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
 import com.lin0721.linmusic.core.ui.icons.Close
 import com.lin0721.linmusic.core.ui.icons.Delete
+import com.lin0721.linmusic.core.ui.icons.Download
+import com.lin0721.linmusic.core.ui.icons.Favorite
+import com.lin0721.linmusic.core.ui.icons.PlaylistAdd
+import com.lin0721.linmusic.core.ui.icons.Queue
 import com.lin0721.linmusic.core.ui.icons.Upload
 
 private const val SKELETON_ROW_COUNT = 8
@@ -98,11 +108,20 @@ fun CloudScreen(
     val collectState by viewModel.collectState.collectAsStateWithLifecycle()
     val likedSongIds by viewModel.likedSongIds.collectAsStateWithLifecycle()
     val uploadTasks by viewModel.uploadTasks.collectAsStateWithLifecycle()
+    val selection by viewModel.selection.collectAsStateWithLifecycle()
+    val importState by viewModel.importState.collectAsStateWithLifecycle()
+    val isBatchDeleting by viewModel.isBatchDeleting.collectAsStateWithLifecycle()
     var showUploadSheet by remember { mutableStateOf(false) }
     var kugouDeletingTarget by remember { mutableStateOf<UnifiedCloudTrack?>(null) }
+    var showBatchTargetSheet by remember { mutableStateOf(false) }
+    var showBatchDownloadSheet by remember { mutableStateOf(false) }
+    var showBatchDeleteConfirm by remember { mutableStateOf(false) }
 
     val successState = uiState as? CloudUiState.Success
-    BackHandler(enabled = successState?.isSearchActive == true) {
+    BackHandler(enabled = selection.active) {
+        viewModel.exitSelection()
+    }
+    BackHandler(enabled = !selection.active && successState?.isSearchActive == true) {
         viewModel.toggleSearch()
     }
 
@@ -121,11 +140,43 @@ fun CloudScreen(
         viewModel.toastEvent.collect { ToastManager.showToast(it) }
     }
 
+    val selectionUi = TrackSelectionUi(
+        active = selection.active,
+        selectedIds = selection.selectedIds,
+        onEnter = viewModel::enterSelection,
+        onToggle = viewModel::toggleSelected
+    )
+    val isKugouTab = selectedPlatform == MusicPlatform.KUGOU && isKugouEnabled
+    val visibleIds = remember(isKugouTab, uiState, kugouUiState) {
+        if (isKugouTab) {
+            (kugouUiState as? PlatformCloudUiState.Success)?.tracks?.map { it.track.toDisplayTrack().id }.orEmpty()
+        } else {
+            val s = uiState as? CloudUiState.Success
+            if (s == null) emptyList()
+            else (if (s.isSearchActive) s.filteredSongs else s.songs).map { it.songId }
+        }
+    }
+    val selectionActions = remember(isKugouTab) {
+        buildList {
+            add(SelectionAction("下一首播放", MelodiaIcons.Queue) { viewModel.batchPlayNext() })
+            if (!isKugouTab) {
+                add(SelectionAction("添加到歌单", MelodiaIcons.PlaylistAdd) {
+                    viewModel.prepareImportTargets()
+                    showBatchTargetSheet = true
+                })
+                add(SelectionAction("喜欢", MelodiaIcons.Favorite) { viewModel.batchLike() })
+            }
+            add(SelectionAction("下载", MelodiaIcons.Download) { showBatchDownloadSheet = true })
+            add(SelectionAction("删除", MelodiaIcons.Delete) { showBatchDeleteConfirm = true })
+        }
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
     SecondaryScreenScaffold(
         title = "我的云盘",
         onBack = onBack,
         actions = {
-            if (selectedPlatform == MusicPlatform.NETEASE) {
+            if (selectedPlatform == MusicPlatform.NETEASE && !selection.active) {
                 val success = uiState as? CloudUiState.Success
                 if (success != null && (success.songs.isNotEmpty() || success.isSearchActive)) {
                     MelodiaIconButton(onClick = { viewModel.toggleSearch() }) {
@@ -146,12 +197,13 @@ fun CloudScreen(
         }
     ) {
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-            if (selectedPlatform == MusicPlatform.KUGOU && isKugouEnabled) {
+            if (isKugouTab) {
                 KugouCloudContent(
                     kugouLoggedIn = kugouAccount != null,
                     uiState = kugouUiState,
                     currentTrackId = currentTrack?.songId?.toString(),
                     isPlaying = isPlaying,
+                    selectionUi = selectionUi,
                     onRetry = { viewModel.loadKugou(refresh = true) },
                     onLoadMore = { viewModel.loadMoreKugou() },
                     onPlayTrack = { track, all -> viewModel.playKugouTrack(track, all) },
@@ -217,13 +269,14 @@ fun CloudScreen(
                                 )
                             }
                         } else {
+                            val selectionBottomPadding = rememberSelectionBottomPadding(selection.active)
                             LazyColumn(
                                 state = listState,
                                 modifier = Modifier.weight(1f).fillMaxWidth(),
                                 // 行内组件（CloudSongRow/CloudStorageHeroBlock）自带水平内边距，这里只留垂直间距
                                 contentPadding = PaddingValues(
                                     top = if (state.isSearchActive) 0.dp else MelodiaSpacing.sm,
-                                    bottom = LocalBottomOverlayInset.current + 16.dp
+                                    bottom = LocalBottomOverlayInset.current + 16.dp + selectionBottomPadding
                                 )
                             ) {
                                 if (!state.isSearchActive) {
@@ -240,7 +293,12 @@ fun CloudScreen(
                                 items(displaySongs, key = { it.songId }) { song ->
                                     CloudSongRow(
                                         song = song,
-                                        onClick = { viewModel.playSong(song) },
+                                        selectionChecked = if (selection.active) song.songId in selection.selectedIds else null,
+                                        onClick = {
+                                            if (selection.active) viewModel.toggleSelected(song.songId)
+                                            else viewModel.playSong(song)
+                                        },
+                                        onLongClick = { viewModel.enterSelection(song.songId) },
                                         onOptionsClick = { viewModel.openOptions(song) }
                                     )
                                 }
@@ -265,7 +323,7 @@ fun CloudScreen(
             }
             }
 
-            if (selectedPlatform == MusicPlatform.NETEASE) {
+            if (selectedPlatform == MusicPlatform.NETEASE && !selection.active) {
             // 有上传在跑时点它回看进度，没有时点它选文件
             val fabInteraction = remember { MutableInteractionSource() }
             FloatingActionButton(
@@ -306,6 +364,59 @@ fun CloudScreen(
             }
             }
         }
+    }
+
+    TrackSelectionOverlay(
+        selectionUi = selectionUi,
+        actions = selectionActions,
+        visibleIds = visibleIds,
+        headerColor = MelodiaColors.Background,
+        onToggleSelectAll = viewModel::toggleSelectAll,
+        onExit = viewModel::exitSelection
+    )
+    }
+
+    if (showBatchTargetSheet) {
+        PlaylistImportTargetSheet(
+            importState = importState,
+            onDismiss = { showBatchTargetSheet = false },
+            onSelectTarget = { targetId ->
+                viewModel.batchAddToPlaylist(targetId)
+                showBatchTargetSheet = false
+            },
+            onCreateAndImport = { name ->
+                viewModel.batchCreatePlaylistAndAdd(name)
+                showBatchTargetSheet = false
+            }
+        )
+    }
+
+    if (showBatchDownloadSheet) {
+        val batchSongIds = remember(selection.selectedIds, isKugouTab) {
+            viewModel.selectedDownloadSongIds()
+        }
+        DownloadQualityPickerSheet(
+            onQualitySelected = { level ->
+                viewModel.batchDownload(level)
+                showBatchDownloadSheet = false
+            },
+            onDismiss = { showBatchDownloadSheet = false },
+            headline = "批量下载",
+            supportingText = "共 ${selection.count} 首",
+            batchSongIds = batchSongIds
+        )
+    }
+
+    if (showBatchDeleteConfirm) {
+        CloudDeleteConfirmDialog(
+            songName = "",
+            count = selection.count,
+            isDeleting = isBatchDeleting,
+            onConfirm = {
+                viewModel.batchDelete { showBatchDeleteConfirm = false }
+            },
+            onDismiss = { if (!isBatchDeleting) showBatchDeleteConfirm = false }
+        )
     }
 
     kugouDeletingTarget?.let { target ->
@@ -455,6 +566,7 @@ private fun KugouCloudContent(
     uiState: PlatformCloudUiState,
     currentTrackId: String?,
     isPlaying: Boolean,
+    selectionUi: TrackSelectionUi,
     onRetry: () -> Unit,
     onLoadMore: () -> Unit,
     onPlayTrack: (com.lin0721.linmusic.core.platform.UnifiedTrack, List<com.lin0721.linmusic.core.platform.UnifiedTrack>) -> Unit,
@@ -500,12 +612,13 @@ private fun KugouCloudContent(
                 if (shouldLoadMore) onLoadMore()
             }
             val unifiedList = remember(tracks) { tracks.map { it.track } }
+            val selectionBottomPadding = rememberSelectionBottomPadding(selectionUi.active)
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(
                     top = MelodiaSpacing.sm,
-                    bottom = LocalBottomOverlayInset.current + 16.dp
+                    bottom = LocalBottomOverlayInset.current + 16.dp + selectionBottomPadding
                 )
             ) {
                 item(key = "kugou_hero") {
@@ -523,18 +636,25 @@ private fun KugouCloudContent(
                         ),
                         isActive = currentTrackId == display.id.toString(),
                         isPlaying = isPlaying,
-                        onClick = { onPlayTrack(cloudTrack.track, unifiedList) },
+                        selectionChecked = if (selectionUi.active) display.id in selectionUi.selectedIds else null,
+                        onClick = {
+                            if (selectionUi.active) selectionUi.onToggle(display.id)
+                            else onPlayTrack(cloudTrack.track, unifiedList)
+                        },
+                        onLongClick = { selectionUi.onEnter(display.id) },
                         trailingSlot = {
-                            MelodiaIconButton(
-                                onClick = { onRequestDelete(cloudTrack) },
-                                modifier = Modifier.size(32.dp)
-                            ) {
-                                Icon(
-                                    imageVector = MelodiaIcons.Delete,
-                                    contentDescription = "删除云盘歌曲",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(18.dp)
-                                )
+                            if (!selectionUi.active) {
+                                MelodiaIconButton(
+                                    onClick = { onRequestDelete(cloudTrack) },
+                                    modifier = Modifier.size(32.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = MelodiaIcons.Delete,
+                                        contentDescription = "删除云盘歌曲",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
                             }
                         }
                     )

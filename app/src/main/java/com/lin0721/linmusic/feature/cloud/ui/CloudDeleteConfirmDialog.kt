@@ -16,12 +16,18 @@ fun CloudDeleteConfirmDialog(
     songName: String,
     isDeleting: Boolean,
     onConfirm: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    count: Int = 1
 ) {
+    val message = if (count > 1) {
+        "确定要删除选中的 $count 首云盘歌曲吗？删除后无法恢复。"
+    } else {
+        "确定要删除「$songName」吗？删除后无法恢复。"
+    }
     AlertDialog(
         onDismissRequest = { if (!isDeleting) onDismiss() },
         title = { Text("删除云盘歌曲", color = MelodiaColors.TextPrimary, fontWeight = FontWeight.Bold) },
-        text = { Text("确定要删除「$songName」吗？删除后无法恢复。", color = MelodiaColors.TextSecondary, fontSize = 14.sp) },
+        text = { Text(message, color = MelodiaColors.TextSecondary, fontSize = 14.sp) },
         confirmButton = {
             MelodiaTextButton(
                 onClick = onConfirm,
