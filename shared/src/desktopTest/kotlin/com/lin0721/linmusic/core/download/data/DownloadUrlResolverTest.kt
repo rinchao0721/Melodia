@@ -17,7 +17,7 @@ import org.junit.Test
 
 class DownloadUrlResolverTest {
 
-    private val query = PluginTrackQuery("1", "歌", "歌手", "专辑", 1000, MusicPlatform.NETEASE)
+    private val query = PluginTrackQuery("1", "歌", "歌手", "专辑", 240_000, MusicPlatform.NETEASE)
 
     private class Fixture(
         private val response: SongDownloadUrlResponse,
@@ -90,6 +90,43 @@ class DownloadUrlResolverTest {
         val trial = official("https://music.126.net/trial.mp3", time = 30_000)
         assertTrue(ready(Fixture(trial, link = link()).resolver.resolve(1, "standard", query)).fromPlugin)
         assertEquals("该音质仅支持试听，需要 VIP/购买后才能完整下载", rejected(Fixture(trial).resolver.resolve(1, "standard", query)))
+    }
+
+    @Test
+    fun `云盘短片段时长与期望吻合时不判试听且不触发换源`() = runBlocking {
+        val shortClipQuery = query.copy(durationMs = 30_000L)
+        val clipResponse = official("https://music.126.net/cloud_clip.mp3", time = 30_000L)
+        val fixture = Fixture(clipResponse, link = link())
+        val download = ready(fixture.resolver.resolve(1, "exhigh", shortClipQuery))
+        assertEquals("https://music.126.net/cloud_clip.mp3", download.url)
+        assertFalse(download.fromPlugin)
+        assertEquals(0, fixture.pluginCalls)
+    }
+
+    @Test
+    fun `短音频期望时长未知或带有 freeTrialInfo 时仍判试听`() = runBlocking {
+        val clipResponse = official("https://music.126.net/clip.mp3", time = 30_000L)
+        val unknownDurationQuery = query.copy(durationMs = 0L)
+        assertEquals(
+            "该音质仅支持试听，需要 VIP/购买后才能完整下载",
+            rejected(Fixture(clipResponse, fallback = false).resolver.resolve(1, "standard", unknownDurationQuery))
+        )
+
+        val trialWithInfo = SongDownloadUrlResponse(
+            200,
+            SongDownloadUrlItem(
+                url = "https://music.126.net/trial.mp3",
+                size = 4096,
+                level = "standard",
+                encodeType = "mp3",
+                time = 30_000L,
+                freeTrialInfo = FreeTrialInfo(start = 0, end = 30_000)
+            )
+        )
+        assertEquals(
+            "该音质仅支持试听，需要 VIP/购买后才能完整下载",
+            rejected(Fixture(trialWithInfo, fallback = false).resolver.resolve(1, "standard", query.copy(durationMs = 30_000L)))
+        )
     }
 
     @Test

@@ -79,7 +79,7 @@ class DownloadUrlResolver(
         var officialDowngrade: ResolvedDownload? = null
         val reason = when {
             !response.isSuccess || item == null || url.isNullOrBlank() -> NO_URL
-            item.isTrialAudio -> TRIAL_ONLY
+            item.isTrialAudio(query.durationMs) -> TRIAL_ONLY
             else -> {
                 val encodeType = (item.type ?: item.encodeType)?.lowercase()
                 val rawLevel = item.level?.lowercase()?.takeIf { qualityRank(it) >= 0 }
@@ -107,7 +107,12 @@ class DownloadUrlResolver(
 
         // 仅播客做单次 player/url/v1 兜底，普通歌曲无下载直链时不改用播放链接
         val playerFallback = if (officialDowngrade == null && preferPlayerFallback) {
-            resolveFromPlayerFallback(songId, level, allowCompressedDowngrade = allowDowngrade)
+            resolveFromPlayerFallback(
+                songId = songId,
+                level = level,
+                expectedDurationMs = query.durationMs,
+                allowCompressedDowngrade = allowDowngrade
+            )
         } else {
             null
         }
@@ -129,6 +134,7 @@ class DownloadUrlResolver(
     private suspend fun resolveFromPlayerFallback(
         songId: Long,
         level: String,
+        expectedDurationMs: Long = 0L,
         allowCompressedDowngrade: Boolean = false
     ): ResolvedDownload? {
         val resolver = playerUrlFallback ?: return null
@@ -141,7 +147,7 @@ class DownloadUrlResolver(
             null
         } ?: return null
         val playUrl = playItem.url?.takeIf { it.isNotBlank() && it.toHttpUrlOrNull() != null } ?: return null
-        if (playItem.isTrialAudio) return null
+        if (playItem.isTrialAudio(expectedDurationMs)) return null
         val rawLevel = playItem.level?.lowercase()?.takeIf { qualityRank(it) >= 0 }
         val encodeType = playItem.type?.lowercase()?.takeIf { it in FILE_TYPES }
             ?: inferEncodeTypeFromUrl(playUrl, rawLevel ?: level)

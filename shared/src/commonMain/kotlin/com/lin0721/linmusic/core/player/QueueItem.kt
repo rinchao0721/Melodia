@@ -31,7 +31,9 @@ data class QueueItem(
     val kugouMeta: KugouTrackMeta? = null,
     val kugouSingerId: String? = null,
     // 酷狗全部歌手（含 id），旧队列 JSON 缺失时为空
-    val kugouArtists: List<KugouQueueArtist> = emptyList()
+    val kugouArtists: List<KugouQueueArtist> = emptyList(),
+    // 曲目期望时长（毫秒），用于区分云盘短片段与试听；旧队列 JSON 缺失时为 0
+    val durationMs: Long = 0L
 ) {
     // 统一实体标识解析：显式 trackId -> 本地路径 -> 外部平台 -> 网易云兜底
     val effectiveTrackId: TrackId
@@ -80,7 +82,8 @@ data class QueueItem(
                 kugouArtists = track.artists.mapNotNull { artist ->
                     artist.id?.takeIf { it.platform == MusicPlatform.KUGOU }
                         ?.let { KugouQueueArtist(id = it.rawId, name = artist.name) }
-                }
+                },
+                durationMs = track.durationMs
             )
         }
     }

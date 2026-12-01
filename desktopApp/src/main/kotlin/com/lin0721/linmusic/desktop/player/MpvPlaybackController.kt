@@ -1314,7 +1314,9 @@ class MpvPlaybackController(
                 item = item,
                 playContext = playContext,
                 findOffline = ::lookupOfflineNetease,
-                fetchPlaybackInfo = { songId -> repository.getSongPlaybackInfo(songId).first() },
+                fetchPlaybackInfo = { songId ->
+                    repository.getSongPlaybackInfo(songId, qualityOverride = null, expectedDurationMs = item.durationMs).first()
+                },
                 canApply = {
                     shouldApplyRestoredLevel(
                         restoredSongId = item.songId,
@@ -1419,7 +1421,11 @@ class MpvPlaybackController(
             OfflineNeteaseMatch(null, maxQualityLevel)
         }
         val level = offline.preferredLevel ?: settingsPreferences.wifiQuality.first()
-        return repository.getSongPlaybackInfo(songId, qualityOverride = maxQualityLevel).first().fold(
+        return repository.getSongPlaybackInfo(
+            songId = songId,
+            qualityOverride = maxQualityLevel,
+            expectedDurationMs = item.durationMs
+        ).first().fold(
             onSuccess = { info ->
                 // 网易返回的有效响度优先于自测，覆盖已缓存的值
                 if (loudnessEnabled) info.loudness?.let { loudnessMeter.remember(songId, it, LoudnessSource.NETEASE) }

@@ -32,9 +32,12 @@ interface PlaybackRepository {
     // 获取歌曲播放链接详情（包含是否为试听片段）
     fun getSongPlaybackInfo(songId: Long): Flow<Result<SongPlaybackInfo>>
 
-    // 获取歌曲播放链接详情（支持指定音质档位覆盖，默认回退到默认音质）
-    fun getSongPlaybackInfo(songId: Long, qualityOverride: String?): Flow<Result<SongPlaybackInfo>> =
-        getSongPlaybackInfo(songId)
+    // 获取歌曲播放链接详情（支持指定音质档位覆盖与期望时长，默认回退到默认音质）
+    fun getSongPlaybackInfo(
+        songId: Long,
+        qualityOverride: String?,
+        expectedDurationMs: Long = 0L
+    ): Flow<Result<SongPlaybackInfo>> = getSongPlaybackInfo(songId)
 
     // 获取歌曲歌词（已解析 LRC 格式）
     fun getLyrics(songId: Long): Flow<Result<List<LyricLine>>>

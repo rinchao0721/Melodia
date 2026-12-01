@@ -94,17 +94,36 @@ data class SongUrlItem(
     val peak: Double? = null,
 )
 
-// 判断音频是否属于试听片段或口播提示音
-val SongUrlItem.isTrialAudio: Boolean
-    get() {
-        val playUrl = url
-        if (playUrl.isNullOrBlank()) return true
-        if (playUrl.contains("musicrep-ts", ignoreCase = true)) return true
-        if (freeTrialInfo != null) return true
-        if ((freeTrialPrivilege?.cannotListenReason ?: 0) != 0) return true
-        if (time in 1..60_000L) return true
-        return false
+private const val TRIAL_DURATION_THRESHOLD_MS = 60_000L
+private const val TRIAL_DURATION_TOLERANCE_MS = 2_000L
+
+// 网易云试听/口播片段判定：返回时长 <= 60s 时结合期望时长比对（未知期望时长仍拦截）
+internal fun isNeteaseTrialAudio(
+    url: String?,
+    hasFreeTrialInfo: Boolean,
+    cannotListenReason: Int,
+    returnedDurationMs: Long,
+    expectedDurationMs: Long = 0L
+): Boolean {
+    if (url.isNullOrBlank()) return true
+    if (url.contains("musicrep-ts", ignoreCase = true)) return true
+    if (hasFreeTrialInfo) return true
+    if (cannotListenReason != 0) return true
+    if (returnedDurationMs in 1..TRIAL_DURATION_THRESHOLD_MS) {
+        if (expectedDurationMs <= 0L) return true
+        return returnedDurationMs < expectedDurationMs - TRIAL_DURATION_TOLERANCE_MS
     }
+    return false
+}
+
+// 判断音频是否属于试听片段或口播提示音
+fun SongUrlItem.isTrialAudio(expectedDurationMs: Long = 0L): Boolean = isNeteaseTrialAudio(
+    url = url,
+    hasFreeTrialInfo = freeTrialInfo != null,
+    cannotListenReason = freeTrialPrivilege?.cannotListenReason ?: 0,
+    returnedDurationMs = time,
+    expectedDurationMs = expectedDurationMs
+)
 
 @Serializable
 data class FreeTrialInfo(

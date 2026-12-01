@@ -1603,7 +1603,11 @@ class PlayerManager(
                 null
             }
 
-            repository.getSongPlaybackInfo(item.songId, qualityOverride = qualityOverride).collect { result ->
+            repository.getSongPlaybackInfo(
+                songId = item.songId,
+                qualityOverride = qualityOverride,
+                expectedDurationMs = item.durationMs
+            ).collect { result ->
                 result.onSuccess { info ->
                     val mediaItem = item.toMediaItem(info.url, playbackQueue.playContext.value)
                     setDeclaredQualityLevel(mediaItem.mediaId, info.level)
@@ -1954,7 +1958,11 @@ class PlayerManager(
             }
             // 下一首已下载时跳过网络预取
             if (localRecordOf(nextItem) != null) return@launch
-            repository.getSongPlaybackInfo(nextItem.songId).collect { result ->
+            repository.getSongPlaybackInfo(
+                songId = nextItem.songId,
+                qualityOverride = null,
+                expectedDurationMs = nextItem.durationMs
+            ).collect { result ->
                 result.onSuccess { info ->
                     // 退回试听的结果不缓存，真正切歌时重新取链并提示
                     if (info.trialFallback) return@onSuccess
