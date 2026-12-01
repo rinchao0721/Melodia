@@ -18,13 +18,9 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.draggable
-import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
@@ -52,6 +48,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
@@ -705,6 +702,7 @@ fun FullScreenControls(
     val motion = LocalUiMotion.current
     var isSeeking by remember { mutableStateOf(false) }
     var seekPosition by remember { mutableFloatStateOf(0f) }
+    val currentOnSeek by rememberUpdatedState(onSeek)
 
     val currentPosition = currentPositionProvider()
     val progress = if (duration > 0) {
@@ -746,37 +744,34 @@ fun FullScreenControls(
                 .height(24.dp)
                 .onSizeChanged { trackWidthPx = it.width.toFloat() }
                 .pointerInput(duration) {
-                    detectTapGestures(
-                        onPress = { offset ->
-                            if (trackWidthPx > 0f && duration > 0L) {
-                                isSeeking = true
-                                val newProgress = (offset.x / trackWidthPx).coerceIn(0f, 1f)
-                                seekPosition = newProgress
-                                val released = tryAwaitRelease()
-                                if (released) {
-                                    isSeeking = false
-                                    onSeek((seekPosition * duration).toLong())
-                                } else {
-                                    isSeeking = false
+                    // 点按与拖动合成一套手势并消费全部事件，避免外层滚动中途接手
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        if (trackWidthPx <= 0f || duration <= 0L) return@awaitEachGesture
+                        down.consume()
+                        isSeeking = true
+                        seekPosition = (down.position.x / trackWidthPx).coerceIn(0f, 1f)
+                        var released = false
+                        try {
+                            while (true) {
+                                val change = awaitPointerEvent().changes
+                                    .firstOrNull { it.id == down.id } ?: break
+                                if (!change.pressed) {
+                                    change.consume()
+                                    released = true
+                                    break
+                                }
+                                if (change.positionChanged()) {
+                                    seekPosition = (change.position.x / trackWidthPx).coerceIn(0f, 1f)
+                                    change.consume()
                                 }
                             }
+                        } finally {
+                            isSeeking = false
+                            if (released) currentOnSeek((seekPosition * duration).toLong())
                         }
-                    )
-                }
-                .draggable(
-                    orientation = Orientation.Horizontal,
-                    state = rememberDraggableState { delta ->
-                        if (trackWidthPx > 0f && duration > 0L) {
-                            isSeeking = true
-                            seekPosition = (seekPosition + delta / trackWidthPx).coerceIn(0f, 1f)
-                        }
-                    },
-                    onDragStarted = { isSeeking = true },
-                    onDragStopped = {
-                        isSeeking = false
-                        onSeek((seekPosition * duration).toLong())
                     }
-                ),
+                },
             contentAlignment = Alignment.CenterStart
         ) {
             // 背景底轨
