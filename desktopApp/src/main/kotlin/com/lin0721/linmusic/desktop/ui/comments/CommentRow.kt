@@ -14,8 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -49,6 +47,7 @@ import androidx.compose.ui.unit.sp
 import com.lin0721.linmusic.core.comment.presentation.formatLikedCount
 import com.lin0721.linmusic.core.comment.presentation.quotedReplyText
 import com.lin0721.linmusic.core.model.CommentItem
+import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.desktop.ui.components.Cover
 import com.lin0721.linmusic.desktop.ui.components.DesktopMenu
 import com.lin0721.linmusic.desktop.ui.components.HoverReveal
@@ -91,7 +90,7 @@ fun CommentRow(
     val revealed = interactive && (hovered || menuOpen || contextMenuOffset != null)
     val navigator = if (interactive) LocalDesktopNavigator.current else null
     val userId = comment.user.userId
-    val userClick = if (navigator != null && userId > 0) {
+    val userClick = if (navigator != null && comment.user.platform == MusicPlatform.NETEASE && userId > 0) {
         Modifier.pointerHoverIcon(PointerIcon.Hand).clickable { navigator.openProfile(userId) }
     } else {
         Modifier
@@ -163,7 +162,7 @@ fun CommentRow(
                         )
                     }
                 }
-                LikeButton(comment, interactive && canLike, onLike)
+                LikeButton(comment, interactive && canLike, showIcon = canLike, onLike = onLike)
             }
 
             Text(
@@ -200,7 +199,7 @@ fun CommentRow(
 }
 
 @Composable
-private fun LikeButton(comment: CommentItem, interactive: Boolean, onLike: () -> Unit) {
+private fun LikeButton(comment: CommentItem, interactive: Boolean, showIcon: Boolean, onLike: () -> Unit) {
     val tint = if (comment.liked) DesktopColors.Accent else DesktopColors.TextGray
     Row(
         Modifier.clip(CircleShape)
@@ -210,7 +209,9 @@ private fun LikeButton(comment: CommentItem, interactive: Boolean, onLike: () ->
         horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         Text(formatLikedCount(comment.likedCount), color = tint.copy(alpha = if (comment.liked) 1f else 0.8f), fontSize = 12.sp)
-        Icon(MelodiaIcons.ThumbUp, if (comment.liked) "取消点赞" else "点赞", tint = tint, modifier = Modifier.size(14.dp))
+        if (showIcon) {
+            Icon(MelodiaIcons.ThumbUp, if (comment.liked) "取消点赞" else "点赞", tint = tint, modifier = Modifier.size(14.dp))
+        }
     }
 }
 

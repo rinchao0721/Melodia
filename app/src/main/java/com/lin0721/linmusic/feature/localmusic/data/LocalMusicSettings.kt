@@ -1,6 +1,7 @@
 package com.lin0721.linmusic.feature.localmusic.data
 
 import android.content.Context
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
@@ -18,6 +19,7 @@ class LocalMusicSettings(private val context: Context) {
     companion object {
         private val KEY_MIN_DURATION_SEC = intPreferencesKey("min_duration_sec")
         private val KEY_EXCLUDED_FOLDERS = stringSetPreferencesKey("excluded_folders")
+        private val KEY_FOLDER_PLAYLIST_MIGRATED = booleanPreferencesKey("folder_playlist_migrated")
     }
 
     val scanFilter: Flow<LocalScanFilter> = context.localMusicSettingsDataStore.data.map { prefs ->
@@ -25,6 +27,10 @@ class LocalMusicSettings(private val context: Context) {
             minDurationSec = prefs[KEY_MIN_DURATION_SEC] ?: DEFAULT_MIN_DURATION_SEC,
             excludedFolders = prefs[KEY_EXCLUDED_FOLDERS].orEmpty()
         )
+    }
+
+    val isFolderPlaylistMigrated: Flow<Boolean> = context.localMusicSettingsDataStore.data.map { prefs ->
+        prefs[KEY_FOLDER_PLAYLIST_MIGRATED] ?: false
     }
 
     suspend fun setMinDurationSec(seconds: Int) {
@@ -36,5 +42,9 @@ class LocalMusicSettings(private val context: Context) {
             val current = prefs[KEY_EXCLUDED_FOLDERS].orEmpty()
             prefs[KEY_EXCLUDED_FOLDERS] = if (excluded) current + folderPath else current - folderPath
         }
+    }
+
+    suspend fun markFolderPlaylistMigrated() {
+        context.localMusicSettingsDataStore.edit { it[KEY_FOLDER_PLAYLIST_MIGRATED] = true }
     }
 }

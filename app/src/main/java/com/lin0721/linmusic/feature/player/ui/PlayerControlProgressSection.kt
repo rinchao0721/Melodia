@@ -1,12 +1,12 @@
 package com.lin0721.linmusic.feature.player.ui
 
+import com.lin0721.linmusic.core.ui.theme.melodiaNumberStyle
+
 import androidx.compose.ui.unit.Dp
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.draggable
-import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -32,7 +33,7 @@ import kotlin.math.abs
 private val ChorusSnapRadius = 12.dp
 private val ChorusDotSize = 6.dp
 
-// 进度条与两端时间：拖动期间用本地进度接管，松手才真正 seek；
+// 进度条与两端时间：按下即接管手势并跟随手指，松手才真正 seek；
 // 副歌圆点播放越过后隐藏，拖动或点按靠近时吸附并震动一次
 @Composable
 fun ProgressSection(
@@ -44,11 +45,11 @@ fun ProgressSection(
     horizontalPadding: Dp = MelodiaSpacing.lg
 ) {
     var isSeeking by remember { mutableStateOf(false) }
-    // 拖动增量累加在 raw 上，seekPosition 是吸附后的值
-    var rawSeekPosition by remember { mutableFloatStateOf(0f) }
+    // 吸附后的拖动位置
     var seekPosition by remember { mutableFloatStateOf(0f) }
     var isSnappedToChorus by remember { mutableStateOf(false) }
     val haptic = LocalHapticFeedback.current
+    val currentOnSeek by rememberUpdatedState(onSeek)
 
     val chorusFraction = if (chorusStartMs != null && duration > 0L && chorusStartMs in 1 until duration) {
         chorusStartMs.toFloat() / duration
@@ -75,21 +76,21 @@ fun ProgressSection(
         val density = LocalDensity.current
         val snapRadiusPx = with(density) { ChorusSnapRadius.toPx() }
 
-        fun updateSeek(raw: Float) {
-            rawSeekPosition = raw.coerceIn(0f, 1f)
+        fun updateSeek(fraction: Float) {
+            val raw = fraction.coerceIn(0f, 1f)
             val snapped = chorusFraction != null && trackWidthPx > 0f &&
-                abs(rawSeekPosition - chorusFraction) * trackWidthPx <= snapRadiusPx
+                abs(raw - chorusFraction) * trackWidthPx <= snapRadiusPx
             if (snapped && !isSnappedToChorus) {
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             }
             isSnappedToChorus = snapped
-            seekPosition = if (snapped && chorusFraction != null) chorusFraction else rawSeekPosition
+            seekPosition = if (snapped && chorusFraction != null) chorusFraction else raw
         }
 
         fun endSeek(commit: Boolean) {
             isSeeking = false
             isSnappedToChorus = false
-            if (commit) onSeek((seekPosition * duration).toLong())
+            if (commit) currentOnSeek((seekPosition * duration).toLong())
         }
 
         // 自定义全宽进度条（两端 0 缩进，精准对齐外边缘与时间）
@@ -99,31 +100,33 @@ fun ProgressSection(
                 .height(28.dp)
                 .onSizeChanged { trackWidthPx = it.width.toFloat() }
                 .pointerInput(duration, chorusFraction) {
-                    detectTapGestures(
-                        onPress = { offset ->
-                            if (trackWidthPx > 0f && duration > 0L) {
-                                isSeeking = true
-                                updateSeek(offset.x / trackWidthPx)
-                                endSeek(commit = tryAwaitRelease())
-                            }
-                        }
-                    )
-                }
-                .draggable(
-                    orientation = Orientation.Horizontal,
-                    state = rememberDraggableState { delta ->
-                        if (trackWidthPx > 0f && duration > 0L) {
-                            isSeeking = true
-                            updateSeek(rawSeekPosition + delta / trackWidthPx)
-                        }
-                    },
-                    onDragStarted = {
+                    // 点按与拖动合成一套手势并消费全部事件，避免外层列表滚动和下拉关闭中途接手
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        if (trackWidthPx <= 0f || duration <= 0L) return@awaitEachGesture
+                        down.consume()
                         isSeeking = true
-                    },
-                    onDragStopped = {
-                        endSeek(commit = true)
+                        updateSeek(down.position.x / trackWidthPx)
+                        var released = false
+                        try {
+                            while (true) {
+                                val change = awaitPointerEvent().changes
+                                    .firstOrNull { it.id == down.id } ?: break
+                                if (!change.pressed) {
+                                    change.consume()
+                                    released = true
+                                    break
+                                }
+                                if (change.positionChanged()) {
+                                    updateSeek(change.position.x / trackWidthPx)
+                                    change.consume()
+                                }
+                            }
+                        } finally {
+                            endSeek(commit = released)
+                        }
                     }
-                ),
+                },
             contentAlignment = Alignment.CenterStart
         ) {
             // 背景轨道（满宽 4dp）
@@ -184,8 +187,8 @@ fun ProgressSection(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 val displayPosition = if (isSeeking) (seekPosition * duration).toLong() else currentPosition
-                Text(formatTime(displayPosition), color = MelodiaColors.TextSecondary, fontSize = 13.sp)
-                Text(formatTime(duration), color = MelodiaColors.TextSecondary, fontSize = 13.sp)
+                Text(formatTime(displayPosition), color = MelodiaColors.TextSecondary, fontSize = 13.sp, style = melodiaNumberStyle())
+                Text(formatTime(duration), color = MelodiaColors.TextSecondary, fontSize = 13.sp, style = melodiaNumberStyle())
             }
         }
     }

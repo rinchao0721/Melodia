@@ -48,6 +48,7 @@ private val SidePlayerPositions = listOf(
 @Composable
 fun AppearanceSettingsView(viewModel: SettingsViewModel) {
     val bottomBarLayout by viewModel.bottomBarLayout.collectAsStateWithLifecycle()
+    val localMode by viewModel.isLocalMode.collectAsStateWithLifecycle()
     val bottomBarIconOnly by viewModel.bottomBarIconOnly.collectAsStateWithLifecycle()
     val bottomBarGradient by viewModel.bottomBarGradient.collectAsStateWithLifecycle()
     val startInLibrary by viewModel.startInLibrary.collectAsStateWithLifecycle()
@@ -91,6 +92,14 @@ fun AppearanceSettingsView(viewModel: SettingsViewModel) {
                     )
                     HorizontalDivider(color = MelodiaColors.Divider)
                     SkinSettingSection(settings = themeSettings, repository = viewModel.skins)
+                    HorizontalDivider(color = MelodiaColors.Divider)
+                    val fontSettings by viewModel.fontSettings.collectAsState()
+                    FontSettingSection(
+                        settings = fontSettings,
+                        repository = viewModel.fonts,
+                        store = viewModel.fontStore,
+                        onSelectRoleFont = viewModel::setRoleFont
+                    )
                     HorizontalDivider(color = MelodiaColors.Divider)
                     // 松手后才应用（会重建界面）；拖动中不应用，避免滑块在手指下移位
                     var pendingPercent by remember { mutableStateOf<Int?>(null) }
@@ -224,13 +233,15 @@ fun AppearanceSettingsView(viewModel: SettingsViewModel) {
                         checked = homeRecentPlayEnabled,
                         onCheckedChange = { viewModel.updateHomeRecentPlayEnabled(it) }
                     )
-                    HorizontalDivider(color = MelodiaColors.Divider)
-                    SettingsSwitchRow(
-                        title = "首页为你定制",
-                        subtitle = "热歌榜、私人FM、私人雷达、音乐漫游入口",
-                        checked = homeForYouEnabled,
-                        onCheckedChange = { viewModel.updateHomeForYouEnabled(it) }
-                    )
+                    if (SettingsPlatformFilter.isItemVisible(SettingsSubMenu.APPEARANCE, "首页为你定制", localMode)) {
+                        HorizontalDivider(color = MelodiaColors.Divider)
+                        SettingsSwitchRow(
+                            title = "首页为你定制",
+                            subtitle = "热歌榜、私人FM、私人雷达、音乐漫游入口",
+                            checked = homeForYouEnabled,
+                            onCheckedChange = { viewModel.updateHomeForYouEnabled(it) }
+                        )
+                    }
                     HorizontalDivider(color = MelodiaColors.Divider)
                     SettingsSwitchRow(
                         title = "首页显示搜索按钮",
@@ -245,34 +256,42 @@ fun AppearanceSettingsView(viewModel: SettingsViewModel) {
                         checked = sidebarMessageEnabled,
                         onCheckedChange = { viewModel.updateSidebarMessageEnabled(it) }
                     )
-                    HorizontalDivider(color = MelodiaColors.Divider)
-                    SettingsSwitchRow(
-                        title = "搜索框推荐词",
-                        subtitle = "搜索框为空时显示网易云推荐的关键词，关闭后显示固定提示",
-                        checked = searchDefaultKeywordEnabled,
-                        onCheckedChange = { viewModel.updateSearchDefaultKeywordEnabled(it) }
-                    )
-                    HorizontalDivider(color = MelodiaColors.Divider)
-                    SettingsSwitchRow(
-                        title = "热搜榜",
-                        subtitle = "在搜索页显示网易云热搜榜",
-                        checked = hotSearchEnabled,
-                        onCheckedChange = { viewModel.updateHotSearchEnabled(it) }
-                    )
-                    HorizontalDivider(color = MelodiaColors.Divider)
-                    SettingsSwitchRow(
-                        title = "歌单分类",
-                        subtitle = "在搜索页显示精品歌单分类",
-                        checked = playlistTagsEnabled,
-                        onCheckedChange = { viewModel.updatePlaylistTagsEnabled(it) }
-                    )
-                    HorizontalDivider(color = MelodiaColors.Divider)
-                    SettingsSwitchRow(
-                        title = "搜索联想",
-                        subtitle = "输入时显示联想词与匹配的歌手、专辑，不影响搜索历史",
-                        checked = searchSuggestionEnabled,
-                        onCheckedChange = { viewModel.updateSearchSuggestionEnabled(it) }
-                    )
+                    if (SettingsPlatformFilter.isItemVisible(SettingsSubMenu.APPEARANCE, "搜索框推荐词", localMode)) {
+                        HorizontalDivider(color = MelodiaColors.Divider)
+                        SettingsSwitchRow(
+                            title = "搜索框推荐词",
+                            subtitle = "搜索框为空时显示网易云推荐的关键词，关闭后显示固定提示",
+                            checked = searchDefaultKeywordEnabled,
+                            onCheckedChange = { viewModel.updateSearchDefaultKeywordEnabled(it) }
+                        )
+                    }
+                    if (SettingsPlatformFilter.isItemVisible(SettingsSubMenu.APPEARANCE, "热搜榜", localMode)) {
+                        HorizontalDivider(color = MelodiaColors.Divider)
+                        SettingsSwitchRow(
+                            title = "热搜榜",
+                            subtitle = "在搜索页显示网易云热搜榜",
+                            checked = hotSearchEnabled,
+                            onCheckedChange = { viewModel.updateHotSearchEnabled(it) }
+                        )
+                    }
+                    if (SettingsPlatformFilter.isItemVisible(SettingsSubMenu.APPEARANCE, "歌单分类", localMode)) {
+                        HorizontalDivider(color = MelodiaColors.Divider)
+                        SettingsSwitchRow(
+                            title = "歌单分类",
+                            subtitle = "在搜索页显示精品歌单分类",
+                            checked = playlistTagsEnabled,
+                            onCheckedChange = { viewModel.updatePlaylistTagsEnabled(it) }
+                        )
+                    }
+                    if (SettingsPlatformFilter.isItemVisible(SettingsSubMenu.APPEARANCE, "搜索联想", localMode)) {
+                        HorizontalDivider(color = MelodiaColors.Divider)
+                        SettingsSwitchRow(
+                            title = "搜索联想",
+                            subtitle = "输入时显示联想词与匹配的歌手、专辑，不影响搜索历史",
+                            checked = searchSuggestionEnabled,
+                            onCheckedChange = { viewModel.updateSearchSuggestionEnabled(it) }
+                        )
+                    }
                 }
             }
     }
@@ -313,6 +332,7 @@ fun SystemSettingsView(viewModel: SettingsViewModel) {
     val showLockscreen by viewModel.showLockscreen.collectAsStateWithLifecycle()
     val carMode by viewModel.carMode.collectAsStateWithLifecycle()
     val clipboardLinkEnabled by viewModel.clipboardLinkEnabled.collectAsStateWithLifecycle()
+    val localMode by viewModel.isLocalMode.collectAsStateWithLifecycle()
     val tabletImmersiveMode by viewModel.tabletImmersiveMode.collectAsStateWithLifecycle()
     val isExpanded = LocalMelodiaWindowSizeClass.current == MelodiaWindowSizeClass.Expanded
     val pluginRepository = koinInject<PluginRepository>()
@@ -337,13 +357,15 @@ fun SystemSettingsView(viewModel: SettingsViewModel) {
                         checked = carMode,
                         onCheckedChange = { viewModel.updateCarMode(it) }
                     )
-                    HorizontalDivider(color = MelodiaColors.Divider)
-                    SettingsSwitchRow(
-                        title = "自动识别剪贴板链接",
-                        subtitle = "切回应用时识别剪贴板中的网易云歌曲、歌单、专辑或歌手链接",
-                        checked = clipboardLinkEnabled,
-                        onCheckedChange = { viewModel.updateClipboardLinkEnabled(it) }
-                    )
+                    if (SettingsPlatformFilter.isItemVisible(SettingsSubMenu.SYSTEM, "自动识别剪贴板链接", localMode)) {
+                        HorizontalDivider(color = MelodiaColors.Divider)
+                        SettingsSwitchRow(
+                            title = "自动识别剪贴板链接",
+                            subtitle = "切回应用时识别剪贴板中的网易云歌曲、歌单、专辑或歌手链接",
+                            checked = clipboardLinkEnabled,
+                            onCheckedChange = { viewModel.updateClipboardLinkEnabled(it) }
+                        )
+                    }
                 }
             }
 

@@ -4,6 +4,8 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.compositionLocalOf
 import com.lin0721.linmusic.core.model.Track
 import com.lin0721.linmusic.core.share.ShareCardKind
+import com.lin0721.linmusic.core.source.MusicPlatform
+import com.lin0721.linmusic.core.ui.components.CoverPreviewBounds
 import com.lin0721.linmusic.desktop.ui.comments.CommentsHost
 import com.lin0721.linmusic.feature.profile.ui.FollowListMode
 
@@ -11,8 +13,13 @@ import com.lin0721.linmusic.feature.profile.ui.FollowListMode
 @Immutable
 class DesktopNavigator(
     val isLoggedIn: Boolean,
+    val isKugouLoggedIn: Boolean = false,
+    val isKugouEnabled: Boolean = false,
+    val browsePlatform: MusicPlatform = MusicPlatform.NETEASE,
     val openArtist: (id: Long, name: String) -> Unit,
+    val openArtistEntity: (entityId: String, name: String) -> Unit = { _, _ -> },
     val openPlaylist: (id: Long, name: String) -> Unit,
+    val openPlaylistEntity: (entityId: String, name: String, isAlbum: Boolean) -> Unit = { _, _, _ -> },
     val openAlbum: (id: Long, name: String) -> Unit,
     val openRadio: (id: Long) -> Unit,
     val openProfile: (uid: Long) -> Unit,
@@ -21,6 +28,7 @@ class DesktopNavigator(
     val openPodcastToplist: () -> Unit,
     val openPodcastCategory: (id: Long, name: String) -> Unit,
     val openLogin: () -> Unit,
+    val openKugouLogin: () -> Unit = {},
     // 下载音质跟随播放音质设置
     val downloadLevel: String,
     // 新建歌单对话框里隐私开关的初始值
@@ -40,8 +48,15 @@ class DesktopNavigator(
     val openListenTogether: () -> Unit,
     // 当前页面是否为一起听房间页，状态标识据此在打开与返回间切换
     val isListenTogetherOpen: Boolean = false,
-    val openMessages: (peerUid: Long?, peerName: String, peerAvatar: String) -> Unit = { _, _, _ -> }
-)
+    val openMessages: (peerUid: Long?, peerName: String, peerAvatar: String) -> Unit = { _, _, _ -> },
+    val openCloud: () -> Unit = {},
+    val openLocalPlaylist: (id: Long, name: String) -> Unit = { _, _ -> },
+    val openHome: () -> Unit = {},
+    val openDailyRecommend: () -> Unit = {},
+    val openCoverPreview: (url: String?, title: String, sourceBounds: CoverPreviewBounds?) -> Unit = { _, _, _ -> }
+) {
+    val hasCloudAccount: Boolean get() = isLoggedIn || (isKugouEnabled && isKugouLoggedIn)
+}
 
 val LocalDesktopNavigator = compositionLocalOf<DesktopNavigator> {
     error("DesktopNavigator 未提供")

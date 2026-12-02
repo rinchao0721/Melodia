@@ -19,6 +19,14 @@ object SettingsSearchIndex {
 
     private val entries: List<SettingsSearchEntry> = run {
         listOf(
+            entry(ACCOUNT, 0, "账号", "网易云 酷狗 kugou 多平台 账号 切换 添加 退出登录 游客"),
+            entry(ACCOUNT, 1, "启用酷狗音乐平台", "kugou 酷狗 总开关"),
+            entry(ACCOUNT, 1, "酷狗客户端模式", "概念版 lite 标准版 standard appid"),
+
+            entry(LOCAL_SCAN, 0, "忽略短于此时长的音频", "本地 过滤 铃声 录音 短音频 时长"),
+            entry(LOCAL_SCAN, 1, "扫描目录", "本地 文件夹 排除 扫描"),
+            entry(LOCAL_SCAN, 2, "授权文件夹", "本地 添加文件夹 移除 导入 lrc 歌词"),
+
             entry(PLAYBACK, 0, "自动播放推荐新歌", "相似推荐 连续播放"),
             entry(PLAYBACK, 0, "与其他应用同时播放", "音频焦点 打断 混音"),
             entry(PLAYBACK, 0, "硬件音频解码", "offload 省电 后台"),
@@ -31,6 +39,8 @@ object SettingsSearchIndex {
 
             entry(QUALITY_SOURCES, 0, "Wi-Fi 环境播放音质", "wifi 无线 码率"),
             entry(QUALITY_SOURCES, 0, "移动网络环境播放音质", "流量 蜂窝 码率"),
+            entry(QUALITY_SOURCES, 0, "默认下载音质", "下载 音质 播客 无损 极高"),
+            entry(QUALITY_SOURCES, 0, "无目标音质时自动下载最高可用音质", "下载 音质 无损 降级 自动 最高音质 回退 播客"),
             entry(QUALITY_SOURCES, 1, "显示实际音质", "播放页 全屏"),
             entry(QUALITY_SOURCES, 1, "显示歌曲最高音质", "徽标 列表 无损 Hi-Res 母带"),
             entry(QUALITY_SOURCES, 2, "多平台聚合搜索", "酷狗 酷我 QQ 音乐"),
@@ -43,7 +53,9 @@ object SettingsSearchIndex {
             entry(DOWNLOAD_STORAGE, 0, "边听边存", "缓存 在线播放 保存"),
             entry(DOWNLOAD_STORAGE, 0, "下载目录", "保存位置 文件夹 恢复默认"),
             entry(DOWNLOAD_STORAGE, 0, "识别已下载歌曲", "扫描 本地 重装 已有文件 重复下载"),
+            entry(DOWNLOAD_STORAGE, 0, "旧 ID 模糊匹配", "识别 已下载 旧版本 歌曲 ID 标签 模糊"),
             entry(DOWNLOAD_STORAGE, 0, "内嵌歌词", "歌词 写入 音频文件"),
+            entry(DOWNLOAD_STORAGE, 0, "下载前询问音质", "下载 音质 询问 弹窗 默认"),
             entry(DOWNLOAD_STORAGE, 1, "清理缓存", "存储 空间 音频缓存 图片缓存 日志 临时文件 更新安装包 最大缓存"),
 
             entry(NETWORK, 0, "仅 Wi-Fi 网络下联网播放", "流量 移动网络"),
@@ -106,10 +118,11 @@ object SettingsSearchIndex {
     }
 
     // 空白分词后要求每个词都命中标题、关键词或所属页名
-    fun search(query: String): List<SettingsSearchEntry> {
+    fun search(query: String, localMode: Boolean = false): List<SettingsSearchEntry> {
         val terms = query.trim().lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
         if (terms.isEmpty()) return emptyList()
         return entries.filter { e ->
+            if (!SettingsPlatformFilter.isEntryVisible(e, localMode)) return@filter false
             val haystack = "${e.title} ${e.keywords} ${e.subMenu.title} ${e.section}".lowercase()
             terms.all { haystack.contains(it) }
         }

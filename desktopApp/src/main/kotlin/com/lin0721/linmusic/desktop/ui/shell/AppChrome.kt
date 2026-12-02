@@ -4,6 +4,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.material3.Text
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.lin0721.linmusic.desktop.ui.components.DesktopDialog
+import com.lin0721.linmusic.desktop.ui.components.DialogButton
+import com.lin0721.linmusic.desktop.ui.theme.DesktopColors
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.geometry.Rect
@@ -11,6 +19,9 @@ import androidx.compose.ui.window.WindowPlacement
 import androidx.compose.ui.window.WindowScope
 import androidx.compose.ui.window.WindowState
 import com.lin0721.linmusic.core.auth.UserProfile
+import com.lin0721.linmusic.core.dlna.DlnaCastManager
+import com.lin0721.linmusic.core.platform.PlatformCapabilities
+import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.desktop.data.LibraryShortcut
 import com.lin0721.linmusic.desktop.data.TitleBarButton
 import com.lin0721.linmusic.desktop.player.AudioOutputControl
@@ -43,10 +54,19 @@ internal fun WindowScope.AppTitleBar(
     val searchViewModel = deps.searchViewModel
     val searchInput by searchViewModel.inputState.collectAsState()
     val discovery by searchViewModel.discoveryState.collectAsState()
+    val kugouDiscovery by searchViewModel.kugouDiscoveryState.collectAsState()
+    val selectedSearchPlatform by searchViewModel.selectedPlatform.collectAsState()
     val downloadTasks by deps.downloader.tasks.collectAsState()
     val availableUpdate by deps.updateChecker.availableUpdate.collectAsState()
     val privateUnreadCount by deps.privateUnreadMonitor.unreadCount.collectAsState()
-    val accounts by deps.userPreferences.accounts.collectAsState(initial = emptyList())
+    val allAccounts by deps.userPreferences.allAccounts.collectAsState(initial = emptyList())
+    val currentAccountId by deps.userPreferences.currentAccountId.collectAsState(initial = null)
+    val currentPlatform by deps.userPreferences.currentPlatform.collectAsState(initial = MusicPlatform.NETEASE)
+    val activeNeteaseAccount by deps.userPreferences.activeAccountOf(MusicPlatform.NETEASE).collectAsState(initial = null)
+    val activeKugouAccount by deps.userPreferences.activeAccountOf(MusicPlatform.KUGOU).collectAsState(initial = null)
+    val kugouPlatformEnabled by deps.settingsPreferences.kugouPlatformEnabled.collectAsState(initial = true)
+    val browsePlatform by deps.homeViewModel.browsePlatform.collectAsState()
+    val capabilities = PlatformCapabilities.of(browsePlatform)
     val titleBarLayout by deps.desktopSettingsViewModel.titleBarLayout.collectAsState()
     val playContext by deps.playbackController.playContext.collectAsState()
     val currentRoute = state.backStack.current
@@ -54,11 +74,41 @@ internal fun WindowScope.AppTitleBar(
         activeLibraryShortcuts(playContext, currentRoute)
     }
     val accountScope = rememberCoroutineScope()
+    val accountEntries = remember(allAccounts, currentAccountId, activeNeteaseAccount, kugouPlatformEnabled, currentPlatform) {
+        buildAccountMenuEntries(
+            allAccounts,
+            currentAccountId,
+            activeNeteaseAccount != null,
+            kugouPlatformEnabled,
+            isLocalMode = currentPlatform == MusicPlatform.LOCAL
+        )
+    }
+    val addablePlatforms = remember(allAccounts, kugouPlatformEnabled) {
+        addableAccountPlatforms(allAccounts, kugouPlatformEnabled)
+    }
+    var pendingSwitch by remember { mutableStateOf<AccountMenuEntry?>(null) }
+    var pendingEnterLocal by remember { mutableStateOf(false) }
+    val performSwitch: (AccountMenuEntry) -> Unit = { entry ->
+        accountScope.launch {
+            val accountId = entry.accountId
+            if (accountId == null) {
+                if (deps.accountSwitcher.browseAsGuest()) state.showMessage("已切换至网易云游客")
+            } else if (deps.accountSwitcher.switchToAccount(accountId)) {
+                state.showMessage("已切换至 ${entry.displayName}")
+            }
+        }
+    }
     LaunchedEffect(Unit) { searchViewModel.songHitsEnabled = true }
     LaunchedEffect(Unit) {
         deps.cloudMusic.uploadRunner.batchFinished.collect { state.showMessage(uploadBatchMessage(it.succeeded, it.failed)) }
     }
-    val defaultKeyword = (discovery as? DiscoveryUiState.Success)?.defaultKeyword.orEmpty()
+    val activeDiscovery = if (selectedSearchPlatform == MusicPlatform.KUGOU && kugouPlatformEnabled) {
+        kugouDiscovery
+    } else {
+        discovery
+    }
+    val defaultKeyword = (activeDiscovery as? DiscoveryUiState.Success)?.defaultKeyword.orEmpty()
+        .ifBlank { (discovery as? DiscoveryUiState.Success)?.defaultKeyword.orEmpty() }
     val isMaximized = windowState.placement == WindowPlacement.Maximized
     val openSearch = { state.navigate(DesktopRoute.Search) }
 
@@ -123,20 +173,40 @@ internal fun WindowScope.AppTitleBar(
                 }
                 TitleBarButton.DOWNLOADS -> state.toggleOverlay(DockOverlay.Downloads)
                 TitleBarButton.PERSONAL_FM -> performLibraryShortcutClick(
-                    LibraryShortcut.PERSONAL_FM, isPersonalFmActive, state, deps, userProfile != null
+                    LibraryShortcut.PERSONAL_FM,
+                    isPersonalFmActive,
+                    state,
+                    deps,
+                    userProfile != null,
+                    browsePlatform = browsePlatform,
+                    isKugouLoggedIn = activeKugouAccount != null,
+                    kugouPlatformEnabled = kugouPlatformEnabled
                 )
                 TitleBarButton.DAILY_RECOMMEND -> performLibraryShortcutClick(
-                    LibraryShortcut.DAILY_RECOMMEND, isDailyRecommendActive, state, deps, userProfile != null
+                    LibraryShortcut.DAILY_RECOMMEND,
+                    isDailyRecommendActive,
+                    state,
+                    deps,
+                    userProfile != null,
+                    browsePlatform = browsePlatform,
+                    isKugouLoggedIn = activeKugouAccount != null,
+                    kugouPlatformEnabled = kugouPlatformEnabled
                 )
                 TitleBarButton.SETTINGS -> state.navigate(DesktopRoute.Settings)
                 TitleBarButton.LOCAL_MUSIC -> performLibraryShortcutClick(
-                    LibraryShortcut.LOCAL_MUSIC, isLocalMusicActive, state, deps, userProfile != null
+                    LibraryShortcut.LOCAL_MUSIC,
+                    isLocalMusicActive,
+                    state,
+                    deps,
+                    userProfile != null,
+                    browsePlatform = browsePlatform,
+                    isKugouLoggedIn = activeKugouAccount != null,
+                    kugouPlatformEnabled = kugouPlatformEnabled
                 )
                 TitleBarButton.RECENT_PLAY -> state.navigate(DesktopRoute.RecentPlay)
             }
         },
         isMaximized = isMaximized,
-        userProfile = userProfile,
         searchQuery = searchInput.query,
         searchPlaceholder = defaultKeyword.ifBlank { "想播放什么？" },
         onSearchQueryChange = { query ->
@@ -172,35 +242,82 @@ internal fun WindowScope.AppTitleBar(
         privateUnreadCount = privateUnreadCount,
         onDismissUnread = deps.privateUnreadMonitor::markAllRead,
         downloadTasks = downloadTasks,
-        onLoginClick = {
-            state.loginAddAccount = false
-            state.showLogin = true
+        accountEntries = accountEntries,
+        addablePlatforms = addablePlatforms,
+        onSelectAccount = { entry ->
+            if (needsSwitchConfirm(entry, currentPlatform)) pendingSwitch = entry else performSwitch(entry)
         },
-        accounts = accounts,
-        onSwitchAccount = { uid ->
-            accountScope.launch {
-                val target = accounts.firstOrNull { it.uid == uid }
-                if (deps.accountSwitcher.switchTo(uid) && target != null) {
-                    state.showMessage("已切换至 ${target.nickname}")
-                }
+        onAddAccount = { platform ->
+            val hasAccounts = allAccounts.any { it.platform == platform }
+            if (platform == MusicPlatform.KUGOU) {
+                state.kugouLoginAddAccount = hasAccounts
+                state.showKugouLogin = true
+            } else {
+                state.loginAddAccount = hasAccounts
+                state.showLogin = true
             }
         },
-        onAddAccount = {
-            state.loginAddAccount = true
-            state.showLogin = true
+        onLogoutAccount = { accountId ->
+            accountScope.launch {
+                val target = accountEntries.firstOrNull { it.accountId == accountId }
+                deps.accountSwitcher.logout(accountId)
+                state.showMessage(if (target != null) "已退出 ${target.displayName}" else "已退出账户")
+            }
         },
+        canOpenProfile = currentPlatform == MusicPlatform.NETEASE && userProfile != null,
+        canOpenRecent = currentPlatform != MusicPlatform.LOCAL && currentAccountId != null,
+        isLocalMode = currentPlatform == MusicPlatform.LOCAL,
+        onEnterLocalMode = { pendingSwitch = null; pendingEnterLocal = true },
+        hideMessagesButton = !capabilities.supportsPrivateMessage,
         onProfileClick = { userProfile?.let { state.navigate(DesktopRoute.Profile(it.uid)) } },
         onRecentClick = { state.navigate(DesktopRoute.RecentPlay) },
         onCloudClick = state::openCloud,
         onSettingsClick = { state.navigate(DesktopRoute.Settings) },
         hasUpdate = availableUpdate != null,
-        onLogoutClick = deps.homeViewModel::logout,
         onMinimize = { windowState.isMinimized = true },
         onToggleMaximize = {
             windowState.placement = if (isMaximized) WindowPlacement.Floating else WindowPlacement.Maximized
         },
         onClose = onClose
     )
+
+    pendingSwitch?.let { entry ->
+        DesktopDialog(
+            title = "切换到${entry.platform.displayName}",
+            onDismiss = { pendingSwitch = null },
+            width = 340.dp,
+            actions = {
+                DialogButton("取消", { pendingSwitch = null })
+                DialogButton("切换", {
+                    pendingSwitch = null
+                    performSwitch(entry)
+                }, primary = true)
+            }
+        ) {
+            Text("切换后将清空当前播放队列", color = DesktopColors.TextGray, fontSize = 13.sp)
+        }
+    }
+
+    if (pendingEnterLocal) {
+        DesktopDialog(
+            title = "切换到本地模式",
+            onDismiss = { pendingEnterLocal = false },
+            width = 340.dp,
+            actions = {
+                DialogButton("取消", { pendingEnterLocal = false })
+                DialogButton("切换", {
+                    pendingEnterLocal = false
+                    accountScope.launch {
+                        if (deps.accountSwitcher.enterLocalMode()) {
+                            state.showMessage("已进入本地模式")
+                        }
+                    }
+                }, primary = true)
+            }
+        ) {
+            Text("切换后将清空当前播放队列", color = DesktopColors.TextGray, fontSize = 13.sp)
+        }
+    }
 }
 
 // 播放栏接线：音量、右侧栏面板开关、全屏与歌词入口
@@ -219,10 +336,15 @@ internal fun AppPlayerBar(
     val connectedPeer by deps.lanLink.connectedDevice.collectAsState()
     val pairedDevices by deps.lanLink.pairedDevices.collectAsState()
     val activeTarget by deps.remoteCoordinator.activeTarget.collectAsState()
+    val dlnaTarget by deps.dlnaCastManager.target.collectAsState()
     val peerForSwitch = connectedPeer?.takeIf { lanLinkEnabled }
     val remoteDeviceName = (activeTarget as? PlaybackTarget.Remote)?.peer?.deviceName
+    val dlnaDeviceName = (dlnaTarget as? DlnaCastManager.CastTarget.Dlna)?.device?.friendlyName
     val isRemote = remoteDeviceName != null
-    val volume = controller.volume.collectAsState().value.takeIf { audioOutput != null || isRemote }
+    val isDlnaCasting = dlnaDeviceName != null
+    val activeCastDeviceName = remoteDeviceName ?: dlnaDeviceName
+    val rawVolume by controller.volume.collectAsState()
+    val volume = rawVolume.takeIf { it >= 0 && (audioOutput != null || isRemote || isDlnaCasting) }
     val lastAudibleVolume by controller.lastAudibleVolume.collectAsState()
     val showDesktopLyric by deps.settingsPreferences.showDesktopLrc.collectAsState(initial = false)
     PlayerBar(
@@ -236,11 +358,8 @@ internal fun AppPlayerBar(
         queueOpen = state.isOverlayOpen(DockOverlay.Queue),
         onToggleQueue = { state.toggleOverlay(DockOverlay.Queue) },
         devicesOpen = state.isOverlayOpen(DockOverlay.Devices),
-        // 占位播放器且无任何已连接或已配对联动设备时没有设备面板入口
-        onToggleDevices = if (audioOutput != null || peerForSwitch != null || pairedDevices.isNotEmpty()) {
-            { state.toggleOverlay(DockOverlay.Devices) }
-        } else null,
-        outputDevice = if (isRemote) null else audioOutput?.let { collectSelectedAudioDevice(it) },
+        onToggleDevices = { state.toggleOverlay(DockOverlay.Devices) },
+        outputDevice = if (activeCastDeviceName != null) null else audioOutput?.let { collectSelectedAudioDevice(it) },
         isFullscreen = fullscreen.isFullscreen,
         onToggleFullscreen = fullscreen::toggle,
         lyricVisible = showDesktopLyric,
@@ -248,6 +367,8 @@ internal fun AppPlayerBar(
         lyricsViewOpen = lyricsView.isOpen,
         onToggleLyricsView = state::toggleLyricsView,
         onEnterMiniPlayer = onEnterMiniPlayer,
-        remoteDeviceName = remoteDeviceName
+        remoteDeviceName = activeCastDeviceName,
+        isDlnaCasting = isDlnaCasting,
+        localLibrary = deps.localMusic.repository
     )
 }

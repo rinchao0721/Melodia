@@ -1,8 +1,15 @@
 package com.lin0721.linmusic.desktop.di
 
+import com.lin0721.linmusic.core.dlna.DlnaCastManager
+import com.lin0721.linmusic.core.lanlink.LanLinkSyncState
+import com.lin0721.linmusic.core.lanlink.PlaybackTarget
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.stateIn
 import com.lin0721.linmusic.core.plugin.PluginLyricsSource
+import com.lin0721.linmusic.core.auth.KugouLoginViewModel
 import com.lin0721.linmusic.core.auth.LoginViewModel
 import com.lin0721.linmusic.core.auth.UserPreferences
+import com.lin0721.linmusic.core.kugou.KugouAuthProvider
 import com.lin0721.linmusic.core.cache.MetadataCache
 import com.lin0721.linmusic.core.contentfilter.ContentFilter
 import com.lin0721.linmusic.core.download.SongDownloader
@@ -19,6 +26,8 @@ import com.lin0721.linmusic.core.offline.CachedAudioIndex
 import com.lin0721.linmusic.core.player.LyricsResolver
 import com.lin0721.linmusic.core.player.PlaybackController
 import com.lin0721.linmusic.core.player.PlaybackPreferences
+import com.lin0721.linmusic.core.player.PlaybackTrackMeta
+import com.lin0721.linmusic.core.player.PlatformPlaybackRouter
 import com.lin0721.linmusic.core.player.data.AmllLyricsClient
 import com.lin0721.linmusic.core.player.data.LyricsCache
 import com.lin0721.linmusic.core.player.data.QqLyricsClient
@@ -40,6 +49,9 @@ import com.lin0721.linmusic.core.lanlink.LanLinkRemoteCoordinator
 import com.lin0721.linmusic.core.lanlink.RoutingPlaybackController
 import com.lin0721.linmusic.core.playlistexternal.PlaylistExternalTrackStore
 import com.lin0721.linmusic.core.source.SourcePreferences
+import com.lin0721.linmusic.core.ui.font.BuiltinFonts
+import com.lin0721.linmusic.core.ui.font.FontRepository
+import com.lin0721.linmusic.core.ui.font.FontStore
 import com.lin0721.linmusic.core.ui.skin.SkinImageCodec
 import com.lin0721.linmusic.core.ui.skin.SkinRepository
 import com.lin0721.linmusic.core.ui.skin.SkinStore
@@ -58,10 +70,15 @@ import com.lin0721.linmusic.desktop.data.recognition.GraalAfpFingerprintEngine
 import com.lin0721.linmusic.desktop.data.download.DesktopDownloadFolderScanner
 import com.lin0721.linmusic.desktop.data.download.DesktopDownloadPreferences
 import com.lin0721.linmusic.desktop.data.download.DesktopSongDownloader
+import com.lin0721.linmusic.core.localmusic.data.DesktopJsonImporter
+import com.lin0721.linmusic.core.localmusic.data.LocalLibraryRepository as SharedLocalLibraryRepository
+import com.lin0721.linmusic.core.localmusic.data.LocalMatchService
+import com.lin0721.linmusic.core.localmusic.data.LocalPlaylistRepository
+import com.lin0721.linmusic.core.localmusic.db.LocalMusicDatabase
+import com.lin0721.linmusic.core.localmusic.db.LocalMusicDatabaseFactory
 import com.lin0721.linmusic.desktop.data.local.LocalLibraryRepository
-import com.lin0721.linmusic.desktop.data.local.LocalLibraryStore
-import com.lin0721.linmusic.desktop.data.local.LocalMatcher
 import com.lin0721.linmusic.desktop.data.local.LocalScanner
+import com.lin0721.linmusic.desktop.ui.local.LocalLibraryDesktopViewModel
 import com.lin0721.linmusic.desktop.plugin.DesktopNativePluginHost
 import com.lin0721.linmusic.desktop.plugin.GraalLxPluginRuntime
 import com.lin0721.linmusic.desktop.plugin.GraalScriptSandboxFactory
@@ -77,6 +94,7 @@ import com.lin0721.linmusic.desktop.ui.local.LocalMusicActions
 import com.lin0721.linmusic.desktop.ui.settings.DesktopSettingsViewModel
 import com.lin0721.linmusic.desktop.ui.theme.DesktopSkinImageCodec
 import com.lin0721.linmusic.feature.artist.ui.ArtistViewModel
+import com.lin0721.linmusic.feature.home.ui.DailyRecommendViewModel
 import com.lin0721.linmusic.feature.home.ui.HomeViewModel
 import com.lin0721.linmusic.feature.library.data.LibraryPreferences
 import com.lin0721.linmusic.feature.library.ui.LibraryViewModel
@@ -135,13 +153,17 @@ private fun createPlaybackController(
     audioCache: AudioCache,
     cacheManager: DesktopCacheManager,
     externalResolver: ExternalTrackResolver,
-    recognizer: DownloadRecognizer
+    recognizer: DownloadRecognizer,
+    platformPlaybackRouter: PlatformPlaybackRouter? = null,
+    userPreferences: UserPreferences? = null,
+    platformDiscoverRouter: com.lin0721.linmusic.core.platform.repository.PlatformDiscoverRouter? = null,
+    dlnaCastManager: DlnaCastManager? = null
 ): DesktopPlaybackController = try {
     MpvPlaybackController(
         repository, settingsPreferences, playbackPreferences, desktopPreferences,
         // 没有下载记录时查本地扫描索引补登记，不联网
         localAudioOf = { item ->
-            downloadPreferences.findVerifiedRecord(item.songId)?.mediaStoreUri
+            downloadPreferences.findVerifiedRecord(item.effectiveTrackId)?.mediaStoreUri
                 ?: item.takeIf { it.songId > 0 && it.radioId == 0L }
                     ?.let { recognizer.recognizeSingle(RecognitionTarget(it.songId, it.title, listOf(it.artist))) }
                     ?.mediaStoreUri
@@ -150,7 +172,11 @@ private fun createPlaybackController(
         audioCache = audioCache,
         cacheManager = cacheManager,
         externalResolver = externalResolver,
-        loudnessStoreFile = File(DesktopPaths.dataDir, "loudness_v2.json")
+        loudnessStoreFile = File(DesktopPaths.dataDir, "loudness_v2.json"),
+        platformPlaybackRouter = platformPlaybackRouter,
+        userPreferences = userPreferences,
+        platformDiscoverRouter = platformDiscoverRouter,
+        dlnaCastManager = dlnaCastManager
     )
 } catch (e: LinkageError) {
     AppLogger.e(TAG, "libmpv 加载失败，播放不可用", e)
@@ -174,11 +200,28 @@ object DesktopLaunchOptions {
 }
 
 val desktopPlatformModule = module {
-    single { UserPreferences(store(PreferencesStores.USER)) }
+    single {
+        UserPreferences(
+            dataStore = store(PreferencesStores.USER),
+            legacyUsageProbe = {
+                PreferencesStores.LEGACY_USAGE_STORES.any { store(it).data.first().asMap().isNotEmpty() }
+            }
+        )
+    }
     single { SettingsPreferences(store(PreferencesStores.SETTINGS), userPreferences = get()) }
     single<SkinImageCodec> { DesktopSkinImageCodec() }
+    single { FontStore(File(DesktopPaths.dataDir, "fonts")) }
+    single { BuiltinFonts(File(DesktopPaths.dataDir, "fonts/builtin")) }
     single { SkinStore(File(DesktopPaths.dataDir, "skins"), get()) }
-    single { SkinRepository(get(), get()) }
+    single { SkinRepository(get(), get(), fontStore = get()) }
+    single {
+        FontRepository(
+            store = get(),
+            fontSettingsFlow = get<SettingsPreferences>().fontSettings,
+            activeSkinFlow = get<SkinRepository>().activeSkin,
+            builtinFonts = get()
+        )
+    }
     single { SourcePreferences(store(PreferencesStores.SOURCE)) }
     single { PlaylistExternalTrackStore(store(PreferencesStores.PLAYLIST_EXTERNAL)) }
     single { LanLinkPreferences(store(PreferencesStores.LAN_LINK)) }
@@ -239,7 +282,8 @@ val desktopPlatformModule = module {
             tempDir = DesktopPaths.downloadTempDir,
             defaultDir = DesktopPaths.defaultDownloadDir,
             recognizer = get(),
-            urlResolver = get()
+            urlResolver = get(),
+            platformPlaybackRouter = getOrNull()
         )
     }
     single { LocalAudioIndexStore(File(DesktopPaths.dataDir, "download_recognition_index.json")) }
@@ -256,8 +300,21 @@ val desktopPlatformModule = module {
         )
     }
     single<SongDownloader> { get<DesktopSongDownloader>() }
+    single {
+        DlnaCastManager(
+            beforeCastStart = {
+                val coordinator = get<LanLinkRemoteCoordinator>()
+                if (coordinator.activeTarget.value is PlaybackTarget.Remote) {
+                    coordinator.switchToLocal()
+                }
+            }
+        )
+    }
     single<DesktopPlaybackController>(named("local")) {
-        createPlaybackController(get(), get(), get(), get(), get(), get(), get(), get(), get())
+        createPlaybackController(
+            get(), get(), get(), get(), get(), get(), get(), get(), get(),
+            getOrNull(), getOrNull(), getOrNull(), getOrNull<DlnaCastManager>()
+        )
     }
     single { DesktopVolumeBridge(get(named("local"))) }
     single {
@@ -266,14 +323,18 @@ val desktopPlatformModule = module {
             transport = get<LanLinkDesktopHost>(),
             volumeBridge = get<DesktopVolumeBridge>(),
             scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
-            playbackModeStore = get<SettingsPreferences>()
+            playbackModeStore = get<SettingsPreferences>(),
+            autoRemoteAllowed = get<LanLinkDesktopHost>().syncState
+                .map { it == LanLinkSyncState.SYNCED }
+                .stateIn(CoroutineScope(SupervisorJob() + Dispatchers.Default), SharingStarted.Eagerly, false)
         )
     }
     single {
         RoutingDesktopPlaybackController(
             localDesktopController = get(named("local")),
             coordinator = get(),
-            scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+            scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+            dlnaCastManager = getOrNull()
         )
     }
     single<RoutingPlaybackController> { get<RoutingDesktopPlaybackController>() }
@@ -282,15 +343,32 @@ val desktopPlatformModule = module {
     single { AmllLyricsClient(get<LyricsCache>()) }
     single { QqLyricsClient() }
     single { QqLyricsSource(get(), get()) }
+    // 本地音乐共享数据库与一次性 JSON 导入
+    single {
+        LocalMusicDatabase.build(
+            LocalMusicDatabaseFactory(DesktopPaths.localLibraryFile.parentFile).createBuilder()
+        )
+    }
+    single { get<LocalMusicDatabase>().localTrackDao() }
+    single { get<LocalMusicDatabase>().localPlaylistDao() }
+    single { DesktopJsonImporter(get(), get()) }
+    single { LocalMatchService(get()) }
+    single { SharedLocalLibraryRepository(trackDao = get()) }
+    single { LocalPlaylistRepository(playlistDao = get(), libraryRepository = get()) }
     // 启动即加载并后台扫描
     single(createdAtStart = true) {
         LocalLibraryRepository(
-            store = LocalLibraryStore(DesktopPaths.localLibraryFile),
+            sharedLibrary = get(),
+            sharedPlaylists = get(),
+            trackDao = get(),
+            playlistDao = get(),
+            jsonImporter = get(),
+            matchService = get(),
             scanner = LocalScanner { DesktopPaths.localCoverDir },
-            matcher = LocalMatcher(get()),
             downloadPreferences = get(),
             onlineState = get(),
-            scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+            legacyJsonFile = DesktopPaths.localLibraryFile
         ).also { repository ->
             getOrNull<SongQualityCache>()?.warmIds(
                 repository.data.map { data -> data.tracks.mapNotNullTo(HashSet()) { it.songId } },
@@ -299,9 +377,26 @@ val desktopPlatformModule = module {
         }
     }
     single { LocalMusicActions(get(), get<PlaybackController>(), CoroutineScope(SupervisorJob() + Dispatchers.Main)) }
+    single { LocalLibraryDesktopViewModel(get(), get<PlaybackController>()) }
     // 启动即监听账号变化，退出登录时清空云盘数据与上传队列
-    single(createdAtStart = true) { CloudLibrary(get(), get(), get(), get(), CoroutineScope(SupervisorJob() + Dispatchers.Main)) }
-    single { CloudMusicActions(get(), get(), get(), get(), get<PlaybackController>()) }
+    single(createdAtStart = true) { CloudLibrary(get(), get(), get(), get(), CoroutineScope(SupervisorJob() + Dispatchers.Main), cloudStore = getOrNull()) }
+    single {
+        CloudMusicActions(
+            library = get(),
+            uploadManager = get(),
+            uploadRunner = get(),
+            localLibrary = get(),
+            controller = get<PlaybackController>(),
+            platformCloudRouter = getOrNull(),
+            settingsPreferences = getOrNull(),
+            resourceProvider = getOrNull(),
+            scope = CoroutineScope(SupervisorJob() + Dispatchers.Main),
+            trackBatchActions = getOrNull(),
+            songDownloader = getOrNull(),
+            cloudStore = getOrNull(),
+            userPreferences = getOrNull()
+        )
+    }
     single { RecognitionHistoryPreferences(store(PreferencesStores.RECOGNITION_HISTORY), userPreferences = get()) }
     single { RecognitionPreferences(store(PreferencesStores.RECOGNITION)) }
     single { GraalAfpFingerprintEngine() }
@@ -322,6 +417,7 @@ val desktopPlatformModule = module {
         val pluginLyrics = get<PluginLyricsSource>()
         // 播放器创建时不依赖歌词，延迟到查询时再取，避免组装顺序问题
         val queueOf = { get<PlaybackController>().queue.value }
+        val platformRouter = getOrNull<PlatformPlaybackRouter>()
         LyricsResolver(
             playbackRepository = get(),
             readLocalLyrics = { path -> withContext(Dispatchers.IO) { localLibrary.readLyrics(path) } },
@@ -336,7 +432,21 @@ val desktopPlatformModule = module {
             readExternalQqLyrics = qqLyricsSource::fetch,
             hasPluginLyrics = pluginLyrics::hasSources,
             readPluginLyrics = pluginLyrics::fetch,
-            lyricFilterConfig = { settingsPreferences.lyricFilterConfig.first() }
+            lyricFilterConfig = { settingsPreferences.lyricFilterConfig.first() },
+            readPlatformLyrics = { trackId, kugouMeta, external ->
+                platformRouter?.getLyrics(
+                    trackId,
+                    PlaybackTrackMeta(
+                        title = external?.name.orEmpty(),
+                        artists = external?.artists.orEmpty(),
+                        albumName = external?.albumName.orEmpty(),
+                        durationMs = external?.durationMs ?: 0L,
+                        kugouMeta = kugouMeta
+                    )
+                )?.getOrNull().orEmpty()
+            },
+            kugouMetaOf = { songId -> queueOf().firstOrNull { it.songId == songId }?.kugouMeta },
+            isKugouEnabled = { settingsPreferences.kugouPlatformEnabled.first() }
         )
     }
 }
@@ -344,17 +454,88 @@ val desktopPlatformModule = module {
 // 单窗口应用，页面级 ViewModel 随窗口常驻
 val desktopViewModelModule = module {
     singleOf(::LoginViewModel)
-    singleOf(::HomeViewModel)
+    single { KugouLoginViewModel(get<KugouAuthProvider>(), get(), get()) }
+    single {
+        HomeViewModel(
+            syncProfileAfterLoginUseCase = get(),
+            accountSwitcher = get(),
+            playbackRepository = get(),
+            homeRepository = get(),
+            recentRepository = get(),
+            playerManager = get(),
+            userPreferences = get(),
+            authRepository = get(),
+            resourceProvider = get(),
+            loadLikedSongIdsUseCase = get(),
+            songLikeRepository = get(),
+            songCollectDelegate = get(),
+            podcastPlayer = get(),
+            playlistRepository = get(),
+            onlineState = get(),
+            userPlaylistRepository = get(),
+            songDownloadManager = get(),
+            playlistMutationBus = get(),
+            settingsPreferences = get(),
+            playbackPreferences = get(),
+            platformDiscoverRouter = getOrNull(),
+            platformPlaylistRouter = getOrNull(),
+            platformAlbumRouter = getOrNull(),
+            platformLibraryRepository = getOrNull(),
+            externalStore = getOrNull(),
+            recentStore = getOrNull(),
+            libraryListStore = getOrNull()
+        )
+    }
     singleOf(::MusicViewModel)
     factoryOf(::StyleDetailViewModel)
+    factory { DailyRecommendViewModel(get(), get(), get(), get(), get(), getOrNull()) }
     singleOf(::PodcastHomeViewModel)
     factoryOf(::PodcastSubscribedViewModel)
     factoryOf(::PodcastCategoryViewModel)
     factoryOf(::PodcastToplistViewModel)
     factoryOf(::RadioDetailViewModel)
     singleOf(::NewWorksViewModel)
-    singleOf(::LibraryViewModel)
-    factoryOf(::RecentPlayViewModel)
+    single {
+        LibraryViewModel(
+            syncProfileAfterLoginUseCase = get(),
+            createRepository = get(),
+            libraryRepository = get(),
+            playlistRepository = get(),
+            artistRepository = get(),
+            userPlaylistRepository = get(),
+            userArtistRepository = get(),
+            userPreferences = get(),
+            playerManager = get(),
+            libraryPreferences = get(),
+            resourceProvider = get(),
+            playlistMutationBus = get(),
+            songDownloadManager = get(),
+            recentRepository = get(),
+            playbackRepository = get(),
+            onlineState = get(),
+            updatePlaylistCoverUseCase = get(),
+            externalStore = get(),
+            platformLibraryRouter = getOrNull(),
+            platformPlaylistRouter = getOrNull(),
+            settingsPreferences = getOrNull(),
+            platformArtistRouter = getOrNull(),
+            libraryListStore = getOrNull()
+        )
+    }
+    factory {
+        RecentPlayViewModel(
+            recentRepository = get(),
+            playerManager = get(),
+            resourceProvider = get(),
+            songQualityCache = getOrNull(),
+            userPreferences = get(),
+            playbackPreferences = get(),
+            platformLibraryRepository = getOrNull(),
+            externalStore = getOrNull(),
+            userPlaylistRepository = getOrNull(),
+            recentStore = getOrNull()
+        )
+    }
     factoryOf(::ProfileViewModel)
     factoryOf(::FollowListViewModel)
     single {
@@ -376,11 +557,50 @@ val desktopViewModelModule = module {
             artistRepository = get(),
             podcastRepository = get(),
             linkPreviewResolver = getOrNull(),
-            songQualityCache = getOrNull()
+            songQualityCache = getOrNull(),
+            platformSearchRouter = getOrNull(),
+            platformArtistRouter = getOrNull(),
+            libraryListStore = getOrNull()
         )
     }
     factoryOf(::PlaylistCategoryViewModel)
-    factoryOf(::PlaylistViewModel)
+    // 参数超过 Koin 构造引用的 22 个上限，*Of(::) 会把后面带默认值的参数静默置空，必须显式列出
+    factory {
+        PlaylistViewModel(
+            songCollectDelegate = get(),
+            syncProfileAfterLoginUseCase = get(),
+            loadLikedSongIdsUseCase = get(),
+            homeRepository = get(),
+            libraryRepository = get(),
+            commentRepository = get(),
+            playlistRepository = get(),
+            songLikeRepository = get(),
+            playbackRepository = get(),
+            createPlaylistAndAddSongUseCase = get(),
+            updatePlaylistCoverUseCase = get(),
+            playerManager = get(),
+            userPreferences = get(),
+            resourceProvider = get(),
+            playlistMutationBus = get(),
+            searchRepository = get(),
+            songDownloadManager = get(),
+            offlinePlayability = get(),
+            trackBatchActions = get(),
+            externalStore = get(),
+            pluginContent = get(),
+            downloadRecognizer = get(),
+            songQualityCache = getOrNull(),
+            platformPlaylistRouter = getOrNull(),
+            platformAlbumRouter = getOrNull(),
+            platformCommentRouter = getOrNull(),
+            platformLibraryRouter = getOrNull(),
+            platformSearchRouter = getOrNull(),
+            settingsPreferences = getOrNull(),
+            platformDiscoverRouter = getOrNull(),
+            playlistContentStore = getOrNull(),
+            libraryListStore = getOrNull()
+        )
+    }
     singleOf(::PlayerViewModel)
     singleOf(::ListenTogetherViewModel)
     factoryOf(::RoomSongPickerViewModel)
@@ -388,7 +608,7 @@ val desktopViewModelModule = module {
     factoryOf(::PrivateChatViewModel)
     factoryOf(::ShareToFriendViewModel)
     factoryOf(::ArtistViewModel)
-    singleOf(::CommonSettingsViewModel)
+    single { CommonSettingsViewModel(get(), get(), get(), getOrNull()) }
     singleOf(::LxPluginSettingsViewModel)
     single { DesktopSettingsViewModel(get(), get(), get(), get(), get(), get()) }
 }

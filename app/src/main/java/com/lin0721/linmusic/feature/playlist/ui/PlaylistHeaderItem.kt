@@ -1,10 +1,14 @@
 package com.lin0721.linmusic.feature.playlist.ui
 
+import com.lin0721.linmusic.core.ui.components.showsPlatformBadge
+import com.lin0721.linmusic.core.ui.components.PlatformBadge
+import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.core.plugin.isPluginCollectionId
 import com.lin0721.linmusic.core.ui.components.PlayPauseIcon
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -22,10 +26,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -36,7 +43,12 @@ import coil3.compose.SubcomposeAsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import com.lin0721.linmusic.core.ui.components.CoverPlaceholder
+import com.lin0721.linmusic.core.ui.components.CoverPreviewBounds
+import com.lin0721.linmusic.core.ui.components.LikedHeartCoverOverlay
+import com.lin0721.linmusic.core.ui.components.LocalCoverPreview
 import com.lin0721.linmusic.core.ui.components.MelodiaIconButton
+import com.lin0721.linmusic.core.ui.components.toCoverPreviewBounds
+import com.lin0721.linmusic.core.ui.components.toSizedCoverUrl
 import com.lin0721.linmusic.core.ui.theme.MelodiaColors
 import com.lin0721.linmusic.core.ui.theme.RadiusCompact
 import com.lin0721.linmusic.core.ui.theme.MelodiaSpacing
@@ -56,6 +68,7 @@ import com.lin0721.linmusic.core.ui.icons.Download
 import com.lin0721.linmusic.core.ui.icons.MoreVert
 import com.lin0721.linmusic.core.ui.icons.Share
 import com.lin0721.linmusic.core.ui.icons.Comment
+import com.lin0721.linmusic.core.ui.components.platformScopedLabel
 
 // ────────────────────────────────────────────────────────────────────────────
 // 全出血 Hero（LazyColumn Item 1）
@@ -87,7 +100,12 @@ fun PlaylistHeaderItem(
     selectedHistoryDate: String = "今天",
     onCreatorClick: (Long) -> Unit = {},
     // 播放按钮在根坐标系下的实时位置（用于顶层叠加的按钮跟手滑动、到位后锁停）
-    onPlayButtonPositioned: (Float) -> Unit = {}
+    onPlayButtonPositioned: (Float) -> Unit = {},
+    canSubscribe: Boolean = !isLikedSongsPlaylistView && !isOwnedPlaylist && !isPluginCollectionId(playlist.id),
+    canComment: Boolean = !isPluginCollectionId(playlist.id),
+    canShare: Boolean = !isPluginCollectionId(playlist.id),
+    isKugou: Boolean = false,
+    overlayLikedHeart: Boolean = false
 ) {
     var showDescriptionSheet by remember { mutableStateOf(false) }
     var hasDescOverflow by remember(playlist.description) { mutableStateOf(false) }
@@ -131,9 +149,13 @@ fun PlaylistHeaderItem(
             contentAlignment = Alignment.Center
         ) {
             val context = LocalContext.current
-            val coverRequest = remember(playlist.coverImgUrl) {
+            val coverPreview = LocalCoverPreview.current
+            val haptic = LocalHapticFeedback.current
+            var coverBounds by remember { mutableStateOf<CoverPreviewBounds?>(null) }
+            val cachedCoverUrl = playlist.coverImgUrl.toSizedCoverUrl("400y400") ?: ""
+            val coverRequest = remember(cachedCoverUrl) {
                 ImageRequest.Builder(context)
-                    .data("${playlist.coverImgUrl}?param=400y400")
+                    .data(cachedCoverUrl.ifBlank { null })
                     .crossfade(true)
                     .build()
             }
@@ -143,20 +165,42 @@ fun PlaylistHeaderItem(
                     onColorCalculated(extractBaseColorFromUrl(context, playlist.coverImgUrl))
                 }
             }
-            SubcomposeAsyncImage(
-                model              = coverRequest,
-                contentDescription = playlist.name,
-                contentScale       = ContentScale.Crop,
-                loading            = { CoverPlaceholder() },
-                error              = { CoverPlaceholder() },
-                modifier           = Modifier
+            Box(
+                modifier = Modifier
                     .size(coverSize)
+                    .onGloballyPositioned { coverBounds = it.toCoverPreviewBounds() }
                     .graphicsLayer {
                         alpha = 1f - (progressProvider() / 0.65f).coerceIn(0f, 1f)
                     }
                     .themedShadow(elevation = 16.dp, shape = RoundedCornerShape(RadiusCompact), clip = false)
                     .clip(RoundedCornerShape(RadiusCompact))
-            )
+                    .then(
+                        if (playlist.coverImgUrl.isNotBlank()) {
+                            Modifier.pointerInput(cachedCoverUrl, playlist.name) {
+                                detectTapGestures(
+                                    onLongPress = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        coverPreview.open(cachedCoverUrl, playlist.name, coverBounds)
+                                    }
+                                )
+                            }
+                        } else {
+                            Modifier
+                        }
+                    )
+            ) {
+                SubcomposeAsyncImage(
+                    model              = coverRequest,
+                    contentDescription = playlist.name,
+                    contentScale       = ContentScale.Crop,
+                    loading            = { CoverPlaceholder() },
+                    error              = { CoverPlaceholder() },
+                    modifier           = Modifier.fillMaxSize()
+                )
+                if (overlayLikedHeart && playlist.coverImgUrl.isNotBlank()) {
+                    LikedHeartCoverOverlay(coverSize)
+                }
+            }
         }
 
         // 歌单信息与操作行：普通内容，随列表正常滚动划走，不做特殊处理
@@ -170,10 +214,14 @@ fun PlaylistHeaderItem(
                     if (playlist.id == -1L) {
                         Text(displayDateStr, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
                     } else if (playlist.id == -2L) {
-                        Text("网易云个人听歌记录统计", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+                        Text(
+                            platformScopedLabel(MusicPlatform.NETEASE, "个人听歌记录统计"),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = 13.sp
+                        )
                     } else {
                         val creator = playlist.creator
-                        val creatorModifier = if (creator != null && creator.userId > 0L) {
+                        val creatorModifier = if (!isKugou && creator != null && creator.userId > 0L) {
                             Modifier.clickable { onCreatorClick(creator.userId) }
                         } else {
                             Modifier
@@ -184,7 +232,7 @@ fun PlaylistHeaderItem(
                         ) {
                             if (creator != null) {
                                 AsyncImage(
-                                    model = "${creator.avatarUrl}?param=50y50",
+                                    model = if (isKugou) creator.avatarUrl.ifBlank { null } else "${creator.avatarUrl}?param=50y50",
                                     contentDescription = null,
                                     modifier = Modifier
                                         .size(20.dp)
@@ -195,7 +243,11 @@ fun PlaylistHeaderItem(
                             } else {
                                 Icon(MelodiaIcons.CheckCircle, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("为你打造", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+                                Text(if (isKugou) platformScopedLabel(MusicPlatform.KUGOU, "音乐") else "为你打造", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+                            }
+                            if (isKugou && showsPlatformBadge(MusicPlatform.KUGOU)) {
+                                Spacer(Modifier.width(6.dp))
+                                PlatformBadge(MusicPlatform.KUGOU)
                             }
                         }
                         val description = playlist.description
@@ -258,9 +310,7 @@ fun PlaylistHeaderItem(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Row(horizontalArrangement = Arrangement.spacedBy(MelodiaSpacing.sm), verticalAlignment = Alignment.CenterVertically) {
-                            // 收藏对系统歌单和自建歌单都没有意义：前者本来就是自己的红心集合，
-                            // 后者不能收藏自己创建的东西
-                            if (!isLikedSongsPlaylistView && !isOwnedPlaylist && !isPluginCollectionId(playlist.id)) {
+                            if (canSubscribe) {
                                 MelodiaIconButton(onClick = onSubscribeClick) {
                                     Icon(
                                         imageVector = if (isSubscribed) MelodiaIcons.CheckCircleFilled else MelodiaIcons.AddCircle,
@@ -270,7 +320,7 @@ fun PlaylistHeaderItem(
                                     )
                                 }
                             }
-                            if (!isPluginCollectionId(playlist.id)) {
+                            if (canComment) {
                                 MelodiaIconButton(onClick = onCommentsClick) {
                                     Icon(
                                         imageVector = MelodiaIcons.Comment,
@@ -279,6 +329,8 @@ fun PlaylistHeaderItem(
                                         modifier = Modifier.size(24.dp)
                                     )
                                 }
+                            }
+                            if (canShare) {
                                 MelodiaIconButton(onClick = onShareClick) {
                                     Icon(
                                         imageVector = MelodiaIcons.Share,
@@ -289,7 +341,7 @@ fun PlaylistHeaderItem(
                                 }
                             }
                             // 订阅他人的歌单不在顶部放下载入口，收进"更多"里；系统歌单和自建歌单顶部保留
-                            if (isLikedSongsPlaylistView || isOwnedPlaylist) {
+                            if ((isLikedSongsPlaylistView || isOwnedPlaylist) && !isKugou) {
                                 MelodiaIconButton(onClick = onDownloadClick) {
                                     Icon(
                                         imageVector = MelodiaIcons.Download,
@@ -351,6 +403,7 @@ fun PlaylistHeaderItem(
     if (showDescriptionSheet) {
         PlaylistDescriptionSheet(
             playlist = playlist,
+            overlayLikedHeart = overlayLikedHeart,
             onDismiss = { showDescriptionSheet = false }
         )
     }

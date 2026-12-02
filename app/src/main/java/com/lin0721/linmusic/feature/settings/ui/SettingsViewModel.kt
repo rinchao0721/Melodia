@@ -12,16 +12,27 @@ import com.lin0721.linmusic.core.preferences.BottomBarItemSetting
 import com.lin0721.linmusic.core.preferences.BottomBarLayout
 import com.lin0721.linmusic.core.preferences.NotificationButtonLayout
 import com.lin0721.linmusic.core.preferences.NotificationButtonSetting
+import com.lin0721.linmusic.core.preferences.PlayerButtonLayout
+import com.lin0721.linmusic.core.preferences.PlayerButtonLayoutConfig
 import com.lin0721.linmusic.core.preferences.SettingsPreferences
 import com.lin0721.linmusic.core.preferences.ThemeMode
 import com.lin0721.linmusic.core.preferences.ThemeSettings
 import com.lin0721.linmusic.core.preferences.UiScale
 import com.lin0721.linmusic.core.auth.UserPreferences
+import com.lin0721.linmusic.core.kugou.KugouClientMode
+import com.lin0721.linmusic.core.kugou.KugouConfig
+import com.lin0721.linmusic.core.platform.AccountId
+import com.lin0721.linmusic.core.ui.font.FontRepository
+import com.lin0721.linmusic.core.ui.font.FontRole
+import com.lin0721.linmusic.core.ui.font.FontSettings
+import com.lin0721.linmusic.core.ui.font.FontStore
 import com.lin0721.linmusic.core.ui.skin.SkinRepository
 import com.lin0721.linmusic.feature.settings.data.UserBindingItem
 import com.lin0721.linmusic.feature.settings.data.UserLevelData
 import com.lin0721.linmusic.feature.settings.data.VipInfoData
 import com.lin0721.linmusic.core.auth.AccountSwitcher
+import com.lin0721.linmusic.core.auth.LoginSyncResult
+import com.lin0721.linmusic.core.auth.SyncProfileAfterLoginUseCase
 import com.lin0721.linmusic.feature.settings.data.SettingsRepository
 import com.lin0721.linmusic.core.player.AudioCacheManager
 import com.lin0721.linmusic.core.log.AppLogger
@@ -63,8 +74,12 @@ class SettingsViewModel(
     private val accountSwitcher: AccountSwitcher,
     private val resourceProvider: ResourceProvider,
     val skins: SkinRepository,
+    val fonts: FontRepository,
+    val fontStore: FontStore,
     private val ffmpegComponentManager: FfmpegComponentManager,
-    private val lanLinkClient: LanLinkAndroidClient
+    private val lanLinkClient: LanLinkAndroidClient,
+    private val syncProfileAfterLoginUseCase: SyncProfileAfterLoginUseCase,
+    private val kugouConfig: KugouConfig? = null
 ) : ViewModel() {
 
     // DataStore 的偏好流统一以相同策略转为 StateFlow，避免每项重复五行样板
@@ -81,6 +96,8 @@ class SettingsViewModel(
 
     // ─── 本地偏好设置对外状态流 ───
     val searchAggregationEnabled = sourcePreferences.searchAggregationEnabled.asState(false)
+    val fontSettings = settingsPreferences.fontSettings.asState(FontSettings())
+    fun setRoleFont(role: FontRole, fontId: String) = launchSave { settingsPreferences.setRoleFont(role, fontId) }
     val searchDefaultKeywordEnabled = settingsPreferences.searchDefaultKeywordEnabled.asState(true)
     val hotSearchEnabled = settingsPreferences.hotSearchEnabled.asState(true)
     val playlistTagsEnabled = settingsPreferences.playlistTagsEnabled.asState(true)
@@ -107,9 +124,13 @@ class SettingsViewModel(
 
     val wifiQuality = settingsPreferences.wifiQuality.asState("lossless")
     val showPlaybackQuality = settingsPreferences.showPlaybackQuality.asState(false)
+    val showPlaybackSource = settingsPreferences.showPlaybackSource.asState(false)
     val showSongMaxQuality = settingsPreferences.showSongMaxQuality.asState(false)
 
     val mobileQuality = settingsPreferences.mobileQuality.asState("standard")
+    val downloadQuality = settingsPreferences.downloadQuality.asState("lossless")
+    val askDownloadQuality = settingsPreferences.askDownloadQuality.asState(true)
+    val downloadFallbackHighestQuality = settingsPreferences.downloadFallbackHighestQuality.asState(false)
 
     val useRealIp = settingsPreferences.useRealIp.asState(false)
 
@@ -125,6 +146,8 @@ class SettingsViewModel(
 
     val downloadLyricsEnabled = settingsPreferences.downloadLyricsEnabled.asState(true)
 
+    val downloadFuzzyLegacyId = settingsPreferences.downloadFuzzyLegacyId.asState(false)
+
     val autoPlayNext = settingsPreferences.autoPlayNext.asState(true)
 
     val playWithOtherApps = settingsPreferences.playWithOtherApps.asState(false)
@@ -134,6 +157,10 @@ class SettingsViewModel(
     val exclusiveOutput = settingsPreferences.exclusiveOutput.asState(false)
 
     val resumeAfterExternalInterruption = settingsPreferences.resumeAfterExternalInterruption.asState(true)
+
+    val autoPlayOnStartup = settingsPreferences.autoPlayOnStartup.asState(false)
+
+    val previousRestartsTrack = settingsPreferences.previousRestartsTrack.asState(true)
 
     val crossfadeEnabled = settingsPreferences.crossfadeEnabled.asState(false)
 
@@ -164,6 +191,8 @@ class SettingsViewModel(
     val bottomBarGradient = settingsPreferences.bottomBarGradient.asState(false)
 
     val notificationButtons = settingsPreferences.notificationButtons.asState(NotificationButtonLayout.DEFAULT)
+
+    val playerButtonLayout = settingsPreferences.playerButtonLayout.asState(PlayerButtonLayout.DEFAULT)
 
     // 启动默认打开音乐库
     val startInLibrary = settingsPreferences.startInLibrary.asState(false)
@@ -390,9 +419,15 @@ class SettingsViewModel(
 
     fun updateWifiQuality(quality: String) = launchSave { settingsPreferences.saveWifiQuality(quality) }
     fun updateShowPlaybackQuality(show: Boolean) = launchSave { settingsPreferences.saveShowPlaybackQuality(show) }
+
+    fun updateShowPlaybackSource(show: Boolean) = launchSave { settingsPreferences.saveShowPlaybackSource(show) }
     fun updateShowSongMaxQuality(show: Boolean) = launchSave { settingsPreferences.saveShowSongMaxQuality(show) }
 
     fun updateMobileQuality(quality: String) = launchSave { settingsPreferences.saveMobileQuality(quality) }
+    fun updateDownloadQuality(quality: String) = launchSave { settingsPreferences.saveDownloadQuality(quality) }
+    fun updateAskDownloadQuality(ask: Boolean) = launchSave { settingsPreferences.saveAskDownloadQuality(ask) }
+    fun updateDownloadFallbackHighestQuality(enabled: Boolean) =
+        launchSave { settingsPreferences.saveDownloadFallbackHighestQuality(enabled) }
 
     fun updateUseRealIp(enabled: Boolean) = launchSave { settingsPreferences.saveUseRealIp(enabled) }
 
@@ -406,6 +441,8 @@ class SettingsViewModel(
     fun updateDownloadFolderUri(uri: String?) = launchSave { settingsPreferences.saveDownloadFolderUri(uri) }
 
     fun updateDownloadLyricsEnabled(enabled: Boolean) = launchSave { settingsPreferences.saveDownloadLyricsEnabled(enabled) }
+
+    fun updateDownloadFuzzyLegacyId(enabled: Boolean) = launchSave { settingsPreferences.saveDownloadFuzzyLegacyId(enabled) }
 
     fun updateAudioCacheMaxSize(context: Context, size: Long) {
         viewModelScope.launch {
@@ -431,6 +468,10 @@ class SettingsViewModel(
     fun updateExclusiveOutput(enabled: Boolean) = launchSave { settingsPreferences.saveExclusiveOutput(enabled) }
 
     fun updateResumeAfterExternalInterruption(enabled: Boolean) = launchSave { settingsPreferences.saveResumeAfterExternalInterruption(enabled) }
+
+    fun updateAutoPlayOnStartup(enabled: Boolean) = launchSave { settingsPreferences.saveAutoPlayOnStartup(enabled) }
+
+    fun updatePreviousRestartsTrack(enabled: Boolean) = launchSave { settingsPreferences.savePreviousRestartsTrack(enabled) }
 
     fun updateCrossfadeEnabled(enabled: Boolean) = launchSave { settingsPreferences.saveCrossfadeEnabled(enabled) }
 
@@ -469,6 +510,10 @@ class SettingsViewModel(
 
     fun updateNotificationButtons(layout: List<NotificationButtonSetting>) = launchSave {
         settingsPreferences.saveNotificationButtons(layout)
+    }
+
+    fun updatePlayerButtonLayout(config: PlayerButtonLayoutConfig) = launchSave {
+        settingsPreferences.savePlayerButtonLayout(config)
     }
 
     fun updateStartInLibrary(enabled: Boolean) = launchSave { settingsPreferences.saveStartInLibrary(enabled) }
@@ -864,5 +909,50 @@ class SettingsViewModel(
 
     fun triggerLanReconnect() {
         lanLinkClient.triggerReconnectNow()
+    }
+
+    // ─── 多平台账号与酷狗平台设置 ───
+
+    val allAccounts = userPreferences.allAccounts.asState(emptyList())
+    val currentAccountId = userPreferences.currentAccountId.asState(null)
+    val currentPlatform = userPreferences.currentPlatform.asState(MusicPlatform.NETEASE)
+    val isLocalMode = userPreferences.currentPlatform.map { it == MusicPlatform.LOCAL }.asState(false)
+    val activeNeteaseAccount = userPreferences.activeAccountOf(MusicPlatform.NETEASE).asState(null)
+    val kugouPlatformEnabled = settingsPreferences.kugouPlatformEnabled.asState(true)
+    val kugouClientMode = settingsPreferences.kugouClientMode.asState(KugouClientMode.LITE)
+
+    fun updateKugouPlatformEnabled(enabled: Boolean) = launchSave {
+        settingsPreferences.saveKugouPlatformEnabled(enabled)
+    }
+
+    fun updateKugouClientMode(mode: KugouClientMode) {
+        kugouConfig?.updateMode(mode)
+        launchSave { settingsPreferences.saveKugouClientMode(mode) }
+    }
+
+    fun switchPlatformAccount(accountId: AccountId, displayName: String) {
+        viewModelScope.launch {
+            if (accountSwitcher.switchToAccount(accountId)) {
+                _toastEvent.emit("已切换至 $displayName")
+            }
+        }
+    }
+
+    fun logoutPlatformAccount(accountId: AccountId, displayName: String) {
+        viewModelScope.launch {
+            accountSwitcher.logout(accountId)
+            _toastEvent.emit("已退出 $displayName")
+        }
+    }
+
+    // 设置页「添加账号」里的网易登录收尾
+    fun handleLoginSuccess(cookies: String) {
+        viewModelScope.launch {
+            when (syncProfileAfterLoginUseCase.syncAccount(cookies)) {
+                is LoginSyncResult.Success -> _toastEvent.emit("登录成功")
+                LoginSyncResult.LimitReached -> _toastEvent.emit("最多只能登录 ${UserPreferences.MAX_ACCOUNTS} 个账户")
+                LoginSyncResult.Failed -> _toastEvent.emit("登录失败，会话无效或网络异常，请重试")
+            }
+        }
     }
 }

@@ -10,7 +10,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Surface
@@ -43,6 +42,10 @@ fun NetworkSettingsView(viewModel: SettingsViewModel) {
     val realIpValue by viewModel.realIpValue.collectAsStateWithLifecycle()
     val wifiOnlyPlay by viewModel.wifiOnlyPlay.collectAsStateWithLifecycle()
     val mobileAlert by viewModel.mobileAlert.collectAsStateWithLifecycle()
+    val localMode by viewModel.isLocalMode.collectAsStateWithLifecycle()
+    val sectionVisible = { index: Int ->
+        SettingsPlatformFilter.isSectionVisible(SettingsSubMenu.NETWORK, SettingsSubMenu.NETWORK.sectionTitles[index], localMode)
+    }
 
     val lanLinkEnabled by viewModel.lanLinkEnabled.collectAsStateWithLifecycle()
     val lanLinkBackgroundKeepalive by viewModel.lanLinkBackgroundKeepalive.collectAsStateWithLifecycle()
@@ -63,7 +66,7 @@ fun NetworkSettingsView(viewModel: SettingsViewModel) {
         verticalArrangement = Arrangement.spacedBy(MelodiaSpacing.md),
         contentPadding = PaddingValues(top = 8.dp, bottom = LocalBottomOverlayInset.current + 16.dp)
     ) {
-        item {
+        if (sectionVisible(0)) item {
             SettingsGroupCard(SettingsSubMenu.NETWORK.sectionTitles[0]) {
                 SettingsSwitchRow(
                     title = "仅 Wi-Fi 网络下联网播放",
@@ -81,7 +84,7 @@ fun NetworkSettingsView(viewModel: SettingsViewModel) {
             }
         }
 
-        item {
+        if (sectionVisible(1)) item {
             SettingsGroupCard(SettingsSubMenu.NETWORK.sectionTitles[1]) {
                 SettingsSwitchRow(
                     title = "使用国内 IP 地址",
@@ -315,17 +318,19 @@ fun NetworkSettingsView(viewModel: SettingsViewModel) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(Modifier.height(12.dp))
-                    OutlinedTextField(
+                    PlaceholderTextField(
                         value = pairingCode,
                         onValueChange = { input ->
                             pairingCode = input.filter(Char::isDigit).take(6)
                             pairingError = null
                         },
-                        label = { Text("6 位配对码") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        isError = pairingError != null,
-                        modifier = Modifier.fillMaxWidth()
+                        placeholder = "6 位配对码",
+                        borderColor = if (pairingError != null) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)
+                        },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
                     )
                     pairingError?.let { err ->
                         Spacer(Modifier.height(6.dp))
@@ -358,9 +363,11 @@ fun NetworkSettingsView(viewModel: SettingsViewModel) {
                     onClick = { pairTarget = null },
                     enabled = !pairingSubmitting
                 ) {
-                    Text("取消")
+                    Text("取消", color = MaterialTheme.colorScheme.onSurface)
                 }
-            }
+            },
+            containerColor = MaterialTheme.colorScheme.surface,
+            shape = MaterialTheme.shapes.medium
         )
     }
 }

@@ -10,6 +10,7 @@ import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -38,8 +39,11 @@ import com.lin0721.linmusic.core.ui.components.MelodiaTextButton
 import com.lin0721.linmusic.core.ui.components.MelodiaButton
 import com.lin0721.linmusic.core.player.PersonalFmMode
 import com.lin0721.linmusic.core.player.PlayMode
+import com.lin0721.linmusic.core.player.PlaySource
 import com.lin0721.linmusic.core.player.PlaybackController
 import com.lin0721.linmusic.core.player.QueueItem
+import com.lin0721.linmusic.core.player.resolveQueueSourceDestination
+import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.core.songquality.qualitySongId
 import com.lin0721.linmusic.core.player.formatSleepTimerRemaining
 import com.lin0721.linmusic.core.player.rememberQueueItemCoverUrl
@@ -56,9 +60,11 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import com.lin0721.linmusic.core.ui.theme.MelodiaSpacing
 import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
+import com.lin0721.linmusic.core.ui.icons.ChevronRight
 import com.lin0721.linmusic.core.ui.icons.Repeat
 import com.lin0721.linmusic.core.ui.icons.RepeatOne
 import com.lin0721.linmusic.core.ui.icons.Shuffle
+import com.lin0721.linmusic.core.ui.icons.Sort
 import com.lin0721.linmusic.core.ui.icons.Timer
 import com.lin0721.linmusic.core.ui.icons.Close
 import com.lin0721.linmusic.core.ui.icons.Delete
@@ -76,12 +82,15 @@ fun PlayQueueSheet(
     currentIndex: Int,
     playMode: PlayMode,
     playContext: String?,
+    playSource: PlaySource? = null,
+    onSourceClick: (() -> Unit)? = null,
     isPlaying: Boolean,
     sleepTimerRemaining: Long,
     onPlayAtIndex: (Int) -> Unit,
     // 按 songId 删，连划时下标会过期；返回 false 则回弹
     onRemoveSong: (Long) -> Boolean,
     onMoveItem: (from: Int, to: Int) -> Unit,
+    onReverseQueue: (() -> Unit)? = null,
     onToggleShuffle: () -> Unit,
     onClearQueue: () -> Unit,
     onDisableRoaming: () -> Unit,
@@ -94,12 +103,14 @@ fun PlayQueueSheet(
 ) {
     val motion = LocalUiMotion.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val isRoaming = playContext == "similar_roaming"
     val isPersonalFm = playContext == PlaybackController.CONTEXT_PERSONAL_FM
+    var reverseRevision by remember { mutableIntStateOf(0) }
+    // 翻转队列时重建 LazyListState，配合 key(reverseRevision) 彻底清理旧 animateItem 退场残留层
+    val listState = remember(reverseRevision) { LazyListState() }
 
-    LaunchedEffect(currentIndex, isPersonalFm) {
+    LaunchedEffect(currentIndex, isPersonalFm, reverseRevision) {
         if (isRoaming || isPersonalFm) {
             listState.scrollToItem(0)
         } else if (currentIndex in queue.indices) {
@@ -257,18 +268,18 @@ fun PlayQueueSheet(
                         onClearQueue()
                         showClearConfirmDialog = false
                     },
-                    colors = ButtonDefaults.textButtonColors(contentColor = MelodiaColors.Accent)
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.primary)
                 ) {
                     Text("是的", fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
                 MelodiaTextButton(onClick = { showClearConfirmDialog = false }) {
-                    Text("取消", color = MelodiaColors.TextPrimary)
+                    Text("取消", color = MaterialTheme.colorScheme.onSurface)
                 }
             },
-            containerColor = MelodiaColors.Surface,
-            shape = RoundedCornerShape(10.dp)
+            containerColor = MaterialTheme.colorScheme.surface,
+            shape = MaterialTheme.shapes.medium
         )
     }
 
@@ -295,17 +306,46 @@ fun PlayQueueSheet(
             } else {
                 queue.size
             }
+            val isIntelligence = playContext == "intelligence"
             QueueHeader(
                 queueSize = displayQueueSize,
+                showReverseButton = !isPersonalFm && !isRoaming && !isIntelligence && displayQueueSize > 1 && onReverseQueue != null,
                 showClearButton = !isPersonalFm && displayQueueSize > 1,
                 compact = isShortScreen,
+                onReverseClick = {
+                    draggedIndex = -1
+                    settlingIndex = -1
+                    dragOffset = 0f
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onReverseQueue?.invoke()
+                    reverseRevision++
+                },
                 onClearClick = { showClearConfirmDialog = true },
                 onDismiss = onDismiss
             )
 
+            val currentItem = queue.getOrNull(currentIndex)
+            val sourceDestination = remember(playSource, playContext, currentItem) {
+                resolveQueueSourceDestination(playSource, playContext, currentItem)
+            }
+            val sourceLabel = sourceDestination?.label
+                ?: playContext?.takeIf { it != PlaybackController.CONTEXT_PODCAST }
+
             PlayModeInfoRow(
                 playMode = playMode,
                 playContext = playContext,
+                sourceLabel = sourceLabel,
+                onSourceClick = if (onSourceClick != null && sourceDestination != null) {
+                    {
+                        scope.launch {
+                            sheetState.hide()
+                            onDismiss()
+                            onSourceClick()
+                        }
+                    }
+                } else {
+                    null
+                },
                 personalFmMode = personalFmMode,
                 compact = isShortScreen,
                 onToggleShuffle = onToggleShuffle,
@@ -325,15 +365,16 @@ fun PlayQueueSheet(
                 modifier = Modifier.padding(horizontal = MelodiaSpacing.md)
             )
 
-            LazyColumn(
-                state = listState,
-                // 拖拽时滚动完全交给自动滚屏协程接管
-                userScrollEnabled = !isDraggingActive,
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-                contentPadding = PaddingValues(bottom = 8.dp)
-            ) {
+            key(reverseRevision) {
+                LazyColumn(
+                    state = listState,
+                    // 拖拽时滚动完全交给自动滚屏协程接管
+                    userScrollEnabled = !isDraggingActive,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    contentPadding = PaddingValues(bottom = 8.dp)
+                ) {
                 // 1. "已播放" (仅在非漫游且非私人FM模式下显示)
                 if (!isRoaming && !isPersonalFm && currentIndex > 0) {
                     item(key = "header_played") {
@@ -361,6 +402,7 @@ fun PlayQueueSheet(
                                     title = item.title,
                                     artist = item.artist,
                                     coverUrl = rememberQueueItemCoverUrl(item.coverUrl, item.songId, item.localUri),
+                                    platform = item.effectivePlatform.takeIf { it != MusicPlatform.NETEASE },
                                     qualitySongId = item.qualitySongId()
                                 ),
                                 isCurrent = false,
@@ -393,6 +435,7 @@ fun PlayQueueSheet(
                                     coverUrl = rememberQueueItemCoverUrl(
                                         queue[currentIndex].coverUrl, queue[currentIndex].songId, queue[currentIndex].localUri
                                     ),
+                                    platform = queue[currentIndex].effectivePlatform.takeIf { it != MusicPlatform.NETEASE },
                                     qualitySongId = queue[currentIndex].qualitySongId()
                                 ),
                                 isCurrent = true,
@@ -426,6 +469,7 @@ fun PlayQueueSheet(
                                         coverUrl = rememberQueueItemCoverUrl(
                                             queue[currentIndex].coverUrl, queue[currentIndex].songId, queue[currentIndex].localUri
                                         ),
+                                        platform = queue[currentIndex].effectivePlatform.takeIf { it != MusicPlatform.NETEASE },
                                         qualitySongId = queue[currentIndex].qualitySongId()
                                     ),
                                     isCurrent = true,
@@ -483,6 +527,7 @@ fun PlayQueueSheet(
                                             title = item.title,
                                             artist = item.artist,
                                             coverUrl = rememberQueueItemCoverUrl(item.coverUrl, item.songId, item.localUri),
+                                            platform = item.effectivePlatform.takeIf { it != MusicPlatform.NETEASE },
                                             qualitySongId = item.qualitySongId()
                                         ),
                                         isCurrent = false,
@@ -538,6 +583,7 @@ fun PlayQueueSheet(
                     }
                 }
             }
+            }
 
             BottomActionRow(
                 playMode = playMode,
@@ -562,8 +608,10 @@ fun PlayQueueSheet(
 @Composable
 private fun QueueHeader(
     queueSize: Int,
+    showReverseButton: Boolean = false,
     showClearButton: Boolean = queueSize > 1,
     compact: Boolean,
+    onReverseClick: () -> Unit = {},
     onClearClick: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -580,6 +628,20 @@ private fun QueueHeader(
             fontWeight = FontWeight.Bold,
             modifier = Modifier.weight(1f)
         )
+        if (showReverseButton) {
+            MelodiaIconButton(
+                onClick = onReverseClick,
+                modifier = Modifier.size(32.dp)
+            ) {
+                Icon(
+                    imageVector = MelodiaIcons.Sort,
+                    contentDescription = "正/倒序切换",
+                    tint = MelodiaColors.TextSecondary,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+            Spacer(modifier = Modifier.width(4.dp))
+        }
         if (showClearButton) {
             MelodiaIconButton(
                 onClick = onClearClick,
@@ -610,6 +672,8 @@ private fun QueueHeader(
 private fun PlayModeInfoRow(
     playMode: PlayMode,
     playContext: String?,
+    sourceLabel: String? = playContext,
+    onSourceClick: (() -> Unit)? = null,
     personalFmMode: PersonalFmMode = PersonalFmMode.DEFAULT,
     compact: Boolean,
     onToggleShuffle: () -> Unit,
@@ -653,16 +717,39 @@ private fun PlayModeInfoRow(
             Spacer(Modifier.width(6.dp))
             Text(label, color = MelodiaColors.TextPrimary, fontSize = 12.sp)
         }
-        if (!playContext.isNullOrBlank() && !isRoaming && !isIntelligence && !isPersonalFm) {
+        if (!sourceLabel.isNullOrBlank() && !isRoaming && !isIntelligence && !isPersonalFm) {
             Spacer(Modifier.width(12.dp))
-            Text(
-                "来自：$playContext",
-                color = MelodiaColors.TextSecondary,
-                fontSize = 12.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
+            val sourceModifier = if (onSourceClick != null) {
+                Modifier
+                    .weight(1f, fill = false)
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable(onClick = onSourceClick)
+                    .padding(horizontal = 6.dp, vertical = 4.dp)
+            } else {
+                Modifier.weight(1f)
+            }
+            Row(
+                modifier = sourceModifier,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "来自：$sourceLabel",
+                    color = if (onSourceClick != null) MelodiaColors.TextPrimary else MelodiaColors.TextSecondary,
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                if (onSourceClick != null) {
+                    Spacer(Modifier.width(2.dp))
+                    Icon(
+                        MelodiaIcons.ChevronRight,
+                        contentDescription = "跳转到来源",
+                        tint = MelodiaColors.TextSecondary,
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
+            }
         }
     }
 }
@@ -673,7 +760,10 @@ private fun SectionLabel(text: String) {
         text = text,
         color = MelodiaColors.TextSecondary,
         fontSize = 12.sp,
-        modifier = Modifier.padding(horizontal = 20.dp, vertical = 10.dp)
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(MelodiaColors.Background)
+            .padding(horizontal = 20.dp, vertical = 10.dp)
     )
 }
 

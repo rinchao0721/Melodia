@@ -8,12 +8,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.sp
+import com.lin0721.linmusic.core.ui.components.MelodiaTextButton
 import com.lin0721.linmusic.feature.localmusic.domain.LocalTrack
 import com.lin0721.linmusic.feature.localmusic.domain.LocalTrackSource
 import com.lin0721.linmusic.core.ui.theme.MelodiaSpacing
@@ -30,10 +30,16 @@ fun LocalTrackDetailDialog(track: LocalTrack, onDismiss: () -> Unit) {
     val extension = track.path?.substringAfterLast('.', "")?.uppercase()?.takeIf { it.isNotBlank() }
         ?: track.uri.toString().substringAfterLast('.', "").uppercase().takeIf { it.isNotBlank() }
         ?: "未知"
-    val sourceLabel = if (track.source == LocalTrackSource.MELODIA_DOWNLOAD) "Melodia 下载" else "设备本地文件"
+    val sourceLabel = if (track.source == LocalTrackSource.MELODIA_DOWNLOAD || track.source == LocalTrackSource.DOWNLOAD) {
+        "Melodia 下载"
+    } else {
+        "设备本地文件"
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surface,
+        shape = MaterialTheme.shapes.medium,
         title = { Text(track.title, fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(MelodiaSpacing.sm)) {
@@ -49,7 +55,7 @@ fun LocalTrackDetailDialog(track: LocalTrack, onDismiss: () -> Unit) {
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text("关闭") }
+            MelodiaTextButton(onClick = onDismiss) { Text("关闭", color = MaterialTheme.colorScheme.onSurface) }
         }
     )
 }

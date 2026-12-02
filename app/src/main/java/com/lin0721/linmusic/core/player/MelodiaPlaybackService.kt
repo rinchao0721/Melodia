@@ -81,6 +81,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 import org.koin.android.ext.android.inject
+import com.lin0721.linmusic.core.localmusic.data.LocalPlaylistRepository as SharedLocalPlaylistRepository
+import com.lin0721.linmusic.feature.localmusic.data.LocalLibraryRepository
+import kotlinx.coroutines.flow.map
 
 private const val TAG = "MelodiaPlaybackService"
 private const val NOTIFICATION_ID = 1001
@@ -97,6 +100,7 @@ private const val ACTION_OPEN_SLEEP_TIMER = "ACTION_OPEN_SLEEP_TIMER"
 private const val ACTION_CLOSE_APP = "ACTION_CLOSE_APP"
 private const val ACTION_SEEK_BACK_15 = "ACTION_SEEK_BACK_15"
 private const val ACTION_SEEK_FORWARD_15 = "ACTION_SEEK_FORWARD_15"
+private const val ACTION_TOGGLE_HEART_MODE = "ACTION_TOGGLE_HEART_MODE"
 private const val REQUEST_CODE_SLEEP_TIMER = 1003
 private const val SEEK_STEP_SECONDS = 15L
 private const val ACTION_PREPARE_FOREGROUND = "com.lin0721.linmusic.action.PREPARE_FOREGROUND"
@@ -159,17 +163,22 @@ class MelodiaPlaybackService : MediaSessionService() {
 
     private val playerManager: PlayerManager by inject()
     private val routingPlaybackController: RoutingPlaybackController by inject()
+    private val dlnaCastManager: com.lin0721.linmusic.core.dlna.DlnaCastManager by inject()
     private val lanLinkClient: LanLinkAndroidClient by inject()
     private val lanLinkMediaRouteCoordinator: LanLinkMediaRouteCoordinator by inject()
     private val settingsPreferences: SettingsPreferences by inject()
     private val userPreferences: UserPreferences by inject()
     private val songLikeRepository: SongLikeRepository by inject()
+    private val localPlaylistRepository: SharedLocalPlaylistRepository by inject()
+    private val localLibraryRepository: LocalLibraryRepository by inject()
     private val externalLyricCoordinator: ExternalLyricCoordinator by inject()
     private val externalInterruptionResumeController: ExternalInterruptionResumeController by inject()
     private val sleepTimerRequests: SleepTimerRequests by inject()
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var isLikedListLoaded = false
+    @Volatile private var localLikedLocations: Set<String> = emptySet()
+    @Volatile private var localLibraryLocations: Set<String> = emptySet()
     private var isShowLockscreenEnabled = true
     private var notificationButtons: List<NotificationButtonSetting> = NotificationButtonLayout.DEFAULT
     private var isShowDesktopLrc = false
@@ -186,6 +195,7 @@ class MelodiaPlaybackService : MediaSessionService() {
     private var player: Player? = null
     private var crossfadePlayer: CrossfadePlayer? = null
     private var remoteSessionPlayer: RemoteSessionPlayer? = null
+    private var dlnaSessionPlayer: DlnaSessionPlayer? = null
     private var usbAudio: UsbAudioDeviceManager? = null
     private var mediaSession: MediaSession? = null
     private var sessionActivityPendingIntent: PendingIntent? = null
@@ -270,6 +280,18 @@ class MelodiaPlaybackService : MediaSessionService() {
         }
 
         serviceScope.launch {
+            combine(
+                localPlaylistRepository.likedLocations,
+                localLibraryRepository.tracks.map { list -> list.mapTo(HashSet()) { it.uri.toString() } }
+            ) { liked, library -> liked to library }.collect { (liked, library) ->
+                localLikedLocations = liked
+                localLibraryLocations = library
+                updateMediaSessionButtons()
+                triggerNotificationUpdate()
+            }
+        }
+
+        serviceScope.launch {
             settingsPreferences.showLockscreen.collect { enabled ->
                 isShowLockscreenEnabled = enabled
             }
@@ -301,6 +323,13 @@ class MelodiaPlaybackService : MediaSessionService() {
         serviceScope.launch {
             routingPlaybackController.playMode.collect { mode ->
                 currentPlayMode = mode
+                updateMediaSessionButtons()
+                triggerNotificationUpdate()
+            }
+        }
+
+        serviceScope.launch {
+            routingPlaybackController.intelligencePreferred.collect {
                 updateMediaSessionButtons()
                 triggerNotificationUpdate()
             }
@@ -378,6 +407,12 @@ class MelodiaPlaybackService : MediaSessionService() {
             routingControllerIdFlow = lanLinkMediaRouteCoordinator.routingControllerId
         )
         remoteSessionPlayer = remotePlayer
+        val dlnaPlayer = DlnaSessionPlayer(
+            playerManager = playerManager,
+            dlnaCastManager = dlnaCastManager,
+            scope = serviceScope
+        )
+        dlnaSessionPlayer = dlnaPlayer
 
         serviceScope.launch {
             settingsPreferences.playWithOtherApps.collect { playWithOtherApps ->
@@ -387,14 +422,17 @@ class MelodiaPlaybackService : MediaSessionService() {
         serviceScope.launch {
             settingsPreferences.exclusiveOutput.collect { usbAudio.setEnabled(it) }
         }
-        // 卸载会绕过输出层增益，交叉淡化与音量平衡开启时都不能卸载
+        // 卸载会绕过输出层增益与变速处理器，交叉淡化、音量平衡或播客倍速时都不能卸载
         serviceScope.launch {
             combine(
                 settingsPreferences.audioOffload,
                 settingsPreferences.crossfadeEnabled,
-                settingsPreferences.loudnessNormalizationEnabled
-            ) { offload, crossfade, loudness ->
-                offload && !crossfade && !loudness
+                settingsPreferences.loudnessNormalizationEnabled,
+                routingPlaybackController.playContext,
+                routingPlaybackController.playbackSpeed
+            ) { offload, crossfade, loudness, ctx, speed ->
+                val podcastSpeedActive = ctx == PlaybackController.CONTEXT_PODCAST && speed != 1.0f
+                offload && !crossfade && !loudness && !podcastSpeedActive
             }.distinctUntilChanged().collect { enabled ->
                 primaryPlayer.setAudioOffloadEnabled(enabled)
                 secondaryPlayer.setAudioOffloadEnabled(enabled)
@@ -404,10 +442,11 @@ class MelodiaPlaybackService : MediaSessionService() {
         val initialKeepalive = runBlocking { settingsPreferences.lanLinkBackgroundKeepalive.first() }
         isLanLinkKeepaliveEnabled = initialKeepalive
         val initialTarget = routingPlaybackController.activeTarget.value
-        val initialPlayer: Player = if (shouldUseRemoteSessionPlayer(initialKeepalive, initialTarget)) {
-            remotePlayer
-        } else {
-            sessionPlayer
+        val initialDlnaTarget = dlnaCastManager.target.value
+        val initialPlayer: Player = when {
+            initialDlnaTarget is com.lin0721.linmusic.core.dlna.DlnaCastManager.CastTarget.Dlna -> dlnaPlayer
+            shouldUseRemoteSessionPlayer(initialKeepalive, initialTarget) -> remotePlayer
+            else -> sessionPlayer
         }
         player = initialPlayer
 
@@ -447,17 +486,24 @@ class MelodiaPlaybackService : MediaSessionService() {
         serviceScope.launch {
             combine(
                 routingPlaybackController.activeTarget,
-                settingsPreferences.lanLinkBackgroundKeepalive.distinctUntilChanged()
-            ) { target, keepalive ->
-                target to keepalive
-            }.collect { (target, keepalive) ->
+                settingsPreferences.lanLinkBackgroundKeepalive.distinctUntilChanged(),
+                dlnaCastManager.target
+            ) { target, keepalive, dlnaTarget ->
+                Triple(target, keepalive, dlnaTarget)
+            }.collect { (target, keepalive, dlnaTarget) ->
                 isLanLinkKeepaliveEnabled = keepalive
-                val nextPlayer: Player = if (shouldUseRemoteSessionPlayer(keepalive, target)) {
-                    sessionPlayer.pause()
-                    isPendingForegroundActive = false
-                    remotePlayer
-                } else {
-                    sessionPlayer
+                val nextPlayer: Player = when {
+                    dlnaTarget is com.lin0721.linmusic.core.dlna.DlnaCastManager.CastTarget.Dlna -> {
+                        sessionPlayer.pause()
+                        isPendingForegroundActive = false
+                        dlnaPlayer
+                    }
+                    shouldUseRemoteSessionPlayer(keepalive, target) -> {
+                        sessionPlayer.pause()
+                        isPendingForegroundActive = false
+                        remotePlayer
+                    }
+                    else -> sessionPlayer
                 }
                 if (mediaSession?.player !== nextPlayer) {
                     player = nextPlayer
@@ -687,6 +733,7 @@ class MelodiaPlaybackService : MediaSessionService() {
 
     private fun isMediaPlaybackForegroundActive(): Boolean {
         if (isPendingForegroundActive) return true
+        if (dlnaCastManager.target.value is com.lin0721.linmusic.core.dlna.DlnaCastManager.CastTarget.Dlna) return true
         val currentPlayer = mediaSession?.player ?: player ?: return false
         return !currentPlayer.currentTimeline.isEmpty &&
             (currentPlayer.isPlaying || currentPlayer.playWhenReady)
@@ -832,6 +879,8 @@ class MelodiaPlaybackService : MediaSessionService() {
         }
         remoteSessionPlayer?.release()
         remoteSessionPlayer = null
+        dlnaSessionPlayer?.release()
+        dlnaSessionPlayer = null
         crossfadePlayer?.release()
         crossfadePlayer = null
         player = null
@@ -865,6 +914,30 @@ class MelodiaPlaybackService : MediaSessionService() {
         }
     }
 
+    // 当前播放项属于本地曲库时返回其 location，喜欢走本地「我喜欢的音乐」
+    private fun currentLocalLikeLocation(): String? =
+        playerManager.currentQueueItem.value
+            ?.takeIf { it.radioId == 0L }
+            ?.localUri
+            ?.takeIf { it.isNotBlank() && it in localLibraryLocations }
+
+    private fun isCurrentLiked(songId: Long): Boolean {
+        currentLocalLikeLocation()?.let { return it in localLikedLocations }
+        return songId != -1L && songId in songLikeRepository.likedSongIds.value
+    }
+
+    private fun toggleCurrentLike(songId: Long) {
+        val location = currentLocalLikeLocation()
+        if (location != null) {
+            serviceScope.launch {
+                runCatching { localPlaylistRepository.toggleLiked(location) }
+                    .onFailure { AppLogger.w(TAG, "切换本地喜欢失败", it) }
+            }
+        } else if (songId != -1L) {
+            toggleLike(songId)
+        }
+    }
+
     private fun currentVisibleButtons(): List<NotificationButton> =
         NotificationButtonLayout.resolveVisibleForContext(
             layout = notificationButtons,
@@ -892,7 +965,7 @@ class MelodiaPlaybackService : MediaSessionService() {
         val builder = when (button) {
             NotificationButton.LIKE -> {
                 val songId = (mediaSession?.player ?: player)?.currentMediaItem?.mediaId?.toLongOrNull() ?: -1L
-                val isLiked = songId != -1L && songId in songLikeRepository.likedSongIds.value
+                val isLiked = isCurrentLiked(songId)
                 val icon = if (isLiked) CommandButton.ICON_HEART_FILLED else CommandButton.ICON_HEART_UNFILLED
                 val displayName = if (isLiked) "取消喜欢" else "喜欢"
                 CommandButton.Builder(icon)
@@ -933,6 +1006,13 @@ class MelodiaPlaybackService : MediaSessionService() {
                 .setCustomIconResId(R.drawable.ic_forward_15)
                 .setSessionCommand(SessionCommand(ACTION_SEEK_FORWARD_15, Bundle()))
                 .setDisplayName("快进 15 秒")
+            NotificationButton.HEART_MODE -> {
+                val active = routingPlaybackController.intelligencePreferred.value
+                CommandButton.Builder(CommandButton.ICON_UNDEFINED)
+                    .setCustomIconResId(if (active) R.drawable.ic_heart_mode_filled else R.drawable.ic_heart_mode)
+                    .setSessionCommand(SessionCommand(ACTION_TOGGLE_HEART_MODE, Bundle()))
+                    .setDisplayName(if (active) "关闭心动模式" else "心动模式")
+            }
         }
 
         // 绝不占用 SLOT_BACK / SLOT_FORWARD：前 2 个可见自定义项分配次级槽位，其余进入溢出槽位
@@ -970,6 +1050,7 @@ class MelodiaPlaybackService : MediaSessionService() {
             .add(SessionCommand(ACTION_CLOSE_APP, Bundle()))
             .add(SessionCommand(ACTION_SEEK_BACK_15, Bundle()))
             .add(SessionCommand(ACTION_SEEK_FORWARD_15, Bundle()))
+            .add(SessionCommand(ACTION_TOGGLE_HEART_MODE, Bundle()))
             .add(SessionCommand("ACTION_SET_PREFERRED_AUDIO_DEVICE", Bundle()))
             .build()
     }
@@ -1182,9 +1263,7 @@ class MelodiaPlaybackService : MediaSessionService() {
             when (customCommand.customAction) {
                 ACTION_TOGGLE_LIKE -> {
                     val songId = (mediaSession?.player ?: player)?.currentMediaItem?.mediaId?.toLongOrNull() ?: -1L
-                    if (songId != -1L) {
-                        toggleLike(songId)
-                    }
+                    toggleCurrentLike(songId)
                     return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
                 }
                 ACTION_TRASH_FM -> {
@@ -1219,6 +1298,12 @@ class MelodiaPlaybackService : MediaSessionService() {
                 }
                 ACTION_SEEK_FORWARD_15 -> {
                     seekBySeconds(SEEK_STEP_SECONDS)
+                    return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+                }
+                ACTION_TOGGLE_HEART_MODE -> {
+                    routingPlaybackController.toggleIntelligence()
+                    updateMediaSessionButtons()
+                    triggerNotificationUpdate()
                     return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
                 }
                 "ACTION_SET_PREFERRED_AUDIO_DEVICE" -> {
@@ -1298,7 +1383,7 @@ class MelodiaPlaybackService : MediaSessionService() {
                 .addAction(nextAction)
 
             val songId = currentItem?.mediaId?.toLongOrNull() ?: -1L
-            val isLiked = songId != -1L && songId in songLikeRepository.likedSongIds.value
+            val isLiked = isCurrentLiked(songId)
             for (button in currentVisibleButtons()) {
                 val action = when (button) {
                     NotificationButton.LIKE -> actionFactory.createCustomAction(
@@ -1365,6 +1450,19 @@ class MelodiaPlaybackService : MediaSessionService() {
                         ACTION_SEEK_FORWARD_15,
                         Bundle.EMPTY
                     )
+                    NotificationButton.HEART_MODE -> {
+                        val active = routingPlaybackController.intelligencePreferred.value
+                        actionFactory.createCustomAction(
+                            session,
+                            IconCompat.createWithResource(
+                                this@MelodiaPlaybackService,
+                                if (active) R.drawable.ic_heart_mode_filled else R.drawable.ic_heart_mode
+                            ),
+                            if (active) "关闭心动模式" else "心动模式",
+                            ACTION_TOGGLE_HEART_MODE,
+                            Bundle.EMPTY
+                        )
+                    }
                 }
                 builder.addAction(action)
             }

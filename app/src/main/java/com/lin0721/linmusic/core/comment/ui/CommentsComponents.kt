@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.lin0721.linmusic.core.ui.components.MelodiaTextButton
 import com.lin0721.linmusic.core.model.CommentItem
+import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.core.ui.interaction.pressable
 import com.lin0721.linmusic.core.ui.theme.MelodiaPress
 import com.lin0721.linmusic.core.ui.theme.InfoCardRadius
@@ -246,13 +247,14 @@ fun CommentRowItem(
     isLikeClickable: Boolean = true,
     // 只读评论（QQ 音乐）不能回复，也没有楼层
     allowReply: Boolean = true,
+    supportsFloor: Boolean = allowReply,
     onLikeClick: () -> Unit = {},
     onUserClick: (Long) -> Unit = {},
     onReplyClick: () -> Unit = {},
     onExpandFloorClick: () -> Unit = {},
     onDeleteClick: (() -> Unit)? = null
 ) {
-    val userClickModifier = if (comment.user.userId > 0L) {
+    val userClickModifier = if (comment.user.platform == MusicPlatform.NETEASE && comment.user.userId > 0L) {
         Modifier.clickable { onUserClick(comment.user.userId) }
     } else {
         Modifier
@@ -324,12 +326,14 @@ fun CommentRowItem(
                         color = if (comment.liked) MelodiaColors.AccentText else MelodiaColors.TextSecondary.copy(alpha = 0.8f),
                         fontSize = 12.sp
                     )
-                    Icon(
-                        imageVector = MelodiaIcons.ThumbUp,
-                        contentDescription = null,
-                        tint = if (comment.liked) MelodiaColors.Accent else MelodiaColors.TextTertiary,
-                        modifier = Modifier.size(14.dp)
-                    )
+                    if (isLikeClickable) {
+                        Icon(
+                            imageVector = MelodiaIcons.ThumbUp,
+                            contentDescription = null,
+                            tint = if (comment.liked) MelodiaColors.Accent else MelodiaColors.TextTertiary,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
                 }
             }
 
@@ -436,7 +440,7 @@ fun CommentRowItem(
                 }
             }
 
-            if (isInteractive && allowReply && comment.replyCount > 0) {
+            if (isInteractive && supportsFloor && comment.replyCount > 0) {
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
                     text = "展开 ${comment.replyCount} 条回复 ›",

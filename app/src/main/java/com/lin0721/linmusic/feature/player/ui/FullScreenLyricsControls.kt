@@ -1,5 +1,8 @@
 package com.lin0721.linmusic.feature.player.ui
 
+import com.lin0721.linmusic.core.ui.theme.melodiaNumberStyle
+
+import com.lin0721.linmusic.core.ui.components.MelodiaSwitch
 import com.lin0721.linmusic.core.ui.components.PlayPauseIcon
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
@@ -15,13 +18,9 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.draggable
-import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
@@ -37,7 +36,6 @@ import androidx.compose.material3.SecondaryTabRow
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -50,6 +48,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
@@ -72,6 +71,9 @@ import com.lin0721.linmusic.core.ui.theme.MelodiaSpacing
 import com.lin0721.linmusic.core.ui.theme.MelodiaWindowSizeClass
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import com.lin0721.linmusic.core.plugin.CONTROL_BUTTONS
+import com.lin0721.linmusic.core.preferences.PlayerButtonLayout
+import com.lin0721.linmusic.core.preferences.PlayerButtonLayoutConfig
 import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
 import com.lin0721.linmusic.core.ui.icons.Repeat
 import com.lin0721.linmusic.core.ui.icons.RepeatOne
@@ -346,7 +348,7 @@ private fun LyricCompactSwitchRow(
                 )
             }
         }
-        Switch(
+        MelodiaSwitch(
             checked = checked,
             onCheckedChange = onCheckedChange,
             modifier = Modifier.graphicsLayer(scaleX = 0.85f, scaleY = 0.85f),
@@ -686,11 +688,21 @@ fun FullScreenControls(
     onLyricsSettingsClick: () -> Unit,
     isPersonalFm: Boolean = false,
     onTrashFm: () -> Unit = {},
+    playerButtonLayout: PlayerButtonLayoutConfig = PlayerButtonLayout.DEFAULT,
+    isLiked: Boolean = false,
+    onToggleLike: () -> Unit = {},
+    isIntelligencePreferred: Boolean = false,
+    isHeartModeAvailable: Boolean = true,
+    onToggleIntelligence: () -> Unit = {},
+    sleepTimerActive: Boolean = false,
+    onSleepTimerClick: () -> Unit = {},
+    onDislikeNotSupported: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val motion = LocalUiMotion.current
     var isSeeking by remember { mutableStateOf(false) }
     var seekPosition by remember { mutableFloatStateOf(0f) }
+    val currentOnSeek by rememberUpdatedState(onSeek)
 
     val currentPosition = currentPositionProvider()
     val progress = if (duration > 0) {
@@ -732,37 +744,34 @@ fun FullScreenControls(
                 .height(24.dp)
                 .onSizeChanged { trackWidthPx = it.width.toFloat() }
                 .pointerInput(duration) {
-                    detectTapGestures(
-                        onPress = { offset ->
-                            if (trackWidthPx > 0f && duration > 0L) {
-                                isSeeking = true
-                                val newProgress = (offset.x / trackWidthPx).coerceIn(0f, 1f)
-                                seekPosition = newProgress
-                                val released = tryAwaitRelease()
-                                if (released) {
-                                    isSeeking = false
-                                    onSeek((seekPosition * duration).toLong())
-                                } else {
-                                    isSeeking = false
+                    // 点按与拖动合成一套手势并消费全部事件，避免外层滚动中途接手
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        if (trackWidthPx <= 0f || duration <= 0L) return@awaitEachGesture
+                        down.consume()
+                        isSeeking = true
+                        seekPosition = (down.position.x / trackWidthPx).coerceIn(0f, 1f)
+                        var released = false
+                        try {
+                            while (true) {
+                                val change = awaitPointerEvent().changes
+                                    .firstOrNull { it.id == down.id } ?: break
+                                if (!change.pressed) {
+                                    change.consume()
+                                    released = true
+                                    break
+                                }
+                                if (change.positionChanged()) {
+                                    seekPosition = (change.position.x / trackWidthPx).coerceIn(0f, 1f)
+                                    change.consume()
                                 }
                             }
+                        } finally {
+                            isSeeking = false
+                            if (released) currentOnSeek((seekPosition * duration).toLong())
                         }
-                    )
-                }
-                .draggable(
-                    orientation = Orientation.Horizontal,
-                    state = rememberDraggableState { delta ->
-                        if (trackWidthPx > 0f && duration > 0L) {
-                            isSeeking = true
-                            seekPosition = (seekPosition + delta / trackWidthPx).coerceIn(0f, 1f)
-                        }
-                    },
-                    onDragStarted = { isSeeking = true },
-                    onDragStopped = {
-                        isSeeking = false
-                        onSeek((seekPosition * duration).toLong())
                     }
-                ),
+                },
             contentAlignment = Alignment.CenterStart
         ) {
             // 背景底轨
@@ -803,13 +812,26 @@ fun FullScreenControls(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             val displayPosition = if (isSeeking) (seekPosition * duration).toLong() else currentPosition
-            Text(formatTime(displayPosition), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
-            Text(formatTime(duration), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+            Text(formatTime(displayPosition), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, style = melodiaNumberStyle())
+            Text(formatTime(duration), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, style = melodiaNumberStyle())
         }
 
         Spacer(modifier = Modifier.height(MelodiaSpacing.sm))
 
         // 4. 底部播放控制五键（两端严格对齐）
+        val resolvedButtons = remember(playerButtonLayout, isPersonalFm) {
+            PlayerButtonLayout.resolveControlButtons(
+                buttons = CONTROL_BUTTONS,
+                config = playerButtonLayout,
+                isPersonalFm = isPersonalFm,
+                isPodcast = false
+            )
+        }
+        val prevIdx = resolvedButtons.indexOf("previous")
+        val nextIdx = resolvedButtons.indexOf("next")
+        val leftKey = if (prevIdx > 0) resolvedButtons[0] else null
+        val rightKey = if (nextIdx >= 0 && nextIdx < resolvedButtons.lastIndex) resolvedButtons[nextIdx + 1] else null
+
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -817,25 +839,31 @@ fun FullScreenControls(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .pressable(MelodiaPress.Icon) {
-                        if (isPersonalFm) onTrashFm() else onToggleShuffle()
-                    },
-                contentAlignment = Alignment.CenterStart
-            ) {
-                Icon(
-                    imageVector = if (isPersonalFm) MelodiaIcons.Delete else MelodiaIcons.Shuffle,
-                    contentDescription = if (isPersonalFm) "不喜欢" else null,
-                    tint = if (!isPersonalFm && playMode == PlayMode.SHUFFLE) {
-                        MaterialTheme.colorScheme.onSurface
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                    modifier = Modifier.size(26.dp)
+            if (leftKey != null) {
+                PlayerSlotButton(
+                    buttonKey = leftKey,
+                    playMode = playMode,
+                    onToggleShuffle = onToggleShuffle,
+                    onToggleRepeat = onToggleRepeat,
+                    isPersonalFm = isPersonalFm,
+                    onTrashFm = onTrashFm,
+                    isLiked = isLiked,
+                    onToggleLike = onToggleLike,
+                    isHeartModeActive = isIntelligencePreferred,
+                    isHeartModeAvailable = isHeartModeAvailable,
+                    onToggleIntelligence = onToggleIntelligence,
+                    onSeekBack = { onSeek((currentPositionProvider() - 15_000L).coerceAtLeast(0L)) },
+                    onSeekForward = { onSeek((currentPositionProvider() + 15_000L).coerceAtMost(duration.coerceAtLeast(0L))) },
+                    sleepTimerActive = sleepTimerActive,
+                    onSleepTimerClick = onSleepTimerClick,
+                    onDislikeNotSupported = onDislikeNotSupported,
+                    iconSize = 26.dp,
+                    activeTint = MaterialTheme.colorScheme.onSurface,
+                    inactiveTint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(40.dp)
                 )
+            } else {
+                Spacer(modifier = Modifier.size(40.dp))
             }
 
             Row(
@@ -910,23 +938,31 @@ fun FullScreenControls(
                 }
             }
 
-            if (isPersonalFm) {
-                Spacer(modifier = Modifier.size(40.dp))
+            if (rightKey != null) {
+                PlayerSlotButton(
+                    buttonKey = rightKey,
+                    playMode = playMode,
+                    onToggleShuffle = onToggleShuffle,
+                    onToggleRepeat = onToggleRepeat,
+                    isPersonalFm = isPersonalFm,
+                    onTrashFm = onTrashFm,
+                    isLiked = isLiked,
+                    onToggleLike = onToggleLike,
+                    isHeartModeActive = isIntelligencePreferred,
+                    isHeartModeAvailable = isHeartModeAvailable,
+                    onToggleIntelligence = onToggleIntelligence,
+                    onSeekBack = { onSeek((currentPositionProvider() - 15_000L).coerceAtLeast(0L)) },
+                    onSeekForward = { onSeek((currentPositionProvider() + 15_000L).coerceAtMost(duration.coerceAtLeast(0L))) },
+                    sleepTimerActive = sleepTimerActive,
+                    onSleepTimerClick = onSleepTimerClick,
+                    onDislikeNotSupported = onDislikeNotSupported,
+                    iconSize = 26.dp,
+                    activeTint = MaterialTheme.colorScheme.onSurface,
+                    inactiveTint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(40.dp)
+                )
             } else {
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .pressable(MelodiaPress.Icon) { onToggleRepeat() },
-                    contentAlignment = Alignment.CenterEnd
-                ) {
-                    Icon(
-                        imageVector = if (playMode == PlayMode.SINGLE_LOOP) MelodiaIcons.RepeatOne else MelodiaIcons.Repeat,
-                        contentDescription = null,
-                        tint = if (playMode == PlayMode.SINGLE_LOOP) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(26.dp)
-                    )
-                }
+                Spacer(modifier = Modifier.size(40.dp))
             }
         }
     }

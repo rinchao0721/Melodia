@@ -13,7 +13,8 @@ enum class NotificationButton(
     SLEEP_TIMER("sleep_timer", "定时关闭", false),
     CLOSE_APP("close_app", "关闭", false),
     SEEK_BACK("seek_back", "快退 15 秒", false),
-    SEEK_FORWARD("seek_forward", "快进 15 秒", false);
+    SEEK_FORWARD("seek_forward", "快进 15 秒", false),
+    HEART_MODE("heart_mode", "心动模式", false);
 
     companion object {
         fun fromKey(key: String): NotificationButton? = entries.firstOrNull { it.key == key }
@@ -70,6 +71,7 @@ object NotificationButtonLayout {
             NotificationButton.CLOSE_APP -> true
             NotificationButton.DISLIKE -> isPersonalFm
             NotificationButton.PLAY_MODE -> !isPersonalFm
+            NotificationButton.HEART_MODE -> !isPersonalFm && !isPodcast
             NotificationButton.SEEK_BACK,
             NotificationButton.SEEK_FORWARD -> isPodcast && !isPersonalFm
         }

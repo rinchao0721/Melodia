@@ -1,9 +1,18 @@
 package com.lin0721.linmusic.desktop.ui.settings
 
 import kotlinx.coroutines.flow.flowOf
+import com.lin0721.linmusic.core.preferences.PlayerButton
+import com.lin0721.linmusic.core.preferences.PlayerButtonLayout
+import com.lin0721.linmusic.core.preferences.PlayerButtonLayoutConfig
 import com.lin0721.linmusic.core.preferences.PlayerCardEntry
+import com.lin0721.linmusic.desktop.ui.player.PlayerBarControlsPreview
+import com.lin0721.linmusic.desktop.ui.player.PlayerButtonSlotTarget
+import com.lin0721.linmusic.desktop.ui.player.playerSlotIcon
+import com.lin0721.linmusic.desktop.ui.player.replacePlayerButtonSlot
 import com.lin0721.linmusic.core.plugin.LocalPluginCards
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -46,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lin0721.linmusic.core.log.AppLogger
 import com.lin0721.linmusic.core.player.CrossfadePolicy
+import com.lin0721.linmusic.core.player.PlaybackController
 import com.lin0721.linmusic.core.player.floatinglyric.FloatingLyricAlign
 import com.lin0721.linmusic.core.player.floatinglyric.FloatingLyricColorOption
 import com.lin0721.linmusic.core.player.floatinglyric.FloatingLyricPalette
@@ -53,6 +63,7 @@ import com.lin0721.linmusic.core.player.floatinglyric.FloatingLyricSecondary
 import com.lin0721.linmusic.core.player.floatinglyric.FloatingLyricShadow
 import com.lin0721.linmusic.core.player.floatinglyric.FloatingLyricStyle
 import com.lin0721.linmusic.core.preferences.UiScale
+import com.lin0721.linmusic.core.about.OpenSourceCredits
 import com.lin0721.linmusic.core.update.UpdateChecker
 import com.lin0721.linmusic.core.update.data.UpdateRepository
 import com.lin0721.linmusic.desktop.app.AppInfo
@@ -97,20 +108,35 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.width
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
+import com.lin0721.linmusic.core.auth.AccountSwitcher
+import com.lin0721.linmusic.core.auth.StoredAccount
+import com.lin0721.linmusic.core.auth.UserPreferences
+import com.lin0721.linmusic.core.kugou.KugouClientMode
+import com.lin0721.linmusic.core.platform.AccountId
 import com.lin0721.linmusic.core.lanlink.LanLinkDesktopHost
 import com.lin0721.linmusic.core.network.RealIpProvider
 import com.lin0721.linmusic.core.lanlink.LanLinkPlaybackMode
 import com.lin0721.linmusic.core.lanlink.LanLinkSyncState
 import com.lin0721.linmusic.core.lanlink.PairedLanDevice
+import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
 import com.lin0721.linmusic.core.ui.icons.ChevronDown
 import com.lin0721.linmusic.core.ui.icons.ChevronUp
 import com.lin0721.linmusic.core.ui.icons.Phone
+import com.lin0721.linmusic.core.ui.icons.Repeat
+import com.lin0721.linmusic.core.ui.icons.RepeatOne
+import com.lin0721.linmusic.core.ui.icons.Shuffle
+import com.lin0721.linmusic.desktop.ui.components.Cover
 import com.lin0721.linmusic.desktop.ui.components.HoverReveal
+import androidx.compose.ui.text.style.TextOverflow
 
 internal enum class SettingsCategory(val label: String) {
+    Account("多平台账号"),
+    LocalScan("扫描设置"),
     Playback("播放"),
     Source("音源与换源"),
     Storage("存储与下载"),
@@ -394,12 +420,30 @@ internal fun settingsEntries(
     updateChecker: UpdateChecker,
     localLibrary: LocalLibraryRepository,
     downloadScanner: DesktopDownloadFolderScanner,
-    lanLink: LanLinkDesktopHost
+    lanLink: LanLinkDesktopHost,
+    userPreferences: UserPreferences? = null,
+    accountSwitcher: AccountSwitcher? = null,
+    onOpenNeteaseLogin: (addAccount: Boolean) -> Unit = {},
+    onOpenKugouLogin: (addAccount: Boolean) -> Unit = {}
 ): List<SettingsEntry> {
     val navigator = LocalDesktopNavigator.current
     val scope = rememberCoroutineScope()
 
+    val neteaseAccounts by (userPreferences?.accountsOf(MusicPlatform.NETEASE) ?: flowOf(emptyList()))
+        .collectAsState(initial = emptyList())
+    val activeNetease by (userPreferences?.activeAccountOf(MusicPlatform.NETEASE) ?: flowOf(null))
+        .collectAsState(initial = null)
+    val kugouAccounts by (userPreferences?.accountsOf(MusicPlatform.KUGOU) ?: flowOf(emptyList()))
+        .collectAsState(initial = emptyList())
+    val activeKugou by (userPreferences?.activeAccountOf(MusicPlatform.KUGOU) ?: flowOf(null))
+        .collectAsState(initial = null)
+    val kugouPlatformEnabled by common.kugouPlatformEnabled.collectAsState()
+    val kugouClientMode by common.kugouClientMode.collectAsState()
+
     val quality by common.wifiQuality.collectAsState()
+    val downloadFallbackHighestQuality by common.downloadFallbackHighestQuality.collectAsState()
+    val autoPlayOnStartup by common.autoPlayOnStartup.collectAsState()
+    val previousRestartsTrack by common.previousRestartsTrack.collectAsState()
     val searchAggregationEnabled by common.searchAggregationEnabled.collectAsState()
     val searchDefaultKeywordEnabled by common.searchDefaultKeywordEnabled.collectAsState()
     val hotSearchEnabled by common.hotSearchEnabled.collectAsState()
@@ -447,8 +491,10 @@ internal fun settingsEntries(
     val downloadScanning by downloadScanner.scanning.collectAsState()
     val localData by localLibrary.data.collectAsState()
     val localScan by localLibrary.scanState.collectAsState()
+    val localLoadFailed by localLibrary.loadFailed.collectAsState()
     val defaultPlaylistPrivate by common.defaultPlaylistPrivate.collectAsState()
     val cardLayout by common.fullPlayerCardLayout.collectAsState()
+    val playerButtonLayout by common.playerButtonLayout.collectAsState()
     val closeAction by desktop.closeAction.collectAsState()
     val renderBackend by desktop.renderBackend.collectAsState()
     val lyricStyle by desktop.desktopLyricStyle.collectAsState()
@@ -477,6 +523,128 @@ internal fun settingsEntries(
     val libraryShortcutsSubtitle = "拖动调整快捷入口顺序，开关控制侧栏显示（也可右键侧栏快捷入口区快速勾选）"
 
     return buildList {
+        if (userPreferences != null) {
+            add(
+                SettingsEntry(
+                    key = "accountNeteaseList",
+                    category = SettingsCategory.Account,
+                    title = "网易云音乐账号",
+                    keywords = listOf("账号", "网易云", "切换", "退出", "登录"),
+                    group = "网易云音乐"
+                ) {
+                    MultiPlatformAccountListSection(
+                        title = "已登录网易云账号",
+                        emptyText = "尚未登录网易云音乐账号",
+                        accounts = neteaseAccounts,
+                        activeAccountId = activeNetease?.accountId,
+                        addButtonText = if (neteaseAccounts.isEmpty()) "登录网易云" else "添加网易云帐号",
+                        canAddAccount = neteaseAccounts.size < UserPreferences.MAX_ACCOUNTS,
+                        onAddAccount = { onOpenNeteaseLogin(neteaseAccounts.isNotEmpty()) },
+                        onSwitch = { account ->
+                            val switcher = accountSwitcher ?: return@MultiPlatformAccountListSection
+                            scope.launch {
+                                val name = account.nickname.ifBlank { account.effectivePlatformUid }
+                                if (switcher.switchToAccount(account.accountId)) {
+                                    navigator.showMessage("已切换网易云账号至 $name")
+                                }
+                            }
+                        },
+                        onLogout = { account ->
+                            val switcher = accountSwitcher ?: return@MultiPlatformAccountListSection
+                            scope.launch {
+                                val name = account.nickname.ifBlank { account.effectivePlatformUid }
+                                switcher.logout(account.accountId)
+                                navigator.showMessage("已退出网易云账号 $name")
+                            }
+                        }
+                    )
+                }
+            )
+            add(
+                SettingsEntry(
+                    key = "accountKugouList",
+                    category = SettingsCategory.Account,
+                    title = "酷狗音乐账号",
+                    keywords = listOf("账号", "酷狗", "kugou", "vip", "切换", "退出", "登录"),
+                    group = "酷狗音乐"
+                ) {
+                    MultiPlatformAccountListSection(
+                        title = "已登录酷狗账号",
+                        emptyText = "尚未登录酷狗音乐账号，登录后可使用酷狗收藏与 VIP 音源解析",
+                        accounts = kugouAccounts,
+                        activeAccountId = activeKugou?.accountId,
+                        addButtonText = if (kugouAccounts.isEmpty()) "登录酷狗音乐" else "添加酷狗帐号",
+                        canAddAccount = kugouAccounts.size < UserPreferences.MAX_ACCOUNTS,
+                        onAddAccount = { onOpenKugouLogin(kugouAccounts.isNotEmpty()) },
+                        onSwitch = { account ->
+                            val switcher = accountSwitcher ?: return@MultiPlatformAccountListSection
+                            scope.launch {
+                                val name = account.nickname.ifBlank { account.effectivePlatformUid }
+                                if (switcher.switchToAccount(account.accountId)) {
+                                    navigator.showMessage("已切换酷狗账号至 $name")
+                                }
+                            }
+                        },
+                        onLogout = { account ->
+                            val switcher = accountSwitcher ?: return@MultiPlatformAccountListSection
+                            scope.launch {
+                                val name = account.nickname.ifBlank { account.effectivePlatformUid }
+                                switcher.logout(account.accountId)
+                                navigator.showMessage("已退出酷狗账号 $name")
+                            }
+                        }
+                    )
+                }
+            )
+        }
+        add(
+            rowEntry(
+                key = "kugouPlatformEnabled",
+                category = SettingsCategory.Account,
+                title = "启用酷狗音乐平台",
+                subtitle = "关闭后搜索与播放降级将跳过酷狗音乐源，已保存账号保留在本地",
+                keywords = listOf("酷狗", "kugou", "启用", "开关", "平台"),
+                group = "酷狗平台配置"
+            ) {
+                SettingSwitch(kugouPlatformEnabled, onChange = common::updateKugouPlatformEnabled)
+            }
+        )
+        add(
+            rowEntry(
+                key = "kugouClientMode",
+                category = SettingsCategory.Account,
+                title = "酷狗客户端模式",
+                subtitle = "切换酷狗概念版（LITE）或正式版（STANDARD）协议身份",
+                keywords = listOf("酷狗", "kugou", "概念版", "正式版", "lite", "standard", "客户端"),
+                group = "酷狗平台配置"
+            ) {
+                SettingsDropdown(
+                    options = KugouClientMode.entries,
+                    current = kugouClientMode,
+                    label = ::kugouClientModeLabel,
+                    onSelect = common::updateKugouClientMode,
+                    menuWidth = 200.dp
+                )
+            }
+        )
+        add(
+            rowEntry(
+                "autoPlayOnStartup", SettingsCategory.Playback, "启动时自动播放",
+                subtitle = "打开应用时自动恢复上次播放的歌曲并淡入音量",
+                keywords = listOf("启动", "自动播放", "恢复", "淡入")
+            ) {
+                SettingSwitch(autoPlayOnStartup, onChange = common::updateAutoPlayOnStartup)
+            }
+        )
+        add(
+            rowEntry(
+                "previousRestartsTrack", SettingsCategory.Playback, "上一首先回到本曲开头",
+                subtitle = "播放超过 3 秒时，点上一首先从头播放本曲，再点一次才切到上一首",
+                keywords = listOf("上一首", "从头", "重播", "开头")
+            ) {
+                SettingSwitch(previousRestartsTrack, onChange = common::updatePreviousRestartsTrack)
+            }
+        )
         add(
             rowEntry(
                 "quality", SettingsCategory.Playback, "在线播放音质",
@@ -554,6 +722,23 @@ internal fun settingsEntries(
                 keywords = listOf("独占", "wasapi", "usb", "dac", "bit-perfect", "位完美", "采样率")
             ) {
                 SettingSwitch(exclusiveOutput, onChange = common::updateExclusiveOutput)
+            }
+        )
+        add(
+            rowEntry(
+                "playerButtons", SettingsCategory.Playback, "播放页按钮",
+                subtitle = "左侧：${playerButtonLayout.leftSlot.title} · 右侧：${playerButtonLayout.rightSlot.title}",
+                keywords = listOf("播放栏", "播控", "按钮", "槽位", "心动", "自定义")
+            ) {
+                var editing by remember { mutableStateOf(false) }
+                SettingsActionButton("自定义", onClick = { editing = true })
+                if (editing) {
+                    PlayerButtonsDialog(
+                        current = playerButtonLayout,
+                        onSave = common::updatePlayerButtonLayout,
+                        onDismiss = { editing = false }
+                    )
+                }
             }
         )
 
@@ -779,6 +964,16 @@ internal fun settingsEntries(
         )
         add(
             rowEntry(
+                "downloadFallbackHighestQuality", SettingsCategory.Storage, "无目标音质时自动下载最高可用音质",
+                subtitle = "开启后，若媒体没有所选音质（如无损），自动下载接口实际可用的最高音质",
+                keywords = listOf("下载", "音质", "无损", "降级", "自动"),
+                group = "下载"
+            ) {
+                SettingSwitch(downloadFallbackHighestQuality, onChange = common::updateDownloadFallbackHighestQuality)
+            }
+        )
+        add(
+            rowEntry(
                 "playlistPrivate", SettingsCategory.Storage, "新建歌单默认设为隐私",
                 subtitle = "创建歌单对话框中的隐私开关以此为初始值",
                 keywords = listOf("歌单", "隐私", "新建"),
@@ -787,7 +982,7 @@ internal fun settingsEntries(
                 SettingSwitch(defaultPlaylistPrivate, onChange = common::updateDefaultPlaylistPrivate)
             }
         )
-        addAll(localMusicEntries(localLibrary, localData.filter, localScan, scope))
+        addAll(localMusicEntries(localLibrary, localData.filter, localScan, localLoadFailed, scope))
 
         add(
             SettingsEntry(
@@ -814,6 +1009,22 @@ internal fun settingsEntries(
                 keywords = listOf("皮肤", "主题", "外观", "背景", "背景图", "壁纸", "导入", "导出", "配色")
             ) {
                 SkinSetting(settings = themeSettings, repository = common.skins)
+            }
+        )
+        add(
+            SettingsEntry(
+                key = "font",
+                category = SettingsCategory.Interface,
+                title = "字体",
+                subtitle = "设置全局、标题、歌词与数字字体，支持导入 .ttf / .otf",
+                keywords = listOf("字体", "外观", "字号", "歌词字体", "数字", "等宽", "导入")
+            ) {
+                val koin = remember { org.koin.mp.KoinPlatform.getKoin() }
+                FontSetting(
+                    fontStore = remember { koin.get() },
+                    fontRepository = remember { koin.get() },
+                    settingsPreferences = remember { koin.get() }
+                )
             }
         )
         add(
@@ -1282,6 +1493,25 @@ internal fun settingsEntries(
                 })
             }
         )
+        add(
+            SettingsEntry(
+                key = "openSourceCredits",
+                category = SettingsCategory.About,
+                title = "特别感谢",
+                subtitle = OpenSourceCredits.INTRO,
+                keywords = listOf("致谢", "感谢", "开源", "项目") + OpenSourceCredits.all.map { it.name },
+                group = "特别感谢"
+            ) {
+                Text(OpenSourceCredits.INTRO, color = DesktopColors.TextGray, fontSize = 12.sp)
+                OpenSourceCredits.all.forEach { credit ->
+                    SettingRow(credit.name, credit.description) {
+                        SettingsActionButton("打开", onClick = {
+                            if (!openInBrowser(credit.url)) navigator.showMessage("无法打开浏览器")
+                        })
+                    }
+                }
+            }
+        )
     }
 }
 
@@ -1293,11 +1523,13 @@ private fun localMusicEntries(
     repository: LocalLibraryRepository,
     filter: LocalScanFilter,
     scan: LocalScanState,
+    loadFailed: Boolean,
     scope: CoroutineScope
 ): List<SettingsEntry> {
-    val scanSubtitle = when (scan) {
-        is LocalScanState.Scanning -> "正在扫描 ${scan.done}/${scan.total}"
-        LocalScanState.Idle -> "启动时会自动扫描本地歌单绑定的文件夹"
+    val scanSubtitle = when {
+        loadFailed -> "本地曲库加载失败，请查看日志"
+        scan is LocalScanState.Scanning -> "正在扫描 ${scan.done}/${scan.total}"
+        else -> "启动时会自动扫描本地歌单绑定的文件夹"
     }
     val excludedSubtitle = if (filter.excludedFolders.isEmpty()) "扫描文件夹时跳过这些子文件夹" else "已排除 ${filter.excludedFolders.size} 个文件夹"
     return listOf(
@@ -1547,6 +1779,175 @@ private fun openDirectory(dir: File): Boolean = try {
     }
 } catch (_: Exception) {
     false
+}
+
+@Composable
+private fun PlayerButtonsDialog(
+    current: PlayerButtonLayoutConfig,
+    onSave: (PlayerButtonLayoutConfig) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var draft by remember(current) { mutableStateOf(current) }
+    var selectedSlot by remember { mutableStateOf(PlayerButtonSlotTarget.LEFT) }
+    val playbackController = remember { org.koin.mp.KoinPlatform.getKoin().get<PlaybackController>() }
+    val playMode by playbackController.playMode.collectAsState()
+    val activeButton = if (selectedSlot == PlayerButtonSlotTarget.LEFT) draft.leftSlot else draft.rightSlot
+    val slotLabel = if (selectedSlot == PlayerButtonSlotTarget.LEFT) "左侧槽位" else "右侧槽位"
+
+    DesktopDialog(
+        title = "播放页按钮",
+        onDismiss = onDismiss,
+        width = 440.dp,
+        actions = {
+            DialogButton("恢复默认", {
+                draft = draft.copy(leftSlot = PlayerButton.SHUFFLE, rightSlot = PlayerButton.REPEAT)
+            })
+            DialogButton("取消", onDismiss)
+            DialogButton("保存", {
+                onSave(draft)
+                onDismiss()
+            }, primary = true)
+        }
+    ) {
+        Column(
+            Modifier.fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .background(DesktopColors.Surface)
+                .border(1.dp, DesktopColors.Overlay.copy(alpha = 0.08f), RoundedCornerShape(10.dp))
+                .padding(vertical = 14.dp, horizontal = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            PlayerBarControlsPreview(
+                leftSlot = draft.leftSlot,
+                rightSlot = draft.rightSlot,
+                selectedSlot = selectedSlot,
+                onSelectSlot = { selectedSlot = it },
+                playMode = playMode
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "正在配置：$slotLabel（点击预览中的左右按钮切换）",
+                color = DesktopColors.TextGray,
+                fontSize = 12.sp
+            )
+        }
+        Spacer(Modifier.height(14.dp))
+        SlotCandidateGrid(
+            selected = activeButton,
+            onSelect = { candidate ->
+                draft = replacePlayerButtonSlot(draft, selectedSlot, candidate)
+            }
+        )
+    }
+}
+
+@Composable
+private fun SlotCandidateGrid(
+    selected: PlayerButton,
+    onSelect: (PlayerButton) -> Unit
+) {
+    val rows = remember { PlayerButton.SLOT_CANDIDATES.chunked(3) }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        rows.forEach { rowItems ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                rowItems.forEach { candidate ->
+                    SlotCandidateCell(
+                        candidate = candidate,
+                        selected = candidate == selected,
+                        onClick = { onSelect(candidate) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                repeat(3 - rowItems.size) {
+                    Spacer(Modifier.weight(1f))
+                }
+            }
+        }
+    }
+}
+
+private const val CANDIDATE_CELL_ANIM_MS = 180
+private const val CANDIDATE_PRESS_ANIM_MS = 150
+
+@Composable
+private fun SlotCandidateCell(
+    candidate: PlayerButton,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    val pressed by interaction.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (pressed) 0.96f else 1f,
+        animationSpec = uiTween(CANDIDATE_PRESS_ANIM_MS),
+        label = "candidatePressScale"
+    )
+    val bgColor by animateColorAsState(
+        when {
+            selected -> DesktopColors.Accent.copy(alpha = 0.16f)
+            hovered -> DesktopColors.SurfaceLight.copy(alpha = 0.6f)
+            else -> DesktopColors.Surface
+        },
+        uiTween(CANDIDATE_CELL_ANIM_MS),
+        label = "candidateBg"
+    )
+    val borderColor by animateColorAsState(
+        if (selected) DesktopColors.Accent else DesktopColors.Overlay.copy(alpha = 0.08f),
+        uiTween(CANDIDATE_CELL_ANIM_MS),
+        label = "candidateBorder"
+    )
+    val iconTint by animateColorAsState(
+        when {
+            selected -> DesktopColors.Accent
+            hovered -> DesktopColors.TextPrimary
+            else -> DesktopColors.TextGray
+        },
+        uiTween(CANDIDATE_CELL_ANIM_MS),
+        label = "candidateIcon"
+    )
+    Column(
+        modifier
+            .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
+            .clip(RoundedCornerShape(8.dp))
+            .background(bgColor)
+            .border(if (selected) 1.5.dp else 1.dp, borderColor, RoundedCornerShape(8.dp))
+            .hoverable(interaction)
+            .pointerHoverIcon(PointerIcon.Hand)
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .padding(vertical = 10.dp, horizontal = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        if (candidate == PlayerButton.PLAY_MODE) {
+            Box(Modifier.height(20.dp), contentAlignment = Alignment.Center) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(MelodiaIcons.Repeat, null, tint = iconTint, modifier = Modifier.size(16.dp))
+                    Icon(MelodiaIcons.RepeatOne, null, tint = iconTint, modifier = Modifier.size(16.dp))
+                    Icon(MelodiaIcons.Shuffle, candidate.title, tint = iconTint, modifier = Modifier.size(16.dp))
+                }
+            }
+        } else {
+            Icon(
+                playerSlotIcon(candidate),
+                contentDescription = candidate.title,
+                tint = iconTint,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+        Text(
+            candidate.title,
+            color = DesktopColors.TextPrimary,
+            fontSize = 12.sp,
+            fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
 }
 
 @Composable
@@ -1840,6 +2241,116 @@ private fun LanLinkPlaybackModeOptionRow(
                 Text(title, color = DesktopColors.TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
                 Spacer(Modifier.height(2.dp))
                 Text(description, color = DesktopColors.TextGray, fontSize = 11.sp)
+            }
+        }
+    }
+}
+
+private fun kugouClientModeLabel(mode: KugouClientMode): String = when (mode) {
+    KugouClientMode.LITE -> "概念版 (LITE)"
+    KugouClientMode.STANDARD -> "正式版 (STANDARD)"
+}
+
+@Composable
+private fun MultiPlatformAccountListSection(
+    title: String,
+    emptyText: String,
+    accounts: List<StoredAccount>,
+    activeAccountId: AccountId?,
+    addButtonText: String,
+    canAddAccount: Boolean,
+    onAddAccount: () -> Unit,
+    onSwitch: (StoredAccount) -> Unit,
+    onLogout: (StoredAccount) -> Unit
+) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(title, color = DesktopColors.TextPrimary, fontSize = 14.sp, modifier = Modifier.weight(1f))
+            SettingsActionButton(
+                text = addButtonText,
+                onClick = onAddAccount,
+                enabled = canAddAccount
+            )
+        }
+        if (accounts.isEmpty()) {
+            Text(emptyText, color = DesktopColors.TextGray, fontSize = 12.sp)
+        } else {
+            accounts.forEach { account ->
+                val hoverSource = remember { MutableInteractionSource() }
+                val hovered by hoverSource.collectIsHoveredAsState()
+                val isActive = account.accountId == activeAccountId
+                val displayName = account.nickname.ifBlank { "用户 ${account.effectivePlatformUid}" }
+                Row(
+                    modifier = Modifier.fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(if (hovered) DesktopColors.Surface else Color.Transparent)
+                        .hoverable(hoverSource)
+                        .padding(horizontal = 8.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (account.avatarUrl.isNotBlank()) {
+                        Cover(account.avatarUrl, 34.dp, shape = CircleShape)
+                    } else {
+                        Box(
+                            Modifier.size(34.dp).clip(CircleShape).background(DesktopColors.SurfaceLight),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(MelodiaIcons.Person, null, tint = DesktopColors.TextGray, modifier = Modifier.size(18.dp))
+                        }
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = displayName,
+                                color = DesktopColors.TextPrimary,
+                                fontSize = 13.sp,
+                                fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            if (isActive) {
+                                Box(
+                                    Modifier.clip(RoundedCornerShape(4.dp))
+                                        .background(DesktopColors.Accent.copy(alpha = 0.16f))
+                                        .padding(horizontal = 6.dp, vertical = 1.dp)
+                                ) {
+                                    Text("当前活跃", color = DesktopColors.AccentText, fontSize = 10.sp)
+                                }
+                            }
+                            if (account.vipLabel.isNotBlank()) {
+                                Box(
+                                    Modifier.clip(RoundedCornerShape(4.dp))
+                                        .background(DesktopColors.SurfaceLight)
+                                        .padding(horizontal = 6.dp, vertical = 1.dp)
+                                ) {
+                                    Text(account.vipLabel, color = DesktopColors.TextGray, fontSize = 10.sp)
+                                }
+                            }
+                        }
+                        Text(
+                            text = "ID: ${account.effectivePlatformUid}",
+                            color = DesktopColors.TextGray,
+                            fontSize = 11.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    HoverReveal(revealed = hovered, reserveSpace = false) {
+                        Row(horizontalArrangement = ActionSpacing) {
+                            if (!isActive) {
+                                SettingsActionButton("切换", onClick = { onSwitch(account) })
+                            }
+                            SettingsActionButton("退出", onClick = { onLogout(account) }, danger = true)
+                        }
+                    }
+                }
             }
         }
     }

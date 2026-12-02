@@ -39,7 +39,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -59,6 +58,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
@@ -97,7 +97,9 @@ import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
 import com.lin0721.linmusic.desktop.data.LibraryMode
 import com.lin0721.linmusic.desktop.data.LibraryViewMode
 import com.lin0721.linmusic.desktop.ui.components.Cover
+import com.lin0721.linmusic.desktop.ui.components.DesktopDialog
 import com.lin0721.linmusic.desktop.ui.components.DesktopMenu
+import com.lin0721.linmusic.desktop.ui.components.DialogButton
 import com.lin0721.linmusic.desktop.ui.components.DesktopTooltip
 import com.lin0721.linmusic.desktop.ui.components.HoverReveal
 import com.lin0721.linmusic.desktop.ui.components.HoverScrollbarBox
@@ -107,12 +109,18 @@ import com.lin0721.linmusic.desktop.ui.components.MenuItem
 import com.lin0721.linmusic.desktop.ui.components.TooltipSide
 import com.lin0721.linmusic.desktop.ui.components.trackTextInputFocus
 import com.lin0721.linmusic.desktop.ui.components.uiTween
+import com.lin0721.linmusic.desktop.ui.local.LocalLibraryDesktopViewModel
+import com.lin0721.linmusic.desktop.ui.local.LocalLibraryFilter
+import com.lin0721.linmusic.desktop.ui.local.LocalLibrarySortOrder
 import com.lin0721.linmusic.desktop.ui.local.RemoveLocalPlaylistDialog
 import com.lin0721.linmusic.desktop.ui.local.RenameLocalPlaylistDialog
 import com.lin0721.linmusic.desktop.ui.playlist.EditPlaylistDialog
 import com.lin0721.linmusic.desktop.ui.shell.LocalDesktopNavigator
 import com.lin0721.linmusic.desktop.ui.theme.DesktopColors
+import com.lin0721.linmusic.desktop.ui.track.LocalCurrentAccountPlatform
 import com.lin0721.linmusic.desktop.ui.track.DangerColor
+import com.lin0721.linmusic.core.source.MusicPlatform
+import com.lin0721.linmusic.feature.library.ui.KUGOU_RECENT_PLAYLIST_ID
 import com.lin0721.linmusic.feature.library.ui.LibraryFilter
 import com.lin0721.linmusic.feature.library.ui.LibraryItem
 import com.lin0721.linmusic.feature.library.ui.LibraryItemType
@@ -149,6 +157,14 @@ private val LibraryFilters = listOf(
     LibraryFilter.ARTIST to "艺人"
 )
 
+internal val LocalPureLocalMode = staticCompositionLocalOf { false }
+
+internal data class LibraryFilterChipItem(
+    val label: String,
+    val selected: Boolean,
+    val onClick: () -> Unit
+)
+
 // 默认态：标题栏 + 筛选 + 工具行 + 列表/网格
 @Composable
 fun LibrarySidebar(
@@ -164,45 +180,58 @@ fun LibrarySidebar(
     extras: LibraryExtrasEntry,
     shortcutsState: LibraryShortcutsState,
     modifier: Modifier = Modifier,
+    localViewModel: LocalLibraryDesktopViewModel? = null,
     footer: @Composable () -> Unit = {}
 ) {
     val paneHover = remember { MutableInteractionSource() }
     val paneHovered by paneHover.collectIsHoveredAsState()
-    Column(modifier.fillMaxSize().hoverable(paneHover).padding(top = 12.dp)) {
-        LibraryShortcutsContextBox(shortcutsState) {
-            Row(Modifier.fillMaxWidth().height(36.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                LibraryTitleToggle(
-                    baseIcon = null,
-                    hoverIcon = MelodiaIcons.SidebarCollapse,
-                    hint = "收起音乐库",
-                    showTitle = true,
-                    iconRevealed = paneHovered,
-                    onTitleClick = { viewModel.loadLibraryData() }
-                ) { onModeChange(LibraryMode.RAIL) }
-                LibraryShortcutRow(shortcutsState, Modifier.weight(1f))
-                LibraryCreateButton(viewModel, extras, isLoggedIn, pill = false)
-                Spacer(Modifier.width(4.dp))
-                LibraryIconButton(MelodiaIcons.OpenInFull, "展开音乐库") { onModeChange(LibraryMode.EXPANDED) }
+    CompositionLocalProvider(LocalPureLocalMode provides (localViewModel != null)) {
+        Column(modifier.fillMaxSize().hoverable(paneHover).padding(top = 12.dp)) {
+            val headerRow: @Composable () -> Unit = {
+                Row(Modifier.fillMaxWidth().height(36.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    LibraryTitleToggle(
+                        baseIcon = null,
+                        hoverIcon = MelodiaIcons.SidebarCollapse,
+                        hint = "收起音乐库",
+                        showTitle = true,
+                        iconRevealed = paneHovered,
+                        onTitleClick = { if (localViewModel != null) localViewModel.rescan() else viewModel.loadLibraryData() }
+                    ) { onModeChange(LibraryMode.RAIL) }
+                    if (localViewModel == null) {
+                        LibraryShortcutRow(shortcutsState, Modifier.weight(1f))
+                    } else {
+                        Spacer(Modifier.weight(1f))
+                    }
+                    LibraryCreateButton(viewModel, extras, isLoggedIn, pill = false, localViewModel = localViewModel)
+                    Spacer(Modifier.width(4.dp))
+                    LibraryIconButton(MelodiaIcons.OpenInFull, "展开音乐库") { onModeChange(LibraryMode.EXPANDED) }
+                }
             }
+            if (localViewModel == null) {
+                LibraryShortcutsContextBox(shortcutsState) { headerRow() }
+            } else {
+                headerRow()
+            }
+            Column(Modifier.weight(1f)) {
+                LibraryBody(
+                    viewModel = viewModel,
+                    isLoggedIn = isLoggedIn,
+                    onLoginClick = onLoginClick,
+                    onItemClick = onItemClick,
+                    viewMode = viewMode,
+                    onViewModeChange = onViewModeChange,
+                    onFilterToggle = onFilterToggle,
+                    onSortOrderChange = onSortOrderChange,
+                    extras = extras,
+                    localViewModel = localViewModel,
+                    wideSearch = false,
+                    edgePadding = 16.dp,
+                    cardMinWidth = 128.dp,
+                    smallTileMinWidth = 88.dp
+                )
+            }
+            footer()
         }
-        Column(Modifier.weight(1f)) {
-            LibraryBody(
-                viewModel = viewModel,
-                isLoggedIn = isLoggedIn,
-                onLoginClick = onLoginClick,
-                onItemClick = onItemClick,
-                viewMode = viewMode,
-                onViewModeChange = onViewModeChange,
-                onFilterToggle = onFilterToggle,
-                onSortOrderChange = onSortOrderChange,
-                extras = extras,
-                wideSearch = false,
-                edgePadding = 16.dp,
-                cardMinWidth = 128.dp,
-                smallTileMinWidth = 88.dp
-            )
-        }
-        footer()
     }
 }
 
@@ -220,45 +249,59 @@ fun LibraryExpanded(
     onSortOrderChange: (LibrarySortOrder) -> Unit,
     extras: LibraryExtrasEntry,
     shortcutsState: LibraryShortcutsState,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    localViewModel: LocalLibraryDesktopViewModel? = null
 ) {
-    Column(modifier.fillMaxSize().padding(top = 16.dp)) {
-        LibraryShortcutsContextBox(shortcutsState) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically) {
-                DesktopTooltip("刷新音乐库", side = TooltipSide.Bottom) {
-                    Text(
-                        "音乐库",
-                        color = DesktopColors.TextPrimary,
-                        fontSize = 22.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .pointerHoverIcon(PointerIcon.Hand)
-                            .clickable { viewModel.loadLibraryData() }
-                            .padding(horizontal = 4.dp, vertical = 2.dp)
-                    )
+    CompositionLocalProvider(LocalPureLocalMode provides (localViewModel != null)) {
+        Column(modifier.fillMaxSize().padding(top = 16.dp)) {
+            val headerRow: @Composable () -> Unit = {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically) {
+                    DesktopTooltip("刷新音乐库", side = TooltipSide.Bottom) {
+                        Text(
+                            "音乐库",
+                            color = DesktopColors.TextPrimary,
+                            fontSize = 22.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .pointerHoverIcon(PointerIcon.Hand)
+                                .clickable { if (localViewModel != null) localViewModel.rescan() else viewModel.loadLibraryData() }
+                                .padding(horizontal = 4.dp, vertical = 2.dp)
+                        )
+                    }
+                    if (localViewModel == null) {
+                        LibraryShortcutRow(shortcutsState, Modifier.weight(1f))
+                    } else {
+                        Spacer(Modifier.weight(1f))
+                    }
+                    LibraryCreateButton(viewModel, extras, isLoggedIn, pill = true, localViewModel = localViewModel)
+                    Spacer(Modifier.width(8.dp))
+                    LibraryIconButton(MelodiaIcons.CloseFullscreen, "收回音乐库") { onModeChange(LibraryMode.DEFAULT) }
                 }
-                LibraryShortcutRow(shortcutsState, Modifier.weight(1f))
-                LibraryCreateButton(viewModel, extras, isLoggedIn, pill = true)
-                Spacer(Modifier.width(8.dp))
-                LibraryIconButton(MelodiaIcons.CloseFullscreen, "收回音乐库") { onModeChange(LibraryMode.DEFAULT) }
             }
+            if (localViewModel == null) {
+                LibraryShortcutsContextBox(shortcutsState) { headerRow() }
+            } else {
+                headerRow()
+            }
+            LibraryBody(
+                viewModel = viewModel,
+                isLoggedIn = isLoggedIn,
+                onLoginClick = onLoginClick,
+                onItemClick = onItemClick,
+                viewMode = viewMode,
+                onViewModeChange = onViewModeChange,
+                onFilterToggle = onFilterToggle,
+                onSortOrderChange = onSortOrderChange,
+                extras = extras,
+                localViewModel = localViewModel,
+                onCollapseExpanded = { onModeChange(LibraryMode.DEFAULT) },
+                wideSearch = true,
+                edgePadding = 24.dp,
+                cardMinWidth = 190.dp,
+                smallTileMinWidth = 120.dp
+            )
         }
-        LibraryBody(
-            viewModel = viewModel,
-            isLoggedIn = isLoggedIn,
-            onLoginClick = onLoginClick,
-            onItemClick = onItemClick,
-            viewMode = viewMode,
-            onViewModeChange = onViewModeChange,
-            onFilterToggle = onFilterToggle,
-            onSortOrderChange = onSortOrderChange,
-            extras = extras,
-            wideSearch = true,
-            edgePadding = 24.dp,
-            cardMinWidth = 190.dp,
-            smallTileMinWidth = 120.dp
-        )
     }
 }
 
@@ -273,26 +316,85 @@ private fun LibraryBody(
     onFilterToggle: (LibraryFilter) -> Unit,
     onSortOrderChange: (LibrarySortOrder) -> Unit,
     extras: LibraryExtrasEntry,
+    localViewModel: LocalLibraryDesktopViewModel?,
+    onCollapseExpanded: () -> Unit = {},
     wideSearch: Boolean,
     edgePadding: Dp,
     cardMinWidth: Dp,
     smallTileMinWidth: Dp
 ) {
-    // 未登录时仍可使用本地歌单
-    if (!isLoggedIn) {
+    val navigator = LocalDesktopNavigator.current
+    val isLocalMode = localViewModel != null
+    val hasCloudAccount = isLoggedIn || navigator.hasCloudAccount
+    // 在线模式下未登录任一云端账号时，提示登录并仅列表展示本地歌单
+    if (!isLocalMode && !hasCloudAccount) {
         LoginPrompt(onLoginClick)
-        LibraryItems(viewModel, extras, false, onItemClick, edgePadding, cardMinWidth, smallTileMinWidth, LibraryViewMode.LIST)
+        LibraryItems(
+            viewModel = viewModel,
+            extras = extras,
+            isLoggedIn = isLoggedIn,
+            hasCloudAccount = hasCloudAccount,
+            localViewModel = null,
+            onCollapseExpanded = onCollapseExpanded,
+            onItemClick = onItemClick,
+            edgePadding = edgePadding,
+            cardMinWidth = cardMinWidth,
+            smallTileMinWidth = smallTileMinWidth,
+            viewMode = LibraryViewMode.LIST
+        )
         return
     }
+
+    val onlineFilter by viewModel.selectedFilter.collectAsState()
+    val onlineQuery by viewModel.searchQuery.collectAsState()
+    val onlineSort by viewModel.sortOrder.collectAsState()
+
+    val filterChips: List<LibraryFilterChipItem>
+    val query: String
+    val onQueryChange: (String) -> Unit
+    val currentSortLabel: String
+    val sortOptions: List<Pair<String, Boolean>>
+    val onSelectSortIndex: (Int) -> Unit
+
+    if (localViewModel != null) {
+        val localFilter by localViewModel.sidebarFilter.collectAsState()
+        val localQuery by localViewModel.sidebarQuery.collectAsState()
+        val localSort by localViewModel.sidebarSortOrder.collectAsState()
+        filterChips = LocalLibraryFilter.entries.map { f ->
+            LibraryFilterChipItem(f.label, localFilter == f) { localViewModel.toggleSidebarFilter(f) }
+        }
+        query = localQuery
+        onQueryChange = localViewModel::updateSidebarQuery
+        currentSortLabel = localSort.label
+        sortOptions = LocalLibrarySortOrder.entries.map { it.label to (it == localSort) }
+        onSelectSortIndex = { idx -> LocalLibrarySortOrder.entries.getOrNull(idx)?.let(localViewModel::setSidebarSortOrder) }
+    } else {
+        filterChips = buildList {
+            LibraryFilters.forEach { (filter, label) ->
+                add(LibraryFilterChipItem(label, extras.selected == null && onlineFilter == filter) { onFilterToggle(filter) })
+            }
+            add(LibraryFilterChipItem(LOCAL_FILTER_LABEL, extras.selected == LibraryExtraFilter.LOCAL) {
+                extras.onToggle(LibraryExtraFilter.LOCAL)
+            })
+            add(LibraryFilterChipItem(CLOUD_FILTER_LABEL, extras.selected == LibraryExtraFilter.CLOUD) {
+                extras.onToggle(LibraryExtraFilter.CLOUD)
+            })
+        }
+        query = onlineQuery
+        onQueryChange = viewModel::updateSearchQuery
+        currentSortLabel = sortLabel(onlineSort)
+        sortOptions = LibrarySortOrder.entries.map { sortLabel(it) to (it == onlineSort) }
+        onSelectSortIndex = { idx -> LibrarySortOrder.entries.getOrNull(idx)?.let(onSortOrderChange) }
+    }
+
     if (wideSearch) {
         // 宽版：筛选标签、搜索框、排序与视图切换同一行
         Row(
             Modifier.fillMaxWidth().padding(start = edgePadding, end = edgePadding, top = 12.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            LibraryFilterChips(viewModel, extras, onFilterToggle)
+            LibraryFilterChips(filterChips)
             Spacer(Modifier.weight(1f))
-            val query by viewModel.searchQuery.collectAsState()
             Box(
                 Modifier.width(260.dp).height(SearchHeight).clip(RoundedCornerShape(16.dp)).background(DesktopColors.Surface)
             ) {
@@ -300,30 +402,53 @@ private fun LibraryBody(
                     query = query,
                     startPadding = 10.dp,
                     showClear = query.isNotEmpty(),
-                    onQueryChange = viewModel::updateSearchQuery,
-                    onClear = { viewModel.updateSearchQuery("") }
+                    onQueryChange = onQueryChange,
+                    onClear = { onQueryChange("") }
                 )
             }
             Spacer(Modifier.width(12.dp))
-            LibrarySortViewMenu(viewModel, viewMode, onViewModeChange, onSortOrderChange, showSortLabel = true)
+            LibrarySortViewMenu(currentSortLabel, sortOptions, onSelectSortIndex, viewMode, onViewModeChange, showSortLabel = true)
         }
     } else {
-        Box(Modifier.padding(start = edgePadding, end = edgePadding, top = 12.dp)) { LibraryFilterChips(viewModel, extras, onFilterToggle) }
-        LibraryCompactToolbar(viewModel, edgePadding, viewMode, onViewModeChange, onSortOrderChange)
+        Box(Modifier.padding(start = edgePadding, end = edgePadding, top = 12.dp)) { LibraryFilterChips(filterChips) }
+        LibraryCompactToolbar(
+            query = query,
+            onQueryChange = onQueryChange,
+            currentSortLabel = currentSortLabel,
+            sortOptions = sortOptions,
+            onSelectSortIndex = onSelectSortIndex,
+            edgePadding = edgePadding,
+            viewMode = viewMode,
+            onViewModeChange = onViewModeChange
+        )
     }
-    LibraryItems(viewModel, extras, true, onItemClick, edgePadding, cardMinWidth, smallTileMinWidth, viewMode)
+    LibraryItems(
+        viewModel = viewModel,
+        extras = extras,
+        isLoggedIn = isLoggedIn,
+        hasCloudAccount = hasCloudAccount,
+        localViewModel = localViewModel,
+        onCollapseExpanded = onCollapseExpanded,
+        onItemClick = onItemClick,
+        edgePadding = edgePadding,
+        cardMinWidth = cardMinWidth,
+        smallTileMinWidth = smallTileMinWidth,
+        viewMode = viewMode
+    )
 }
 
 // 窄版工具行：搜索图标点击后展开成输入框（排序标签让位），清空或失焦且无内容时收回
 @Composable
 private fun LibraryCompactToolbar(
-    viewModel: LibraryViewModel,
+    query: String,
+    onQueryChange: (String) -> Unit,
+    currentSortLabel: String,
+    sortOptions: List<Pair<String, Boolean>>,
+    onSelectSortIndex: (Int) -> Unit,
     edgePadding: Dp,
     viewMode: LibraryViewMode,
-    onViewModeChange: (LibraryViewMode) -> Unit,
-    onSortOrderChange: (LibrarySortOrder) -> Unit
+    onViewModeChange: (LibraryViewMode) -> Unit
 ) {
-    val query by viewModel.searchQuery.collectAsState()
     var searching by remember { mutableStateOf(query.isNotBlank()) }
     var focusedOnce by remember { mutableStateOf(false) }
     val focusRequester = remember { FocusRequester() }
@@ -355,9 +480,9 @@ private fun LibraryCompactToolbar(
                         query = query,
                         startPadding = 7.dp,
                         showClear = true,
-                        onQueryChange = viewModel::updateSearchQuery,
+                        onQueryChange = onQueryChange,
                         onClear = {
-                            viewModel.updateSearchQuery("")
+                            onQueryChange("")
                             searching = false
                         },
                         focusRequester = focusRequester,
@@ -372,7 +497,7 @@ private fun LibraryCompactToolbar(
                 }
             }
             Spacer(Modifier.weight(1f))
-            LibrarySortViewMenu(viewModel, viewMode, onViewModeChange, onSortOrderChange, showSortLabel = !searching)
+            LibrarySortViewMenu(currentSortLabel, sortOptions, onSelectSortIndex, viewMode, onViewModeChange, showSortLabel = !searching)
         }
     }
 }
@@ -430,8 +555,7 @@ internal fun LibrarySearchInput(
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-private fun LibraryFilterChips(viewModel: LibraryViewModel, extras: LibraryExtrasEntry, onToggle: (LibraryFilter) -> Unit) {
-    val selectedFilter by viewModel.selectedFilter.collectAsState()
+private fun LibraryFilterChips(chips: List<LibraryFilterChipItem>) {
     val scrollState = rememberScrollState()
     val wheelStepPx = with(LocalDensity.current) { CHIP_WHEEL_STEP.toPx() }
     // 窄栏放不下全部胶囊时可横向滚动，竖向滚轮也换算成横向
@@ -447,14 +571,8 @@ private fun LibraryFilterChips(viewModel: LibraryViewModel, extras: LibraryExtra
             .horizontalScroll(scrollState),
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        LibraryFilters.forEach { (filter, label) ->
-            LibraryFilterChip(label, selected = extras.selected == null && selectedFilter == filter) { onToggle(filter) }
-        }
-        LibraryFilterChip(LOCAL_FILTER_LABEL, selected = extras.selected == LibraryExtraFilter.LOCAL) {
-            extras.onToggle(LibraryExtraFilter.LOCAL)
-        }
-        LibraryFilterChip(CLOUD_FILTER_LABEL, selected = extras.selected == LibraryExtraFilter.CLOUD) {
-            extras.onToggle(LibraryExtraFilter.CLOUD)
+        chips.forEach { chip ->
+            LibraryFilterChip(chip.label, selected = chip.selected, onClick = chip.onClick)
         }
     }
 }
@@ -483,22 +601,37 @@ private fun LibraryItems(
     viewModel: LibraryViewModel,
     extras: LibraryExtrasEntry,
     isLoggedIn: Boolean,
+    hasCloudAccount: Boolean,
+    localViewModel: LocalLibraryDesktopViewModel?,
+    onCollapseExpanded: () -> Unit,
     onItemClick: (LibraryItem) -> Unit,
     edgePadding: Dp,
     cardMinWidth: Dp,
     smallTileMinWidth: Dp,
     viewMode: LibraryViewMode
 ) {
+    val navigator = LocalDesktopNavigator.current
+    val isLocalMode = localViewModel != null
     val uiState by viewModel.uiState.collectAsState()
-    val query by viewModel.searchQuery.collectAsState()
-    val displayItems = rememberLibraryDisplayItems(viewModel, extras, isLoggedIn)
-    val handlers = rememberLibraryItemHandlers(viewModel, extras)
-    val openItem: (LibraryItem) -> Unit = { item -> extras.open(item, onItemClick) }
+    val query by if (localViewModel != null) localViewModel.sidebarQuery.collectAsState() else viewModel.searchQuery.collectAsState()
+    val displayItems = if (localViewModel != null) {
+        rememberLocalLibraryDisplayItems(localViewModel, extras)
+    } else {
+        rememberLibraryDisplayItems(viewModel, extras, isLoggedIn, hasCloudAccount)
+    }
+    val handlers = rememberLibraryItemHandlers(viewModel, extras, localViewModel)
+    val openItem: (LibraryItem) -> Unit = { item ->
+        if (localViewModel != null) {
+            openLocalModeItem(item, localViewModel, navigator, onCollapseExpanded)
+        } else {
+            extras.open(item, onItemClick)
+        }
+    }
 
     Box(Modifier.fillMaxSize()) {
         val state = uiState
         when {
-            displayItems == null && state is LibraryUiState.Error -> CenteredBox {
+            !isLocalMode && displayItems == null && state is LibraryUiState.Error -> CenteredBox {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(state.message, color = DesktopColors.TextGray, fontSize = 13.sp)
                     TextButton(onClick = { viewModel.loadLibraryData() }) {
@@ -507,7 +640,7 @@ private fun LibraryItems(
                 }
             }
             displayItems == null -> CenteredBox { CircularProgressIndicator(color = DesktopColors.Accent) }
-            extras.selected == LibraryExtraFilter.CLOUD && !isLoggedIn -> CenteredBox {
+            !isLocalMode && extras.selected == LibraryExtraFilter.CLOUD && !isLoggedIn -> CenteredBox {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("登录后即可查看云盘", color = DesktopColors.TextGray, fontSize = 13.sp)
                     TextButton(onClick = LocalDesktopNavigator.current.openLogin) {
@@ -548,6 +681,7 @@ private fun LibraryItems(
 @Immutable
 internal class LibraryItemHandlers(
     val extras: LibraryExtrasEntry,
+    val localViewModel: LocalLibraryDesktopViewModel? = null,
     val onEdit: (LibraryItem) -> Unit,
     val onDelete: (LibraryItem) -> Unit,
     val onRenameLocal: (LibraryItem) -> Unit,
@@ -555,7 +689,11 @@ internal class LibraryItemHandlers(
 )
 
 @Composable
-internal fun rememberLibraryItemHandlers(viewModel: LibraryViewModel, extras: LibraryExtrasEntry): LibraryItemHandlers {
+internal fun rememberLibraryItemHandlers(
+    viewModel: LibraryViewModel,
+    extras: LibraryExtrasEntry,
+    localViewModel: LocalLibraryDesktopViewModel? = null
+): LibraryItemHandlers {
     var editingItem by remember { mutableStateOf<LibraryItem?>(null) }
     var deletingItem by remember { mutableStateOf<LibraryItem?>(null) }
     var renamingLocal by remember { mutableStateOf<LibraryItem?>(null) }
@@ -563,8 +701,8 @@ internal fun rememberLibraryItemHandlers(viewModel: LibraryViewModel, extras: Li
     var isSavingEdit by remember { mutableStateOf(false) }
 
     editingItem?.let { item ->
-        val id = item.id.toLongOrNull()
-        if (id != null) {
+        val entityId = item.entityId.ifBlank { item.id }
+        if (entityId != KUGOU_RECENT_PLAYLIST_ID && (entityId.toLongOrNull() != null || entityId.contains(':'))) {
             EditPlaylistDialog(
                 initialName = item.title,
                 initialDescription = "",
@@ -573,7 +711,7 @@ internal fun rememberLibraryItemHandlers(viewModel: LibraryViewModel, extras: Li
                 onDismiss = { editingItem = null },
                 onConfirm = { name, desc, coverBytes ->
                     isSavingEdit = true
-                    viewModel.updatePlaylistInfo(id, item.title, name, null, desc, coverBytes) { success ->
+                    viewModel.updatePlaylistInfoByEntity(entityId, item.title, name, null, desc, coverBytes) { success ->
                         isSavingEdit = false
                         if (success) editingItem = null
                     }
@@ -583,28 +721,25 @@ internal fun rememberLibraryItemHandlers(viewModel: LibraryViewModel, extras: Li
     }
 
     deletingItem?.let { item ->
-        val id = item.id.toLongOrNull()
-        if (id != null) {
-            AlertDialog(
-                onDismissRequest = { deletingItem = null },
-                title = { Text("删除歌单", color = DesktopColors.TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold) },
-                text = { Text("确定要删除歌单「${item.title}」吗？", color = DesktopColors.TextGray, fontSize = 13.sp) },
-                confirmButton = {
-                    TextButton(onClick = {
-                        viewModel.deletePlaylist(id)
-                        deletingItem = null
-                    }) {
-                        Text("删除", color = DangerColor)
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = { deletingItem = null }) {
-                        Text("取消", color = DesktopColors.TextGray)
-                    }
-                },
-                shape = RoundedCornerShape(8.dp),
-                containerColor = DesktopColors.PopupSurface
-            )
+        val entityId = item.entityId.ifBlank { item.id }
+        if (entityId != KUGOU_RECENT_PLAYLIST_ID) {
+            DesktopDialog(
+                title = "删除歌单",
+                onDismiss = { deletingItem = null },
+                actions = {
+                    DialogButton("取消", { deletingItem = null })
+                    DialogButton(
+                        "删除",
+                        {
+                            viewModel.deleteLibraryPlaylist(item)
+                            deletingItem = null
+                        },
+                        danger = true
+                    )
+                }
+            ) {
+                Text("确定要删除歌单「${item.title}」吗？", color = DesktopColors.TextGray, fontSize = 13.sp)
+            }
         }
     }
 
@@ -628,21 +763,16 @@ internal fun rememberLibraryItemHandlers(viewModel: LibraryViewModel, extras: Li
         }
     }
 
-    return remember(viewModel, extras) {
+    return remember(viewModel, extras, localViewModel) {
         LibraryItemHandlers(
             extras = extras,
+            localViewModel = localViewModel,
             onEdit = { editingItem = it },
             onDelete = { item ->
                 if (item.isOwnedByMe && item.type == LibraryItemType.PLAYLIST) {
                     deletingItem = item
                 } else {
-                    item.id.toLongOrNull()?.let { id ->
-                        when (item.type) {
-                            LibraryItemType.PLAYLIST -> viewModel.unsubscribePlaylist(id)
-                            LibraryItemType.ALBUM -> viewModel.unsubscribeAlbum(id)
-                            LibraryItemType.ARTIST -> viewModel.unsubscribeArtist(id)
-                        }
-                    }
+                    viewModel.unsubscribeLibraryItem(item)
                 }
             },
             onRenameLocal = { renamingLocal = it },
@@ -760,6 +890,8 @@ private fun LibraryItemMenu(
     onDismiss: () -> Unit
 ) {
     val navigator = LocalDesktopNavigator.current
+    val isKugouRecent = item.entityId == KUGOU_RECENT_PLAYLIST_ID || item.id == KUGOU_RECENT_PLAYLIST_ID
+    val isNetease = item.platform == MusicPlatform.NETEASE
     DesktopMenu(expanded = expanded, onDismiss = onDismiss, offset = offset) {
         MenuItem("播放", icon = MelodiaIcons.Play, onClick = {
             onDismiss()
@@ -769,13 +901,13 @@ private fun LibraryItemMenu(
             onDismiss()
             viewModel.addLibraryItemToPlayNext(item)
         })
-        if (item.type != LibraryItemType.ARTIST) {
+        if (item.type != LibraryItemType.ARTIST && isNetease && !isKugouRecent) {
             MenuItem("下载", icon = MelodiaIcons.Download, onClick = {
                 onDismiss()
                 viewModel.downloadLibraryItem(item, navigator.downloadLevel)
             })
         }
-        if (item.isOwnedByMe && !item.isLikedSongs && item.type == LibraryItemType.PLAYLIST) {
+        if (item.isOwnedByMe && !item.isLikedSongs && !isKugouRecent && item.type == LibraryItemType.PLAYLIST) {
             MenuItem("编辑歌单信息", icon = MelodiaIcons.Edit, onClick = {
                 onDismiss()
                 onEdit()
@@ -789,20 +921,22 @@ private fun LibraryItemMenu(
                 viewModel.togglePin(item.id)
             }
         )
-        MenuItem(
-            when (item.type) {
-                LibraryItemType.PLAYLIST -> "复制歌单链接"
-                LibraryItemType.ALBUM -> "复制专辑链接"
-                LibraryItemType.ARTIST -> "复制歌手链接"
-            },
-            icon = MelodiaIcons.Link,
-            onClick = {
-                onDismiss()
-                val ok = copyLibraryItemLink(item)
-                navigator.showMessage(if (ok) "已复制链接" else "复制失败")
-            }
-        )
-        if (!item.isLikedSongs) {
+        if (isNetease && item.id.toLongOrNull() != null) {
+            MenuItem(
+                when (item.type) {
+                    LibraryItemType.PLAYLIST -> "复制歌单链接"
+                    LibraryItemType.ALBUM -> "复制专辑链接"
+                    LibraryItemType.ARTIST -> "复制歌手链接"
+                },
+                icon = MelodiaIcons.Link,
+                onClick = {
+                    onDismiss()
+                    val ok = copyLibraryItemLink(item)
+                    navigator.showMessage(if (ok) "已复制链接" else "复制失败")
+                }
+            )
+        }
+        if (!item.isLikedSongs && !isKugouRecent && (isNetease || item.type != LibraryItemType.ALBUM)) {
             MenuDivider()
             val isOwned = item.isOwnedByMe && item.type == LibraryItemType.PLAYLIST
             MenuItem(
@@ -862,6 +996,15 @@ internal fun LibraryContextMenuBox(
                     extras = handlers.extras,
                     onRename = { handlers.onRenameLocal(item) },
                     onRemove = { handlers.onRemoveLocal(item) },
+                    onDismiss = { contextMenuOffset = null },
+                    isPureLocalMode = LocalPureLocalMode.current
+                )
+            } else if (item.isLocalCollection && handlers.localViewModel != null) {
+                LocalCollectionItemMenu(
+                    expanded = true,
+                    offset = contextMenuOffset ?: DpOffset.Zero,
+                    item = item,
+                    localVm = handlers.localViewModel,
                     onDismiss = { contextMenuOffset = null }
                 )
             } else {
@@ -886,7 +1029,13 @@ private fun LibraryRow(item: LibraryItem, onClick: () -> Unit) {
             .clickable(onClick = onClick).padding(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Cover(item.coverUrl, 48.dp, modifier = Modifier.libraryCoverElement(item.id), shape = coverShape(item))
+        Cover(
+            item.coverUrl,
+            48.dp,
+            modifier = Modifier.libraryCoverElement(item.id),
+            shape = coverShape(item),
+            overlayLikedHeart = item.overlayLikedHeart
+        )
         Column(Modifier.padding(start = 12.dp)) {
             Text(
                 item.title,
@@ -903,6 +1052,11 @@ private fun LibraryRow(item: LibraryItem, onClick: () -> Unit) {
 // 紧凑列表：单行标题 + 类型，无封面
 @Composable
 private fun LibraryCompactRow(item: LibraryItem, onClick: () -> Unit) {
+    val isPureLocal = LocalPureLocalMode.current
+    val showKugouBadge = !isPureLocal && !item.isLocal && !item.isCloud &&
+        item.platform == MusicPlatform.KUGOU &&
+        item.platform != LocalCurrentAccountPlatform.current &&
+        LocalDesktopNavigator.current.isKugouEnabled
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 8.dp).height(36.dp).clip(RoundedCornerShape(6.dp))
             .clickable(onClick = onClick).padding(horizontal = 8.dp),
@@ -920,13 +1074,27 @@ private fun LibraryCompactRow(item: LibraryItem, onClick: () -> Unit) {
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f, fill = false)
         )
-        if (item.isLocal) {
+        if (isPureLocal) {
+            Text(" · ${localItemCompactLabel(item)}", color = DesktopColors.TextGray, fontSize = 13.sp, maxLines = 1, softWrap = false)
+        } else if (item.isLocal) {
             Spacer(Modifier.width(LocalBadgeSpacing))
             LocalPlaylistBadge()
         } else {
+            if (showKugouBadge) {
+                Spacer(Modifier.width(LocalBadgeSpacing))
+                KugouItemBadge()
+            }
             Text(" · ${typeLabel(item.type)}", color = DesktopColors.TextGray, fontSize = 13.sp, maxLines = 1, softWrap = false)
         }
     }
+}
+
+private fun localItemCompactLabel(item: LibraryItem): String = when {
+    item.localAlbumKey() != null -> "专辑"
+    item.localArtistName() != null -> "歌手"
+    item.localFolderPath() != null -> "文件夹"
+    item.localPlaylistId()?.let { it < 0L } == true -> item.subtitle
+    else -> "歌单"
 }
 
 private fun typeLabel(type: LibraryItemType): String = when (type) {
@@ -944,7 +1112,8 @@ private fun LibraryCoverTile(item: LibraryItem, onClick: () -> Unit) {
             BoxWithConstraints(Modifier.fillMaxWidth()) {
                 Cover(
                     item.coverUrl, maxWidth, modifier = Modifier.libraryCoverElement(item.id), shape = shape,
-                    requestSize = GridCoverRequestSize
+                    requestSize = GridCoverRequestSize,
+                    overlayLikedHeart = item.overlayLikedHeart
                 )
             }
         }
@@ -957,7 +1126,8 @@ private fun LibraryCard(item: LibraryItem, onClick: () -> Unit) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             Cover(
                 item.coverUrl, maxWidth, modifier = Modifier.libraryCoverElement(item.id), shape = coverShape(item),
-                requestSize = GridCoverRequestSize
+                requestSize = GridCoverRequestSize,
+                overlayLikedHeart = item.overlayLikedHeart
             )
         }
         Text(
@@ -1000,14 +1170,24 @@ internal fun LibraryItemTooltipCard(item: LibraryItem) {
 // 置顶项在副标题前显示置顶标记
 @Composable
 internal fun LibrarySubtitle(item: LibraryItem, lineHeight: TextUnit = TextUnit.Unspecified) {
+    val isPureLocal = LocalPureLocalMode.current
+    val showKugouBadge = !isPureLocal && !item.isLocal && !item.isCloud &&
+        item.platform == MusicPlatform.KUGOU &&
+        item.platform != LocalCurrentAccountPlatform.current &&
+        LocalDesktopNavigator.current.isKugouEnabled
     Row(verticalAlignment = Alignment.CenterVertically) {
         if (item.isPinned) {
             Icon(MelodiaIcons.PushPin, "已置顶", tint = DesktopColors.Accent, modifier = Modifier.size(13.dp))
             Spacer(Modifier.width(4.dp))
         }
-        if (item.isLocal) {
-            LocalPlaylistBadge()
-            Spacer(Modifier.width(LocalBadgeSpacing))
+        if (!isPureLocal) {
+            if (item.isLocal) {
+                LocalPlaylistBadge()
+                Spacer(Modifier.width(LocalBadgeSpacing))
+            } else if (showKugouBadge) {
+                KugouItemBadge()
+                Spacer(Modifier.width(LocalBadgeSpacing))
+            }
         }
         Text(
             item.subtitle,

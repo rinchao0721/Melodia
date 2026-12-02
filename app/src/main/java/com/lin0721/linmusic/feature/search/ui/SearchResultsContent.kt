@@ -8,8 +8,10 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -26,6 +28,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -80,6 +84,7 @@ internal fun SearchResultsContent(
     onSelectPlatform: (MusicPlatform) -> Unit,
     onSelectType: (SearchType) -> Unit,
     onSongClick: (Track) -> Unit,
+    onSongArtistClick: (Track) -> Unit = {},
     onAlbumClick: (Long) -> Unit,
     onArtistClick: (Long) -> Unit,
     onPlaylistClick: (Long) -> Unit,
@@ -94,10 +99,23 @@ internal fun SearchResultsContent(
     onLikeClick: (Long) -> Unit,
     onQuickLike: (Long) -> Unit,
     showLikedBadge: Boolean,
-    onOpenMoreOptions: (Track) -> Unit
+    onOpenMoreOptions: (Track) -> Unit,
+    isKugouEnabled: Boolean = false,
+    kugouSelectedType: KugouSearchType = KugouSearchType.SONG,
+    kugouResultsByType: Map<KugouSearchType, StateFlow<SearchResultsUiState>> = emptyMap(),
+    kugouListStates: Map<KugouSearchType, LazyListState> = emptyMap(),
+    onSelectKugouType: (KugouSearchType) -> Unit = {},
+    onLoadMoreKugou: () -> Unit = {},
+    onPlaylistEntityClick: (entityId: String, isAlbum: Boolean) -> Unit = { _, _ -> },
+    onArtistEntityClick: (entityId: String) -> Unit = {}
 ) {
     val motion = LocalUiMotion.current
-    val types = SearchType.entries
+    // 「歌词」放在「单曲」后面，仅网易云平台使用
+    val types = remember {
+        listOf(SearchType.SONG, SearchType.LYRIC) +
+            SearchType.entries.filter { it != SearchType.SONG && it != SearchType.LYRIC }
+    }
+    val kugouTypes = KugouSearchType.entries
     Column(modifier = Modifier.fillMaxSize()) {
         if (searchPlatforms.size > 1) {
             PlatformTabRow(
@@ -105,7 +123,8 @@ internal fun SearchResultsContent(
                 selected = selectedPlatform,
                 externalResults = externalResults,
                 onSelect = onSelectPlatform,
-                modifier = Modifier.padding(bottom = MelodiaSpacing.xs)
+                modifier = Modifier.padding(bottom = MelodiaSpacing.xs),
+                kugouResults = kugouResultsByType[kugouSelectedType]?.takeIf { isKugouEnabled }
             )
         }
         AnimatedContent(
@@ -116,59 +135,110 @@ internal fun SearchResultsContent(
             },
             label = "search_platform_switch"
         ) { platform ->
-            if (platform == MusicPlatform.NETEASE) {
-                Column(modifier = Modifier.fillMaxSize()) {
-                    FilterChipsRow(
-                        items = remember { types.map { it.label } },
-                        selectedIndex = types.indexOf(selectedType),
-                        onSelected = { index -> types.getOrNull(index)?.let(onSelectType) },
-                        modifier = Modifier.padding(bottom = MelodiaSpacing.xs)
-                    )
-                    AnimatedContent(
-                        targetState = selectedType,
-                        transitionSpec = {
-                            fadeIn(motion.tween(TAB_ENTER_DURATION, easing = FastOutSlowInEasing))
-                                .togetherWith(fadeOut(motion.tween(TAB_EXIT_DURATION)))
-                        },
-                        label = "search_type_tab_switch"
-                    ) { type ->
-                        val resultsState by resultsByType.getValue(type).collectAsStateWithLifecycle()
-                        SearchResultsList(
-                            state = resultsState,
-                            type = type,
-                            listState = listStates.getValue(type),
-                            currentTrackId = currentTrackId,
-                            isPlaying = isPlaying,
-                            likedSongIds = likedSongIds,
-                            isLoggedIn = isLoggedIn,
-                            onSongClick = onSongClick,
-                            onAlbumClick = onAlbumClick,
-                            onArtistClick = onArtistClick,
-                            onPlaylistClick = onPlaylistClick,
-                            onRadioClick = onRadioClick,
-                            onProgramClick = onProgramClick,
-                            onLoadMore = onLoadMore,
-                            onRetry = onRetry,
-                            onLikeClick = onLikeClick,
-                            onQuickLike = onQuickLike,
-                            showLikedBadge = showLikedBadge,
-                            onOpenMoreOptions = onOpenMoreOptions
+            when {
+                platform == MusicPlatform.NETEASE -> {
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        FilterChipsRow(
+                            items = remember { types.map { it.label } },
+                            selectedIndex = types.indexOf(selectedType),
+                            onSelected = { index -> types.getOrNull(index)?.let(onSelectType) },
+                            modifier = Modifier.padding(bottom = MelodiaSpacing.xs)
                         )
+                        AnimatedContent(
+                            targetState = selectedType,
+                            transitionSpec = {
+                                fadeIn(motion.tween(TAB_ENTER_DURATION, easing = FastOutSlowInEasing))
+                                    .togetherWith(fadeOut(motion.tween(TAB_EXIT_DURATION)))
+                            },
+                            label = "search_type_tab_switch"
+                        ) { type ->
+                            val resultsState by resultsByType.getValue(type).collectAsStateWithLifecycle()
+                            SearchResultsList(
+                                state = resultsState,
+                                typeLabel = type.label,
+                                listState = listStates.getValue(type),
+                                currentTrackId = currentTrackId,
+                                isPlaying = isPlaying,
+                                likedSongIds = likedSongIds,
+                                isLoggedIn = isLoggedIn,
+                                onSongClick = onSongClick,
+                                onSongArtistClick = onSongArtistClick,
+                                onAlbumClick = onAlbumClick,
+                                onArtistClick = onArtistClick,
+                                onPlaylistClick = onPlaylistClick,
+                                onRadioClick = onRadioClick,
+                                onProgramClick = onProgramClick,
+                                onLoadMore = onLoadMore,
+                                onRetry = onRetry,
+                                onLikeClick = onLikeClick,
+                                onQuickLike = onQuickLike,
+                                showLikedBadge = showLikedBadge,
+                                onOpenMoreOptions = onOpenMoreOptions,
+                                onPlaylistEntityClick = onPlaylistEntityClick,
+                                onArtistEntityClick = onArtistEntityClick
+                            )
+                        }
                     }
                 }
-            } else {
-                val resultsStateFlow = externalResults[platform]
-                val resultsState = resultsStateFlow?.collectAsStateWithLifecycle()?.value ?: ExternalSearchUiState.Idle
-                ExternalSearchResultsList(
-                    state = resultsState,
-                    platform = platform,
-                    currentTrackId = currentTrackId,
-                    isPlaying = isPlaying,
-                    onSongClick = onExternalSongClick,
-                    onOpenOptions = onOpenExternalOptions,
-                    onLoadMore = { onLoadMoreExternal(platform) },
-                    onRetry = { onRetryExternal(platform) }
-                )
+                platform == MusicPlatform.KUGOU && isKugouEnabled && kugouResultsByType.isNotEmpty() -> {
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        FilterChipsRow(
+                            items = remember { kugouTypes.map { it.label } },
+                            selectedIndex = kugouTypes.indexOf(kugouSelectedType),
+                            onSelected = { index -> kugouTypes.getOrNull(index)?.let(onSelectKugouType) },
+                            modifier = Modifier.padding(bottom = MelodiaSpacing.xs)
+                        )
+                        AnimatedContent(
+                            targetState = kugouSelectedType,
+                            transitionSpec = {
+                                fadeIn(motion.tween(TAB_ENTER_DURATION, easing = FastOutSlowInEasing))
+                                    .togetherWith(fadeOut(motion.tween(TAB_EXIT_DURATION)))
+                            },
+                            label = "search_kugou_type_tab_switch"
+                        ) { kType ->
+                            val resultsState by kugouResultsByType.getValue(kType).collectAsStateWithLifecycle()
+                            val listState = kugouListStates[kType] ?: remember(kType) { LazyListState() }
+                            SearchResultsList(
+                                state = resultsState,
+                                typeLabel = kType.label,
+                                listState = listState,
+                                currentTrackId = currentTrackId,
+                                isPlaying = isPlaying,
+                                likedSongIds = likedSongIds,
+                                isLoggedIn = isLoggedIn,
+                                onSongClick = onSongClick,
+                                onSongArtistClick = onSongArtistClick,
+                                onAlbumClick = onAlbumClick,
+                                onArtistClick = onArtistClick,
+                                onPlaylistClick = onPlaylistClick,
+                                onRadioClick = onRadioClick,
+                                onProgramClick = onProgramClick,
+                                onLoadMore = onLoadMoreKugou,
+                                onRetry = onRetry,
+                                onLikeClick = onLikeClick,
+                                onQuickLike = onQuickLike,
+                                showLikedBadge = showLikedBadge,
+                                onOpenMoreOptions = onOpenMoreOptions,
+                                onPlaylistEntityClick = onPlaylistEntityClick,
+                                onArtistEntityClick = onArtistEntityClick
+                            )
+                        }
+                    }
+                }
+                else -> {
+                    val resultsStateFlow = externalResults[platform]
+                    val resultsState = resultsStateFlow?.collectAsStateWithLifecycle()?.value ?: ExternalSearchUiState.Idle
+                    ExternalSearchResultsList(
+                        state = resultsState,
+                        platform = platform,
+                        currentTrackId = currentTrackId,
+                        isPlaying = isPlaying,
+                        onSongClick = onExternalSongClick,
+                        onOpenOptions = onOpenExternalOptions,
+                        onLoadMore = { onLoadMoreExternal(platform) },
+                        onRetry = { onRetryExternal(platform) }
+                    )
+                }
             }
         }
     }
@@ -283,13 +353,14 @@ private fun ExternalSearchResultsList(
 @Composable
 private fun SearchResultsList(
     state: SearchResultsUiState,
-    type: SearchType,
+    typeLabel: String,
     listState: LazyListState,
     currentTrackId: String?,
     isPlaying: Boolean,
     likedSongIds: Set<Long>,
     isLoggedIn: Boolean,
     onSongClick: (Track) -> Unit,
+    onSongArtistClick: (Track) -> Unit = {},
     onAlbumClick: (Long) -> Unit,
     onArtistClick: (Long) -> Unit,
     onPlaylistClick: (Long) -> Unit,
@@ -300,7 +371,9 @@ private fun SearchResultsList(
     onLikeClick: (Long) -> Unit,
     onQuickLike: (Long) -> Unit,
     showLikedBadge: Boolean,
-    onOpenMoreOptions: (Track) -> Unit
+    onOpenMoreOptions: (Track) -> Unit,
+    onPlaylistEntityClick: (String, Boolean) -> Unit = { _, _ -> },
+    onArtistEntityClick: (String) -> Unit = {}
 ) {
     when (state) {
         SearchResultsUiState.Idle, SearchResultsUiState.Loading -> {
@@ -312,7 +385,7 @@ private fun SearchResultsList(
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 EmptyState(
                     icon = MelodiaIcons.SearchOff,
-                    title = "没有找到相关${type.label}"
+                    title = "没有找到相关$typeLabel"
                 )
             }
         }
@@ -338,7 +411,7 @@ private fun SearchResultsList(
             ) {
                 item(key = "header") {
                     Text(
-                        "找到 ${state.totalCount} 个${type.label}",
+                        "找到 ${state.totalCount} 个$typeLabel",
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         fontSize = 12.sp,
                         modifier = Modifier.padding(horizontal = MelodiaSpacing.md, vertical = MelodiaSpacing.sm)
@@ -349,43 +422,23 @@ private fun SearchResultsList(
                     when (item) {
                         is SearchResultItem.SongItem -> {
                             val track = item.track
-                            val isActive = currentTrackId == track.id.toString()
                             SongRow(
-                                data = SongRowData(
-                                    id = track.id,
-                                    title = track.name,
-                                    artist = track.ar.joinToString(" / ") { it.name },
-                                    coverUrl = track.al.picUrl,
-                                    isVip = track.fee == 1,
-                                    qualitySongId = track.id,
-                                    maxBrLevel = track.privilege?.maxBrLevel
-                                ),
-                                isActive = isActive,
+                                data = track.toSearchSongRowData(),
+                                isActive = currentTrackId == track.id.toString(),
                                 isPlaying = isPlaying,
                                 copyable = true,
                                 onClick = { onSongClick(track) },
+                                onArtistClick = { onSongArtistClick(track) },
                                 trailingSlot = {
-                                    if (isLoggedIn && showLikedBadge) {
-                                        val isLiked = track.id in likedSongIds
-                                        CollectToggleButton(
-                                            collected = isLiked,
-                                            onClick = {
-                                                if (isLiked) onLikeClick(track.id) else onQuickLike(track.id)
-                                            },
-                                            modifier = Modifier.size(32.dp)
-                                        )
-                                    }
-                                    MelodiaIconButton(
-                                        onClick = { onOpenMoreOptions(track) },
-                                        modifier = Modifier.size(32.dp).padding(end = MelodiaSpacing.xs)
-                                    ) {
-                                        Icon(
-                                            imageVector = MelodiaIcons.MoreVert,
-                                            contentDescription = "更多操作",
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                    }
+                                    SongTrailingActions(
+                                        track = track,
+                                        isLoggedIn = isLoggedIn,
+                                        showLikedBadge = showLikedBadge,
+                                        isLiked = track.id in likedSongIds,
+                                        onLikeClick = onLikeClick,
+                                        onQuickLike = onQuickLike,
+                                        onOpenMoreOptions = onOpenMoreOptions
+                                    )
                                 }
                             )
                         }
@@ -397,7 +450,10 @@ private fun SearchResultsList(
                                 coverUrl = item.album.picUrl,
                                 coverShape = EntityCoverShape.Rounded
                             ),
-                            onClick = { onAlbumClick(item.album.id) }
+                            onClick = {
+                                val entityId = state.entityIds[item.stableKey]
+                                if (entityId != null) onPlaylistEntityClick(entityId, true) else onAlbumClick(item.album.id)
+                            }
                         )
                         is SearchResultItem.ArtistItem -> EntityRow(
                             data = EntityRowData(
@@ -406,7 +462,10 @@ private fun SearchResultsList(
                                 coverUrl = item.artist.picUrl,
                                 coverShape = EntityCoverShape.Circle
                             ),
-                            onClick = { onArtistClick(item.artist.id) }
+                            onClick = {
+                                val entityId = state.entityIds[item.stableKey]
+                                if (entityId != null) onArtistEntityClick(entityId) else onArtistClick(item.artist.id)
+                            }
                         )
                         is SearchResultItem.PlaylistItem -> EntityRow(
                             data = EntityRowData(
@@ -419,7 +478,10 @@ private fun SearchResultsList(
                                 coverUrl = item.playlist.coverImgUrl,
                                 coverShape = EntityCoverShape.Rounded
                             ),
-                            onClick = { onPlaylistClick(item.playlist.id) }
+                            onClick = {
+                                val entityId = state.entityIds[item.stableKey]
+                                if (entityId != null) onPlaylistEntityClick(entityId, false) else onPlaylistClick(item.playlist.id)
+                            }
                         )
                         is SearchResultItem.RadioItem -> EntityRow(
                             data = EntityRowData(
@@ -444,6 +506,47 @@ private fun SearchResultsList(
                             ),
                             onClick = { onProgramClick(item.program) }
                         )
+                        is SearchResultItem.LyricItem -> {
+                            val track = item.track
+                            val matchedLines = remember(item.matchedLyric) { item.matchedLines.take(2) }
+                            val highlightColor = MaterialTheme.colorScheme.primary
+                            SongRow(
+                                data = track.toSearchSongRowData(),
+                                isActive = currentTrackId == track.id.toString(),
+                                isPlaying = isPlaying,
+                                copyable = true,
+                                onClick = { onSongClick(track) },
+                                onArtistClick = { onSongArtistClick(track) },
+                                bottomSlot = if (matchedLines.isEmpty()) null else {
+                                    {
+                                        Spacer(Modifier.height(MelodiaSpacing.xxs))
+                                        matchedLines.forEach { line ->
+                                            val annotated = remember(line, item.highlightText, highlightColor) {
+                                                highlightMatch(line, item.highlightText, SpanStyle(color = highlightColor))
+                                            }
+                                            Text(
+                                                text = annotated,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                fontSize = 12.sp,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                },
+                                trailingSlot = {
+                                    SongTrailingActions(
+                                        track = track,
+                                        isLoggedIn = isLoggedIn,
+                                        showLikedBadge = showLikedBadge,
+                                        isLiked = track.id in likedSongIds,
+                                        onLikeClick = onLikeClick,
+                                        onQuickLike = onQuickLike,
+                                        onOpenMoreOptions = onOpenMoreOptions
+                                    )
+                                }
+                            )
+                        }
                     }
                 }
 
@@ -462,5 +565,47 @@ private fun SearchResultsList(
                 }
             }
         }
+    }
+}
+
+private fun Track.toSearchSongRowData(): SongRowData = SongRowData(
+    id = id,
+    title = name,
+    artist = ar.joinToString(" / ") { it.name },
+    coverUrl = al.picUrl,
+    isVip = fee == 1,
+    qualitySongId = id.takeIf { it > 0L },
+    maxBrLevel = privilege?.maxBrLevel
+)
+
+@Composable
+private fun SongTrailingActions(
+    track: Track,
+    isLoggedIn: Boolean,
+    showLikedBadge: Boolean,
+    isLiked: Boolean,
+    onLikeClick: (Long) -> Unit,
+    onQuickLike: (Long) -> Unit,
+    onOpenMoreOptions: (Track) -> Unit
+) {
+    if (isLoggedIn && showLikedBadge) {
+        CollectToggleButton(
+            collected = isLiked,
+            onClick = {
+                if (isLiked) onLikeClick(track.id) else onQuickLike(track.id)
+            },
+            modifier = Modifier.size(32.dp)
+        )
+    }
+    MelodiaIconButton(
+        onClick = { onOpenMoreOptions(track) },
+        modifier = Modifier.size(32.dp).padding(end = MelodiaSpacing.xs)
+    ) {
+        Icon(
+            imageVector = MelodiaIcons.MoreVert,
+            contentDescription = "更多操作",
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(20.dp)
+        )
     }
 }

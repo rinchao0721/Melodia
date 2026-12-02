@@ -3,6 +3,8 @@ package com.lin0721.linmusic
 import com.lin0721.linmusic.feature.settings.ui.PluginConfirmDialog
 import com.lin0721.linmusic.core.plugin.LocalPluginCommands
 import com.lin0721.linmusic.core.plugin.PluginCommands
+import com.lin0721.linmusic.core.source.MusicPlatform
+import com.lin0721.linmusic.core.ui.components.LocalCurrentAccountPlatform
 import com.lin0721.linmusic.core.ui.components.ToastManager
 import com.lin0721.linmusic.feature.settings.ui.AndroidPluginPageUi
 import com.lin0721.linmusic.core.plugin.PluginPageHost
@@ -23,6 +25,7 @@ import androidx.compose.ui.platform.LocalUriHandler
 import com.lin0721.linmusic.core.preferences.ThemeMode
 import com.lin0721.linmusic.core.preferences.ThemeSettings
 import com.lin0721.linmusic.core.ui.skin.SkinImageCodec
+import com.lin0721.linmusic.core.ui.font.FontRepository
 import com.lin0721.linmusic.core.ui.skin.SkinRepository
 import com.lin0721.linmusic.core.ui.skin.ActiveSkin
 import com.lin0721.linmusic.core.ui.skin.withBackdrop
@@ -42,6 +45,12 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
+import com.lin0721.linmusic.core.auth.UserPreferences
+import com.lin0721.linmusic.feature.onboarding.OnboardingScreen
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.CompositionLocalProvider
@@ -76,6 +85,7 @@ class MainActivity : ComponentActivity() {
 
     private val settingsPreferences: SettingsPreferences by inject()
     private val skinRepository: SkinRepository by inject()
+    private val fontRepository: FontRepository by inject()
     private val pluginRepository: PluginRepository by inject()
     private val playerCardSource: PlayerCardSource by inject()
     private val pluginPageHost: PluginPageHost by inject()
@@ -85,6 +95,7 @@ class MainActivity : ComponentActivity() {
     private val floatingLyricRequests: FloatingLyricRequests by inject()
     private val sleepTimerRequests: SleepTimerRequests by inject()
     private val songLinkRequests: SongLinkRequests by inject()
+    private val userPreferences: UserPreferences by inject()
 
     // 仅在 onStart 后重新获得窗口焦点时查剪贴板，避免弹窗/输入法关闭反复读取
     private var checkClipboardOnNextFocus = false
@@ -155,6 +166,9 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val themeSettings by settingsPreferences.themeSettings.collectAsState(initial = initialThemeSettings)
+            val onboardingCompleted by remember {
+                userPreferences.onboardingCompleted.map<Boolean, Boolean?> { it }
+            }.collectAsState(initial = null)
             val systemDark = isSystemInDarkTheme()
             LaunchedEffect(systemDark) { skinRepository.updateSystemDark(systemDark) }
             val activeSkinFlow = remember { skinRepository.activeSkin.withBackdrop(skinImageCodec) }
@@ -164,9 +178,16 @@ class MainActivity : ComponentActivity() {
             val isPredictiveBackEnabled = predictiveBackEnabled && uiAnimationsEnabled && Build.VERSION.SDK_INT >= 34
             val uiMotion = remember { UiMotion() }
             LaunchedEffect(uiAnimationsEnabled) { uiMotion.enabled = uiAnimationsEnabled }
+            val currentAccountPlatform by userPreferences.currentPlatform.collectAsState(initial = MusicPlatform.NETEASE)
             val pluginLayouts by pluginRepository.layouts.collectAsState()
+            val resolvedFonts by fontRepository.resolvedFonts.collectAsState()
             val pluginCards = remember { PluginCardContext(playerCardSource, pluginPageHost, AndroidPluginPageUi) }
             LaunchedEffect(Unit) { pluginCommands.notices.messages.collect(ToastManager::showToast) }
+            LaunchedEffect(Unit) {
+                fontRepository.fallbackEvents.collect { event ->
+                    ToastManager.showToast("${event.role.label}字体「${event.fontName ?: event.fontId}」${event.reason}，已回退")
+                }
+            }
             val uriHandler = LocalUriHandler.current
             LaunchedEffect(Unit) {
                 pluginCommands.links.opens.collect { url ->
@@ -174,13 +195,14 @@ class MainActivity : ComponentActivity() {
                 }
             }
             CompositionLocalProvider(
+                LocalCurrentAccountPlatform provides currentAccountPlatform,
                 LocalUiMotion provides uiMotion,
                 LocalPredictiveBackEnabled provides isPredictiveBackEnabled,
                 LocalPlayerLayouts provides pluginLayouts.specs,
                 LocalPluginCards provides pluginCards,
                 LocalPluginCommands provides pluginCommands
             ) {
-                MelodiaTheme(themeSettings, activeSkin.skin, activeSkin.backdrop) {
+                MelodiaTheme(themeSettings, activeSkin.skin, activeSkin.backdrop, resolvedFonts) {
                     val palette = LocalMelodiaPalette.current
                     // 系统栏图标与窗口底色随主题深浅切换
                     LaunchedEffect(palette.isDark, palette.pane) {
@@ -188,7 +210,12 @@ class MainActivity : ComponentActivity() {
                         window.setBackgroundDrawable(ColorDrawable(palette.pane.toArgb()))
                     }
                     ThemeRevealHost(themeKey = palette to LocalSkinBackdrop.current, enabled = uiMotion.enabled) {
-                        MelodiaApp()
+                        // 首次启动页走完前不进主界面；偏好未读出时先铺黑底
+                        when (onboardingCompleted) {
+                            true -> MelodiaApp()
+                            false -> OnboardingScreen()
+                            null -> Box(modifier = Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black))
+                        }
                     }
                     PluginConfirmDialog(pluginCommands.confirmations)
                 }

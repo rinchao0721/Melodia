@@ -4,6 +4,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -67,5 +68,14 @@ class PlaybackPreferencesTest {
             listOf(fmTrack(2, "new/2"), fmTrack(4), fmTrack(1, "old/1")),
             preferences.recentFmTracks.first()
         )
+    }
+
+    @Test
+    fun `心动模式偏好默认关闭并支持持久化读写`() = runBlocking {
+        assertFalse(preferences.intelligencePreferred.first())
+        preferences.saveIntelligencePreferred(true)
+        assertTrue(preferences.intelligencePreferred.first())
+        preferences.saveIntelligencePreferred(false)
+        assertFalse(preferences.intelligencePreferred.first())
     }
 }

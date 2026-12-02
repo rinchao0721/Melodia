@@ -32,6 +32,8 @@ import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.lin0721.linmusic.core.dlna.DlnaCastManager
+import com.lin0721.linmusic.core.dlna.DlnaDevice
 import com.lin0721.linmusic.core.lanlink.LanLinkAndroidClient
 import com.lin0721.linmusic.core.lanlink.PlaybackTarget
 import com.lin0721.linmusic.core.lanlink.RoutingPlaybackController
@@ -44,6 +46,7 @@ import com.lin0721.linmusic.core.ui.theme.BottomSheetShape
 import com.lin0721.linmusic.core.ui.theme.MelodiaColors
 import com.lin0721.linmusic.core.ui.theme.MelodiaSpacing
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
@@ -52,6 +55,9 @@ import com.lin0721.linmusic.core.ui.icons.Check
 import com.lin0721.linmusic.core.ui.icons.Computer
 import com.lin0721.linmusic.core.ui.icons.Headphones
 import com.lin0721.linmusic.core.ui.icons.Phone
+import com.lin0721.linmusic.core.ui.icons.Refresh
+import com.lin0721.linmusic.core.ui.icons.Speaker
+import com.lin0721.linmusic.core.ui.icons.Tv
 import com.lin0721.linmusic.core.ui.icons.WifiOff
 import kotlin.math.roundToInt
 
@@ -130,6 +136,7 @@ fun OutputDeviceSheet(
     val playerManager = koinInject<PlayerManager>()
     val routingController = koinInject<RoutingPlaybackController>()
     val lanLinkClient = koinInject<LanLinkAndroidClient>()
+    val dlnaCastManager = koinInject<DlnaCastManager>()
 
     val preferredId by playerManager.preferredOutputDeviceId.collectAsStateWithLifecycle()
     val lanLinkEnabled by lanLinkClient.enabled.collectAsStateWithLifecycle()
@@ -138,9 +145,25 @@ fun OutputDeviceSheet(
     val activeTarget by routingController.activeTarget.collectAsStateWithLifecycle()
     val remoteVolume by routingController.coordinator.remoteController.volume.collectAsStateWithLifecycle()
 
+    val dlnaDevices by dlnaCastManager.devices.collectAsStateWithLifecycle()
+    val dlnaScanning by dlnaCastManager.scanning.collectAsStateWithLifecycle()
+    val dlnaTarget by dlnaCastManager.target.collectAsStateWithLifecycle()
+    val dlnaSession by dlnaCastManager.session.collectAsStateWithLifecycle()
+    val dlnaVolume by (dlnaSession?.volume ?: remember { MutableStateFlow(-1) }).collectAsStateWithLifecycle()
+
+    DisposableEffect(dlnaCastManager) {
+        dlnaCastManager.startDiscovery(scope)
+        onDispose {
+            dlnaCastManager.stopDiscovery()
+        }
+    }
+
     val peerForSwitch = connectedPeer?.takeIf { lanLinkEnabled }
     val activeRemotePeer = (activeTarget as? PlaybackTarget.Remote)?.peer
+    val activeDlnaDevice = (dlnaTarget as? DlnaCastManager.CastTarget.Dlna)?.device
     val isRemote = activeRemotePeer != null
+    val isDlna = activeDlnaDevice != null
+    val isNonLocal = isRemote || isDlna
     val offlinePaired = pairedDevices.filter { paired -> peerForSwitch == null || paired.deviceId != peerForSwitch.deviceId }
 
     val devices = rememberOutputDevices()
@@ -148,11 +171,12 @@ fun OutputDeviceSheet(
     val currentLocalDevice = remember(devices, effectiveSelectedId) {
         devices.firstOrNull { it.id == effectiveSelectedId }
     }
-    val listedLocalDevices = remember(devices, isRemote, effectiveSelectedId) {
-        if (isRemote) devices else devices.filter { it.id != effectiveSelectedId }
+    val listedLocalDevices = remember(devices, isNonLocal, effectiveSelectedId) {
+        if (isNonLocal) devices else devices.filter { it.id != effectiveSelectedId }
     }
 
     var connectingDeviceId by remember { mutableStateOf<String?>(null) }
+    var connectingDlnaUdn by remember { mutableStateOf<String?>(null) }
 
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val nestedScrollConnection = remember(sheetState) {
@@ -219,6 +243,21 @@ fun OutputDeviceSheet(
                         volume = remoteVolume,
                         onVolumeChange = { routingController.coordinator.remoteController.setVolume(it) }
                     )
+                } else if (activeDlnaDevice != null) {
+                    PlaybackTargetRow(
+                        icon = dlnaDeviceIcon(activeDlnaDevice),
+                        title = activeDlnaDevice.friendlyName,
+                        subtitle = "正在 ${activeDlnaDevice.friendlyName} 上播放",
+                        selected = true,
+                        onClick = {}
+                    )
+                    if (dlnaVolume >= 0) {
+                        RemoteVolumeCard(
+                            title = "设备音量",
+                            volume = dlnaVolume,
+                            onVolumeChange = { dlnaSession?.setVolume(it) }
+                        )
+                    }
                 } else if (currentLocalDevice != null) {
                     PlaybackTargetRow(
                         icon = deviceIcon(currentLocalDevice.type),
@@ -253,16 +292,26 @@ fun OutputDeviceSheet(
                         title = peerForSwitch.deviceName,
                         subtitle = "局域网联动设备",
                         selected = false,
-                        onClick = { routingController.coordinator.switchToRemote() }
+                        onClick = {
+                            scope.launch {
+                                dlnaCastManager.stopCasting()
+                                routingController.coordinator.switchToRemote()
+                            }
+                        }
                     )
                 }
-                if (isRemote && devices.isEmpty()) {
+                if (isNonLocal && devices.isEmpty()) {
                     PlaybackTargetRow(
                         icon = MelodiaIcons.Phone,
                         title = "本机",
                         subtitle = "切换到本机播放",
                         selected = false,
-                        onClick = { routingController.coordinator.switchToLocal() }
+                        onClick = {
+                            scope.launch {
+                                dlnaCastManager.stopCasting()
+                                routingController.coordinator.switchToLocal()
+                            }
+                        }
                     )
                 }
                 listedLocalDevices.forEach { device ->
@@ -272,8 +321,11 @@ fun OutputDeviceSheet(
                         subtitle = deviceTypeLabel(device.type),
                         selected = false,
                         onClick = {
-                            if (routingController.coordinator.switchToLocal()) {
-                                onDeviceSelected(device.id)
+                            scope.launch {
+                                dlnaCastManager.stopCasting()
+                                if (routingController.coordinator.switchToLocal()) {
+                                    onDeviceSelected(device.id)
+                                }
                             }
                         }
                     )
@@ -293,6 +345,7 @@ fun OutputDeviceSheet(
                                     try {
                                         val connected = lanLinkClient.connectToPairedDevice(paired.deviceId)
                                         if (connected) {
+                                            dlnaCastManager.stopCasting()
                                             routingController.coordinator.switchToRemote()
                                         } else {
                                             routingController.coordinator.emitMessage("需与该设备连接同一 Wi‑Fi 并开启局域网联动")
@@ -337,14 +390,110 @@ fun OutputDeviceSheet(
                     )
                 }
             }
+
+            Spacer(modifier = Modifier.height(MelodiaSpacing.md))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = MelodiaSpacing.xs),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(MelodiaSpacing.xs)
+                ) {
+                    Text(
+                        text = "DLNA 设备（测试版）",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    if (dlnaScanning) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(12.dp),
+                            strokeWidth = 1.6.dp,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .clickable { dlnaCastManager.refresh() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = MelodiaIcons.Refresh,
+                        contentDescription = "刷新 DLNA 设备",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+
+            val listedDlnaDevices = remember(dlnaDevices, activeDlnaDevice) {
+                dlnaDevices.filter { it.udn != activeDlnaDevice?.udn }
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(MelodiaSpacing.sm)) {
+                if (listedDlnaDevices.isEmpty() && activeDlnaDevice == null) {
+                    Text(
+                        text = "请确认电视与手机连接同一 Wi-Fi，并在电视上开启投屏/DLNA 服务",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 12.sp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(MelodiaColors.Overlay.copy(alpha = 0.05f))
+                            .padding(horizontal = MelodiaSpacing.md, vertical = 12.dp)
+                    )
+                } else {
+                    listedDlnaDevices.forEach { device ->
+                        val isConnecting = connectingDlnaUdn == device.udn
+                        PlaybackTargetRow(
+                            icon = dlnaDeviceIcon(device),
+                            title = device.friendlyName,
+                            subtitle = when {
+                                isConnecting -> "正在连接…"
+                                device.modelName.isNotBlank() -> device.modelName
+                                else -> "DLNA 投屏设备"
+                            },
+                            selected = false,
+                            onClick = {
+                                if (connectingDlnaUdn == null) {
+                                    scope.launch {
+                                        connectingDlnaUdn = device.udn
+                                        try {
+                                            dlnaCastManager.startCasting(device)
+                                        } finally {
+                                            connectingDlnaUdn = null
+                                        }
+                                    }
+                                }
+                            }
+                        )
+                    }
+                }
+            }
         }
+    }
+}
+
+private fun dlnaDeviceIcon(device: DlnaDevice): ImageVector {
+    val text = "${device.friendlyName} ${device.modelName} ${device.deviceType}".lowercase()
+    return if (text.contains("speaker") || text.contains("sound") || text.contains("audio") || text.contains("音箱")) {
+        MelodiaIcons.Speaker
+    } else {
+        MelodiaIcons.Tv
     }
 }
 
 @Composable
 private fun RemoteVolumeCard(
     volume: Int,
-    onVolumeChange: (Int) -> Unit
+    onVolumeChange: (Int) -> Unit,
+    title: String = "对端音量"
 ) {
     var dragVolume by remember { mutableStateOf<Int?>(null) }
     var isDragging by remember { mutableStateOf(false) }
@@ -394,7 +543,7 @@ private fun RemoteVolumeCard(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "对端音量",
+                text = title,
                 color = MaterialTheme.colorScheme.onSurface,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Medium

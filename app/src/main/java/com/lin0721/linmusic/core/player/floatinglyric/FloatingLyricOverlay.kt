@@ -21,9 +21,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
+import com.lin0721.linmusic.core.ui.components.MelodiaIconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -60,6 +60,7 @@ import com.lin0721.linmusic.core.ui.icons.SkipNext
 import com.lin0721.linmusic.core.ui.icons.SkipPrevious
 import com.lin0721.linmusic.core.ui.icons.Close
 import com.lin0721.linmusic.core.ui.icons.Lock
+import com.lin0721.linmusic.core.ui.font.LocalMelodiaFonts
 
 private const val TAG = "FloatingLyricOverlay"
 
@@ -166,6 +167,7 @@ fun FloatingLyricOverlay(
                         fontSize = style.fontSizeSp.sp,
                         lineHeight = lineHeight,
                         fontWeight = fontWeight,
+                        fontFamily = LocalMelodiaFonts.current.lyrics,
                         textAlign = textAlign,
                         style = LocalTextStyle.current.copy(shadow = shadow),
                         modifier = Modifier.fillMaxWidth()
@@ -179,6 +181,7 @@ fun FloatingLyricOverlay(
                         fontSize = secondarySize.sp,
                         lineHeight = (secondarySize * LINE_HEIGHT_SCALE).sp,
                         fontWeight = FontWeight.Medium,
+                        fontFamily = LocalMelodiaFonts.current.lyrics,
                         textAlign = textAlign,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -266,7 +269,7 @@ private fun ControlBar(isPlaying: Boolean, actions: FloatingLyricActions, touche
 
 @Composable
 private fun BarButton(icon: ImageVector, description: String, onClick: () -> Unit) {
-    IconButton(onClick = onClick, modifier = Modifier.size(40.dp)) {
+    MelodiaIconButton(onClick = onClick, modifier = Modifier.size(40.dp)) {
         Icon(icon, description, tint = Color.White, modifier = Modifier.size(22.dp))
     }
 }

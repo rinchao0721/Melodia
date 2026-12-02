@@ -80,18 +80,25 @@ private fun resolveInitialFolderUri(uriString: String?): Uri {
 @Composable
 fun PlaybackSettingsView(viewModel: SettingsViewModel) {
     val autoPlayNext by viewModel.autoPlayNext.collectAsStateWithLifecycle()
+    val localMode by viewModel.isLocalMode.collectAsStateWithLifecycle()
     val playWithOtherApps by viewModel.playWithOtherApps.collectAsStateWithLifecycle()
     val audioOffload by viewModel.audioOffload.collectAsStateWithLifecycle()
     val exclusiveOutput by viewModel.exclusiveOutput.collectAsStateWithLifecycle()
     val resumeAfterExternalInterruption by viewModel.resumeAfterExternalInterruption.collectAsStateWithLifecycle()
+    val autoPlayOnStartup by viewModel.autoPlayOnStartup.collectAsStateWithLifecycle()
+    val previousRestartsTrack by viewModel.previousRestartsTrack.collectAsStateWithLifecycle()
     val crossfadeEnabled by viewModel.crossfadeEnabled.collectAsStateWithLifecycle()
     val crossfadeDurationMs by viewModel.crossfadeDurationMs.collectAsStateWithLifecycle()
     val smartCrossfadeEnabled by viewModel.smartCrossfadeEnabled.collectAsStateWithLifecycle()
     val loudnessNormalizationEnabled by viewModel.loudnessNormalizationEnabled.collectAsStateWithLifecycle()
     val notificationButtons by viewModel.notificationButtons.collectAsStateWithLifecycle()
+    val playerButtonLayout by viewModel.playerButtonLayout.collectAsStateWithLifecycle()
+    val playbackController: com.lin0721.linmusic.core.player.PlaybackController = koinInject()
+    val playMode by playbackController.playMode.collectAsStateWithLifecycle()
     val ffmpegState by viewModel.ffmpegComponentState.collectAsStateWithLifecycle()
     val ffmpegCatalogInfo by viewModel.ffmpegCatalogInfo.collectAsStateWithLifecycle()
     var showNotificationButtonsSheet by remember { mutableStateOf(false) }
+    var showPlayerButtonsSheet by remember { mutableStateOf(false) }
     var showFfmpegDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
@@ -112,12 +119,25 @@ fun PlaybackSettingsView(viewModel: SettingsViewModel) {
                     onClick = { showNotificationButtonsSheet = true }
                 )
                 HorizontalDivider(color = MelodiaColors.Divider)
-                SettingsSwitchRow(
-                    title = "自动播放推荐新歌",
-                    subtitle = "当前曲目播放完毕后自动接入相似推荐",
-                    checked = autoPlayNext,
-                    onCheckedChange = { viewModel.updateAutoPlayNext(it) }
+                val playerButtonsSummary = remember(playerButtonLayout) {
+                    val actionTitles = playerButtonLayout.actionButtons.filter { it.visible }.map { it.item.title }
+                    "左：${playerButtonLayout.leftSlot.title} · 右：${playerButtonLayout.rightSlot.title}" +
+                        if (actionTitles.isNotEmpty()) " · 工具行：${actionTitles.joinToString("、")}" else ""
+                }
+                SettingsRow(
+                    title = "播放页按钮",
+                    subtitle = playerButtonsSummary,
+                    onClick = { showPlayerButtonsSheet = true }
                 )
+                if (SettingsPlatformFilter.isItemVisible(SettingsSubMenu.PLAYBACK, "自动播放推荐新歌", localMode)) {
+                    HorizontalDivider(color = MelodiaColors.Divider)
+                    SettingsSwitchRow(
+                        title = "自动播放推荐新歌",
+                        subtitle = "当前曲目播放完毕后自动接入相似推荐",
+                        checked = autoPlayNext,
+                        onCheckedChange = { viewModel.updateAutoPlayNext(it) }
+                    )
+                }
                 HorizontalDivider(color = MelodiaColors.Divider)
                 SettingsSwitchRow(
                     title = "与其他应用同时播放",
@@ -145,6 +165,20 @@ fun PlaybackSettingsView(viewModel: SettingsViewModel) {
                     subtitle = "被其他音视频打断暂停后，在对方停止播放时尝试自动继续",
                     checked = resumeAfterExternalInterruption,
                     onCheckedChange = { viewModel.updateResumeAfterExternalInterruption(it) }
+                )
+                HorizontalDivider(color = MelodiaColors.Divider)
+                SettingsSwitchRow(
+                    title = "启动时自动播放",
+                    subtitle = "打开应用时自动恢复上次播放的歌曲并淡入音量",
+                    checked = autoPlayOnStartup,
+                    onCheckedChange = { viewModel.updateAutoPlayOnStartup(it) }
+                )
+                HorizontalDivider(color = MelodiaColors.Divider)
+                SettingsSwitchRow(
+                    title = "上一首先回到本曲开头",
+                    subtitle = "播放超过 3 秒时，点上一首先从头播放本曲，再点一次才切到上一首",
+                    checked = previousRestartsTrack,
+                    onCheckedChange = { viewModel.updatePreviousRestartsTrack(it) }
                 )
                 HorizontalDivider(color = MelodiaColors.Divider)
                 SettingsSwitchRow(
@@ -229,6 +263,15 @@ fun PlaybackSettingsView(viewModel: SettingsViewModel) {
             layout = notificationButtons,
             onLayoutChange = { viewModel.updateNotificationButtons(it) },
             onDismiss = { showNotificationButtonsSheet = false }
+        )
+    }
+
+    if (showPlayerButtonsSheet) {
+        PlayerButtonsSheet(
+            config = playerButtonLayout,
+            onConfigChange = { viewModel.updatePlayerButtonLayout(it) },
+            onDismiss = { showPlayerButtonsSheet = false },
+            playMode = playMode
         )
     }
 
@@ -350,7 +393,7 @@ private fun FfmpegComponentDialog(
                     ) {
                         Text(
                             text = if (catalogInfo.checking) "检查中…" else "检查更新",
-                            color = MelodiaColors.AccentText,
+                            color = MaterialTheme.colorScheme.primary,
                             fontWeight = FontWeight.Bold
                         )
                     }
@@ -362,7 +405,7 @@ private fun FfmpegComponentDialog(
                         else -> "下载"
                     }
                     MelodiaTextButton(onClick = onInstallOrUpdate) {
-                        Text(label, color = MelodiaColors.AccentText, fontWeight = FontWeight.Bold)
+                        Text(label, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -371,15 +414,16 @@ private fun FfmpegComponentDialog(
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (isInstalled && !isDownloading) {
                     MelodiaTextButton(onClick = onDelete) {
-                        Text("删除", color = MelodiaColors.Error)
+                        Text("删除", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
                     }
                 }
                 MelodiaTextButton(onClick = onDismiss) {
-                    Text(if (isDownloading) "取消" else "关闭", color = MelodiaColors.TextPrimary)
+                    Text(if (isDownloading) "取消" else "关闭", color = MaterialTheme.colorScheme.onSurface)
                 }
             }
         },
-        containerColor = MelodiaColors.Surface
+        containerColor = MaterialTheme.colorScheme.surface,
+        shape = MaterialTheme.shapes.medium
     )
 }
 
@@ -389,6 +433,8 @@ fun DownloadSettingsView(viewModel: SettingsViewModel) {
     val streamCacheEnabled by viewModel.streamCacheEnabled.collectAsStateWithLifecycle()
     val downloadFolderUri by viewModel.downloadFolderUri.collectAsStateWithLifecycle()
     val downloadLyricsEnabled by viewModel.downloadLyricsEnabled.collectAsStateWithLifecycle()
+    val downloadFuzzyLegacyId by viewModel.downloadFuzzyLegacyId.collectAsStateWithLifecycle()
+    val askDownloadQuality by viewModel.askDownloadQuality.collectAsStateWithLifecycle()
     val folderScanner: DownloadFolderScanner = koinInject()
     val scanning by folderScanner.scanning.collectAsStateWithLifecycle()
 
@@ -452,10 +498,24 @@ fun DownloadSettingsView(viewModel: SettingsViewModel) {
                 )
                 HorizontalDivider(color = MelodiaColors.Divider)
                 SettingsSwitchRow(
+                    title = "旧 ID 模糊匹配",
+                    subtitle = "带旧歌曲 ID 的已下载文件，按歌名、歌手与时长谨慎匹配，命中的歌曲标记为问号",
+                    checked = downloadFuzzyLegacyId,
+                    onCheckedChange = { viewModel.updateDownloadFuzzyLegacyId(it) }
+                )
+                HorizontalDivider(color = MelodiaColors.Divider)
+                SettingsSwitchRow(
                     title = "内嵌歌词",
                     subtitle = "下载歌曲与边听边存时将逐字歌词内嵌写入音频文件",
                     checked = downloadLyricsEnabled,
                     onCheckedChange = { viewModel.updateDownloadLyricsEnabled(it) }
+                )
+                HorizontalDivider(color = MelodiaColors.Divider)
+                SettingsSwitchRow(
+                    title = "下载前询问音质",
+                    subtitle = "开启后点击下载时弹出音质选择；关闭则直接使用默认下载音质",
+                    checked = askDownloadQuality,
+                    onCheckedChange = { viewModel.updateAskDownloadQuality(it) }
                 )
                 if (!downloadFolderUri.isNullOrBlank()) {
                     HorizontalDivider(color = MelodiaColors.Divider)

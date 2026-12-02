@@ -26,6 +26,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -106,9 +107,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.WindowScope
 import androidx.compose.ui.zIndex
-import com.lin0721.linmusic.core.auth.UserPreferences
-import com.lin0721.linmusic.core.auth.UserProfile
+import com.lin0721.linmusic.core.platform.AccountId
 import com.lin0721.linmusic.core.plugin.LocalPluginCommands
+import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.core.plugin.PluginCommandItem
 import com.lin0721.linmusic.core.plugin.PluginMenuLocation
 import com.lin0721.linmusic.core.plugin.rememberPluginCommands
@@ -138,11 +139,13 @@ import com.lin0721.linmusic.desktop.ui.components.Cover
 import com.lin0721.linmusic.desktop.ui.components.DefaultMenuWidth
 import com.lin0721.linmusic.desktop.ui.components.DesktopMenu
 import com.lin0721.linmusic.desktop.ui.components.DesktopTooltip
+import com.lin0721.linmusic.desktop.ui.components.HoverReveal
 import com.lin0721.linmusic.desktop.ui.components.LocalUiMotion
 import com.lin0721.linmusic.desktop.ui.components.MenuDivider
 import com.lin0721.linmusic.desktop.ui.components.MenuItem
 import com.lin0721.linmusic.desktop.ui.components.MenuScope
 import com.lin0721.linmusic.desktop.ui.components.SimpleMenuItem
+import com.lin0721.linmusic.desktop.ui.components.SubMenuItem
 import com.lin0721.linmusic.desktop.ui.components.TooltipSide
 import com.lin0721.linmusic.desktop.ui.components.trackTextInputFocus
 import com.lin0721.linmusic.desktop.ui.components.uiSpring
@@ -153,6 +156,7 @@ import com.lin0721.linmusic.desktop.ui.library.MenuOption
 import com.lin0721.linmusic.desktop.ui.settings.icon
 import com.lin0721.linmusic.desktop.ui.theme.DesktopColors
 import com.lin0721.linmusic.desktop.ui.theme.DesktopDimens
+import com.lin0721.linmusic.desktop.ui.track.DangerColor
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
@@ -176,9 +180,16 @@ private val AccentActiveButtons = setOf(
     TitleBarButton.LOCAL_MUSIC
 )
 
+private val LocalModeHiddenButtons = setOf(
+    TitleBarButton.MESSAGES,
+    TitleBarButton.PERSONAL_FM,
+    TitleBarButton.DAILY_RECOMMEND,
+    TitleBarButton.RECOGNITION
+)
+
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-fun WindowScope.TitleBar(
+internal fun WindowScope.TitleBar(
     canGoBack: Boolean,
     canGoForward: Boolean,
     onBack: () -> Unit,
@@ -193,7 +204,6 @@ fun WindowScope.TitleBar(
     titleBarTooltips: Map<TitleBarButton, String>,
     onTitleBarButtonClick: (TitleBarButton) -> Unit,
     isMaximized: Boolean,
-    userProfile: UserProfile?,
     searchQuery: String,
     searchPlaceholder: String,
     onSearchQueryChange: (String) -> Unit,
@@ -208,23 +218,42 @@ fun WindowScope.TitleBar(
     privateUnreadCount: Int = 0,
     onDismissUnread: () -> Unit = {},
     downloadTasks: List<DownloadTask>,
-    onLoginClick: () -> Unit,
-    accounts: List<UserProfile> = emptyList(),
-    onSwitchAccount: (uid: Long) -> Unit = {},
-    onAddAccount: () -> Unit = {},
+    accountEntries: List<AccountMenuEntry>,
+    addablePlatforms: List<MusicPlatform>,
+    onSelectAccount: (AccountMenuEntry) -> Unit,
+    onAddAccount: (MusicPlatform) -> Unit,
+    onLogoutAccount: (AccountId) -> Unit,
+    canOpenProfile: Boolean,
+    canOpenRecent: Boolean,
+    isLocalMode: Boolean = false,
+    onEnterLocalMode: () -> Unit = {},
+    hideMessagesButton: Boolean = false,
     onProfileClick: () -> Unit,
     onRecentClick: () -> Unit,
     onCloudClick: () -> Unit,
     onSettingsClick: () -> Unit,
     hasUpdate: Boolean,
-    onLogoutClick: () -> Unit,
     onMinimize: () -> Unit,
     onToggleMaximize: () -> Unit,
     onClose: () -> Unit
 ) {
     val density = LocalDensity.current
     val editState = rememberTitleBarEditState(titleBarLayout)
-    val displayLayout = if (editMode) editState.workingLayout else titleBarLayout
+    val baseLayout = if (editMode) editState.workingLayout else titleBarLayout
+    val hiddenButtons = when {
+        isLocalMode -> LocalModeHiddenButtons
+        hideMessagesButton -> setOf(TitleBarButton.MESSAGES)
+        else -> emptySet()
+    }
+    val displayLayout = if (hiddenButtons.isNotEmpty() && (!editMode || isLocalMode)) {
+        baseLayout.copy(
+            centerStart = baseLayout.centerStart.filterNot { it in hiddenButtons },
+            centerEnd = baseLayout.centerEnd.filterNot { it in hiddenButtons },
+            trailing = baseLayout.trailing.filterNot { it in hiddenButtons }
+        )
+    } else {
+        baseLayout
+    }
     val currentOnLayoutChange by rememberUpdatedState(onTitleBarLayoutChange)
     val currentOnEditModeChange by rememberUpdatedState(onEditModeChange)
     var titleBarHeightPx by remember { mutableIntStateOf(0) }
@@ -367,7 +396,7 @@ fun WindowScope.TitleBar(
                     )
                     SearchBox(
                         query = searchQuery,
-                        placeholder = searchPlaceholder,
+                        placeholder = if (isLocalMode) "搜索本地歌曲、专辑、歌手" else searchPlaceholder,
                         onQueryChange = onSearchQueryChange,
                         onFocusChange = onSearchFocusChange,
                         onBoundsChange = { bounds ->
@@ -419,25 +448,22 @@ fun WindowScope.TitleBar(
                     modifier = Modifier.padding(end = 8.dp)
                 )
                 AvatarMenu(
-                    userProfile = userProfile,
-                    accounts = accounts,
-                    onLoginClick = onLoginClick,
-                    onSwitchAccount = onSwitchAccount,
+                    accountEntries = accountEntries,
+                    addablePlatforms = addablePlatforms,
+                    onSelectAccount = onSelectAccount,
                     onAddAccount = onAddAccount,
+                    onLogoutAccount = onLogoutAccount,
+                    canOpenProfile = canOpenProfile,
+                    canOpenRecent = canOpenRecent,
+                    isLocalMode = isLocalMode,
+                    onEnterLocalMode = onEnterLocalMode,
                     onProfileClick = onProfileClick,
                     onRecentClick = onRecentClick,
                     onCloudClick = onCloudClick,
                     onSettingsClick = onSettingsClick,
-                    hasUpdate = hasUpdate,
-                    onLogoutClick = onLogoutClick
+                    hasUpdate = hasUpdate
                 )
-                WindowButton(MelodiaIcons.Minimize, "最小化", onClick = onMinimize)
-                WindowButton(
-                    if (isMaximized) MelodiaIcons.RestoreWindow else MelodiaIcons.Maximize,
-                    if (isMaximized) "还原" else "最大化",
-                    onClick = onToggleMaximize
-                )
-                WindowButton(MelodiaIcons.CloseWindow, "关闭", hoverColor = CloseHover, onClick = onClose)
+                WindowControlButtons(isMaximized, onMinimize, onToggleMaximize, onClose)
             }
         }
 
@@ -487,13 +513,15 @@ fun WindowScope.TitleBar(
             width = TITLE_BAR_MENU_WIDTH
         ) {
             MenuHeader("标题栏按钮")
-            TitleBarButton.entries.forEach { button ->
-                MenuOption(
-                    label = button.title,
-                    selected = displayLayout.isVisible(button),
-                    onClick = { onToggleTitleBarButton(button) }
-                )
-            }
+            TitleBarButton.entries
+                .filterNot { isLocalMode && it in LocalModeHiddenButtons }
+                .forEach { button ->
+                    MenuOption(
+                        label = button.title,
+                        selected = displayLayout.isVisible(button),
+                        onClick = { onToggleTitleBarButton(button) }
+                    )
+                }
             MenuDivider()
             MenuItem(
                 text = if (editMode) "退出编辑" else "编辑排序",
@@ -913,29 +941,35 @@ private fun AttentionDot(modifier: Modifier = Modifier) {
     )
 }
 
-// 未登录时菜单提供登录入口，设置页始终可达；有新版本时头像与设置项亮红点
+// 统一账号列表：所有平台账号一处切换，设置页始终可达；有新版本时头像与设置项亮红点
 @Composable
 private fun AvatarMenu(
-    userProfile: UserProfile?,
-    accounts: List<UserProfile>,
-    onLoginClick: () -> Unit,
-    onSwitchAccount: (uid: Long) -> Unit,
-    onAddAccount: () -> Unit,
+    accountEntries: List<AccountMenuEntry>,
+    addablePlatforms: List<MusicPlatform>,
+    onSelectAccount: (AccountMenuEntry) -> Unit,
+    onAddAccount: (MusicPlatform) -> Unit,
+    onLogoutAccount: (AccountId) -> Unit,
+    canOpenProfile: Boolean,
+    canOpenRecent: Boolean,
+    isLocalMode: Boolean,
+    onEnterLocalMode: () -> Unit,
     onProfileClick: () -> Unit,
     onRecentClick: () -> Unit,
     onCloudClick: () -> Unit,
     onSettingsClick: () -> Unit,
-    hasUpdate: Boolean,
-    onLogoutClick: () -> Unit
+    hasUpdate: Boolean
 ) {
     var expanded by remember { mutableStateOf(false) }
+    val current = accountEntries.firstOrNull { it.isCurrent && !it.isGuest }
     Box(Modifier.padding(end = 12.dp)) {
         Box(
             Modifier.size(32.dp).clip(CircleShape).background(DesktopColors.Surface).clickable { expanded = true },
             contentAlignment = Alignment.Center
         ) {
-            if (userProfile != null) {
-                Cover(userProfile.avatarUrl, 32.dp, shape = CircleShape)
+            if (isLocalMode) {
+                Icon(MelodiaIcons.LocalMusic, "本地账户", tint = DesktopColors.TextGray, modifier = Modifier.size(20.dp))
+            } else if (current != null && current.avatarUrl.isNotBlank()) {
+                Cover(current.avatarUrl, 32.dp, shape = CircleShape)
             } else {
                 Icon(MelodiaIcons.Person, "账户", tint = DesktopColors.TextGray, modifier = Modifier.size(20.dp))
             }
@@ -944,35 +978,84 @@ private fun AvatarMenu(
         DesktopMenu(
             expanded = expanded,
             onDismiss = { expanded = false },
-            width = if (userProfile != null) AccountMenuWidth else DefaultMenuWidth
+            width = AccountMenuWidth
         ) {
-            if (userProfile != null) {
-                AvatarMenuHeader(userProfile) {
+            if (isLocalMode) {
+                Text(
+                    "本地账户",
+                    color = DesktopColors.TextPrimary,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                )
+                MenuDivider()
+            } else if (current != null) {
+                AvatarMenuHeader(current, clickable = canOpenProfile) {
                     expanded = false
                     onProfileClick()
                 }
                 MenuDivider()
-                accounts.filter { it.uid != userProfile.uid }.forEach { account ->
-                    SimpleMenuItem(
-                        text = account.nickname,
-                        onClick = {
-                            expanded = false
-                            onSwitchAccount(account.uid)
-                        },
-                        leading = { Cover(account.avatarUrl, 20.dp, shape = CircleShape) }
-                    )
-                }
-                val canAddAccount = accounts.size < UserPreferences.MAX_ACCOUNTS
-                MenuItem(
-                    text = if (canAddAccount) "添加帐号" else "添加帐号（最多 ${UserPreferences.MAX_ACCOUNTS} 个）",
+            }
+            accountEntries.forEach { entry ->
+                AccountMenuRow(
+                    entry = entry,
                     onClick = {
                         expanded = false
-                        onAddAccount()
+                        onSelectAccount(entry)
                     },
-                    icon = MelodiaIcons.PersonAdd,
-                    enabled = canAddAccount
+                    onLogout = entry.accountId?.let { id ->
+                        {
+                            expanded = false
+                            onLogoutAccount(id)
+                        }
+                    }
                 )
-                MenuDivider()
+            }
+            LocalAccountMenuRow(isCurrent = isLocalMode) {
+                expanded = false
+                onEnterLocalMode()
+            }
+            if (isLocalMode) {
+                SimpleMenuItem(
+                    text = "登录网易云音乐",
+                    onClick = {
+                        expanded = false
+                        onAddAccount(MusicPlatform.NETEASE)
+                    },
+                    leading = { PlatformBrandDot(MusicPlatform.NETEASE, 10.dp) }
+                )
+                SimpleMenuItem(
+                    text = "登录酷狗音乐",
+                    onClick = {
+                        expanded = false
+                        onAddAccount(MusicPlatform.KUGOU)
+                    },
+                    leading = { PlatformBrandDot(MusicPlatform.KUGOU, 10.dp) }
+                )
+            } else if (addablePlatforms.isEmpty()) {
+                MenuItem(
+                    text = "添加账号（已达上限）",
+                    onClick = {},
+                    icon = MelodiaIcons.PersonAdd,
+                    enabled = false
+                )
+            } else {
+                SubMenuItem("添加账号", icon = MelodiaIcons.PersonAdd, width = DefaultMenuWidth) {
+                    addablePlatforms.forEach { platform ->
+                        SimpleMenuItem(
+                            text = platform.displayName,
+                            onClick = {
+                                expanded = false
+                                onAddAccount(platform)
+                            },
+                            leading = { PlatformBrandDot(platform, 10.dp) }
+                        )
+                    }
+                }
+            }
+
+            MenuDivider()
+            if (canOpenRecent) {
                 AvatarMenuItem(MelodiaIcons.History, "最近播放") {
                     expanded = false
                     onRecentClick()
@@ -980,11 +1063,6 @@ private fun AvatarMenu(
                 AvatarMenuItem(MelodiaIcons.Cloud, "我的云盘") {
                     expanded = false
                     onCloudClick()
-                }
-            } else {
-                AvatarMenuItem(MelodiaIcons.Login, "登录") {
-                    expanded = false
-                    onLoginClick()
                 }
             }
             MenuItem(
@@ -1000,21 +1078,82 @@ private fun AvatarMenu(
                     null
                 }
             )
-            if (userProfile != null) {
+            current?.accountId?.let { id ->
                 AvatarMenuItem(MelodiaIcons.Logout, "退出当前账户") {
                     expanded = false
-                    onLogoutClick()
+                    onLogoutAccount(id)
                 }
             }
         }
     }
 }
 
-private val AccountMenuWidth = 224.dp
+private val AccountMenuWidth = 240.dp
 
-// 头像菜单头部：大头像 + 昵称，点击进个人主页
+// 账号行：头像带平台徽标、昵称、当前账号打勾；悬停时出现退出按钮
 @Composable
-private fun AvatarMenuHeader(userProfile: UserProfile, onClick: () -> Unit) {
+private fun AccountMenuRow(
+    entry: AccountMenuEntry,
+    onClick: () -> Unit,
+    onLogout: (() -> Unit)?
+) {
+    val subText = buildList {
+        if (!entry.isGuest) add(entry.platform.displayName)
+        if (entry.vipLabel.isNotBlank()) add(entry.vipLabel)
+    }.joinToString(" · ")
+    AccountMenuRowLayout(
+        title = entry.displayName,
+        subtitle = subText,
+        isCurrent = entry.isCurrent,
+        onClick = onClick,
+        onLogout = onLogout
+    ) {
+        if (entry.avatarUrl.isNotBlank()) {
+            Cover(entry.avatarUrl, 24.dp, shape = CircleShape)
+        } else {
+            AccountMenuIconAvatar(MelodiaIcons.Person)
+        }
+        PlatformBrandDot(
+            entry.platform,
+            9.dp,
+            Modifier.align(Alignment.BottomEnd).border(1.dp, DesktopColors.PopupSurface, CircleShape)
+        )
+    }
+}
+
+// 本地账户行：与在线账号同列，处于本地模式时打勾
+@Composable
+private fun LocalAccountMenuRow(isCurrent: Boolean, onClick: () -> Unit) {
+    AccountMenuRowLayout(
+        title = "本地账户",
+        subtitle = "本机音乐",
+        isCurrent = isCurrent,
+        onClick = onClick,
+        onLogout = null
+    ) {
+        AccountMenuIconAvatar(MelodiaIcons.LocalMusic)
+    }
+}
+
+@Composable
+private fun AccountMenuIconAvatar(icon: ImageVector) {
+    Box(
+        Modifier.size(24.dp).clip(CircleShape).background(DesktopColors.Surface),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(icon, null, tint = DesktopColors.TextGray, modifier = Modifier.size(14.dp))
+    }
+}
+
+@Composable
+private fun AccountMenuRowLayout(
+    title: String,
+    subtitle: String,
+    isCurrent: Boolean,
+    onClick: () -> Unit,
+    onLogout: (() -> Unit)?,
+    avatar: @Composable BoxScope.() -> Unit
+) {
     val source = remember { MutableInteractionSource() }
     val hovered by source.collectIsHoveredAsState()
     Row(
@@ -1022,22 +1161,86 @@ private fun AvatarMenuHeader(userProfile: UserProfile, onClick: () -> Unit) {
             .clip(RoundedCornerShape(4.dp))
             .background(if (hovered) DesktopColors.SurfaceLight else Color.Transparent)
             .hoverable(source)
-            .clickable(interactionSource = source, indication = null, onClick = onClick)
+            .clickable(interactionSource = source, indication = null, enabled = !isCurrent, onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(Modifier.size(24.dp), content = avatar)
+        Spacer(Modifier.width(8.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = title,
+                color = DesktopColors.TextPrimary,
+                fontSize = 13.sp,
+                fontWeight = if (isCurrent) FontWeight.Medium else FontWeight.Normal,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (subtitle.isNotEmpty()) {
+                Text(
+                    text = subtitle,
+                    color = DesktopColors.TextGray,
+                    fontSize = 11.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+        if (onLogout != null) {
+            HoverReveal(revealed = hovered, reserveSpace = false) {
+                Box(
+                    Modifier.size(24.dp)
+                        .clip(CircleShape)
+                        .clickable(onClick = onLogout),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        MelodiaIcons.Logout,
+                        contentDescription = "退出账户",
+                        tint = DangerColor,
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
+            }
+        }
+        if (isCurrent) {
+            Spacer(Modifier.width(4.dp))
+            Icon(MelodiaIcons.Check, "当前账号", tint = DesktopColors.AccentText, modifier = Modifier.size(16.dp))
+        }
+    }
+}
+
+// 头像菜单头部：当前账号大头像 + 昵称；网易账号点击进个人主页
+@Composable
+private fun AvatarMenuHeader(entry: AccountMenuEntry, clickable: Boolean, onClick: () -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    val hovered by source.collectIsHoveredAsState()
+    Row(
+        Modifier.fillMaxWidth()
+            .clip(RoundedCornerShape(4.dp))
+            .background(if (hovered && clickable) DesktopColors.SurfaceLight else Color.Transparent)
+            .hoverable(source)
+            .clickable(interactionSource = source, indication = null, enabled = clickable, onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Cover(userProfile.avatarUrl, 40.dp, shape = CircleShape)
+        Cover(entry.avatarUrl, 40.dp, shape = CircleShape)
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Text(
-                userProfile.nickname,
+                entry.displayName,
                 color = DesktopColors.TextPrimary,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            Text("查看个人主页", color = DesktopColors.TextGray, fontSize = 12.sp, maxLines = 1)
+            Text(
+                if (clickable) "查看个人主页" else entry.platform.displayName,
+                color = DesktopColors.TextGray,
+                fontSize = 12.sp,
+                maxLines = 1
+            )
         }
     }
 }
@@ -1265,6 +1468,23 @@ private fun NavArrow(icon: ImageVector, description: String, enabled: Boolean, o
             modifier = Modifier.size(20.dp)
         )
     }
+}
+
+// 最小化、最大化/还原、关闭三连按钮，首次启动页复用
+@Composable
+internal fun WindowControlButtons(
+    isMaximized: Boolean,
+    onMinimize: () -> Unit,
+    onToggleMaximize: () -> Unit,
+    onClose: () -> Unit
+) {
+    WindowButton(MelodiaIcons.Minimize, "最小化", onClick = onMinimize)
+    WindowButton(
+        if (isMaximized) MelodiaIcons.RestoreWindow else MelodiaIcons.Maximize,
+        if (isMaximized) "还原" else "最大化",
+        onClick = onToggleMaximize
+    )
+    WindowButton(MelodiaIcons.CloseWindow, "关闭", hoverColor = CloseHover, onClick = onClose)
 }
 
 @OptIn(ExperimentalComposeUiApi::class)

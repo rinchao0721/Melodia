@@ -20,17 +20,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lin0721.linmusic.core.player.PlaybackController
+import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.core.ui.components.LoginBottomSheet
 import com.lin0721.linmusic.core.ui.components.ToastManager
 import com.lin0721.linmusic.core.ui.components.WebViewLoginScreen
 import com.lin0721.linmusic.core.ui.theme.MelodiaColors
 import com.lin0721.linmusic.core.ui.theme.ScreenSlideDurationMs
 import com.lin0721.linmusic.core.ui.theme.uiTween
+import com.lin0721.linmusic.feature.home.domain.HomeCardTarget
 import com.lin0721.linmusic.feature.music.ui.MusicContent
 import com.lin0721.linmusic.feature.music.ui.MusicViewModel
 import com.lin0721.linmusic.feature.newworks.ui.NewWorksFeedActions
 import com.lin0721.linmusic.feature.newworks.ui.NewWorksFeedContent
 import com.lin0721.linmusic.feature.newworks.ui.NewWorksViewModel
+import com.lin0721.linmusic.feature.playlist.ui.KUGOU_DAILY_RECOMMEND_ID
 import com.lin0721.linmusic.feature.podcast.ui.PodcastHomeActions
 import com.lin0721.linmusic.feature.podcast.ui.PodcastHomeContent
 import com.lin0721.linmusic.feature.podcast.ui.PodcastHomeViewModel
@@ -43,6 +46,7 @@ internal const val TAB_PODCAST = 2
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun HomeScreen(
+    onOpenLocalMusic: () -> Unit = {},
     viewModel: HomeViewModel = koinViewModel(),
     musicViewModel: MusicViewModel = koinViewModel(),
     podcastViewModel: PodcastHomeViewModel = koinViewModel(),
@@ -54,23 +58,29 @@ fun HomeScreen(
     showNewWorksFeed: Boolean = false,
     onShowNewWorksFeedChanged: (Boolean) -> Unit = {},
     onPlaylistClick: (Long, Boolean) -> Unit = { _, _ -> },
+    onPlaylistEntityClick: (String, Boolean) -> Unit = { _, _ -> },
     onArtistClick: (Long) -> Unit = {},
     onRadioClick: (Long) -> Unit = {},
     onPodcastSubscribedClick: () -> Unit = {},
     onPodcastToplistClick: () -> Unit = {},
     onPodcastCategoryClick: (id: Long, name: String) -> Unit = { _, _ -> },
     onStyleClick: (id: Long, name: String) -> Unit = { _, _ -> },
+    onDailyRecommendClick: () -> Unit = {},
     onSearchClick: () -> Unit = {},
+    onCloudClick: () -> Unit = {},
     onOpenSidebar: () -> Unit = {},
     onOpenPlayer: () -> Unit = {},
     onLoginScreenVisibilityChanged: (Boolean) -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val sections by viewModel.sections.collectAsStateWithLifecycle()
     val isRefreshing by viewModel.isRefreshing.collectAsStateWithLifecycle()
     val showRecentPlay by viewModel.showRecentPlay.collectAsStateWithLifecycle()
     val showForYou by viewModel.showForYou.collectAsStateWithLifecycle()
     val showSearchButton by viewModel.showSearchButton.collectAsStateWithLifecycle()
     val userProfile by viewModel.userProfile.collectAsStateWithLifecycle()
+    val browsePlatform by viewModel.browsePlatform.collectAsStateWithLifecycle()
+    val kugouAccount by viewModel.kugouAccount.collectAsStateWithLifecycle()
     val playContext by viewModel.playerManager.playContext.collectAsStateWithLifecycle()
     val nowPlaying by viewModel.playerManager.nowPlaying.collectAsStateWithLifecycle()
     val isPlaying by viewModel.playerManager.isPlaying.collectAsStateWithLifecycle()
@@ -132,16 +142,27 @@ fun HomeScreen(
         }
     }
 
+    // 酷狗与本地模式只有「发现/全部」一页
+    val singleFeed = browsePlatform == MusicPlatform.KUGOU || browsePlatform == MusicPlatform.LOCAL
+
+    LaunchedEffect(browsePlatform) {
+        if (singleFeed && (selectedTab != TAB_ALL || showNewWorksFeed)) {
+            onTabSelected(TAB_ALL)
+            onShowNewWorksFeedChanged(false)
+        }
+    }
+
     // 各 tab 的数据都等真正切过去才拉，避免拖慢「全部」的首屏
-    LaunchedEffect(selectedTab) {
+    LaunchedEffect(selectedTab, browsePlatform) {
+        if (singleFeed) return@LaunchedEffect
         when (selectedTab) {
             TAB_MUSIC -> musicViewModel.loadIfNeeded()
             TAB_PODCAST -> podcastViewModel.loadIfNeeded()
         }
     }
 
-    LaunchedEffect(showNewWorksFeed) {
-        if (showNewWorksFeed) newWorksViewModel.loadIfNeeded()
+    LaunchedEffect(showNewWorksFeed, browsePlatform) {
+        if (!singleFeed && showNewWorksFeed) newWorksViewModel.loadIfNeeded()
     }
 
     // 未登录也打开侧栏，侧栏里提供登录与设置入口
@@ -161,13 +182,15 @@ fun HomeScreen(
                 secondarySelected = showNewWorksFeed,
                 onSecondarySelected = { onShowNewWorksFeedChanged(true) },
                 onAvatarClick = onAvatarClick,
-                showSearchButton = showSearchButton,
-                onSearchClick = onSearchClick
+                showSearchButton = showSearchButton && browsePlatform != MusicPlatform.LOCAL,
+                onSearchClick = onSearchClick,
+                browsePlatform = browsePlatform,
+                kugouAvatarUrl = kugouAccount?.avatarUrl
             )
 
             Box(modifier = Modifier.weight(1f)) {
                 when {
-                    selectedTab == TAB_MUSIC && showNewWorksFeed -> NewWorksFeedContent(
+                    !singleFeed && selectedTab == TAB_MUSIC && showNewWorksFeed -> NewWorksFeedContent(
                         uiState = newWorksUiState,
                         collectState = newWorksCollectState,
                         importState = newWorksImportState,
@@ -190,14 +213,14 @@ fun HomeScreen(
                         }
                     )
 
-                    selectedTab == TAB_MUSIC -> MusicContent(
+                    !singleFeed && selectedTab == TAB_MUSIC -> MusicContent(
                         uiState = musicUiState,
                         onStyleClick = onStyleClick,
                         onRequestStyleCover = musicViewModel::requestStyleCover,
                         onRetry = { musicViewModel.loadStyles() }
                     )
 
-                    selectedTab == TAB_PODCAST -> PodcastHomeContent(
+                    !singleFeed && selectedTab == TAB_PODCAST -> PodcastHomeContent(
                         state = podcastState,
                         actions = remember(podcastViewModel, onRadioClick, onPodcastSubscribedClick, onPodcastToplistClick, onPodcastCategoryClick) {
                             PodcastHomeActions(
@@ -219,32 +242,70 @@ fun HomeScreen(
                         }
                     )
 
-                    else -> HomeContent(
-                        uiState = uiState,
-                        isRefreshing = isRefreshing,
-                        onRefresh = { viewModel.refreshHomeData() },
-                        onPlaylistClick = onPlaylistClick,
-                        onSongClick = { shelfTitle, songs, song -> viewModel.playShelfSong(shelfTitle, songs, song) },
-                        onVoiceClick = { shelfTitle, voices, voice -> viewModel.playShelfVoice(shelfTitle, voices, voice) },
-                        onRetry = { viewModel.loadHomeData() },
-                        onLoadMore = { viewModel.loadMoreShelves() },
-                        onPersonalFmClick = {
-                            if (userProfile != null) {
-                                openPlayerOnFmStart = true
+                    else -> {
+                        val navigateTarget: (HomeCardTarget) -> Unit = { target ->
+                            when (target) {
+                                is HomeCardTarget.PlaylistEntity -> {
+                                    val longId = target.entityId.toLongOrNull()
+                                    if (longId != null && browsePlatform == MusicPlatform.NETEASE) {
+                                        onPlaylistClick(longId, target.isAlbum)
+                                    } else {
+                                        onPlaylistEntityClick(target.entityId, target.isAlbum)
+                                    }
+                                }
+                                HomeCardTarget.Toplists -> Unit
+                                HomeCardTarget.Cloud -> onCloudClick()
+                                HomeCardTarget.None -> Unit
                             }
-                            viewModel.startPersonalFm()
-                        },
-                        onRoamingClick = { viewModel.startRoaming() },
-                        onDailyPlay = { viewModel.playDailySong() },
-                        personalFmMode = personalFmMode,
-                        fmCoverUrls = fmCoverUrls,
-                        isFmPlaying = isFmPlaying,
-                        roamingCoverUrl = roamingCoverUrl,
-                        hotTopCoverUrl = hotTopCoverUrl,
-                        isRoamingPlaying = isRoamingPlaying,
-                        showRecentPlay = showRecentPlay,
-                        showForYou = showForYou
-                    )
+                        }
+                        HomeContent(
+                            uiState = uiState,
+                            onOpenLocalMusic = onOpenLocalMusic,
+                            sections = sections,
+                            isRefreshing = isRefreshing,
+                            onRefresh = { viewModel.refreshHomeData() },
+                            onRetry = { viewModel.loadHomeData() },
+                            onLoadMore = { viewModel.loadMoreShelves() },
+                            onQuickCardClick = { card ->
+                                navigateTarget(viewModel.openTargetOf(card))
+                            },
+                            onDailyOpen = { platform ->
+                                if (platform == MusicPlatform.KUGOU) {
+                                    onPlaylistEntityClick(KUGOU_DAILY_RECOMMEND_ID, false)
+                                } else {
+                                    onDailyRecommendClick()
+                                }
+                            },
+                            onDailyPlay = { viewModel.playDailySong() },
+                            onShelfCardClick = { _, card ->
+                                navigateTarget(viewModel.openTargetOf(card))
+                            },
+                            onShelfCardPlay = { shelf, card ->
+                                viewModel.playCard(card, shelf.cards, shelf.title)
+                            },
+                            onShelfCardPlayNext = { card ->
+                                viewModel.addCardToPlayNext(card)
+                            },
+                            onPlaylistClick = onPlaylistClick,
+                            onPersonalFmClick = {
+                                if (browsePlatform == MusicPlatform.NETEASE && userProfile != null) {
+                                    openPlayerOnFmStart = true
+                                } else if (browsePlatform == MusicPlatform.KUGOU && kugouAccount != null) {
+                                    openPlayerOnFmStart = true
+                                }
+                                viewModel.startPersonalFm()
+                            },
+                            onRoamingClick = { viewModel.startRoaming() },
+                            personalFmMode = personalFmMode,
+                            fmCoverUrls = fmCoverUrls,
+                            isPersonalFm = isPersonalFm,
+                            isFmPlaying = isFmPlaying,
+                            roamingCoverUrl = roamingCoverUrl,
+                            hotTopCoverUrl = hotTopCoverUrl,
+                            isRoamingPlaying = isRoamingPlaying,
+                            showForYou = showForYou
+                        )
+                    }
                 }
             }
         }

@@ -27,6 +27,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import com.lin0721.linmusic.core.ui.font.FontRepository
+import org.koin.mp.KoinPlatform
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -55,6 +57,7 @@ import androidx.compose.ui.window.WindowScope
 import androidx.compose.ui.window.WindowState
 import com.lin0721.linmusic.core.auth.AccountEvents
 import com.lin0721.linmusic.core.auth.AccountSwitchReason
+import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.core.deeplink.ClipboardLink
 import com.lin0721.linmusic.core.deeplink.LinkPreviewState
 import com.lin0721.linmusic.core.deeplink.NeteaseLink
@@ -66,15 +69,20 @@ import com.lin0721.linmusic.core.ui.theme.LocalCoverColorMemory
 import com.lin0721.linmusic.core.ui.theme.skinBackdropRoot
 import com.lin0721.linmusic.desktop.player.AudioOutputControl
 import com.lin0721.linmusic.desktop.player.RoutingDesktopPlaybackController
+import com.lin0721.linmusic.desktop.ui.components.CoverPreviewOverlay
 import com.lin0721.linmusic.desktop.ui.components.readTextFromClipboard
 import com.lin0721.linmusic.desktop.ui.components.registerClipboardCopyObserver
 import com.lin0721.linmusic.desktop.ui.components.uiEnter
 import com.lin0721.linmusic.desktop.ui.components.uiExit
 import com.lin0721.linmusic.desktop.ui.deeplink.ClipboardLinkBanner
+import com.lin0721.linmusic.desktop.ui.login.KugouLoginDialog
 import com.lin0721.linmusic.desktop.ui.login.LoginDialog
 import com.lin0721.linmusic.desktop.ui.lyricsview.CHROME_ANIM_MS
 import com.lin0721.linmusic.desktop.ui.lyricsview.LyricsViewState
 import com.lin0721.linmusic.desktop.ui.navigation.DesktopRoute
+import com.lin0721.linmusic.desktop.ui.onboarding.OnboardingScreen
+import com.lin0721.linmusic.desktop.ui.onboarding.OnboardingScreenState
+import com.lin0721.linmusic.desktop.ui.onboarding.resolveOnboardingScreen
 import com.lin0721.linmusic.desktop.ui.recognition.RecognitionDialog
 import com.lin0721.linmusic.desktop.ui.search.SearchDropdown
 import com.lin0721.linmusic.desktop.ui.share.ShareCardDialog
@@ -82,6 +90,7 @@ import com.lin0721.linmusic.desktop.ui.search.SearchDropdownState
 import com.lin0721.linmusic.desktop.ui.theme.DesktopColors
 import com.lin0721.linmusic.desktop.ui.track.CollectPromptHost
 import com.lin0721.linmusic.desktop.ui.track.LocalAlwaysShowLikedBadge
+import com.lin0721.linmusic.desktop.ui.track.LocalCurrentAccountPlatform
 import com.lin0721.linmusic.desktop.ui.update.UpdateDialog
 import com.lin0721.linmusic.desktop.ui.update.openInBrowser
 import com.lin0721.linmusic.feature.library.ui.LibraryUiState
@@ -128,11 +137,21 @@ fun WindowScope.MelodiaDesktopApp(
     val state = session.state
 
     val userProfile by deps.homeViewModel.userProfile.collectAsState()
+    val kugouAccount by deps.userPreferences.activeAccountOf(MusicPlatform.KUGOU).collectAsState(initial = null)
+    val isKugouEnabled by deps.settingsPreferences.kugouPlatformEnabled.collectAsState(initial = true)
+    val browsePlatform by deps.homeViewModel.browsePlatform.collectAsState()
     val downloadLevel by deps.settingsPreferences.wifiQuality.collectAsState(initial = "standard")
     val defaultPlaylistPrivate by deps.settingsPreferences.defaultPlaylistPrivate.collectAsState(initial = false)
     val nowPlaying by controller.nowPlaying.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     val searchDropdown = remember { SearchDropdownState() }
+    val appScope = rememberCoroutineScope()
+    val onboardingCompleted by deps.userPreferences.onboardingCompleted.collectAsState(initial = null)
+    val onboardingScreen = resolveOnboardingScreen(onboardingCompleted)
+    var onboardingCovers by remember { mutableStateOf(emptyList<String>()) }
+    LaunchedEffect(onboardingScreen) {
+        if (onboardingScreen == OnboardingScreenState.SHOWN) onboardingCovers = deps.onboardingCovers.load()
+    }
 
     // 没有曲目时歌词界面无内容可看，自动收起
     LaunchedEffect(nowPlaying == null) { if (nowPlaying == null) lyricsView.close() }
@@ -149,6 +168,11 @@ fun WindowScope.MelodiaDesktopApp(
     LaunchedEffect(state) {
         deps.sessionMonitor.watch {}
     }
+    LaunchedEffect(deps) {
+        deps.settingsPreferences.kugouClientMode.collect { mode ->
+            deps.kugouConfig.updateMode(mode)
+        }
+    }
     LaunchedEffect(state) {
         deps.sessionMonitor.expiredNotices.collect { notice ->
             val nextProfile = notice.nextProfile
@@ -157,6 +181,21 @@ fun WindowScope.MelodiaDesktopApp(
             } else {
                 state.showMessage("登录已过期，请重新登录")
                 state.showLogin = true
+            }
+        }
+    }
+    LaunchedEffect(state) {
+        deps.sessionMonitor.platformExpiredNotices.collect { notice ->
+            if (notice.platform == MusicPlatform.KUGOU) {
+                val nextAccount = notice.nextAccount
+                if (nextAccount != null) {
+                    val nextName = nextAccount.nickname.ifBlank { nextAccount.effectivePlatformUid }
+                    state.showMessage("酷狗账号登录已过期，已切换至 $nextName")
+                } else {
+                    state.showMessage("酷狗账号登录已过期，请重新登录")
+                    state.kugouLoginAddAccount = false
+                    state.showKugouLogin = true
+                }
             }
         }
     }
@@ -186,9 +225,23 @@ fun WindowScope.MelodiaDesktopApp(
     }
     LaunchedEffect(state) { appMessages(deps, state).collect { snackbarHostState.showSnackbar(it) } }
 
-    val navigator = desktopNavigator(state, deps, userProfile != null, downloadLevel, defaultPlaylistPrivate)
+    val navigator = desktopNavigator(
+        state = state,
+        deps = deps,
+        isLoggedIn = userProfile != null,
+        downloadLevel = downloadLevel,
+        defaultPlaylistPrivate = defaultPlaylistPrivate,
+        isKugouLoggedIn = kugouAccount != null,
+        isKugouEnabled = isKugouEnabled,
+        browsePlatform = browsePlatform
+    )
     val frameHost = session.frameHost
     val liveEntryIds = state.backStack.liveEntryIds
+    LaunchedEffect(navigator) {
+        KoinPlatform.getKoin().get<FontRepository>().fallbackEvents.collect { event ->
+            navigator.showMessage("字体「${event.fontName ?: event.fontId}」加载失败（${event.reason}），已回退")
+        }
+    }
     LaunchedEffect(liveEntryIds) { frameHost.reconcile() }
 
     val isMaximized = windowState.placement == WindowPlacement.Maximized
@@ -197,11 +250,6 @@ fun WindowScope.MelodiaDesktopApp(
     val pluginLayouts by deps.plugins.layouts.collectAsState()
     val alwaysShowLikedBadge by deps.commonSettingsViewModel.alwaysShowLikedBadge.collectAsState()
     val libraryUiState by deps.libraryViewModel.uiState.collectAsState()
-    val likedCoverUrl = (libraryUiState as? LibraryUiState.Success)
-        ?.allItems
-        ?.firstOrNull { it.isLikedSongs }
-        ?.coverUrl
-        .orEmpty()
     val collectState by deps.songActions.collect.state.collectAsState()
     val collectPromptEvents = remember(deps, state) {
         merge(
@@ -214,7 +262,15 @@ fun WindowScope.MelodiaDesktopApp(
         )
     }
     val pluginCards = remember(deps) { PluginCardContext(deps.playerCards, deps.pluginPages, DesktopPluginPageUi) }
+    val currentAccountPlatform by deps.userPreferences.currentPlatform.collectAsState(MusicPlatform.NETEASE)
+    val likedCoverUrl = (libraryUiState as? LibraryUiState.Success)
+        ?.allItems
+        ?.filter { it.isLikedSongs }
+        ?.let { liked -> liked.firstOrNull { it.platform == currentAccountPlatform } ?: liked.firstOrNull() }
+        ?.coverUrl
+        .orEmpty()
     CompositionLocalProvider(
+        LocalCurrentAccountPlatform provides currentAccountPlatform,
         LocalDesktopNavigator provides navigator,
         LocalPlayerLayouts provides pluginLayouts.specs,
         LocalPluginCards provides pluginCards,
@@ -318,6 +374,7 @@ fun WindowScope.MelodiaDesktopApp(
                 .onPointerEvent(PointerEventType.Exit) { lyricsView.pointerInWindow = false }
                 // 点到搜索下拉之外就收起它；鼠标侧键与浏览器一致：后退键返回，前进键前进；不消费事件，子组件照常响应
                 .onPointerEvent(PointerEventType.Press, PointerEventPass.Initial) { event ->
+                    if (state.coverPreview != null) return@onPointerEvent
                     val pos = event.changes.firstOrNull()?.position
                     pos?.let(searchDropdown::onWindowPress)
                     if (state.titleBarEditMode && !event.buttons.isSecondaryPressed && pos != null && !titleBarBounds.contains(pos)) {
@@ -342,39 +399,70 @@ fun WindowScope.MelodiaDesktopApp(
                     false
                 }
         ) {
-            DragBadgeOverlayHost(Modifier.fillMaxSize()) {
-                Column(Modifier.fillMaxSize()) {
-                    // 全屏或歌词沉浸态时收起自绘标题栏，Esc 或底栏按钮退出
-                    AnimatedVisibility(
-                        visible = !isFullscreen && !lyricsView.isImmersive,
-                        enter = uiEnter(ChromeEnter),
-                        exit = uiExit(ChromeExit)
-                    ) {
-                        AppTitleBar(
-                            state = state,
-                            deps = deps,
-                            windowState = windowState,
-                            userProfile = userProfile,
-                            searchFocusRequests = searchFocusRequests,
-                            dropdown = searchDropdown,
-                            onTitleBarBoundsChange = { titleBarBounds = it },
-                            onClose = onClose
-                        )
+            if (onboardingScreen == OnboardingScreenState.SHOWN) {
+                OnboardingScreen(
+                    coverUrls = onboardingCovers,
+                    isMaximized = isMaximized,
+                    onLoginNetease = {
+                        state.loginAddAccount = false
+                        state.showLogin = true
+                    },
+                    onLoginKugou = {
+                        state.kugouLoginAddAccount = false
+                        state.showKugouLogin = true
+                    },
+                    onEnterLocal = {
+                        appScope.launch {
+                            deps.accountSwitcher.enterLocalMode()
+                            deps.userPreferences.setOnboardingCompleted()
+                        }
+                    },
+                    onMinimize = { windowState.isMinimized = true },
+                    onToggleMaximize = {
+                        windowState.placement = if (isMaximized) WindowPlacement.Floating else WindowPlacement.Maximized
+                    },
+                    onClose = onClose
+                )
+            } else if (onboardingScreen == OnboardingScreenState.HIDDEN) {
+                DragBadgeOverlayHost(Modifier.fillMaxSize()) {
+                    Column(Modifier.fillMaxSize()) {
+                        // 全屏或歌词沉浸态时收起自绘标题栏，Esc 或底栏按钮退出
+                        AnimatedVisibility(
+                            visible = !isFullscreen && !lyricsView.isImmersive,
+                            enter = uiEnter(ChromeEnter),
+                            exit = uiExit(ChromeExit)
+                        ) {
+                            AppTitleBar(
+                                state = state,
+                                deps = deps,
+                                windowState = windowState,
+                                userProfile = userProfile,
+                                searchFocusRequests = searchFocusRequests,
+                                dropdown = searchDropdown,
+                                onTitleBarBoundsChange = { titleBarBounds = it },
+                                onClose = onClose
+                            )
+                        }
+                        Workspace(state, deps, frameHost, audioOutput, hasNowPlaying = nowPlaying != null, isFullscreen, Modifier.weight(1f))
+                        AnimatedVisibility(
+                            visible = !lyricsView.isImmersive,
+                            enter = uiEnter(ChromeEnter),
+                            exit = uiExit(ChromeExit)
+                        ) {
+                            AppPlayerBar(state, deps, audioOutput, fullscreen, onEnterMiniPlayer)
+                        }
                     }
-                    Workspace(state, deps, frameHost, audioOutput, hasNowPlaying = nowPlaying != null, isFullscreen, Modifier.weight(1f))
-                    AnimatedVisibility(
-                        visible = !lyricsView.isImmersive,
-                        enter = uiEnter(ChromeEnter),
-                        exit = uiExit(ChromeExit)
-                    ) {
-                        AppPlayerBar(state, deps, audioOutput, fullscreen, onEnterMiniPlayer)
+                    SearchDropdown(searchDropdown, deps.searchViewModel) { keyword ->
+                        state.navigate(DesktopRoute.Search)
+                        deps.searchViewModel.searchWithKeyword(keyword)
                     }
-                }
-                SearchDropdown(searchDropdown, deps.searchViewModel) { keyword ->
-                    state.navigate(DesktopRoute.Search)
-                    deps.searchViewModel.searchWithKeyword(keyword)
                 }
             }
+            CoverPreviewOverlay(
+                request = state.coverPreview,
+                onDismiss = { state.coverPreview = null },
+                onMessage = state::showMessage
+            )
             Column(
                 modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 96.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -510,12 +598,31 @@ fun WindowScope.MelodiaDesktopApp(
                 deps.homeViewModel.handleLoginSuccess(cookies)
                 state.showLogin = false
                 state.loginAddAccount = false
+                appScope.launch { deps.userPreferences.setOnboardingCompleted() }
             },
             onDismiss = {
                 state.showLogin = false
                 state.loginAddAccount = false
             },
             addAccount = state.loginAddAccount
+        )
+    }
+
+    if (state.showKugouLogin) {
+        KugouLoginDialog(
+            viewModel = deps.kugouLoginViewModel,
+            onLoginSuccess = { account ->
+                state.showKugouLogin = false
+                state.kugouLoginAddAccount = false
+                appScope.launch { deps.userPreferences.setOnboardingCompleted() }
+                val name = account.nickname.ifBlank { account.effectivePlatformUid }
+                state.showMessage("酷狗账号 $name 登录成功")
+            },
+            onDismiss = {
+                state.showKugouLogin = false
+                state.kugouLoginAddAccount = false
+            },
+            addAccount = state.kugouLoginAddAccount
         )
     }
 }

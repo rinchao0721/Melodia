@@ -5,17 +5,20 @@ import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.lin0721.linmusic.core.AppEnvironment
 import com.lin0721.linmusic.core.auth.UserPreferences
+import com.lin0721.linmusic.core.kugou.KugouClientMode
 import com.lin0721.linmusic.core.lanlink.LanLinkPlaybackMode
 import com.lin0721.linmusic.core.lanlink.LanLinkPlaybackModeState
 import com.lin0721.linmusic.core.lanlink.LanLinkPlaybackModeStore
 import com.lin0721.linmusic.core.log.AppLogger
 import com.lin0721.linmusic.core.player.CrossfadePolicy
 import com.lin0721.linmusic.core.player.PersonalFmMode
+import com.lin0721.linmusic.core.player.PodcastSpeedPolicy
 import com.lin0721.linmusic.core.player.floatinglyric.FloatingLyricAlign
 import com.lin0721.linmusic.core.player.floatinglyric.FloatingLyricBounds
 import com.lin0721.linmusic.core.player.floatinglyric.FloatingLyricPalette
@@ -24,10 +27,15 @@ import com.lin0721.linmusic.core.player.floatinglyric.FloatingLyricShadow
 import com.lin0721.linmusic.core.player.floatinglyric.FloatingLyricStyle
 import com.lin0721.linmusic.core.player.domain.LyricFilterConfig
 import com.lin0721.linmusic.core.player.domain.LyricFilterRules
+import com.lin0721.linmusic.core.ui.font.FONT_ID_FOLLOW
+import com.lin0721.linmusic.core.ui.font.FONT_ID_SKIN
+import com.lin0721.linmusic.core.ui.font.FontRole
+import com.lin0721.linmusic.core.ui.font.FontSettings
 import com.lin0721.linmusic.core.ui.skin.BUILTIN_SKIN_ID
 import com.lin0721.linmusic.core.ui.theme.ThemeAccents
 import com.lin0721.linmusic.core.ui.theme.parseRgbHex
 import com.lin0721.linmusic.core.ui.theme.toRgbHex
+import com.lin0721.linmusic.feature.playlist.domain.SongCollectDelegate
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -52,6 +60,14 @@ class SettingsPreferences(
         private val KEY_WIFI_QUALITY = stringPreferencesKey("wifi_quality")
         // 移动网络播放音质 KEY，默认 "standard"
         private val KEY_MOBILE_QUALITY = stringPreferencesKey("mobile_quality")
+        // 播客专属记忆倍速，默认 1.0x
+        private val KEY_PODCAST_SPEED = floatPreferencesKey("podcast_speed")
+        // 默认下载音质 KEY，默认 "lossless"
+        private val KEY_DOWNLOAD_QUALITY = stringPreferencesKey("download_quality")
+        // 下载前是否每次弹出音质选择，默认 true（保持原有询问行为）
+        private val KEY_ASK_DOWNLOAD_QUALITY = booleanPreferencesKey("ask_download_quality")
+        // 所选下载音质不可用时，是否自动匹配可用最高音质下载，默认 false（保持原有高音质校验/换源行为）
+        private val KEY_DOWNLOAD_FALLBACK_HIGHEST_QUALITY = booleanPreferencesKey("download_fallback_highest_quality")
         // 新建歌单是否默认设为隐私模式
         private val KEY_DEFAULT_PLAYLIST_PRIVATE = booleanPreferencesKey("default_playlist_private")
         // 默认搜索源
@@ -64,6 +80,7 @@ class SettingsPreferences(
         private val KEY_DOWNLOAD_FOLDER_URI = stringPreferencesKey("download_folder_uri")
         // 下载时是否附带歌词
         private val KEY_DOWNLOAD_LYRICS_ENABLED = booleanPreferencesKey("download_lyrics_enabled")
+        private val KEY_DOWNLOAD_FUZZY_LEGACY_ID = booleanPreferencesKey("download_fuzzy_legacy_id")
         // 是否使用真实 IP 伪装，默认 false
         private val KEY_USE_REAL_IP = booleanPreferencesKey("use_real_ip")
         // 自定义真实 IP 值，默认空串 ""
@@ -77,6 +94,10 @@ class SettingsPreferences(
         private val KEY_AUDIO_OFFLOAD = booleanPreferencesKey("audio_offload")
         // 外部音视频停止后自动恢复，默认 true
         private val KEY_RESUME_AFTER_EXTERNAL_INTERRUPTION = booleanPreferencesKey("resume_after_external_interruption")
+        // 启动时自动播放，默认 false
+        private val KEY_AUTO_PLAY_ON_STARTUP = booleanPreferencesKey("auto_play_on_startup")
+        // 上一首在播放超过 3 秒时先回到本曲开头，默认 true
+        private val KEY_PREVIOUS_RESTARTS_TRACK = booleanPreferencesKey("previous_restarts_track")
         // 切歌交叉淡化，默认 false
         private val KEY_CROSSFADE_ENABLED = booleanPreferencesKey("crossfade_enabled")
         // 自动切歌交叉淡化时长 (ms)，默认 3000
@@ -117,6 +138,11 @@ class SettingsPreferences(
         private val KEY_THEME_SKIN_LEGACY = stringPreferencesKey("theme_skin")
         private val KEY_THEME_SKIN_DARK = stringPreferencesKey("theme_skin_dark")
         private val KEY_THEME_SKIN_LIGHT = stringPreferencesKey("theme_skin_light")
+        // 字体设置：全局与三角色，不区分深浅模式
+        private val KEY_FONT_GLOBAL = stringPreferencesKey("font_global")
+        private val KEY_FONT_TITLE = stringPreferencesKey("font_title")
+        private val KEY_FONT_LYRICS = stringPreferencesKey("font_lyrics")
+        private val KEY_FONT_NUMBERS = stringPreferencesKey("font_numbers")
         const val PLAYER_PAGE_MODE_AUTO = "auto"
         const val PLAYER_PAGE_MODE_FULLSCREEN = "fullscreen"
         const val PLAYER_PAGE_MODE_SIDE = "side"
@@ -159,6 +185,7 @@ class SettingsPreferences(
         private val KEY_FULL_SCREEN_LYRIC_ALIGNMENT = stringPreferencesKey("full_screen_lyric_alignment")
         // 全屏歌词是否显示双语翻译，默认 true
         private val KEY_FULL_SCREEN_LYRIC_SHOW_TRANSLATION = booleanPreferencesKey("full_screen_lyric_show_translation")
+        private val KEY_LYRICS_CARD_SHOW_TRANSLATION = booleanPreferencesKey("lyrics_card_show_translation")
         // 全屏歌词副文本展示模式 ("translation", "roma", "none")，默认 "translation"
         private val KEY_FULL_SCREEN_LYRIC_SECONDARY_MODE = stringPreferencesKey("full_screen_lyric_secondary_mode")
         // 逐字歌词流光动效，默认 true
@@ -197,6 +224,8 @@ class SettingsPreferences(
         private val KEY_BOTTOM_BAR_GRADIENT = booleanPreferencesKey("bottom_bar_gradient")
         // 通知栏自定义按钮排序与显隐，格式见 NotificationButtonLayout
         private val KEY_NOTIFICATION_BUTTONS = stringPreferencesKey("notification_buttons")
+        // 播放页按钮自定义布局，格式见 PlayerButtonLayout
+        private val KEY_PLAYER_BUTTON_LAYOUT = stringPreferencesKey("player_button_layout")
         // 启动默认打开音乐库，默认 false
         private val KEY_START_IN_LIBRARY = booleanPreferencesKey("start_in_library")
         // 启用 SuperLyric 实时歌词，默认 false
@@ -214,6 +243,7 @@ class SettingsPreferences(
         private val KEY_SHOW_MINI_LYRIC = booleanPreferencesKey("show_mini_lyric")
         // 播放页显示实际音质，默认 false
         private val KEY_SHOW_PLAYBACK_QUALITY = booleanPreferencesKey("show_playback_quality")
+        private val KEY_SHOW_PLAYBACK_SOURCE = booleanPreferencesKey("show_playback_source")
         // 歌曲列表显示最高音质徽标，默认 false
         private val KEY_SHOW_SONG_MAX_QUALITY = booleanPreferencesKey("show_song_max_quality")
         // 自动识别剪贴板中的网易云链接，默认 true
@@ -231,6 +261,9 @@ class SettingsPreferences(
         // 局域网联动播放模式与修改时间戳
         private val KEY_LAN_LINK_PLAYBACK_MODE = stringPreferencesKey("lan_link_playback_mode")
         private val KEY_LAN_LINK_PLAYBACK_MODE_UPDATED_AT_MS = longPreferencesKey("lan_link_playback_mode_updated_at_ms")
+        // 酷狗音乐平台启用开关（默认开启）与客户端模式（默认概念版 LITE）
+        private val KEY_KUGOU_PLATFORM_ENABLED = booleanPreferencesKey("kugou_platform_enabled")
+        private val KEY_KUGOU_CLIENT_MODE = stringPreferencesKey("kugou_client_mode")
 
         private fun personalFmModeKeyFor(uid: Long?) =
             stringPreferencesKey(if (uid != null) "personal_fm_mode_$uid" else "personal_fm_mode_anon")
@@ -255,6 +288,51 @@ class SettingsPreferences(
     suspend fun saveMobileQuality(quality: String) {
         dataStore.edit { prefs ->
             prefs[KEY_MOBILE_QUALITY] = quality
+        }
+    }
+
+    // 播客专属记忆倍速（0.5x ~ 3.0x，步进 0.1）
+    val podcastSpeed: Flow<Float> = dataStore.data.map { prefs ->
+        PodcastSpeedPolicy.normalize(prefs[KEY_PODCAST_SPEED] ?: PodcastSpeedPolicy.DEFAULT_SPEED)
+    }.distinctUntilChanged()
+
+    suspend fun savePodcastSpeed(speed: Float) {
+        val normalized = PodcastSpeedPolicy.normalize(speed)
+        dataStore.edit { prefs ->
+            prefs[KEY_PODCAST_SPEED] = normalized
+        }
+    }
+
+    // 默认下载音质设置 Flow
+    val downloadQuality: Flow<String> = dataStore.data.map { prefs ->
+        prefs[KEY_DOWNLOAD_QUALITY] ?: "lossless"
+    }.distinctUntilChanged()
+
+    suspend fun saveDownloadQuality(quality: String) {
+        dataStore.edit { prefs ->
+            prefs[KEY_DOWNLOAD_QUALITY] = quality
+        }
+    }
+
+    // 是否每次下载前弹窗询问音质（默认开启，保持原有询问弹窗体验）
+    val askDownloadQuality: Flow<Boolean> = dataStore.data.map { prefs ->
+        prefs[KEY_ASK_DOWNLOAD_QUALITY] ?: true
+    }.distinctUntilChanged()
+
+    suspend fun saveAskDownloadQuality(ask: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[KEY_ASK_DOWNLOAD_QUALITY] = ask
+        }
+    }
+
+    // 所选下载音质（如无损）在当前媒体不可用时，自动匹配实际可用的最高音质下载（默认关闭，不改变原有换源行为）
+    val downloadFallbackHighestQuality: Flow<Boolean> = dataStore.data.map { prefs ->
+        prefs[KEY_DOWNLOAD_FALLBACK_HIGHEST_QUALITY] ?: false
+    }.distinctUntilChanged()
+
+    suspend fun saveDownloadFallbackHighestQuality(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[KEY_DOWNLOAD_FALLBACK_HIGHEST_QUALITY] = enabled
         }
     }
 
@@ -311,6 +389,17 @@ class SettingsPreferences(
     suspend fun saveDownloadLyricsEnabled(enabled: Boolean) {
         dataStore.edit { prefs ->
             prefs[KEY_DOWNLOAD_LYRICS_ENABLED] = enabled
+        }
+    }
+
+    // 旧 ID 模糊匹配：带旧歌曲 id 标签的文件也参与识别，默认关
+    val downloadFuzzyLegacyId: Flow<Boolean> = dataStore.data.map { prefs ->
+        prefs[KEY_DOWNLOAD_FUZZY_LEGACY_ID] ?: false
+    }
+
+    suspend fun saveDownloadFuzzyLegacyId(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[KEY_DOWNLOAD_FUZZY_LEGACY_ID] = enabled
         }
     }
 
@@ -393,6 +482,28 @@ class SettingsPreferences(
     suspend fun saveResumeAfterExternalInterruption(enabled: Boolean) {
         dataStore.edit { prefs ->
             prefs[KEY_RESUME_AFTER_EXTERNAL_INTERRUPTION] = enabled
+        }
+    }
+
+    // 启动时自动播放 Flow
+    val autoPlayOnStartup: Flow<Boolean> = dataStore.data.map { prefs ->
+        prefs[KEY_AUTO_PLAY_ON_STARTUP] ?: false
+    }
+
+    suspend fun saveAutoPlayOnStartup(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[KEY_AUTO_PLAY_ON_STARTUP] = enabled
+        }
+    }
+
+    // 上一首先回到本曲开头 Flow
+    val previousRestartsTrack: Flow<Boolean> = dataStore.data.map { prefs ->
+        prefs[KEY_PREVIOUS_RESTARTS_TRACK] ?: true
+    }
+
+    suspend fun savePreviousRestartsTrack(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[KEY_PREVIOUS_RESTARTS_TRACK] = enabled
         }
     }
 
@@ -558,6 +669,17 @@ class SettingsPreferences(
     suspend fun saveNotificationButtons(layout: List<NotificationButtonSetting>) {
         dataStore.edit { prefs ->
             prefs[KEY_NOTIFICATION_BUTTONS] = NotificationButtonLayout.encode(layout)
+        }
+    }
+
+    // 播放页自定义按钮布局 Flow
+    val playerButtonLayout: Flow<PlayerButtonLayoutConfig> = dataStore.data.map { prefs ->
+        PlayerButtonLayout.decode(prefs[KEY_PLAYER_BUTTON_LAYOUT])
+    }.distinctUntilChanged()
+
+    suspend fun savePlayerButtonLayout(config: PlayerButtonLayoutConfig) {
+        dataStore.edit { prefs ->
+            prefs[KEY_PLAYER_BUTTON_LAYOUT] = PlayerButtonLayout.encode(config)
         }
     }
 
@@ -832,6 +954,17 @@ class SettingsPreferences(
     suspend fun saveFullScreenLyricShowTranslation(show: Boolean) {
         dataStore.edit { prefs ->
             prefs[KEY_FULL_SCREEN_LYRIC_SHOW_TRANSLATION] = show
+        }
+    }
+
+    // 歌词小卡片是否显示翻译 Flow
+    val lyricsCardShowTranslation: Flow<Boolean> = dataStore.data.map { prefs ->
+        prefs[KEY_LYRICS_CARD_SHOW_TRANSLATION] ?: true
+    }
+
+    suspend fun saveLyricsCardShowTranslation(show: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[KEY_LYRICS_CARD_SHOW_TRANSLATION] = show
         }
     }
 
@@ -1171,6 +1304,17 @@ class SettingsPreferences(
         }
     }
 
+    // 播放页播放来源显隐 Flow
+    val showPlaybackSource: Flow<Boolean> = dataStore.data.map { prefs ->
+        prefs[KEY_SHOW_PLAYBACK_SOURCE] ?: false
+    }
+
+    suspend fun saveShowPlaybackSource(show: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[KEY_SHOW_PLAYBACK_SOURCE] = show
+        }
+    }
+
     // 歌曲列表最高音质徽标显隐 Flow
     val showSongMaxQuality: Flow<Boolean> = dataStore.data.map { prefs ->
         prefs[KEY_SHOW_SONG_MAX_QUALITY] ?: false
@@ -1323,6 +1467,64 @@ class SettingsPreferences(
             prefs[targetKey] = legacy
         }
         prefs.remove(KEY_PERSONAL_FM_MODE)
+    }
+
+    // 酷狗音乐平台总开关，默认开启
+    val kugouPlatformEnabled: Flow<Boolean> = dataStore.data.map { prefs ->
+        prefs[KEY_KUGOU_PLATFORM_ENABLED] ?: true
+    }.distinctUntilChanged()
+
+    suspend fun saveKugouPlatformEnabled(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[KEY_KUGOU_PLATFORM_ENABLED] = enabled
+        }
+        if (!enabled) {
+            SongCollectDelegate.clearKugouCache()
+        }
+    }
+
+    // 酷狗客户端模式（概念版 LITE / 标准版 STANDARD），默认 LITE
+    val kugouClientMode: Flow<KugouClientMode> = dataStore.data.map { prefs ->
+        runCatching {
+            val raw = prefs[KEY_KUGOU_CLIENT_MODE] ?: return@runCatching KugouClientMode.LITE
+            KugouClientMode.valueOf(raw)
+        }.getOrDefault(KugouClientMode.LITE)
+    }.distinctUntilChanged()
+
+    suspend fun saveKugouClientMode(mode: KugouClientMode) {
+        dataStore.edit { prefs ->
+            prefs[KEY_KUGOU_CLIENT_MODE] = mode.name
+        }
+    }
+
+    val fontSettings: Flow<FontSettings> = dataStore.data.map { prefs ->
+        FontSettings(
+            globalFontId = prefs[KEY_FONT_GLOBAL]?.takeIf { it.isNotBlank() } ?: FONT_ID_SKIN,
+            titleFontId = prefs[KEY_FONT_TITLE]?.takeIf { it.isNotBlank() } ?: FONT_ID_FOLLOW,
+            lyricsFontId = prefs[KEY_FONT_LYRICS]?.takeIf { it.isNotBlank() } ?: FONT_ID_FOLLOW,
+            numbersFontId = prefs[KEY_FONT_NUMBERS]?.takeIf { it.isNotBlank() } ?: FONT_ID_FOLLOW
+        )
+    }.distinctUntilChanged()
+
+    suspend fun setFontSettings(settings: FontSettings) {
+        dataStore.edit { prefs ->
+            prefs[KEY_FONT_GLOBAL] = settings.globalFontId
+            prefs[KEY_FONT_TITLE] = settings.titleFontId
+            prefs[KEY_FONT_LYRICS] = settings.lyricsFontId
+            prefs[KEY_FONT_NUMBERS] = settings.numbersFontId
+        }
+    }
+
+    suspend fun setRoleFont(role: FontRole, fontId: String) {
+        dataStore.edit { prefs ->
+            val key = when (role) {
+                FontRole.GLOBAL -> KEY_FONT_GLOBAL
+                FontRole.TITLE -> KEY_FONT_TITLE
+                FontRole.LYRICS -> KEY_FONT_LYRICS
+                FontRole.NUMBERS -> KEY_FONT_NUMBERS
+            }
+            prefs[key] = fontId
+        }
     }
 }
 

@@ -55,12 +55,9 @@ object SongMatcher {
                 false
             }
 
-            // 硬性门槛 3：歌手交集
+            // 硬性门槛 3：双方都有歌手时须有同名歌手，包含关系不算（Chevy 与 Chevy Woods 是不同歌手）
             val artistExact = hasArtistExactMatch(normTargetArtists, normCandArtists)
-            val artistContains = !artistExact && hasArtistContainsMatch(normTargetArtists, normCandArtists)
-            val artistMatch = artistExact || artistContains
-
-            if (normTargetArtists.isNotEmpty() && normCandArtists.isNotEmpty() && !artistMatch) {
+            if (normTargetArtists.isNotEmpty() && normCandArtists.isNotEmpty() && !artistExact) {
                 return@mapNotNull null
             }
 
@@ -73,7 +70,6 @@ object SongMatcher {
             var score = 0
             score += if (nameExact) 10 else 4
             if (artistExact) score += 5
-            else if (artistContains) score += 2
             if (normTargetAlbum != null) {
                 val normCandAlbum = normalize(candidate.albumName)
                 if (normCandAlbum == normTargetAlbum) score += 2
@@ -107,15 +103,5 @@ object SongMatcher {
     private fun hasArtistExactMatch(target: List<String>, candidate: List<String>): Boolean {
         if (target.isEmpty() || candidate.isEmpty()) return false
         return target.any { t -> candidate.any { c -> c == t } }
-    }
-
-    // 检查是否有歌手包含匹配（仅当单方长度 > 2 时）
-    private fun hasArtistContainsMatch(target: List<String>, candidate: List<String>): Boolean {
-        if (target.isEmpty() || candidate.isEmpty()) return false
-        return target.any { t ->
-            t.length > 2 && candidate.any { c ->
-                c.length > 2 && (c.contains(t) || t.contains(c))
-            }
-        }
     }
 }

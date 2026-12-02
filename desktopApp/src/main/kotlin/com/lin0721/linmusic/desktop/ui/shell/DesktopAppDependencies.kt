@@ -7,11 +7,15 @@ import com.lin0721.linmusic.core.plugin.PluginRepository
 import com.lin0721.linmusic.core.ui.theme.CoverColorMemory
 import androidx.lifecycle.ViewModel
 import com.lin0721.linmusic.core.auth.AccountSwitcher
+import com.lin0721.linmusic.core.onboarding.OnboardingCoverSource
+import com.lin0721.linmusic.core.auth.KugouLoginViewModel
 import com.lin0721.linmusic.core.auth.LoginViewModel
 import com.lin0721.linmusic.core.auth.UserPreferences
 import com.lin0721.linmusic.core.auth.SessionMonitor
+import com.lin0721.linmusic.core.kugou.KugouConfig
 import com.lin0721.linmusic.core.deeplink.LinkPreviewResolver
 import com.lin0721.linmusic.core.deeplink.SongLinkRequests
+import com.lin0721.linmusic.core.dlna.DlnaCastManager
 import com.lin0721.linmusic.core.lanlink.LanLinkDesktopHost
 import com.lin0721.linmusic.core.lanlink.LanLinkRemoteCoordinator
 import com.lin0721.linmusic.core.player.data.PlaybackRepository
@@ -63,6 +67,8 @@ class DesktopAppDependencies(
     val newWorksViewModel: NewWorksViewModel,
     val libraryViewModel: LibraryViewModel,
     val loginViewModel: LoginViewModel,
+    val kugouLoginViewModel: KugouLoginViewModel,
+    val kugouConfig: KugouConfig,
     val playerViewModel: PlayerViewModel,
     val searchViewModel: SearchViewModel,
     val commonSettingsViewModel: CommonSettingsViewModel,
@@ -95,7 +101,9 @@ class DesktopAppDependencies(
     val coverColorMemory: CoverColorMemory,
     val userPreferences: UserPreferences,
     val accountSwitcher: AccountSwitcher,
+    val onboardingCovers: OnboardingCoverSource,
     val lanLink: LanLinkDesktopHost,
     val remoteCoordinator: LanLinkRemoteCoordinator,
+    val dlnaCastManager: DlnaCastManager,
     val pageViewModels: PageViewModelFactory
 )

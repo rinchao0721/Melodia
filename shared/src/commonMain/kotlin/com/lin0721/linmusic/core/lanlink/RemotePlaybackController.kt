@@ -1,5 +1,6 @@
 package com.lin0721.linmusic.core.lanlink
 
+import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.core.player.NowPlaying
 import com.lin0721.linmusic.core.player.PersonalFmMode
 import com.lin0721.linmusic.core.player.PlayMode
@@ -64,6 +65,8 @@ class RemotePlaybackController(
 
     private val _queue = MutableStateFlow<List<QueueItem>>(emptyList())
     override val queue: StateFlow<List<QueueItem>> = _queue.asStateFlow()
+
+    override val intelligencePreferred: StateFlow<Boolean> = MutableStateFlow(false)
 
     override val currentQueueItem: StateFlow<QueueItem?> =
         combine(_queue, _currentIndex) { items, index ->
@@ -393,6 +396,14 @@ class RemotePlaybackController(
         sendCommand(LanLinkMessage.RemoteCommand(RemoteCommandAction.DISABLE_INTELLIGENCE))
     }
 
+    override fun toggleIntelligence() {
+        if (_playContext.value == PlaybackController.CONTEXT_INTELLIGENCE) {
+            disableIntelligence()
+        } else {
+            onUserMessage("远程播放暂不支持开启心动模式")
+        }
+    }
+
     override fun startPersonalFm(items: List<QueueItem>) {
         val filtered = items.filterNot(::isLocalOnlyQueueItem)
         if (filtered.isEmpty()) {
@@ -400,6 +411,15 @@ class RemotePlaybackController(
             return
         }
         sendCommand(LanLinkMessage.RemoteStartPersonalFm(filtered))
+    }
+
+    override fun startPersonalFm(items: List<QueueItem>, platform: MusicPlatform) {
+        val filtered = items.filterNot(::isLocalOnlyQueueItem)
+        if (filtered.isEmpty()) {
+            onUserMessage("本地歌曲无法在远程设备播放")
+            return
+        }
+        sendCommand(LanLinkMessage.RemoteStartPersonalFm(filtered, platform = platform))
     }
 
     override fun disablePersonalFm() {
@@ -412,6 +432,10 @@ class RemotePlaybackController(
 
     override fun switchPersonalFmMode(mode: PersonalFmMode) {
         sendCommand(LanLinkMessage.RemoteCommand(RemoteCommandAction.SWITCH_FM_MODE, personalFmMode = mode))
+    }
+
+    override fun switchPersonalFmPlatform(platform: MusicPlatform) {
+        sendCommand(LanLinkMessage.RemoteCommand(RemoteCommandAction.SWITCH_FM_PLATFORM, platform = platform))
     }
 
     private fun ensureTickerRunning() {
@@ -433,7 +457,9 @@ class RemotePlaybackController(
 
     companion object {
         fun isLocalOnlyQueueItem(item: QueueItem): Boolean =
-            !item.localUri.isNullOrBlank() || (item.songId < 0L && item.external == null)
+            !item.localUri.isNullOrBlank() ||
+                item.trackId?.platform == MusicPlatform.LOCAL ||
+                (item.songId < 0L && item.external == null && item.trackId == null)
 
         fun isLocalOnlyAudio(songId: Long, url: String): Boolean =
             songId < 0L ||

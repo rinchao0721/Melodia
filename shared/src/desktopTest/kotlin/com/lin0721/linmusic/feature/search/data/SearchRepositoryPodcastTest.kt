@@ -10,7 +10,11 @@ import com.lin0721.linmusic.feature.search.data.dto.HighQualityPlaylistRequest
 import com.lin0721.linmusic.feature.search.data.dto.HighQualityPlaylistResponse
 import com.lin0721.linmusic.feature.search.data.dto.HighQualityTagsResponse
 import com.lin0721.linmusic.feature.search.data.dto.HotSearchDetailResponse
+import com.lin0721.linmusic.feature.search.data.dto.LyricSearchRequest
+import com.lin0721.linmusic.feature.search.data.dto.LyricSearchResponse
 import com.lin0721.linmusic.feature.search.data.dto.SearchDefaultResponse
+import com.lin0721.linmusic.feature.search.data.dto.SearchSuggestMobileRequest
+import com.lin0721.linmusic.feature.search.data.dto.SearchSuggestMobileResponse
 import com.lin0721.linmusic.feature.search.data.dto.SearchSuggestRequest
 import com.lin0721.linmusic.feature.search.data.dto.SearchSuggestResponse
 import com.lin0721.linmusic.feature.search.data.dto.SearchSuggestWebResponse
@@ -60,6 +64,8 @@ class SearchRepositoryPodcastTest {
         override suspend fun getHighQualityPlaylists(body: HighQualityPlaylistRequest): HighQualityPlaylistResponse = error("unused")
         override suspend fun getSearchSuggest(body: SearchSuggestRequest): SearchSuggestResponse = error("unused")
         override suspend fun getSearchSuggestWeb(body: SearchSuggestRequest): SearchSuggestWebResponse = error("unused")
+        override suspend fun getSearchSuggestMobile(body: SearchSuggestMobileRequest): SearchSuggestMobileResponse = error("unused")
+        override suspend fun searchLyrics(body: LyricSearchRequest): LyricSearchResponse = error("unused")
     }
 
     private fun repository(api: FakeSearchApi) =
@@ -144,9 +150,9 @@ class SearchRepositoryPodcastTest {
     }
 
     @Test
-    fun `搜索类型顺序为原有四类加电台与节目`() {
+    fun `搜索类型顺序为原有四类加电台节目与歌词`() {
         assertEquals(
-            listOf("单曲", "专辑", "歌手", "歌单", "电台", "节目"),
+            listOf("单曲", "专辑", "歌手", "歌单", "电台", "节目", "歌词"),
             SearchType.entries.map { it.label }
         )
     }

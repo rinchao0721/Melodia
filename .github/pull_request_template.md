@@ -4,9 +4,6 @@
   ?template=fix.md       修复
   ?template=refactor.md  重构
 其余情况（文档、构建、依赖等）直接填写下面的内容。
-
-目标分支：所有 PR（含文档、构建、依赖）一律合入 dev
-请勿直接向 main 提交任何改动，main 只接收发版时由 dev 合入的 PR。
 -->
 
 ## 概述

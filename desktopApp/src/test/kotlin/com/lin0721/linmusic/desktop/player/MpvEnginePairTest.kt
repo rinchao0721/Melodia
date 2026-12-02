@@ -196,4 +196,37 @@ class MpvEnginePairTest {
         assertEquals(-6.0, pair.gainState().second ?: 0.0, 1e-6)
         assertEquals(100.0, pair.volumes().first ?: -1.0, 0.01)
     }
+
+    @Test
+    fun loadWithFadeInRampsVolumeAndKeepsTrackGain() {
+        val pair = newPair()
+        pair.load(wav("a.wav", 4, 440.0), 0L, gainDb = -6.0, fadeInMs = 1_000L)
+        assertTrue(await(5_000) { pair.isFading })
+
+        Thread.sleep(300)
+        val mid = pair.volumes().first
+        assertTrue("淡入中音量应介于 0 与 100 之间：$mid", mid != null && mid > 0.0 && mid < 99.0)
+
+        assertTrue(await(3_000) { !pair.isFading })
+        assertEquals(100.0, pair.volumes().first ?: -1.0, 0.01)
+        assertEquals(-6.0, pair.gainState().second ?: 0.0, 1e-6)
+    }
+
+    @Test
+    fun manualVolumeAndPauseStopFadeInImmediately() {
+        val pair = newPair()
+        pair.load(wav("a.wav", 4, 440.0), 0L, fadeInMs = 2_500L)
+        assertTrue(await(5_000) { pair.isFading })
+
+        pair.setVolume(60)
+        assertFalse(pair.isFading)
+        assertEquals(60.0, pair.volumes().first ?: -1.0, 0.01)
+
+        pair.load(wav("a.wav", 4, 440.0), 0L, fadeInMs = 2_500L)
+        assertTrue(await(5_000) { pair.isFading })
+
+        pair.setPaused(true)
+        assertFalse(pair.isFading)
+        assertEquals(60.0, pair.volumes().first ?: -1.0, 0.01)
+    }
 }

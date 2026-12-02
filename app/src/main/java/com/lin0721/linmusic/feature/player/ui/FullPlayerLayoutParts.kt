@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -19,6 +20,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
@@ -45,6 +47,8 @@ import com.lin0721.linmusic.core.plugin.PlayerLayoutNode
 import com.lin0721.linmusic.core.plugin.PlayerLayoutSpec
 import com.lin0721.linmusic.core.plugin.PlayerLayoutView
 import com.lin0721.linmusic.core.plugin.layoutShape
+import com.lin0721.linmusic.core.plugin.resolve
+import com.lin0721.linmusic.core.ui.components.CoverPreviewBounds
 import com.lin0721.linmusic.core.ui.components.SwipeQueueTarget
 import com.lin0721.linmusic.core.ui.components.SwipeToSkipCover
 import com.lin0721.linmusic.core.ui.theme.ImmersiveTheme
@@ -111,7 +115,13 @@ class FullPlayerLayoutParts(
     val onCommentsClick: () -> Unit,
     val personalFmMode: PersonalFmMode = PersonalFmMode.DEFAULT,
     val onPersonalFmModeClick: (() -> Unit)? = null,
-    val onTrashFm: () -> Unit = {}
+    val onTrashFm: () -> Unit = {},
+    val onCoverLongClick: ((CoverPreviewBounds?) -> Unit)? = null,
+    val playerButtonLayout: com.lin0721.linmusic.core.preferences.PlayerButtonLayoutConfig = com.lin0721.linmusic.core.preferences.PlayerButtonLayout.DEFAULT,
+    val isIntelligencePreferred: Boolean = false,
+    val isHeartModeAvailable: Boolean = true,
+    val onToggleIntelligence: () -> Unit = {},
+    val onDislikeNotSupported: () -> Unit = {}
 ) {
     // $player 绑定的取值；本对象每次重组都重建，算一次即可
     val binding: PlayerBindingState by lazy {
@@ -129,7 +139,7 @@ class FullPlayerLayoutParts(
         )
     }
 
-    val coverColors: LayoutCoverColors get() = LayoutCoverColors(colors.base, colors.textHighlight)
+    val coverColors: LayoutCoverColors get() = LayoutCoverColors(colors.base, colors.textHighlight, colors.palette)
 
     // 手势里的宿主动作；本区域不支持的动作在解析时已去掉
     private fun handle(action: HostAction) {
@@ -185,22 +195,43 @@ class FullPlayerLayoutParts(
                 val limited = node.maxSize?.let { modifier.widthIn(max = it.dp) } ?: modifier
                 // 分页器里左右滑动用于翻页，不提供相邻封面即关闭滑动切歌
                 val swipeEnabled = !LocalInLayoutPager.current
-                SwipeToSkipCover(
-                    coverUrl = coverUrl,
-                    previousCoverUrl = previousCoverUrl.takeIf { swipeEnabled },
-                    nextCoverUrl = nextCoverUrl.takeIf { swipeEnabled },
-                    onConfirmPrevious = onPlayPrevious,
-                    onConfirmNext = onPlayNext,
-                    currentKey = currentKey,
-                    previousKey = previousKey.takeIf { swipeEnabled },
-                    nextKey = nextKey.takeIf { swipeEnabled },
-                    contentScale = ContentScale.Crop,
-                    shape = node.layoutShape(),
-                    modifier = (if (byHeight) limited.fillMaxHeight() else limited.fillMaxWidth())
-                        .aspectRatio(node.aspect, matchHeightConstraintsFirst = byHeight),
-                    onCancelPending = onCancelSkip,
-                    queueTarget = queueTarget
-                )
+                val shape = node.layoutShape()
+                val sized = (if (byHeight) limited.fillMaxHeight() else limited.fillMaxWidth())
+                    .aspectRatio(node.aspect, matchHeightConstraintsFirst = byHeight)
+                val glow = node.glow
+                val cover: @Composable (Modifier) -> Unit = { coverModifier ->
+                    SwipeToSkipCover(
+                        coverUrl = coverUrl,
+                        previousCoverUrl = previousCoverUrl.takeIf { swipeEnabled },
+                        nextCoverUrl = nextCoverUrl.takeIf { swipeEnabled },
+                        onConfirmPrevious = onPlayPrevious,
+                        onConfirmNext = onPlayNext,
+                        currentKey = currentKey,
+                        previousKey = previousKey.takeIf { swipeEnabled },
+                        nextKey = nextKey.takeIf { swipeEnabled },
+                        contentScale = ContentScale.Crop,
+                        shape = shape,
+                        modifier = coverModifier,
+                        onCancelPending = onCancelSkip,
+                        queueTarget = queueTarget,
+                        onLongClick = onCoverLongClick
+                    )
+                }
+                if (glow == null) {
+                    cover(sized)
+                } else {
+                    // 彩色投影由 shadow 的 spot/ambient 颜色实现；Android 9 以下颜色被忽略，退化为普通阴影
+                    val glowColor = glow.color.resolve().let { it.copy(alpha = it.alpha * glow.opacity) }
+                    Box(sized) {
+                        Box(
+                            Modifier
+                                .fillMaxSize()
+                                .offset(glow.offsetX.dp, glow.offsetY.dp)
+                                .shadow(glow.radius.dp, shape, clip = false, ambientColor = glowColor, spotColor = glowColor)
+                        )
+                        cover(Modifier.fillMaxSize())
+                    }
+                }
             }
             LayoutNodeType.SONG_TITLE -> if (playContext == PlaybackController.CONTEXT_PERSONAL_FM && onPersonalFmModeClick != null) {
                 Column(modifier) {
@@ -229,9 +260,10 @@ class FullPlayerLayoutParts(
             LayoutNodeType.LIKE_BUTTON -> SongLikeButton(songState.isLiked, onToggleLike, podcast, onToggleSubscribe, modifier)
             LayoutNodeType.MINI_LYRIC -> Box(modifier) {
                 MiniLyricLine(
-                    lyrics = songState.lyrics,
+                    lyrics = songState.miniLyricLines,
                     currentLyricIndex = currentLyricIndex,
                     isPlaying = isPlaying,
+                    isLoading = songState.isMiniLyricLoading,
                     onClick = if (node.onTap == null) onMiniLyricClick else null,
                     horizontalPadding = 0.dp,
                     textAlign = node.textAlign,
@@ -262,7 +294,18 @@ class FullPlayerLayoutParts(
                 showModeButtons = !podcast.isPodcast,
                 modifier = modifier,
                 scale = scale,
-                variant = node.variant
+                variant = node.variant,
+                playerButtonLayout = playerButtonLayout,
+                isLiked = songState.isLiked,
+                onToggleLike = onToggleLike,
+                isIntelligencePreferred = isIntelligencePreferred,
+                isHeartModeAvailable = isHeartModeAvailable,
+                onToggleIntelligence = onToggleIntelligence,
+                onSeekBack = { onSeek((currentPositionProvider() - 15_000L).coerceAtLeast(0L)) },
+                onSeekForward = { onSeek((currentPositionProvider() + 15_000L).coerceAtMost(displayDuration.coerceAtLeast(0L))) },
+                sleepTimerActive = sleepTimerActive,
+                onSleepTimerClick = onSleepTimerClick,
+                onDislikeNotSupported = onDislikeNotSupported
             )
             LayoutNodeType.ACTIONS -> PlayerActionRow(
                 buttons = node.buttons,
@@ -279,7 +322,8 @@ class FullPlayerLayoutParts(
                 sleepTimerActive = sleepTimerActive,
                 onCommentsClick = onCommentsClick,
                 onLyricsClick = onOpenFullScreenLyrics,
-                onLyricsSettingsClick = LocalLyricsPageSlots.current?.onOpenSettings ?: {}
+                onLyricsSettingsClick = LocalLyricsPageSlots.current?.onOpenSettings ?: {},
+                playerButtonLayout = playerButtonLayout
             )
             // 歌词卡在浅色页面里保持有色底白字
             LayoutNodeType.LYRICS_CARD -> ImmersiveTheme(colors.base) {
@@ -291,7 +335,7 @@ class FullPlayerLayoutParts(
                         base = colors.base,
                         animateMesh = animateLyricsMesh,
                         isAmll = songState.lyricsSource == LyricsSource.AMLL,
-                        isQrc = songState.lyricsSource == LyricsSource.QQ && songState.lyrics.any { it.words.isNotEmpty() },
+                        isQrc = (songState.lyricsSource == LyricsSource.QQ || songState.lyricsSource == LyricsSource.KUGOU) && songState.lyrics.any { it.words.isNotEmpty() },
                         onOpenFullScreen = onOpenFullScreenLyrics
                     )
                 }

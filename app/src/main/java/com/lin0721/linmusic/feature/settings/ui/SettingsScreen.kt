@@ -59,9 +59,13 @@ import com.lin0721.linmusic.core.ui.icons.Phone
 import com.lin0721.linmusic.core.ui.icons.PlayCircleOutline
 import com.lin0721.linmusic.core.ui.icons.Storage
 import com.lin0721.linmusic.core.ui.icons.Wifi
+import com.lin0721.linmusic.core.ui.icons.FolderOpen
+import com.lin0721.linmusic.feature.localmusic.ui.settings.LocalMusicSettingsContent
 
 // 定义多级菜单类型。sectionTitles 与子页面 SettingsGroupCard 的标题及顺序一致，子页面按下标引用；主菜单预览取前两项
 enum class SettingsSubMenu(val title: String, val sectionTitles: List<String>, val icon: ImageVector) {
+    ACCOUNT("多平台账号", listOf("账号", "酷狗平台设置"), MelodiaIcons.Person),
+    LOCAL_SCAN("扫描设置", listOf("过滤", "扫描目录", "授权文件夹"), MelodiaIcons.FolderOpen),
     PLAYBACK("播放", listOf("播放参数"), MelodiaIcons.PlayCircleOutline),
     QUALITY_SOURCES("音质与音源", listOf("默认音质", "播放页显示", "换源基础设置", "社区扩展源", "远程 UNM 服务"), MelodiaIcons.HighQuality),
     DOWNLOAD_STORAGE("下载与存储", listOf("下载", "存储管理"), MelodiaIcons.Storage),
@@ -69,9 +73,7 @@ enum class SettingsSubMenu(val title: String, val sectionTitles: List<String>, v
     LYRICS("歌词设置", listOf("全屏歌词", "悬浮歌词", "外部与系统歌词", "歌词过滤"), MelodiaIcons.Subtitles),
     APPEARANCE("外观", listOf("显示", "底部导航栏", "播放页布局", "界面精简"), MelodiaIcons.Palette),
     SYSTEM("系统与集成", listOf("悬浮与桌面", "设备与集成", "沉浸", "插件"), MelodiaIcons.Plugin),
-    ABOUT("关于", listOf("版本更新", "应用说明与协议", "诊断与日志", "特别感谢"), MelodiaIcons.Info);
-
-    val subtitle: String get() = sectionTitles.take(2).joinToString("、")
+    ABOUT("关于", listOf("版本更新", "应用说明与协议", "诊断与日志", "特别感谢"), MelodiaIcons.Info)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -204,8 +206,9 @@ private fun MainSettingsMenu(
     viewModel: SettingsViewModel
 ) {
     val isLoggedIn by viewModel.isLoggedIn.collectAsStateWithLifecycle()
+    val localMode by viewModel.isLocalMode.collectAsStateWithLifecycle()
     var query by rememberSaveable { mutableStateOf("") }
-    val results = remember(query) { SettingsSearchIndex.search(query) }
+    val results = remember(query, localMode) { SettingsSearchIndex.search(query, localMode) }
 
     LazyColumn(
         modifier = Modifier
@@ -256,11 +259,11 @@ private fun MainSettingsMenu(
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.padding(start = MelodiaSpacing.xs, bottom = MelodiaSpacing.sm)
                 )
-                SettingsSubMenu.values().forEach { item ->
+                SettingsPlatformFilter.visibleSubMenus(localMode).forEach { item ->
                     SettingsMainMenuRow(
                         icon = item.icon,
                         title = item.title,
-                        subtitle = item.subtitle,
+                        subtitle = SettingsPlatformFilter.subtitle(item, localMode),
                         onClick = { onNavigate(item) }
                     )
                 }
@@ -320,19 +323,26 @@ private fun SubMenuContent(
     viewModel: SettingsViewModel,
     context: Context
 ) {
+    val localMode by viewModel.isLocalMode.collectAsStateWithLifecycle()
     Box(
         modifier = Modifier
             .fillMaxSize()
             .padding(horizontal = MelodiaSpacing.md)
     ) {
         when (subMenu) {
+            SettingsSubMenu.ACCOUNT -> MultiPlatformAccountSettingsView(viewModel)
+            SettingsSubMenu.LOCAL_SCAN -> LocalMusicSettingsContent(
+                contentPadding = PaddingValues(top = 8.dp, bottom = LocalBottomOverlayInset.current + 16.dp)
+            )
             SettingsSubMenu.PLAYBACK -> PlaybackSettingsView(viewModel)
             SettingsSubMenu.QUALITY_SOURCES -> SettingsMergedPage {
                 AudioQualitySettingsView(viewModel)
                 AudioSourcesSettingsView(viewModel)
             }
             SettingsSubMenu.DOWNLOAD_STORAGE -> SettingsMergedPage {
-                DownloadSettingsView(viewModel)
+                if (SettingsPlatformFilter.isSectionVisible(subMenu, subMenu.sectionTitles[0], localMode)) {
+                    DownloadSettingsView(viewModel)
+                }
                 StorageSettingsView(viewModel, context)
             }
             SettingsSubMenu.NETWORK -> NetworkSettingsView(viewModel)

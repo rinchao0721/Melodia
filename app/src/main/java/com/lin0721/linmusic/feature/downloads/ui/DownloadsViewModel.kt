@@ -6,6 +6,7 @@ import com.lin0721.linmusic.core.download.DownloadPreferences
 import com.lin0721.linmusic.core.download.DownloadRecord
 import com.lin0721.linmusic.core.download.DownloadTask
 import com.lin0721.linmusic.core.download.SongDownloadManager
+import com.lin0721.linmusic.core.player.PlaySource
 import com.lin0721.linmusic.core.player.PlaybackController
 import com.lin0721.linmusic.core.player.QueueItem
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -29,7 +30,7 @@ class DownloadsViewModel(
     @OptIn(ExperimentalCoroutinesApi::class)
     val downloads: StateFlow<List<DownloadRecord>?> = downloadPreferences.records
         .mapLatest { records ->
-            downloadPreferences.findVerifiedRecords(records.map { it.songId })
+            downloadPreferences.findVerifiedRecordsForKeys(records.map { it.storageKey })
                 .sortedByDescending { it.downloadedAt }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
@@ -52,8 +53,22 @@ class DownloadsViewModel(
     fun play(record: DownloadRecord? = null) {
         val records = downloads.value.orEmpty()
         if (records.isEmpty()) return
+        if (record != null && record.isPodcast) {
+            val podcastRecords = records.filter { it.isPodcast }
+            val startIndex = podcastRecords.indexOfFirst { it.storageKey == record.storageKey }.coerceAtLeast(0)
+            val source = record.radioId.takeIf { it > 0L }?.let { rid ->
+                PlaySource(PlaySource.Kind.RADIO, rid, record.artistName.substringBefore(" · ").ifBlank { "播客" })
+            }
+            playerManager.playQueue(
+                items = podcastRecords.map { it.toQueueItem() },
+                startIndex = startIndex,
+                playContext = PlaybackController.CONTEXT_PODCAST,
+                source = source
+            )
+            return
+        }
         val queue = records.map { it.toQueueItem() }
-        val startIndex = record?.let { target -> records.indexOfFirst { it.songId == target.songId } }
+        val startIndex = record?.let { target -> records.indexOfFirst { it.storageKey == target.storageKey } }
             ?.coerceAtLeast(0) ?: 0
         playerManager.playQueue(queue, startIndex, PLAY_CONTEXT)
     }
@@ -62,7 +77,8 @@ class DownloadsViewModel(
         songId = songId,
         title = displayName(),
         artist = artistName,
-        coverUrl = ""
+        coverUrl = "",
+        radioId = radioId
     )
 
     companion object {

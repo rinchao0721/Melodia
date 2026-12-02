@@ -22,6 +22,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import com.lin0721.linmusic.core.model.Album
 import com.lin0721.linmusic.core.model.Artist
@@ -43,6 +44,7 @@ import com.lin0721.linmusic.desktop.ui.components.MenuItem
 import com.lin0721.linmusic.desktop.ui.components.copyTextToClipboard
 import com.lin0721.linmusic.desktop.ui.components.songLink
 import com.lin0721.linmusic.desktop.ui.components.SimpleMenuItem
+import com.lin0721.linmusic.desktop.ui.library.MenuOption
 import com.lin0721.linmusic.desktop.ui.components.SubMenuItem
 import com.lin0721.linmusic.desktop.ui.library.LibrarySearchInput
 import com.lin0721.linmusic.desktop.ui.listentogether.ListenTogetherDialog
@@ -84,7 +86,8 @@ internal fun NowPlayingMoreMenu(
     controller: PlaybackController,
     playerViewModel: PlayerViewModel,
     expanded: Boolean,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    offset: DpOffset = DpOffset.Zero
 ) {
     val navigator = LocalDesktopNavigator.current
     val scope = rememberCoroutineScope()
@@ -119,6 +122,7 @@ internal fun NowPlayingMoreMenu(
     val modes = !podcast.isPodcast && (cloud || isIntelligence || isRoaming)
     val currentQuality = navigator.downloadLevel
 
+    val lyricsCardShowTranslation by playerViewModel.lyricsCardShowTranslation.collectAsState()
     var showListenTogether by remember { mutableStateOf(false) }
     val listenTogether = LocalListenTogetherViewModel.current
     if (showListenTogether && listenTogether != null) {
@@ -132,7 +136,7 @@ internal fun NowPlayingMoreMenu(
         )
     }
 
-    DesktopMenu(expanded = expanded, onDismiss = onDismiss, width = MoreMenuWidth) {
+    DesktopMenu(expanded = expanded, onDismiss = onDismiss, offset = offset, width = MoreMenuWidth) {
         if (isPersonalFm) {
             SubMenuItem("FM 模式: ${personalFmMode.displayName}", icon = MelodiaIcons.Radio, width = 300.dp) {
                 PersonalFmModeGrid(
@@ -197,9 +201,9 @@ internal fun NowPlayingMoreMenu(
             MenuDivider()
         }
 
-        // 外部平台歌曲没有网易云数据，收藏与红心只存本机
+        // 外部平台歌曲（酷狗走云端收藏，其余平台存本机）
         if (!podcast.isPodcast && detailState.isExternal && songId != null) {
-            if (navigator.isLoggedIn) {
+            if (navigator.hasCloudAccount) {
                 SubMenuItem(
                     "收藏到歌单",
                     icon = MelodiaIcons.PlaylistAdd,
@@ -218,7 +222,7 @@ internal fun NowPlayingMoreMenu(
                 icon = if (detailState.isLiked) MelodiaIcons.FavoriteFilled else MelodiaIcons.Favorite,
                 onClick = {
                     onDismiss()
-                    if (navigator.isLoggedIn) playerViewModel.toggleLike() else navigator.showMessage("请先登录账号")
+                    if (navigator.hasCloudAccount) playerViewModel.toggleLike() else navigator.showMessage("请先登录账号")
                 }
             )
             MenuDivider()
@@ -320,25 +324,47 @@ internal fun NowPlayingMoreMenu(
             if (sleepActive) "睡眠定时 (${formatSleepTimerRemaining(sleepRemaining)})" else "睡眠定时",
             icon = MelodiaIcons.Moon
         ) {
-            SleepTimerOptions.forEach { minutes ->
-                SimpleMenuItem("$minutes 分钟", icon = MelodiaIcons.Timer, onClick = {
+            SleepTimerMenuItems(
+                sleepActive = sleepActive,
+                onSelectMinutes = { minutes ->
                     onDismiss()
                     playerViewModel.setSleepTimer(minutes)
-                })
-            }
-            if (sleepActive) {
-                SimpleMenuItem("取消定时", icon = MelodiaIcons.TimerOff, onClick = {
-                    onDismiss()
-                    playerViewModel.setSleepTimer(0)
-                })
-            }
+                }
+            )
+        }
+
+        if (!podcast.isPodcast) {
             MenuDivider()
-            CustomSleepTimerInput { minutes ->
-                onDismiss()
-                playerViewModel.setSleepTimer(minutes)
-            }
+            MenuOption(
+                label = "歌词卡片显示翻译",
+                selected = lyricsCardShowTranslation,
+                onClick = {
+                    onDismiss()
+                    playerViewModel.setLyricsCardShowTranslation(!lyricsCardShowTranslation)
+                }
+            )
         }
     }
+}
+
+// 睡眠定时选项列表：供更多菜单与播放栏定时按钮复用
+@Composable
+internal fun com.lin0721.linmusic.desktop.ui.components.MenuScope.SleepTimerMenuItems(
+    sleepActive: Boolean,
+    onSelectMinutes: (Int) -> Unit
+) {
+    SleepTimerOptions.forEach { minutes ->
+        SimpleMenuItem("$minutes 分钟", icon = MelodiaIcons.Timer, onClick = {
+            onSelectMinutes(minutes)
+        })
+    }
+    if (sleepActive) {
+        SimpleMenuItem("取消定时", icon = MelodiaIcons.TimerOff, onClick = {
+            onSelectMinutes(0)
+        })
+    }
+    MenuDivider()
+    CustomSleepTimerInput(onConfirm = onSelectMinutes)
 }
 
 // 自定义分钟数：只收数字，回车确认，超过上限按上限算

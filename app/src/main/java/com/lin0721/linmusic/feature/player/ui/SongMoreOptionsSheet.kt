@@ -1,9 +1,11 @@
 package com.lin0721.linmusic.feature.player.ui
 
 import android.content.Intent
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -25,8 +27,10 @@ import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.SubcomposeAsyncImage
+import androidx.compose.material3.ButtonDefaults
 import com.lin0721.linmusic.core.ui.components.CoverPlaceholder
 import com.lin0721.linmusic.core.ui.components.MelodiaDragHandle
+import com.lin0721.linmusic.core.ui.components.MelodiaOutlinedButton
 import com.lin0721.linmusic.core.ui.components.MelodiaSwitch
 import com.lin0721.linmusic.core.ui.components.ToastManager
 import com.lin0721.linmusic.core.ui.theme.BottomSheetShape
@@ -42,6 +46,7 @@ import com.lin0721.linmusic.core.plugin.PluginMenuLocation
 import com.lin0721.linmusic.core.plugin.pluginSongArgs
 import com.lin0721.linmusic.core.plugin.rememberPluginCommands
 import com.lin0721.linmusic.core.player.PersonalFmMode
+import com.lin0721.linmusic.core.player.PodcastSpeedPolicy
 import com.lin0721.linmusic.core.player.formatSleepTimerRemaining
 import kotlinx.coroutines.launch
 import com.lin0721.linmusic.core.ui.theme.MelodiaSpacing
@@ -59,7 +64,7 @@ import com.lin0721.linmusic.core.ui.icons.Group
 import com.lin0721.linmusic.core.ui.icons.Sparkle
 import com.lin0721.linmusic.core.ui.icons.Tune
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun SongMoreOptionsSheet(
     title: String,
@@ -71,8 +76,13 @@ fun SongMoreOptionsSheet(
     currentQuality: String,
     // 本地歌曲未匹配到云端：没有网易 songId，依赖云端数据的操作全部隐藏
     isLocalOnly: Boolean,
-    // 播客节目：专辑、歌手、收藏到歌单、心动模式、相似歌曲、下载、音质、小歌词都不适用，整项隐藏
+    isExternal: Boolean = false,
+    // 播客节目：专辑、歌手、收藏到歌单、心动模式、相似歌曲、播放音质、小歌词不适用，保留下载能力
     isPodcast: Boolean = false,
+    playbackSpeed: Float = PodcastSpeedPolicy.DEFAULT_SPEED,
+    onSpeedClick: (() -> Unit)? = null,
+    defaultDownloadQuality: String = "lossless",
+    askDownloadQuality: Boolean = true,
     showMiniLyric: Boolean = true,
     onToggleMiniLyric: (Boolean) -> Unit,
     onToggleLike: () -> Unit,
@@ -87,6 +97,7 @@ fun SongMoreOptionsSheet(
     onCollectClick: () -> Unit,
     onShareClick: () -> Unit,
     onDownloadClick: () -> Unit,
+    onDefaultDownloadClick: (() -> Unit)? = null,
     onDismiss: () -> Unit,
     onListenTogetherClick: () -> Unit = {},
     songId: Long? = null,
@@ -170,7 +181,7 @@ fun SongMoreOptionsSheet(
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = MelodiaSpacing.sm)
             )
 
-            if (isLocalOnly) {
+            if (isLocalOnly && !isExternal) {
                 Text(
                     text = "本地歌曲未匹配到云端信息，仅支持部分操作",
                     color = MelodiaColors.TextSecondary,
@@ -209,9 +220,11 @@ fun SongMoreOptionsSheet(
 
 
                 }
+            }
 
-                // 3. 收藏到歌单
-                if (!isPodcast) OptionRow(
+            // 3. 收藏到歌单（网易云与酷狗/外部曲目均可收藏）
+            if ((!isLocalOnly || isExternal) && !isPodcast) {
+                OptionRow(
                     icon = MelodiaIcons.PlaylistAdd,
                     text = "收藏到歌单",
                     onClick = {
@@ -265,6 +278,21 @@ fun SongMoreOptionsSheet(
                 )
             }
 
+            // 6. 分享（网易云与外部平台歌曲均支持生成分享卡片）
+            if (!isLocalOnly || isExternal) {
+                OptionRow(
+                    icon = MelodiaIcons.Share,
+                    text = "分享",
+                    onClick = {
+                        scope.launch {
+                            sheetState.hide()
+                            onDismiss()
+                            onShareClick()
+                        }
+                    }
+                )
+            }
+
             if (!isLocalOnly) {
                 if (!isPodcast) {
                     // 5. 开始相似歌曲漫游
@@ -311,33 +339,50 @@ fun SongMoreOptionsSheet(
                     )
                 }
 
-                // 6. 分享
+                // 下载（普通歌曲与播客均支持：未开启“下载前询问音质”时点击直接按默认下载音质入队，长按或点右侧可手动选音质）
+                val directDownload = !askDownloadQuality && onDefaultDownloadClick != null
                 OptionRow(
-                    icon = MelodiaIcons.Share,
-                    text = "分享",
+                    icon = MelodiaIcons.Download,
+                    text = if (isPodcast) "下载节目" else "下载",
+                    subtitle = if (directDownload) "默认音质：${getQualityDisplayName(defaultDownloadQuality)}" else null,
                     onClick = {
                         scope.launch {
                             sheetState.hide()
                             onDismiss()
-                            onShareClick()
+                            if (directDownload) onDefaultDownloadClick!!.invoke() else onDownloadClick()
                         }
-                    }
-                )
-
-                if (!isPodcast) {
-                    // 下载
-                    OptionRow(
-                        icon = MelodiaIcons.Download,
-                        text = "下载",
-                        onClick = {
+                    },
+                    onLongClick = if (directDownload) {
+                        {
                             scope.launch {
                                 sheetState.hide()
                                 onDismiss()
                                 onDownloadClick()
                             }
                         }
-                    )
+                    } else null,
+                    trailing = if (directDownload) {
+                        {
+                            MelodiaOutlinedButton(
+                                onClick = {
+                                    scope.launch {
+                                        sheetState.hide()
+                                        onDismiss()
+                                        onDownloadClick()
+                                    }
+                                },
+                                shape = RoundedCornerShape(6.dp),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = MelodiaColors.TextSecondary),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                modifier = Modifier.defaultMinSize(minWidth = 1.dp, minHeight = 28.dp)
+                            ) {
+                                Text("选音质", fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                            }
+                        }
+                    } else null
+                )
 
+                if (!isPodcast) {
                     // 7. 音质（带有 VIP Tag）
                     var showQualityDialog by remember { mutableStateOf(false) }
                     Row(
@@ -466,6 +511,21 @@ fun SongMoreOptionsSheet(
                     }
                 }
 
+                // 播客倍速入口
+                if (isPodcast && onSpeedClick != null) {
+                    OptionRow(
+                        icon = MelodiaIcons.Tune,
+                        text = "播放倍速: ${PodcastSpeedPolicy.format(playbackSpeed)}",
+                        onClick = {
+                            scope.launch {
+                                sheetState.hide()
+                                onDismiss()
+                                onSpeedClick()
+                            }
+                        }
+                    )
+                }
+
                 // 9. 定时关闭
                 val timerText = if (sleepTimerRemaining > 0L) {
                     "定时关闭 (${formatSleepTimerRemaining(sleepTimerRemaining)})"
@@ -521,12 +581,20 @@ fun SongMoreOptionsSheet(
 private fun OptionRow(
     icon: ImageVector,
     text: String,
+    subtitle: String? = null,
+    onLongClick: (() -> Unit)? = null,
+    trailing: (@Composable () -> Unit)? = null,
     onClick: () -> Unit
 ) {
+    val clickModifier = if (onLongClick != null) {
+        Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick)
+    } else {
+        Modifier.clickable(onClick = onClick)
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .then(clickModifier)
             .padding(horizontal = 20.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -537,12 +605,27 @@ private fun OptionRow(
             modifier = Modifier.size(24.dp)
         )
         Spacer(modifier = Modifier.width(16.dp))
-        Text(
-            text = text,
-            color = MelodiaColors.TextPrimary,
-            fontSize = 15.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = text,
+                color = MelodiaColors.TextPrimary,
+                fontSize = 15.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    color = MelodiaColors.TextSecondary,
+                    fontSize = 11.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+        if (trailing != null) {
+            Spacer(modifier = Modifier.width(8.dp))
+            trailing()
+        }
     }
 }

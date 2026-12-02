@@ -6,6 +6,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -21,17 +22,21 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import com.lin0721.linmusic.core.ui.theme.floatingOutline
 import com.lin0721.linmusic.desktop.data.LibraryMode
 import com.lin0721.linmusic.desktop.player.AudioOutputControl
 import com.lin0721.linmusic.desktop.ui.components.DesktopOverlays
 import com.lin0721.linmusic.desktop.ui.components.LocalUiMotion
+import com.lin0721.linmusic.desktop.ui.components.uiTween
 import com.lin0721.linmusic.desktop.ui.home.LocalPaneResizing
 import com.lin0721.linmusic.desktop.ui.library.LibraryPane
 import com.lin0721.linmusic.desktop.ui.library.LibraryExtrasEntry
+import com.lin0721.linmusic.desktop.ui.lyricsview.LYRICS_OVERLAY_SLIDE_MS
 import com.lin0721.linmusic.desktop.ui.lyricsview.LyricsViewOverlay
 import com.lin0721.linmusic.desktop.ui.navigation.DesktopFrameHost
 import com.lin0721.linmusic.desktop.ui.nowplaying.DockOverlay
@@ -87,7 +92,17 @@ internal fun Workspace(
         ) {
             val isLoggedIn = LocalDesktopNavigator.current.isLoggedIn
             val shortcutsState = com.lin0721.linmusic.desktop.ui.library.rememberLibraryShortcutsState(state, deps, isLoggedIn)
-            Row(Modifier.fillMaxSize().padding(horizontal = DesktopDimens.PaneGap)) {
+            // 打开全屏歌词时下层工作区同步向左推出整宽
+            val slideProgress by animateFloatAsState(
+                targetValue = if (lyricsView.isOpen) 1f else 0f,
+                animationSpec = uiTween(LYRICS_OVERLAY_SLIDE_MS, easing = FastOutSlowInEasing),
+                label = "workspaceSlide"
+            )
+            Row(
+                Modifier.fillMaxSize()
+                    .graphicsLayer { translationX = -slideProgress * size.width }
+                    .padding(horizontal = DesktopDimens.PaneGap)
+            ) {
                 LibraryPane(
                     mode = pane.libraryMode,
                     width = workspace.libraryWidth,
@@ -163,8 +178,7 @@ internal fun Workspace(
                     onResizeEnd = pane::endDockDrag,
                     lanLink = deps.lanLink,
                     remoteCoordinator = deps.remoteCoordinator,
-                    onToggleDevices = { state.toggleOverlay(DockOverlay.Devices) },
-                    devicesOpen = state.isOverlayOpen(DockOverlay.Devices)
+                    dlnaCastManager = deps.dlnaCastManager
                 )
             }
         }
@@ -193,7 +207,8 @@ internal fun Workspace(
                     .width(pane.dockWidthPref.coerceIn(DesktopDimens.NowPlayingMinWidth, DesktopDimens.NowPlayingMaxWidth))
                     .fillMaxHeight(),
                 lanLink = deps.lanLink,
-                remoteCoordinator = deps.remoteCoordinator
+                remoteCoordinator = deps.remoteCoordinator,
+                dlnaCastManager = deps.dlnaCastManager
             )
         }
     }

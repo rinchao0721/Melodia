@@ -54,6 +54,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.lin0721.linmusic.core.player.PlayMode
 import com.lin0721.linmusic.core.player.domain.LyricLine
+import com.lin0721.linmusic.core.preferences.PlayerButtonLayout
 import com.lin0721.linmusic.core.ui.theme.uiSpring
 import com.lin0721.linmusic.core.ui.theme.uiTween
 import dev.chrisbanes.haze.HazeState
@@ -116,7 +117,7 @@ fun FullScreenLyricsView(
     // 插件布局：替换整页内容，歌词列表与页面操作经 slots 交给布局
     pluginContent: (@Composable (LyricsPageSlots) -> Unit)? = null
 ) {
-    val hasCanvasBackground = LocalPlayerLayouts.current[PlayerLayoutArea.ANDROID_LYRICS]?.canvasScript != null
+    val hasCanvasBackground = LocalPlayerLayouts.current[PlayerLayoutArea.ANDROID_LYRICS]?.hasCustomBackdrop == true
     val lazyListState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     var timerJob by remember { mutableStateOf<Job?>(null) }
@@ -351,6 +352,7 @@ fun FullScreenLyricsView(
                         onViewportHeightChange = { height -> dragState.onViewportHeightChange(height) },
                         gestureModifier = gestureModifier,
                         fontSize = effectiveLyricTextSize,
+                        lyricsStyle = rememberPluginLyricsStyle(),
                         alignment = fullScreenLyricAlignment,
                         secondaryMode = fullScreenLyricSecondaryMode,
                         lineSpacing = fullScreenLyricLineSpacing,
@@ -442,6 +444,8 @@ fun FullScreenLyricsView(
                         }
                     }
                 ) {
+                    val lyricButtonLayout by settingsPreferences.playerButtonLayout
+                        .collectAsStateWithLifecycle(initialValue = PlayerButtonLayout.DEFAULT)
                     FullScreenControls(
                         isPlaying = isPlaying,
                         currentPositionProvider = currentPositionProvider,
@@ -460,7 +464,8 @@ fun FullScreenLyricsView(
                         onShareLyrics = handleShareLyrics,
                         onLyricsSettingsClick = { showSettingsSheet = true },
                         isPersonalFm = isPersonalFm,
-                        onTrashFm = onTrashFm
+                        onTrashFm = onTrashFm,
+                        playerButtonLayout = lyricButtonLayout
                     )
                 }
                 }

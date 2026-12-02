@@ -3,6 +3,9 @@ import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.net.URI
 import java.security.MessageDigest
+import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
+import java.util.zip.ZipOutputStream
 import javax.inject.Inject
 
 plugins {
@@ -348,6 +351,13 @@ tasks.withType<org.jetbrains.compose.desktop.application.tasks.AbstractJPackageT
         field.set(this, customProvider)
     }
 }
+    // ProGuard 改写类文件却保留签名清单，BouncyCastle 等签名 jar 加载时摘要校验失败，产物里剔除签名
+    tasks.matching { it.name == "proguardReleaseJars" }.configureEach {
+        val proguardOutDir = layout.buildDirectory.dir("compose/tmp/main-release/proguard")
+        doLast {
+            proguardOutDir.get().asFile.listFiles { f -> f.extension == "jar" }.orEmpty().forEach(::stripJarSignature)
+        }
+    }
     // gradle run 视为调试环境
     tasks.named<JavaExec>("run") {
         jvmArgs("-Dmelodia.debug=true")
@@ -402,4 +412,24 @@ val packageReleaseSetup by tasks.registering(CmakeBinaryTask::class) {
     )
     extraInputs.from(patchedMsi, rootProject.file("LICENSE"))
     outputBinary.set(layout.buildDirectory.file("compose/binaries/main-release/setup/Melodia-v$desktopVersion-windows-x64-setup.exe"))
+}
+
+// 删除 jar 内的签名文件；没有签名文件时 JarVerifier 不再校验清单里的逐条摘要
+fun stripJarSignature(jar: File) {
+    val signatureEntry = Regex("""META-INF/[^/]+\.(SF|RSA|DSA|EC)""", RegexOption.IGNORE_CASE)
+    val signed = ZipFile(jar).use { zip -> zip.entries().asSequence().any { signatureEntry.matches(it.name) } }
+    if (!signed) return
+    val temp = File(jar.parentFile, "${jar.name}.unsigned")
+    ZipFile(jar).use { zip ->
+        ZipOutputStream(temp.outputStream().buffered()).use { out ->
+            zip.entries().asSequence().filterNot { signatureEntry.matches(it.name) }.forEach { entry ->
+                out.putNextEntry(ZipEntry(entry.name).apply { time = entry.time })
+                if (!entry.isDirectory) zip.getInputStream(entry).use { it.copyTo(out) }
+                out.closeEntry()
+            }
+        }
+    }
+    if (!jar.delete() || !temp.renameTo(jar)) {
+        throw GradleException("剔除 jar 签名失败：${jar.absolutePath}")
+    }
 }

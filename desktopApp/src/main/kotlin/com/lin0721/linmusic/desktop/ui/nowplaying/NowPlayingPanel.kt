@@ -41,7 +41,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
+import com.lin0721.linmusic.desktop.ui.components.DesktopDialog
+import com.lin0721.linmusic.desktop.ui.components.DialogButton
+import com.lin0721.linmusic.desktop.ui.settings.CardLayoutEditor
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -52,14 +57,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lin0721.linmusic.core.kugou.KugouArtistLink
 import com.lin0721.linmusic.core.model.Artist
+import com.lin0721.linmusic.core.platform.ArtistId
+import com.lin0721.linmusic.core.platform.toDeterministicLegacyId
 import com.lin0721.linmusic.core.player.NowPlaying
 import com.lin0721.linmusic.core.player.PlaySource
 import com.lin0721.linmusic.core.player.PlaybackController
 import com.lin0721.linmusic.core.player.formatSleepTimerRemaining
 import com.lin0721.linmusic.core.preferences.FullPlayerCard
 import com.lin0721.linmusic.desktop.ui.components.Cover
-import com.lin0721.linmusic.desktop.ui.components.DesktopTooltip
 import com.lin0721.linmusic.desktop.ui.components.HoverReveal
 import com.lin0721.linmusic.desktop.ui.components.HoverScrollbarBox
 import com.lin0721.linmusic.desktop.ui.player.PersonalFmModePill
@@ -76,10 +83,8 @@ import com.lin0721.linmusic.core.ui.icons.AddCircle
 import com.lin0721.linmusic.core.ui.icons.CheckCircleFilled
 import com.lin0721.linmusic.core.ui.icons.PanelCollapse
 import com.lin0721.linmusic.core.ui.icons.ChevronRight
-import com.lin0721.linmusic.core.ui.icons.Devices
 import com.lin0721.linmusic.core.ui.icons.MoreHoriz
 import com.lin0721.linmusic.core.ui.icons.Moon
-import com.lin0721.linmusic.core.ui.icons.Phone
 
 private val HeaderButtonSize = 32.dp
 private val HeaderButtonOffset = 4.dp
@@ -93,10 +98,7 @@ fun NowPlayingPanel(
     modifier: Modifier = Modifier,
     onOpenComments: () -> Unit = {},
     onOpenLyricsView: () -> Unit = {},
-    onOpenLyricsFullscreen: () -> Unit = {},
-    onToggleDevices: (() -> Unit)? = null,
-    devicesOpen: Boolean = false,
-    remoteDeviceName: String? = null
+    onOpenLyricsFullscreen: () -> Unit = {}
 ) {
     val nowPlaying by controller.nowPlaying.collectAsState()
     val track = nowPlaying ?: return
@@ -106,9 +108,12 @@ fun NowPlayingPanel(
     val podcast by playerViewModel.podcastState.collectAsState()
 
     val navigator = LocalDesktopNavigator.current
+    val scope = rememberCoroutineScope()
     val cardLayout by playerViewModel.fullPlayerCardLayout.collectAsState()
+    val lyricsCardShowTranslation by playerViewModel.lyricsCardShowTranslation.collectAsState()
     val commentsState by playerViewModel.commentsState.collectAsState()
     val base = rememberCoverBase(track.artworkUri)
+    var showEditCardsDialog by remember { mutableStateOf(false) }
 
     val scrollState = rememberScrollState()
     HoverScrollbarBox(scrollState) {
@@ -118,17 +123,22 @@ fun NowPlayingPanel(
                 controller = controller,
                 playerViewModel = playerViewModel,
                 hovered = hovered,
-                onClose = onClose,
-                onToggleDevices = onToggleDevices,
-                devicesOpen = devicesOpen,
-                remoteDeviceName = remoteDeviceName
+                onClose = onClose
             )
             val pluginLayout = LocalPlayerLayouts.current[PlayerLayoutArea.DESKTOP_NOW_PLAYING]
             if (pluginLayout != null) {
                 PluginNowPlayingHeader(pluginLayout, track, controller, playerViewModel)
             } else {
                 BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-                    Cover(track.artworkUri, maxWidth, shape = RoundedCornerShape(8.dp), requestSize = DesktopDimens.NowPlayingMaxWidth)
+                    Cover(
+                        track.artworkUri,
+                        maxWidth,
+                        shape = RoundedCornerShape(8.dp),
+                        requestSize = DesktopDimens.NowPlayingMaxWidth,
+                        onClick = track.artworkUri?.takeIf { it.isNotBlank() }?.let { url ->
+                            { bounds -> navigator.openCoverPreview(url, track.title, bounds) }
+                        }
+                    )
                 }
                 NowPlayingSongTitle(
                     track,
@@ -164,10 +174,13 @@ fun NowPlayingPanel(
                                     onSeek = playerViewModel::seekToTime,
                                     onOpenFullscreen = onOpenLyricsFullscreen,
                                     onOpenLyricsView = onOpenLyricsView,
+                                    showTranslation = lyricsCardShowTranslation,
                                     sourceLabel = when (detailState.lyricsSource) {
                                         com.lin0721.linmusic.core.player.LyricsSource.AMLL -> "TTML"
                                         com.lin0721.linmusic.core.player.LyricsSource.QQ ->
                                             "QRC".takeIf { detailState.lyrics.any { it.words.isNotEmpty() } }
+                                        com.lin0721.linmusic.core.player.LyricsSource.KUGOU ->
+                                            "KRC".takeIf { detailState.lyrics.any { it.words.isNotEmpty() } }
                                         else -> null
                                     }
                                 )
@@ -180,7 +193,8 @@ fun NowPlayingPanel(
                                 FullPlayerCard.MUSIC_MEMORY -> detailState.songWiki?.musicMemory?.let { MusicMemoryCard(it) }
                                 FullPlayerCard.ARTIST_ALBUMS -> ArtistAlbumsCard(
                                     albums = detailState.artistAlbums,
-                                    artistName = detailState.currentArtistItem?.artistName ?: detailState.artistDetail?.name
+                                    artistName = detailState.currentArtistItem?.artistName ?: detailState.artistDetail?.name,
+                                    kugou = detailState.kugouLinks != null
                                 )
                                 FullPlayerCard.SIMILAR_ARTISTS -> SimilarArtistsCard(detailState.similarArtists)
                                 FullPlayerCard.ABOUT_ARTIST -> AboutArtistCard(
@@ -188,11 +202,38 @@ fun NowPlayingPanel(
                                     selectedIndex = detailState.selectedArtistIndex,
                                     onSelectArtist = playerViewModel::selectArtist,
                                     onToggleFollow = { artistId ->
-                                        if (navigator.isLoggedIn) playerViewModel.toggleArtistFollow(artistId) else navigator.showMessage("请先登录账号")
-                                    }
+                                        val kugouTrack = detailState.kugouLinks != null
+                                        val loggedIn = if (kugouTrack) navigator.isKugouLoggedIn else navigator.isLoggedIn
+                                        if (loggedIn) playerViewModel.toggleArtistFollow(artistId) else navigator.showMessage("请先登录账号")
+                                    },
+                                    kugou = detailState.kugouLinks != null
                                 )
                                 else -> Unit
                             }
+                        }
+                    }
+                }
+                Box(
+                    modifier = Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 8.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    DialogButton(
+                        text = "编辑卡片",
+                        onClick = { showEditCardsDialog = true },
+                        primary = false
+                    )
+                }
+                if (showEditCardsDialog) {
+                    val editableEntries = cardEntries.ifEmpty { PlayerCardEntries.merge(null, emptyList()) }
+                    DesktopDialog(
+                        title = "编辑卡片",
+                        onDismiss = { showEditCardsDialog = false },
+                        actions = {
+                            DialogButton("完成", onClick = { showEditCardsDialog = false }, primary = true)
+                        }
+                    ) {
+                        CardLayoutEditor(editableEntries) { updated ->
+                            scope.launch { cardSource?.save(updated) }
                         }
                     }
                 }
@@ -231,12 +272,21 @@ private fun PluginNowPlayingTree(
     binding: PlayerBindingState
 ) {
     val playerViewModel = parts.playerViewModel
+    val navigator = LocalDesktopNavigator.current
     PlayerLayoutView(root, Modifier.fillMaxWidth().padding(top = 8.dp), binding::prepare) { node, modifier ->
         val scale = node.size.scale
         when (node.type) {
             LayoutNodeType.COVER -> BoxWithConstraints(modifier) {
                 val size = node.maxSize?.let { minOf(maxWidth, it.dp) } ?: maxWidth
-                Cover(track.artworkUri, size, shape = node.layoutShape(), requestSize = DesktopDimens.NowPlayingMaxWidth)
+                Cover(
+                    track.artworkUri,
+                    size,
+                    shape = node.layoutShape(),
+                    requestSize = DesktopDimens.NowPlayingMaxWidth,
+                    onClick = track.artworkUri?.takeIf { it.isNotBlank() }?.let { url ->
+                        { bounds -> navigator.openCoverPreview(url, track.title, bounds) }
+                    }
+                )
             }
             LayoutNodeType.SONG_TITLE -> NowPlayingSongTitle(
                 track, playerViewModel, fontSize = (22 * scale).sp, fontWeight = FontWeight.Bold, maxLines = node.maxLines, modifier = modifier
@@ -255,6 +305,25 @@ private fun PluginNowPlayingTree(
 internal fun NowPlayingArtists(track: NowPlaying, playerViewModel: PlayerViewModel, fontSize: TextUnit) {
     val navigator = LocalDesktopNavigator.current
     val detailState by playerViewModel.songDetailState.collectAsState()
+    val kugouArtists = detailState.kugouLinks?.artists.orEmpty()
+    if (detailState.kugouLinks != null && kugouArtists.isNotEmpty()) {
+        // 酷狗歌手用规范 id 导航，Artist.id 只作列表内的点击标识
+        val entityIds = remember(kugouArtists) {
+            kugouArtists.associate { it.legacyId() to it.entityId }
+        }
+        Text(
+            artistLinks(
+                artists = kugouArtists.map { Artist(id = it.legacyId(), name = it.name) },
+                onClick = { id, name -> entityIds[id]?.let { navigator.openArtistEntity(it, name) } },
+                clickableIds = entityIds.keys
+            ),
+            color = DesktopColors.TextGray,
+            fontSize = fontSize,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        return
+    }
     val artists = detailState.artists
         .takeIf { detailState.songDetail?.id == track.songId }
         ?.map { Artist(id = it.artistId, name = it.artistName) }
@@ -272,16 +341,15 @@ internal fun NowPlayingArtists(track: NowPlaying, playerViewModel: PlayerViewMod
     }
 }
 
+private fun KugouArtistLink.legacyId(): Long = ArtistId.kugou(id).toDeterministicLegacyId()
+
 @Composable
 private fun PanelHeader(
     track: NowPlaying,
     controller: PlaybackController,
     playerViewModel: PlayerViewModel,
     hovered: Boolean,
-    onClose: () -> Unit,
-    onToggleDevices: (() -> Unit)? = null,
-    devicesOpen: Boolean = false,
-    remoteDeviceName: String? = null
+    onClose: () -> Unit
 ) {
     val sleepRemaining by controller.sleepTimerRemaining.collectAsState()
     val podcast by playerViewModel.podcastState.collectAsState()
@@ -314,21 +382,6 @@ private fun PanelHeader(
                 fontSize = 12.sp,
                 modifier = Modifier.padding(start = 4.dp)
             )
-        }
-        if (onToggleDevices != null) {
-            val deviceActive = remoteDeviceName != null || devicesOpen
-            HoverReveal(revealed = hovered || deviceActive) {
-                DesktopTooltip(remoteDeviceName?.let { "在 $it 上播放" } ?: "播放设备") {
-                    IconButton(onClick = onToggleDevices, modifier = Modifier.size(HeaderButtonSize)) {
-                        Icon(
-                            if (remoteDeviceName != null) MelodiaIcons.Phone else MelodiaIcons.Devices,
-                            remoteDeviceName?.let { "在 $it 上播放" } ?: "切换播放设备",
-                            tint = if (deviceActive) DesktopColors.Accent else DesktopColors.TextGray,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                }
-            }
         }
         HoverReveal(revealed = hovered || menuOpen, modifier = Modifier.offset(x = HeaderButtonOffset)) {
             Box {
@@ -372,6 +425,11 @@ private fun PanelTitle(track: NowPlaying, controller: PlaybackController, player
     }
     val navigator = LocalDesktopNavigator.current
     val source by controller.playSource.collectAsState()
+    // 播客队列中插播的普通歌曲，来源仍是电台
+    source?.radioIdOrNull?.let { radioId ->
+        PodcastPanelTitle(radioId, source?.name.orEmpty(), modifier)
+        return
+    }
     val detailState by playerViewModel.songDetailState.collectAsState()
     val album = detailState.songDetail?.takeIf { it.id == track.songId }?.al
     val target = source?.let { TitleTarget(it.kind == PlaySource.Kind.ALBUM, it.id, it.name) }

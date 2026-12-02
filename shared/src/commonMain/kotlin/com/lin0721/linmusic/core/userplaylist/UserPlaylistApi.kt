@@ -87,7 +87,9 @@ data class UserPlaylist(
     val updateTime: Long = 0,
     val top: Boolean = false,
     // 5 为「我喜欢的音乐」，不随用户调整歌单顺序而变
-    val specialType: Int = 0
+    val specialType: Int = 0,
+    // 歌单内曲目变更时间（毫秒），比 updateTime 更精准反映加歌/删歌时机
+    val trackUpdateTime: Long = 0
 ) {
     val isLikedPlaylist: Boolean get() = specialType == SPECIAL_TYPE_LIKED
 

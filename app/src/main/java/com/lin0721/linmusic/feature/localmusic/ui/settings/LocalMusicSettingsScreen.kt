@@ -19,7 +19,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ReadOnlyComposable
@@ -37,6 +36,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lin0721.linmusic.LocalBottomOverlayInset
 import com.lin0721.linmusic.core.ui.components.MelodiaIconButton
+import com.lin0721.linmusic.core.ui.components.MelodiaTextButton
 import com.lin0721.linmusic.core.ui.components.SecondaryScreenScaffold
 import com.lin0721.linmusic.core.ui.components.ToastManager
 import com.lin0721.linmusic.core.ui.theme.MelodiaColors
@@ -61,6 +61,25 @@ fun LocalMusicSettingsScreen(
     onBack: () -> Unit,
     viewModel: LocalMusicSettingsViewModel = koinViewModel()
 ) {
+    SecondaryScreenScaffold(title = "扫描设置", onBack = onBack) {
+        LocalMusicSettingsContent(
+            contentPadding = PaddingValues(
+                start = MelodiaSpacing.md,
+                end = MelodiaSpacing.md,
+                top = MelodiaSpacing.sm,
+                bottom = LocalBottomOverlayInset.current + MelodiaSpacing.md
+            ),
+            viewModel = viewModel
+        )
+    }
+}
+
+// 扫描设置内容，独立页与设置页「扫描设置」分类共用
+@Composable
+fun LocalMusicSettingsContent(
+    contentPadding: PaddingValues,
+    viewModel: LocalMusicSettingsViewModel = koinViewModel()
+) {
     val minDurationSec by viewModel.minDurationSec.collectAsStateWithLifecycle()
     val hiddenCount by viewModel.hiddenCount.collectAsStateWithLifecycle()
     val folders by viewModel.folders.collectAsStateWithLifecycle()
@@ -76,102 +95,95 @@ fun LocalMusicSettingsScreen(
         if (treeUri != null) viewModel.addAuthorizedFolder(treeUri)
     }
 
-    SecondaryScreenScaffold(title = "扫描设置", onBack = onBack) {
-        LazyColumn(
-            verticalArrangement = Arrangement.spacedBy(MelodiaSpacing.lg),
-            contentPadding = PaddingValues(
-                start = MelodiaSpacing.md,
-                end = MelodiaSpacing.md,
-                top = MelodiaSpacing.sm,
-                bottom = LocalBottomOverlayInset.current + MelodiaSpacing.md
-            )
-        ) {
-            item(key = "filter") {
-                SettingsGroupCard("过滤") {
-                    Column(modifier = Modifier.padding(vertical = 14.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text("忽略短于此时长的音频", color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp)
-                                Text(
-                                    text = if (hiddenCount > 0) "当前已隐藏 $hiddenCount 首" else "过滤铃声、录音等短音频",
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    fontSize = 12.sp
-                                )
-                            }
+    LazyColumn(
+        verticalArrangement = Arrangement.spacedBy(MelodiaSpacing.lg),
+        contentPadding = contentPadding
+    ) {
+        item(key = "filter") {
+            SettingsGroupCard("过滤") {
+                Column(modifier = Modifier.padding(vertical = 14.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("忽略短于此时长的音频", color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp)
                             Text(
-                                text = if (minDurationSec == 0) "不过滤" else "$minDurationSec 秒",
-                                color = MaterialTheme.colorScheme.primary,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Bold
+                                text = if (hiddenCount > 0) "当前已隐藏 $hiddenCount 首" else "过滤铃声、录音等短音频",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontSize = 12.sp
                             )
                         }
-                        Spacer(modifier = Modifier.height(10.dp))
-                        LyricCapsuleSlider(
-                            value = minDurationSec,
-                            onValueChange = { raw ->
-                                val stepped = (raw.toFloat() / MIN_DURATION_STEP_SEC).roundToInt() * MIN_DURATION_STEP_SEC
-                                if (stepped != minDurationSec) viewModel.setMinDurationSec(stepped)
-                            },
-                            valueRange = 0f..MAX_MIN_DURATION_SEC.toFloat(),
-                            startLabel = "0",
-                            endLabel = "3分"
-                        )
-                    }
-                }
-            }
-
-            item(key = "folders") {
-                SettingsGroupCard("扫描目录") {
-                    if (folders.isEmpty()) {
                         Text(
-                            text = "还没有扫描到音频文件",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontSize = 13.sp,
-                            modifier = Modifier.padding(vertical = 14.dp)
+                            text = if (minDurationSec == 0) "不过滤" else "$minDurationSec 秒",
+                            color = MaterialTheme.colorScheme.primary,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold
                         )
                     }
-                    folders.forEachIndexed { index, folder ->
-                        if (index > 0) HorizontalDivider(color = DividerColor)
-                        SettingsSwitchRow(
-                            title = folder.name,
-                            subtitle = "${folder.trackCount} 首 · ${folder.path}",
-                            checked = !folder.excluded,
-                            onCheckedChange = { viewModel.setFolderIncluded(folder, it) }
-                        )
-                    }
+                    Spacer(modifier = Modifier.height(10.dp))
+                    LyricCapsuleSlider(
+                        value = minDurationSec,
+                        onValueChange = { raw ->
+                            val stepped = (raw.toFloat() / MIN_DURATION_STEP_SEC).roundToInt() * MIN_DURATION_STEP_SEC
+                            if (stepped != minDurationSec) viewModel.setMinDurationSec(stepped)
+                        },
+                        valueRange = 0f..MAX_MIN_DURATION_SEC.toFloat(),
+                        startLabel = "0",
+                        endLabel = "3分"
+                    )
                 }
             }
+        }
 
-            item(key = "authorized") {
-                SettingsGroupCard("授权文件夹") {
-                    authorizedFolders.forEach { folder ->
-                        AuthorizedFolderRow(folder = folder, onRemove = { removeTarget = folder })
-                        HorizontalDivider(color = DividerColor)
-                    }
-                    if (isImporting) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            CircularProgressIndicator(
-                                color = MaterialTheme.colorScheme.primary,
-                                strokeWidth = 2.dp,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(MelodiaSpacing.sm))
-                            Text("正在导入…", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
-                        }
-                    } else {
-                        SettingsRow(
-                            title = "添加文件夹",
-                            subtitle = "导入其中的歌曲，并读取同名 .lrc 歌词",
-                            onClick = { folderPicker.launch(null) }
+        item(key = "folders") {
+            SettingsGroupCard("扫描目录") {
+                if (folders.isEmpty()) {
+                    Text(
+                        text = "还没有扫描到音频文件",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 13.sp,
+                        modifier = Modifier.padding(vertical = 14.dp)
+                    )
+                }
+                folders.forEachIndexed { index, folder ->
+                    if (index > 0) HorizontalDivider(color = DividerColor)
+                    SettingsSwitchRow(
+                        title = folder.name,
+                        subtitle = "${folder.trackCount} 首 · ${folder.path}",
+                        checked = !folder.excluded,
+                        onCheckedChange = { viewModel.setFolderIncluded(folder, it) }
+                    )
+                }
+            }
+        }
+
+        item(key = "authorized") {
+            SettingsGroupCard("授权文件夹") {
+                authorizedFolders.forEach { folder ->
+                    AuthorizedFolderRow(folder = folder, onRemove = { removeTarget = folder })
+                    HorizontalDivider(color = DividerColor)
+                }
+                if (isImporting) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        CircularProgressIndicator(
+                            color = MaterialTheme.colorScheme.primary,
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(18.dp)
                         )
+                        Spacer(modifier = Modifier.width(MelodiaSpacing.sm))
+                        Text("正在导入…", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
                     }
+                } else {
+                    SettingsRow(
+                        title = "添加文件夹",
+                        subtitle = "导入其中的歌曲，并读取同名 .lrc 歌词",
+                        onClick = { folderPicker.launch(null) }
+                    )
                 }
             }
         }
@@ -180,6 +192,8 @@ fun LocalMusicSettingsScreen(
     removeTarget?.let { target ->
         AlertDialog(
             onDismissRequest = { removeTarget = null },
+            containerColor = MaterialTheme.colorScheme.surface,
+            shape = MaterialTheme.shapes.medium,
             title = { Text("移除授权文件夹", fontWeight = FontWeight.Bold) },
             text = {
                 Text(
@@ -188,7 +202,7 @@ fun LocalMusicSettingsScreen(
                 )
             },
             confirmButton = {
-                TextButton(onClick = {
+                MelodiaTextButton(onClick = {
                     viewModel.removeAuthorizedFolder(target)
                     removeTarget = null
                 }) {
@@ -196,7 +210,7 @@ fun LocalMusicSettingsScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { removeTarget = null }) { Text("取消") }
+                MelodiaTextButton(onClick = { removeTarget = null }) { Text("取消", color = MaterialTheme.colorScheme.onSurface) }
             }
         )
     }

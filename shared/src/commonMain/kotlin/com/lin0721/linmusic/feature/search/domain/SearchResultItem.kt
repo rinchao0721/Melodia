@@ -41,6 +41,16 @@ sealed interface SearchResultItem {
         override val id: Long get() = program.id
         override val stableKey: String get() = "program_${program.id}"
     }
+
+    data class LyricItem(
+        val track: Track,
+        val matchedLyric: String,
+        val highlightText: String
+    ) : SearchResultItem {
+        override val id: Long get() = track.id
+        override val stableKey: String get() = "lyric_${track.id}"
+        val matchedLines: List<String> get() = matchedLyric.lines().filter { it.isNotBlank() }
+    }
 }
 
 // 单个 SearchType 的分页搜索结果

@@ -35,9 +35,9 @@ import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.lin0721.linmusic.core.dlna.DlnaCastManager
 import com.lin0721.linmusic.core.lanlink.LanLinkDesktopHost
 import com.lin0721.linmusic.core.lanlink.LanLinkRemoteCoordinator
-import com.lin0721.linmusic.core.lanlink.PlaybackTarget
 import com.lin0721.linmusic.core.player.PlaybackController
 import com.lin0721.linmusic.core.ui.theme.paneBackdrop
 import com.lin0721.linmusic.core.ui.theme.themedShadow
@@ -62,7 +62,6 @@ import com.lin0721.linmusic.feature.player.ui.PlayerViewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flowOf
 import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
-import com.lin0721.linmusic.core.ui.icons.PanelExpand
 import com.lin0721.linmusic.core.ui.icons.ChevronLeft
 
 private const val PEEK_DELAY_MS = 120L
@@ -158,8 +157,7 @@ fun NowPlayingDock(
     onResizeEnd: () -> Unit,
     lanLink: LanLinkDesktopHost? = null,
     remoteCoordinator: LanLinkRemoteCoordinator? = null,
-    onToggleDevices: (() -> Unit)? = null,
-    devicesOpen: Boolean = false
+    dlnaCastManager: DlnaCastManager? = null
 ) {
     val hoverSource = remember { MutableInteractionSource() }
     val hovered by hoverSource.collectIsHoveredAsState()
@@ -168,9 +166,7 @@ fun NowPlayingDock(
     val lanLinkEnabled by (lanLink?.enabled ?: flowOf(false)).collectAsState(false)
     val connectedPeer by (lanLink?.connectedDevice ?: flowOf(null)).collectAsState(null)
     val pairedDevices by (lanLink?.pairedDevices ?: flowOf(emptyList())).collectAsState(emptyList())
-    val activeTarget by (remoteCoordinator?.activeTarget ?: flowOf(PlaybackTarget.Local)).collectAsState(PlaybackTarget.Local)
     val peerForSwitch = connectedPeer?.takeIf { lanLinkEnabled }
-    val remoteDeviceName = (activeTarget as? PlaybackTarget.Remote)?.peer?.deviceName
 
     // 停留一小段时间才预览，避免鼠标掠过窗口边缘时误触
     LaunchedEffect(hovered, collapsed) {
@@ -225,10 +221,7 @@ fun NowPlayingDock(
                         onClose = { onOpenChange(false) },
                         onOpenComments = onOpenComments,
                         onOpenLyricsView = onOpenLyricsView,
-                        onOpenLyricsFullscreen = onOpenLyricsFullscreen,
-                        onToggleDevices = onToggleDevices,
-                        devicesOpen = devicesOpen,
-                        remoteDeviceName = remoteDeviceName
+                        onOpenLyricsFullscreen = onOpenLyricsFullscreen
                     )
                     OverlayLayer(visible = open && overlay == DockOverlay.Comments) { modifier ->
                         CommentsPanel(host = playerCommentsHost, onClose = onCloseOverlay, modifier = modifier)
@@ -241,14 +234,15 @@ fun NowPlayingDock(
                     OverlayLayer(visible = open && overlay == DockOverlay.Queue) { modifier ->
                         PlayQueuePanel(controller = controller, playerViewModel = playerViewModel, songActions = songActions, onClose = onCloseOverlay, modifier = modifier)
                     }
-                    if (audioOutput != null || peerForSwitch != null || pairedDevices.isNotEmpty()) {
+                    if (audioOutput != null || peerForSwitch != null || pairedDevices.isNotEmpty() || dlnaCastManager != null) {
                         OverlayLayer(visible = open && overlay == DockOverlay.Devices) { modifier ->
                             AudioDevicePanel(
                                 control = audioOutput,
                                 onClose = onCloseOverlay,
                                 modifier = modifier,
                                 lanLink = lanLink,
-                                remoteCoordinator = remoteCoordinator
+                                remoteCoordinator = remoteCoordinator,
+                                dlnaCastManager = dlnaCastManager
                             )
                         }
                     }
@@ -276,7 +270,7 @@ fun NowPlayingDock(
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                MelodiaIcons.PanelExpand,
+                                MelodiaIcons.ChevronLeft,
                                 null,
                                 tint = if (hovered) DesktopColors.TextPrimary else DesktopColors.TextGray
                             )
@@ -301,7 +295,8 @@ fun FloatingDockPanel(
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
     lanLink: LanLinkDesktopHost? = null,
-    remoteCoordinator: LanLinkRemoteCoordinator? = null
+    remoteCoordinator: LanLinkRemoteCoordinator? = null,
+    dlnaCastManager: DlnaCastManager? = null
 ) {
     val shape = RoundedCornerShape(DesktopDimens.PaneRadius)
     val playerCommentsHost = remember(playerViewModel) { playerViewModel.asCommentsHost() }
@@ -314,12 +309,13 @@ fun FloatingDockPanel(
             DockOverlay.Comments -> CommentsPanel(host = playerCommentsHost, onClose = onClose)
             DockOverlay.PlaylistComments -> playlistComments?.let { CommentsPanel(host = it, onClose = onClose) }
             DockOverlay.Queue -> PlayQueuePanel(controller = controller, playerViewModel = playerViewModel, songActions = songActions, onClose = onClose)
-            DockOverlay.Devices -> if (audioOutput != null || peerForSwitch != null || pairedDevices.isNotEmpty()) {
+            DockOverlay.Devices -> if (audioOutput != null || peerForSwitch != null || pairedDevices.isNotEmpty() || dlnaCastManager != null) {
                 AudioDevicePanel(
                     control = audioOutput,
                     onClose = onClose,
                     lanLink = lanLink,
-                    remoteCoordinator = remoteCoordinator
+                    remoteCoordinator = remoteCoordinator,
+                    dlnaCastManager = dlnaCastManager
                 )
             }
             DockOverlay.Downloads -> DownloadsPanel(downloader = downloader, onClose = onClose)

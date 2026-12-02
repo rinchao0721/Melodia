@@ -10,7 +10,6 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -21,6 +20,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lin0721.linmusic.core.ui.components.LoginBottomSheet
+import com.lin0721.linmusic.core.ui.components.MelodiaTextButton
 import com.lin0721.linmusic.core.ui.components.PlaylistCollectSheet
 import com.lin0721.linmusic.core.ui.components.ToastManager
 import com.lin0721.linmusic.core.ui.components.WebViewLoginScreen
@@ -49,7 +49,9 @@ fun LocalTrackActionsHost(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val userProfile by viewModel.userProfile.collectAsStateWithLifecycle()
     val likedSongIds by viewModel.likedSongIds.collectAsStateWithLifecycle()
+    val likedLocations by viewModel.likedLocations.collectAsStateWithLifecycle()
     val collectState by viewModel.collectState.collectAsStateWithLifecycle()
+    val isLocalMode by viewModel.isLocalMode.collectAsStateWithLifecycle()
     val playlists by viewModel.playlists.collectAsStateWithLifecycle()
     val pickerTracks by viewModel.playlistPickerTracks.collectAsStateWithLifecycle()
     var deleteTarget by remember { mutableStateOf<LocalTrack?>(null) }
@@ -83,19 +85,31 @@ fun LocalTrackActionsHost(
         is LocalMusicMenuState.Matched -> {
             val track = menu.track
             val fullTrack = menu.fullTrack
+            val isMatchedLiked = if (isLocalMode) track.uri.toString() in likedLocations else fullTrack.id in likedSongIds
             PlaylistSongOptionsSheet(
                 track = fullTrack,
-                isLiked = fullTrack.id in likedSongIds,
-                isLoggedIn = userProfile != null,
+                isLiked = isMatchedLiked,
+                isLoggedIn = !isLocalMode && userProfile != null,
+                requireLoginForLike = !isLocalMode,
                 onDismiss = { viewModel.closeTrackMenu() },
                 onAddToPlayNext = { viewModel.addTrackToPlayNext(it) },
-                onToggleLike = { songId, like -> viewModel.toggleLikeSong(songId, like) },
-                onCollectClick = { songId ->
-                    collectSongId = songId
-                    viewModel.prepareCollectDialog(songId)
+                onToggleLike = { songId, like ->
+                    if (isLocalMode) viewModel.toggleLiked(track) else viewModel.toggleLikeSong(songId, like)
                 },
-                onArtistClick = navigation.openOnlineArtist,
-                onAlbumClick = navigation.openOnlineAlbum,
+                onCollectClick = { songId ->
+                    if (isLocalMode) {
+                        viewModel.openPlaylistPicker(listOf(track))
+                    } else {
+                        collectSongId = songId
+                        viewModel.prepareCollectDialog(songId)
+                    }
+                },
+                onArtistClick = { id ->
+                    if (isLocalMode) navigation.openArtist(track.artist) else navigation.openOnlineArtist(id)
+                },
+                onAlbumClick = { id ->
+                    if (!isLocalMode) navigation.openOnlineAlbum(id)
+                },
                 onRequireLogin = { showLoginSheet = true },
                 onShareClick = { shareTarget = it },
                 extraOptions = {
@@ -143,6 +157,8 @@ fun LocalTrackActionsHost(
                 onDetailClick = { viewModel.openDetail(track) },
                 onDeleteClick = { deleteTarget = track },
                 onAddToPlaylistClick = { viewModel.openPlaylistPicker(listOf(track)) },
+                isLiked = track.uri.toString() in likedLocations,
+                onToggleLikeClick = { viewModel.toggleLiked(track) },
                 onRemoveFromPlaylistClick = menu.playlistId?.let { playlistId -> { viewModel.removeFromPlaylist(playlistId, track) } }
             )
         }
@@ -151,7 +167,7 @@ fun LocalTrackActionsHost(
     pickerTracks?.let { tracks ->
         LocalPlaylistPickerSheet(
             tracks = tracks,
-            playlists = playlists,
+            playlists = playlists.filterNot { it.isSystem },
             onDismiss = { viewModel.closePlaylistPicker() },
             onCreate = { name -> viewModel.createPlaylist(name, tracks) },
             onToggleSingle = { playlist, track -> viewModel.togglePlaylistMembership(playlist, track) },
@@ -177,6 +193,8 @@ fun LocalTrackActionsHost(
         val imported = target.source == LocalTrackSource.IMPORTED
         AlertDialog(
             onDismissRequest = { deleteTarget = null },
+            containerColor = MaterialTheme.colorScheme.surface,
+            shape = MaterialTheme.shapes.medium,
             title = { Text(if (imported) "移除歌曲" else "删除文件", fontWeight = FontWeight.Bold) },
             text = {
                 Text(
@@ -185,7 +203,7 @@ fun LocalTrackActionsHost(
                 )
             },
             confirmButton = {
-                TextButton(onClick = {
+                MelodiaTextButton(onClick = {
                     viewModel.deleteTrack(target)
                     deleteTarget = null
                 }) {
@@ -193,7 +211,7 @@ fun LocalTrackActionsHost(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { deleteTarget = null }) { Text("取消") }
+                MelodiaTextButton(onClick = { deleteTarget = null }) { Text("取消", color = MaterialTheme.colorScheme.onSurface) }
             }
         )
     }

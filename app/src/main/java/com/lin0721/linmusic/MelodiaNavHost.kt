@@ -21,6 +21,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.core.ui.back.PredictiveBackTransitionContainer
 import com.lin0721.linmusic.core.ui.back.predictiveContentTransform
 import com.lin0721.linmusic.core.ui.back.rememberPredictiveBackTransition
@@ -33,9 +34,8 @@ import com.lin0721.linmusic.feature.localmusic.ui.collection.LocalAlbumScreen
 import com.lin0721.linmusic.feature.localmusic.ui.collection.LocalAlbumsScreen
 import com.lin0721.linmusic.feature.localmusic.ui.collection.LocalArtistScreen
 import com.lin0721.linmusic.feature.localmusic.ui.collection.LocalArtistsScreen
-import com.lin0721.linmusic.feature.localmusic.ui.collection.LocalFolderScreen
-import com.lin0721.linmusic.feature.localmusic.ui.collection.LocalFoldersScreen
-import com.lin0721.linmusic.feature.localmusic.ui.home.LocalMusicHomeScreen
+import com.lin0721.linmusic.feature.localmusic.ui.library.LocalDownloadsScreen
+import com.lin0721.linmusic.feature.localmusic.ui.library.LocalLibraryScreen
 import com.lin0721.linmusic.feature.localmusic.ui.playlist.LocalPlaylistScreen
 import com.lin0721.linmusic.feature.localmusic.ui.playlist.LocalPlaylistsScreen
 import com.lin0721.linmusic.feature.localmusic.ui.songs.LocalSongsScreen
@@ -58,6 +58,8 @@ fun MelodiaNavHost(
     onLoginScreenVisibilityChanged: (Boolean) -> Unit,
     onNavigateToPlaylist: (id: Long, isAlbum: Boolean) -> Unit,
     onNavigateToArtist: (Long) -> Unit,
+    onNavigateToPlaylistEntity: (entityId: String, isAlbum: Boolean) -> Unit = { _, _ -> },
+    onNavigateToArtistEntity: (entityId: String) -> Unit = {},
     onNavigateToRadio: (Long) -> Unit,
     onNavigateToPlaylistCategory: (String) -> Unit,
     onNavigateToProfile: (Long) -> Unit,
@@ -70,7 +72,8 @@ fun MelodiaNavHost(
     onNavigateToScreen: (Screen) -> Unit,
     onOpenRecognition: () -> Unit,
     onOpenPlayer: () -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    isLocalPlaylistsRootTab: Boolean = false
 ) {
     val motion = LocalUiMotion.current
     val localMusicNavigation = remember(onBack, onNavigateToScreen, onNavigateToArtist, onNavigateToPlaylist, onLoginScreenVisibilityChanged, onNavigateToPrivateChat) {
@@ -79,10 +82,8 @@ fun MelodiaNavHost(
             openSongs = { onNavigateToScreen(Screen.LocalSongs) },
             openArtists = { onNavigateToScreen(Screen.LocalArtists) },
             openAlbums = { onNavigateToScreen(Screen.LocalAlbums) },
-            openFolders = { onNavigateToScreen(Screen.LocalFolders) },
             openArtist = { onNavigateToScreen(Screen.LocalArtist(it)) },
             openAlbum = { onNavigateToScreen(Screen.LocalAlbum(it)) },
-            openFolder = { onNavigateToScreen(Screen.LocalFolder(it)) },
             openPlaylists = { onNavigateToScreen(Screen.LocalPlaylists) },
             openPlaylist = { onNavigateToScreen(Screen.LocalPlaylist(it)) },
             openSettings = { onNavigateToScreen(Screen.LocalMusicSettings) },
@@ -142,32 +143,48 @@ fun MelodiaNavHost(
                 val screen = entry.screen
             when (screen) {
                 is Screen.Home -> {
-                    HomeScreen(
-                        viewModel = homeViewModel,
-                        selectedTab = homeTab,
-                        onTabSelected = onHomeTabSelected,
-                        showNewWorksFeed = showMusicNewWorks,
-                        onShowNewWorksFeedChanged = onShowMusicNewWorksChanged,
-                        onPlaylistClick = onNavigateToPlaylist,
-                        onArtistClick = onNavigateToArtist,
-                        onRadioClick = onNavigateToRadio,
-                        onPodcastSubscribedClick = { onNavigateToScreen(Screen.PodcastSubscribed) },
-                        onPodcastToplistClick = { onNavigateToScreen(Screen.PodcastToplist) },
-                        onPodcastCategoryClick = { id, name -> onNavigateToScreen(Screen.PodcastCategory(id, name)) },
-                        onStyleClick = { id, name -> onNavigateToScreen(Screen.Style(id, name)) },
-                        onSearchClick = onNavigateToSearch,
-                        onOpenSidebar = onOpenSidebar,
-                        onOpenPlayer = onOpenPlayer,
-                        onLoginScreenVisibilityChanged = onLoginScreenVisibilityChanged
-                    )
+                    val browsePlatform by homeViewModel.browsePlatform.collectAsStateWithLifecycle()
+                    if (browsePlatform == MusicPlatform.LOCAL) {
+                        LocalLibraryScreen(
+                            navigation = localMusicNavigation,
+                            isRootTab = true,
+                            onOpenSidebar = onOpenSidebar
+                        )
+                    } else {
+                        HomeScreen(
+                            viewModel = homeViewModel,
+                            selectedTab = homeTab,
+                            onTabSelected = onHomeTabSelected,
+                            showNewWorksFeed = showMusicNewWorks,
+                            onShowNewWorksFeedChanged = onShowMusicNewWorksChanged,
+                            onPlaylistClick = onNavigateToPlaylist,
+                            onPlaylistEntityClick = onNavigateToPlaylistEntity,
+                            onArtistClick = onNavigateToArtist,
+                            onRadioClick = onNavigateToRadio,
+                            onPodcastSubscribedClick = { onNavigateToScreen(Screen.PodcastSubscribed) },
+                            onPodcastToplistClick = { onNavigateToScreen(Screen.PodcastToplist) },
+                            onPodcastCategoryClick = { id, name -> onNavigateToScreen(Screen.PodcastCategory(id, name)) },
+                            onStyleClick = { id, name -> onNavigateToScreen(Screen.Style(id, name)) },
+                            onDailyRecommendClick = { onNavigateToScreen(Screen.DailyRecommend) },
+                            onSearchClick = onNavigateToSearch,
+                            onCloudClick = { onNavigateToScreen(Screen.Cloud) },
+                            onOpenSidebar = onOpenSidebar,
+                            onOpenPlayer = onOpenPlayer,
+                            onOpenLocalMusic = onNavigateToLocalMusic,
+                            onLoginScreenVisibilityChanged = onLoginScreenVisibilityChanged
+                        )
+                    }
                 }
                 is Screen.Playlist -> {
                     com.lin0721.linmusic.feature.playlist.ui.PlaylistScreen(
                         playlistId = screen.id,
                         isAlbum = screen.isAlbum,
+                        entityId = screen.entityId,
                         onBack = onBack,
                         onArtistClick = onNavigateToArtist,
                         onAlbumClick = { albumId -> onNavigateToPlaylist(albumId, true) },
+                        onArtistEntityClick = onNavigateToArtistEntity,
+                        onAlbumEntityClick = { eid -> onNavigateToPlaylistEntity(eid, true) },
                         onNavigateToProfile = onNavigateToProfile,
                         onNavigateToPrivateChat = onNavigateToPrivateChat
                     )
@@ -181,7 +198,9 @@ fun MelodiaNavHost(
                         onRadioClick = onNavigateToRadio,
                         onPlaylistCategoryClick = onNavigateToPlaylistCategory,
                         onOpenRecognition = onOpenRecognition,
-                        onNavigateToPrivateChat = onNavigateToPrivateChat
+                        onNavigateToPrivateChat = onNavigateToPrivateChat,
+                        onPlaylistEntityClick = onNavigateToPlaylistEntity,
+                        onArtistEntityClick = onNavigateToArtistEntity
                     )
                 }
                 is Screen.Library -> {
@@ -192,18 +211,19 @@ fun MelodiaNavHost(
                         onBack = onBack,
                         onOpenSidebar = onOpenSidebar,
                         onLoginScreenVisibilityChanged = onLoginScreenVisibilityChanged,
-                        onNavigateToLocalMusic = onNavigateToLocalMusic
+                        onNavigateToLocalMusic = onNavigateToLocalMusic,
+                        onPlaylistEntityClick = { entityId -> onNavigateToPlaylistEntity(entityId, false) },
+                        onArtistEntityClick = onNavigateToArtistEntity,
+                        onAlbumEntityClick = { entityId -> onNavigateToPlaylistEntity(entityId, true) }
                     )
                 }
-                is Screen.LocalMusic -> LocalMusicHomeScreen(navigation = localMusicNavigation)
+                is Screen.LocalMusic -> LocalLibraryScreen(navigation = localMusicNavigation)
                 is Screen.LocalSongs -> LocalSongsScreen(navigation = localMusicNavigation)
                 is Screen.LocalArtists -> LocalArtistsScreen(navigation = localMusicNavigation)
                 is Screen.LocalAlbums -> LocalAlbumsScreen(navigation = localMusicNavigation)
-                is Screen.LocalFolders -> LocalFoldersScreen(navigation = localMusicNavigation)
                 is Screen.LocalArtist -> LocalArtistScreen(name = screen.name, navigation = localMusicNavigation)
                 is Screen.LocalAlbum -> LocalAlbumScreen(albumKey = screen.key, navigation = localMusicNavigation)
-                is Screen.LocalFolder -> LocalFolderScreen(path = screen.path, navigation = localMusicNavigation)
-                is Screen.LocalPlaylists -> LocalPlaylistsScreen(navigation = localMusicNavigation)
+                is Screen.LocalPlaylists -> LocalPlaylistsScreen(navigation = localMusicNavigation, isRootTab = isLocalPlaylistsRootTab)
                 is Screen.LocalPlaylist -> LocalPlaylistScreen(playlistId = screen.id, navigation = localMusicNavigation)
                 is Screen.LocalMusicSettings -> {
                     com.lin0721.linmusic.feature.localmusic.ui.settings.LocalMusicSettingsScreen(onBack = onBack)
@@ -250,13 +270,25 @@ fun MelodiaNavHost(
                         onArtistClick = onNavigateToArtist
                     )
                 }
+                is Screen.DailyRecommend -> {
+                    com.lin0721.linmusic.feature.home.ui.DailyRecommendScreen(
+                        onBack = onBack,
+                        onArtistClick = onNavigateToArtist,
+                        onAlbumClick = { albumId -> onNavigateToPlaylist(albumId, true) },
+                        onNavigateToPrivateChat = onNavigateToPrivateChat
+                    )
+                }
                 is Screen.Artist -> {
                     com.lin0721.linmusic.feature.artist.ui.ArtistScreen(
                         artistId = screen.id,
+                        entityId = screen.entityId,
                         onBack = onBack,
                         onArtistClick = onNavigateToArtist,
                         onPlaylistClick = { playlistId -> onNavigateToPlaylist(playlistId, false) },
                         onAlbumClick = { albumId -> onNavigateToPlaylist(albumId, true) },
+                        onArtistEntityClick = onNavigateToArtistEntity,
+                        onPlaylistEntityClick = { eid -> onNavigateToPlaylistEntity(eid, false) },
+                        onAlbumEntityClick = { eid -> onNavigateToPlaylistEntity(eid, true) },
                         onNavigateToPrivateChat = onNavigateToPrivateChat
                     )
                 }
@@ -264,7 +296,8 @@ fun MelodiaNavHost(
                     com.lin0721.linmusic.feature.recent.ui.RecentPlayScreen(
                         onBack = onBack,
                         onPlaylistClick = { id -> onNavigateToPlaylist(id, false) },
-                        onAlbumClick = { id -> onNavigateToPlaylist(id, true) }
+                        onAlbumClick = { id -> onNavigateToPlaylist(id, true) },
+                        onEntityClick = onNavigateToPlaylistEntity
                     )
                 }
                 is Screen.ListenData -> {
@@ -277,7 +310,15 @@ fun MelodiaNavHost(
                     com.lin0721.linmusic.feature.cloud.ui.CloudScreen(onBack = onBack)
                 }
                 is Screen.Downloads -> {
-                    com.lin0721.linmusic.feature.downloads.ui.DownloadsScreen(onBack = onBack)
+                    val browsePlatform by homeViewModel.browsePlatform.collectAsStateWithLifecycle()
+                    if (browsePlatform == MusicPlatform.LOCAL) {
+                        LocalDownloadsScreen(
+                            navigation = localMusicNavigation,
+                            onOpenSidebar = onOpenSidebar
+                        )
+                    } else {
+                        com.lin0721.linmusic.feature.downloads.ui.DownloadsScreen(onBack = onBack)
+                    }
                 }
                 is Screen.Message -> {
                     com.lin0721.linmusic.feature.message.ui.MessageScreen(

@@ -81,3 +81,8 @@
 
 # 音频标签读写：枚举 values() 与帧类型按反射访问，裁剪后静态初始化会失败
 -keep class org.jaudiotagger.** { *; }
+
+-keepclasseswithmembers class androidx.sqlite.driver.bundled.** { native <methods>; }
+
+# Room 运行时反射查找生成的 _Impl
+-keep class androidx.room.** { *; }

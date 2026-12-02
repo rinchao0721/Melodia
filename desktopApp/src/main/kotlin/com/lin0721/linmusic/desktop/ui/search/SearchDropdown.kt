@@ -54,8 +54,12 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -71,11 +75,14 @@ import com.lin0721.linmusic.desktop.ui.components.LocalUiMotion
 import com.lin0721.linmusic.desktop.ui.shell.LocalDesktopNavigator
 import com.lin0721.linmusic.desktop.ui.theme.DesktopColors
 import com.lin0721.linmusic.feature.search.domain.SearchSuggestion
+import com.lin0721.linmusic.feature.search.domain.SuggestionHighlightSpan
 import com.lin0721.linmusic.feature.search.ui.SearchLinkHit
 import com.lin0721.linmusic.feature.search.ui.SearchViewModel
 import kotlin.math.roundToInt
 import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
 import com.lin0721.linmusic.core.ui.icons.Close
+import com.lin0721.linmusic.desktop.ui.track.platformScopedLabel
+import com.lin0721.linmusic.core.source.MusicPlatform
 
 private val PanelMaxHeight = 460.dp
 private val PanelGap = 6.dp
@@ -86,10 +93,18 @@ internal sealed interface DropdownEntry {
     data class Recent(val keyword: String) : DropdownEntry
     data class LinkHit(val hit: SearchLinkHit) : DropdownEntry
     data class Literal(val query: String) : DropdownEntry
-    data class SongHit(val track: Track) : DropdownEntry
+    data class SongHit(
+        val track: Track,
+        val tag: String? = null,
+        val highlights: List<SuggestionHighlightSpan> = emptyList()
+    ) : DropdownEntry
     data class ArtistHit(val id: Long, val name: String, val avatarUrl: String) : DropdownEntry
     data class AlbumHit(val id: Long, val name: String, val artistName: String) : DropdownEntry
-    data class Keyword(val text: String) : DropdownEntry
+    data class Keyword(
+        val text: String,
+        val tag: String? = null,
+        val highlights: List<SuggestionHighlightSpan> = emptyList()
+    ) : DropdownEntry
 }
 
 // 搜索框下拉浮层的显隐与键盘选中状态，标题栏与浮层各持同一份
@@ -185,12 +200,24 @@ internal fun buildRows(
         item(DropdownEntry.LinkHit(linkHit))
     }
     item(DropdownEntry.Literal(query.trim()))
-    hits.forEach { item(DropdownEntry.SongHit(it)) }
+    // 联想直达歌曲置顶于普通歌曲命中之前，按 track.id 去重
+    val seenSongIds = HashSet<Long>()
+    suggestions.filterIsInstance<SearchSuggestion.SongMatch>().forEach { match ->
+        if (seenSongIds.add(match.track.id)) {
+            item(DropdownEntry.SongHit(match.track, match.tag, match.highlights))
+        }
+    }
+    hits.forEach { track ->
+        if (seenSongIds.add(track.id)) {
+            item(DropdownEntry.SongHit(track))
+        }
+    }
     suggestions.filterIsInstance<SearchSuggestion.ArtistMatch>()
         .forEach { item(DropdownEntry.ArtistHit(it.id, it.text, it.avatarUrl)) }
     suggestions.filterIsInstance<SearchSuggestion.AlbumMatch>()
         .forEach { item(DropdownEntry.AlbumHit(it.id, it.text, it.artistName)) }
-    suggestions.filterIsInstance<SearchSuggestion.Keyword>().forEach { item(DropdownEntry.Keyword(it.text)) }
+    suggestions.filterIsInstance<SearchSuggestion.Keyword>()
+        .forEach { item(DropdownEntry.Keyword(it.text, it.tag, it.highlights)) }
     return rows
 }
 
@@ -219,8 +246,16 @@ fun SearchDropdown(
             is DropdownEntry.Literal -> onSearch(entry.query)
             is DropdownEntry.Keyword -> onSearch(entry.text)
             is DropdownEntry.SongHit -> viewModel.playSongHit(entry.track)
-            is DropdownEntry.ArtistHit -> navigator.openArtist(entry.id, entry.name)
-            is DropdownEntry.AlbumHit -> navigator.openAlbum(entry.id, entry.name)
+            is DropdownEntry.ArtistHit -> {
+                val eid = input.suggestionArtistEntityIds[entry.id]
+                if (eid != null) navigator.openArtistEntity(eid, entry.name)
+                else navigator.openArtist(entry.id, entry.name)
+            }
+            is DropdownEntry.AlbumHit -> {
+                val eid = input.suggestionAlbumEntityIds[entry.id]
+                if (eid != null) navigator.openPlaylistEntity(eid, entry.name, true)
+                else navigator.openAlbum(entry.id, entry.name)
+            }
             is DropdownEntry.LinkHit -> {
                 val preview = (entry.hit.previewState as? LinkPreviewState.Ready)?.preview
                 when (val target = entry.hit.target) {
@@ -344,10 +379,12 @@ private fun EntryRow(
             is DropdownEntry.LinkHit -> LinkHitRow(entry.hit)
             is DropdownEntry.Recent -> Line(MelodiaIcons.History, entry.keyword)
             is DropdownEntry.Literal -> Line(MelodiaIcons.Search, "搜索“${entry.query}”")
-            is DropdownEntry.Keyword -> Line(MelodiaIcons.Search, entry.text)
+            is DropdownEntry.Keyword -> Line(MelodiaIcons.Search, entry.text, entry.tag, entry.highlights)
             is DropdownEntry.SongHit -> Card(
                 entry.track.al.picUrl, entry.track.name,
-                "歌曲 · ${entry.track.ar.joinToString(" / ") { it.name }}", circle = false
+                "歌曲 · ${entry.track.ar.joinToString(" / ") { it.name }}", circle = false,
+                tag = entry.tag,
+                highlights = entry.highlights
             )
             is DropdownEntry.ArtistHit -> Card(entry.avatarUrl, entry.name, "歌手", circle = true)
             is DropdownEntry.AlbumHit -> Card("", entry.name, listOf("专辑", entry.artistName).filter { it.isNotBlank() }.joinToString(" · "), circle = false)
@@ -370,7 +407,7 @@ private fun RowScope.LinkHitRow(hit: SearchLinkHit) {
     val titleText = when {
         preview != null -> preview.title
         hit.previewState is LinkPreviewState.Loading -> "正在读取${target.typeLabel}信息…"
-        else -> "网易云${target.typeLabel}"
+        else -> platformScopedLabel(MusicPlatform.NETEASE, target.typeLabel)
     }
     val subtitleText = when {
         preview != null && preview.subtitle.isNotBlank() -> preview.subtitle
@@ -395,25 +432,103 @@ private fun RowScope.LinkHitRow(hit: SearchLinkHit) {
 }
 
 @Composable
-private fun RowScope.Line(icon: ImageVector, text: String) {
+private fun RowScope.Line(
+    icon: ImageVector,
+    text: String,
+    tag: String? = null,
+    highlights: List<SuggestionHighlightSpan> = emptyList()
+) {
     Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
         Icon(icon, null, tint = DesktopColors.TextGray, modifier = Modifier.size(20.dp))
     }
-    Text(
-        text,
-        color = DesktopColors.TextPrimary,
-        fontSize = 14.sp,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
+    SuggestionTitleWithTag(
+        text = text,
+        tag = tag,
+        highlights = highlights,
         modifier = Modifier.weight(1f).padding(start = 12.dp)
     )
 }
 
 @Composable
-private fun RowScope.Card(coverUrl: String, title: String, subtitle: String, circle: Boolean) {
+private fun RowScope.Card(
+    coverUrl: String,
+    title: String,
+    subtitle: String,
+    circle: Boolean,
+    tag: String? = null,
+    highlights: List<SuggestionHighlightSpan> = emptyList()
+) {
     Cover(coverUrl, 40.dp, shape = if (circle) CircleShape else RoundedCornerShape(4.dp))
     Column(Modifier.weight(1f).padding(start = 12.dp)) {
-        Text(title, color = DesktopColors.TextPrimary, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        SuggestionTitleWithTag(text = title, tag = tag, highlights = highlights)
         Text(subtitle, color = DesktopColors.TextGray, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+private fun SuggestionTitleWithTag(
+    text: String,
+    tag: String?,
+    highlights: List<SuggestionHighlightSpan>,
+    modifier: Modifier = Modifier
+) {
+    val accent = DesktopColors.AccentText
+    val annotated = remember(text, highlights, accent) {
+        buildSuggestionAnnotatedText(text, highlights, accent)
+    }
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Text(
+            text = annotated,
+            color = DesktopColors.TextPrimary,
+            fontSize = 14.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false)
+        )
+        if (!tag.isNullOrBlank()) {
+            SuggestionTagPill(tag)
+        }
+    }
+}
+
+@Composable
+private fun SuggestionTagPill(tag: String) {
+    Box(
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(DesktopColors.Accent.copy(alpha = 0.12f))
+            .padding(horizontal = 6.dp, vertical = 1.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = tag,
+            color = DesktopColors.AccentText,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1
+        )
+    }
+}
+
+internal fun buildSuggestionAnnotatedText(
+    text: String,
+    highlights: List<SuggestionHighlightSpan>,
+    accentColor: Color
+): AnnotatedString {
+    if (highlights.isEmpty() || highlights.all { it.text.isEmpty() }) return AnnotatedString(text)
+    return buildAnnotatedString {
+        highlights.forEach { span ->
+            if (span.highlighted) {
+                withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = accentColor)) {
+                    append(span.text)
+                }
+            } else {
+                append(span.text)
+            }
+        }
     }
 }

@@ -17,7 +17,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import com.lin0721.linmusic.core.source.MusicPlatform
+import com.lin0721.linmusic.core.auth.UserPreferences
+import com.lin0721.linmusic.desktop.ui.local.LocalLibraryDesktopViewModel
+import org.koin.java.KoinJavaComponent.getKoin
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -57,6 +63,13 @@ fun LibraryPane(
 ) {
     val motion = LocalUiMotion.current
     val scrollAnchor = remember { LibraryScrollAnchor() }
+    val userPrefs = remember { getKoin().get<UserPreferences>() }
+    val currentPlatform by userPrefs.currentPlatform.collectAsState(initial = MusicPlatform.NETEASE)
+    val localVm = if (currentPlatform == MusicPlatform.LOCAL) {
+        remember { getKoin().get<LocalLibraryDesktopViewModel>() }
+    } else {
+        null
+    }
     Box(
         Modifier.width(width).fillMaxHeight()
             .clip(RoundedCornerShape(DesktopDimens.PaneRadius))
@@ -88,15 +101,19 @@ fun LibraryPane(
                     Box(Modifier.fixedWidthAtStart(contentWidth)) {
                         when (current) {
                             LibraryMode.RAIL -> LibraryRail(
-                                viewModel, isLoggedIn, onItemClick, onModeChange, extras, shortcutsState
+                                viewModel, isLoggedIn, onItemClick, onModeChange, extras, shortcutsState,
+                                localViewModel = localVm
                             )
                             LibraryMode.DEFAULT -> LibrarySidebar(
                                 viewModel, isLoggedIn, onLoginClick, onItemClick, onModeChange, viewMode, onViewModeChange,
-                                onFilterToggle, onSortOrderChange, extras, shortcutsState, footer = footer
+                                onFilterToggle, onSortOrderChange, extras, shortcutsState,
+                                localViewModel = localVm,
+                                footer = footer
                             )
                             LibraryMode.EXPANDED -> LibraryExpanded(
                                 viewModel, isLoggedIn, onLoginClick, onItemClick, onModeChange, viewMode, onViewModeChange,
-                                onFilterToggle, onSortOrderChange, extras, shortcutsState
+                                onFilterToggle, onSortOrderChange, extras, shortcutsState,
+                                localViewModel = localVm
                             )
                         }
                     }

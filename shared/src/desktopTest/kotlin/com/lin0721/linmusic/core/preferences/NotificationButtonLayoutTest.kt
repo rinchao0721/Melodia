@@ -29,13 +29,25 @@ class NotificationButtonLayoutTest {
             NotificationButtonSetting(NotificationButton.DISLIKE, true),
             NotificationButtonSetting(NotificationButton.DESKTOP_LRC, false),
             NotificationButtonSetting(NotificationButton.SEEK_FORWARD, true),
-            NotificationButtonSetting(NotificationButton.SEEK_BACK, false)
+            NotificationButtonSetting(NotificationButton.SEEK_BACK, false),
+            NotificationButtonSetting(NotificationButton.HEART_MODE, true)
         )
 
         val encoded = NotificationButtonLayout.encode(custom)
         val decoded = NotificationButtonLayout.decode(encoded)
 
         assertEquals(custom, decoded)
+    }
+
+    @Test
+    fun `旧编码不含心动模式时解码自动补齐到末尾且默认不显示`() {
+        val legacyRaw = "like:1,dislike:1,play_mode:0,desktop_lrc:0,sleep_timer:0,close_app:0,seek_back:0,seek_forward:0"
+        val decoded = NotificationButtonLayout.decode(legacyRaw)
+
+        assertEquals(NotificationButton.entries.size, decoded.size)
+        val heartMode = decoded.last()
+        assertEquals(NotificationButton.HEART_MODE, heartMode.item)
+        assertFalse(heartMode.visible)
     }
 
     @Test
@@ -88,6 +100,7 @@ class NotificationButtonLayoutTest {
         )
         assertFalse(NotificationButton.DISLIKE in normal)
         assertTrue(NotificationButton.PLAY_MODE in normal)
+        assertTrue(NotificationButton.HEART_MODE in normal)
         assertFalse(NotificationButton.SEEK_BACK in normal)
         assertFalse(NotificationButton.SEEK_FORWARD in normal)
 
@@ -98,6 +111,7 @@ class NotificationButtonLayoutTest {
         )
         assertTrue(NotificationButton.DISLIKE in fm)
         assertFalse(NotificationButton.PLAY_MODE in fm)
+        assertFalse(NotificationButton.HEART_MODE in fm)
         assertFalse(NotificationButton.SEEK_BACK in fm)
         assertFalse(NotificationButton.SEEK_FORWARD in fm)
 
@@ -107,6 +121,7 @@ class NotificationButtonLayoutTest {
             isPodcast = true
         )
         assertFalse(NotificationButton.DISLIKE in podcast)
+        assertFalse(NotificationButton.HEART_MODE in podcast)
         assertTrue(NotificationButton.SEEK_BACK in podcast)
         assertTrue(NotificationButton.SEEK_FORWARD in podcast)
     }

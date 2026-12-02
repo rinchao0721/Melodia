@@ -1,7 +1,14 @@
 package com.lin0721.linmusic.di
 
+import com.lin0721.linmusic.core.auth.KugouLoginViewModel
 import com.lin0721.linmusic.core.auth.LoginViewModel
+import com.lin0721.linmusic.core.kugou.KugouAuthProvider
 import com.lin0721.linmusic.feature.settings.ui.SettingsViewModel
+import com.lin0721.linmusic.core.onboarding.OnboardingCoverSource
+import com.lin0721.linmusic.feature.onboarding.OnboardingViewModel
+import java.io.File
+import org.koin.android.ext.koin.androidContext
+import com.lin0721.linmusic.feature.home.ui.DailyRecommendViewModel
 import com.lin0721.linmusic.feature.home.ui.HomeViewModel
 import com.lin0721.linmusic.feature.music.ui.MusicViewModel
 import com.lin0721.linmusic.feature.music.ui.StyleDetailViewModel
@@ -43,15 +50,82 @@ import org.koin.dsl.module
  */
 val viewModelModule = module {
 
-    viewModelOf(::HomeViewModel)
+    viewModel {
+        HomeViewModel(
+            syncProfileAfterLoginUseCase = get(),
+            accountSwitcher = get(),
+            playbackRepository = get(),
+            homeRepository = get(),
+            recentRepository = get(),
+            playerManager = get(),
+            userPreferences = get(),
+            authRepository = get(),
+            resourceProvider = get(),
+            loadLikedSongIdsUseCase = get(),
+            songLikeRepository = get(),
+            songCollectDelegate = get(),
+            podcastPlayer = get(),
+            playlistRepository = get(),
+            onlineState = get(),
+            userPlaylistRepository = get(),
+            songDownloadManager = get(),
+            playlistMutationBus = get(),
+            settingsPreferences = get(),
+            playbackPreferences = get(),
+            platformDiscoverRouter = getOrNull(),
+            platformPlaylistRouter = getOrNull(),
+            platformAlbumRouter = getOrNull(),
+            platformLibraryRepository = getOrNull(),
+            externalStore = getOrNull(),
+            recentStore = getOrNull(),
+            libraryListStore = getOrNull()
+        )
+    }
     viewModelOf(::MusicViewModel)
+    viewModel { DailyRecommendViewModel(get(), get(), get(), get(), get(), getOrNull()) }
     viewModelOf(::StyleDetailViewModel)
     viewModelOf(::PodcastHomeViewModel)
     viewModelOf(::PodcastSubscribedViewModel)
     viewModelOf(::PodcastCategoryViewModel)
     viewModelOf(::PodcastToplistViewModel)
     viewModelOf(::RadioDetailViewModel)
-    viewModelOf(::PlaylistViewModel)
+    // 参数超过 Koin 构造引用的 22 个上限，*Of(::) 会把后面带默认值的参数静默置空，必须显式列出
+    viewModel {
+        PlaylistViewModel(
+            songCollectDelegate = get(),
+            syncProfileAfterLoginUseCase = get(),
+            loadLikedSongIdsUseCase = get(),
+            homeRepository = get(),
+            libraryRepository = get(),
+            commentRepository = get(),
+            playlistRepository = get(),
+            songLikeRepository = get(),
+            playbackRepository = get(),
+            createPlaylistAndAddSongUseCase = get(),
+            updatePlaylistCoverUseCase = get(),
+            playerManager = get(),
+            userPreferences = get(),
+            resourceProvider = get(),
+            playlistMutationBus = get(),
+            searchRepository = get(),
+            songDownloadManager = get(),
+            offlinePlayability = get(),
+            trackBatchActions = get(),
+            externalStore = get(),
+            pluginContent = get(),
+            downloadRecognizer = get(),
+            songQualityCache = getOrNull(),
+            platformPlaylistRouter = getOrNull(),
+            platformAlbumRouter = getOrNull(),
+            platformCommentRouter = getOrNull(),
+            platformLibraryRouter = getOrNull(),
+            platformSearchRouter = getOrNull(),
+            settingsPreferences = getOrNull(),
+            platformDiscoverRouter = getOrNull(),
+            playlistContentStore = getOrNull(),
+            libraryListStore = getOrNull()
+        )
+    }
     viewModelOf(::ArtistViewModel)
     viewModel {
         SearchViewModel(
@@ -69,12 +143,54 @@ val viewModelModule = module {
             settingsPreferences = getOrNull(),
             sourcePreferences = getOrNull(),
             linkPreviewResolver = getOrNull(),
-            songQualityCache = getOrNull()
+            songQualityCache = getOrNull(),
+            platformSearchRouter = getOrNull(),
+            platformArtistRouter = getOrNull(),
+            libraryListStore = getOrNull()
         )
     }
     viewModelOf(::PlaylistCategoryViewModel)
-    viewModelOf(::LibraryViewModel)
-    viewModelOf(::RecentPlayViewModel)
+    viewModel {
+        LibraryViewModel(
+            syncProfileAfterLoginUseCase = get(),
+            createRepository = get(),
+            libraryRepository = get(),
+            playlistRepository = get(),
+            artistRepository = get(),
+            userPlaylistRepository = get(),
+            userArtistRepository = get(),
+            userPreferences = get(),
+            playerManager = get(),
+            libraryPreferences = get(),
+            resourceProvider = get(),
+            playlistMutationBus = get(),
+            songDownloadManager = get(),
+            recentRepository = get(),
+            playbackRepository = get(),
+            onlineState = get(),
+            updatePlaylistCoverUseCase = get(),
+            externalStore = get(),
+            platformLibraryRouter = getOrNull(),
+            platformPlaylistRouter = getOrNull(),
+            settingsPreferences = getOrNull(),
+            platformArtistRouter = getOrNull(),
+            libraryListStore = getOrNull()
+        )
+    }
+    viewModel {
+        RecentPlayViewModel(
+            recentRepository = get(),
+            playerManager = get(),
+            resourceProvider = get(),
+            songQualityCache = getOrNull(),
+            userPreferences = get(),
+            playbackPreferences = get(),
+            platformLibraryRepository = getOrNull(),
+            externalStore = getOrNull(),
+            userPlaylistRepository = getOrNull(),
+            recentStore = getOrNull()
+        )
+    }
     viewModelOf(::CloudViewModel)
     viewModelOf(::DownloadsViewModel)
     viewModelOf(::ListenDataViewModel)
@@ -85,6 +201,9 @@ val viewModelModule = module {
     viewModelOf(::PlayerViewModel)
     viewModelOf(::SettingsViewModel)
     viewModelOf(::LoginViewModel)
+    single { OnboardingCoverSource.fromRepository(get(), File(androidContext().cacheDir, "onboarding_covers.json")) }
+    viewModelOf(::OnboardingViewModel)
+    viewModel { KugouLoginViewModel(get<KugouAuthProvider>(), get(), get()) }
 
     viewModelOf(::MessageViewModel)
     viewModelOf(::PrivateChatViewModel)

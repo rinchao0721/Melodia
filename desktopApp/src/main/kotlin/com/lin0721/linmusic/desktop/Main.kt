@@ -13,6 +13,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.painter.BitmapPainter
@@ -36,6 +37,7 @@ import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import com.lin0721.linmusic.core.ui.skin.ActiveSkin
 import com.lin0721.linmusic.core.ui.skin.SkinImageCodec
+import com.lin0721.linmusic.core.ui.font.FontRepository
 import com.lin0721.linmusic.core.ui.skin.SkinRepository
 import com.lin0721.linmusic.core.ui.skin.withBackdrop
 import com.lin0721.linmusic.core.ui.theme.MelodiaStyle
@@ -104,6 +106,7 @@ import com.lin0721.linmusic.desktop.ui.theme.rememberDesktopPalette
 import com.lin0721.linmusic.desktop.ui.tray.TrayHost
 import com.lin0721.linmusic.desktop.ui.tray.TrayMenuEntry
 import com.lin0721.linmusic.desktop.ui.tray.isTraySupported
+import com.lin0721.linmusic.di.kugouModule
 import com.lin0721.linmusic.di.networkModule
 import com.lin0721.linmusic.di.pluginModule
 import com.lin0721.linmusic.di.repositoryModule
@@ -132,6 +135,7 @@ import org.koin.core.qualifier.named
 import java.awt.Component
 import java.awt.Dimension
 import java.awt.KeyboardFocusManager
+import javax.swing.SwingUtilities
 import kotlin.system.exitProcess
 import java.io.File
 
@@ -152,6 +156,7 @@ private val DEFAULT_WINDOW_SIZE = DpSize(1280.dp, 800.dp)
 private data class WindowSnapshot(
     val placement: WindowPlacement,
     val minimized: Boolean,
+    val fullscreen: Boolean,
     val size: DpSize,
     val position: WindowPosition,
     val awtBounds: java.awt.Rectangle
@@ -180,7 +185,7 @@ fun main(args: Array<String>) {
     val koin = startKoin {
         modules(
             platformModuleFor(System.getProperty("os.name").orEmpty()),
-            desktopPlatformModule, networkModule, repositoryModule, sourceModule, desktopViewModelModule,
+            desktopPlatformModule, networkModule, repositoryModule, kugouModule, sourceModule, desktopViewModelModule,
             updateModule(AppInfo.versionCode), pluginModule { File(DesktopPaths.dataDir, "plugins") },
             listenTogetherModule(Dispatchers.Main)
         )
@@ -243,6 +248,7 @@ fun main(args: Array<String>) {
     }.getOrDefault(ThemeSettings())
     if (initialThemeSettings.mode == ThemeMode.SYSTEM) SystemDarkTheme.refreshBlocking(windowEffects)
     val skinRepository = koin.get<SkinRepository>()
+    val fontRepository = koin.get<FontRepository>()
     val pluginRepository = koin.get<PluginRepository>()
     val skinImageCodec = koin.get<SkinImageCodec>()
     val initialDark = initialThemeSettings.mode.isDark(SystemDarkTheme.isDark.value)
@@ -299,6 +305,7 @@ fun main(args: Array<String>) {
         val activeSkinFlow = remember { skinRepository.activeSkin.withBackdrop(skinImageCodec) }
         val activeSkin by activeSkinFlow.collectAsState(initial = ActiveSkin(initialSkin, null))
         val skin = activeSkin.skin
+        val resolvedFonts by fontRepository.resolvedFonts.collectAsState()
         val basePalette = rememberDesktopPalette(themeSettings, skin, windowEffects)
         val pluginBackdrops by pluginRepository.backdrops.collectAsState()
         val pluginBackdrop = pluginBackdrops.active
@@ -317,6 +324,11 @@ fun main(args: Array<String>) {
         val isPlaying by controller.playWhenReady.collectAsState()
         val nowPlaying by controller.nowPlaying.collectAsState()
         val userProfile by appDependencies.homeViewModel.userProfile.collectAsState()
+        val kugouAccount by appDependencies.userPreferences
+            .activeAccountOf(com.lin0721.linmusic.core.source.MusicPlatform.KUGOU)
+            .collectAsState(initial = null)
+        val kugouPlatformEnabled by settingsPreferences.kugouPlatformEnabled.collectAsState(initial = true)
+        val hasCloudAccount = userProfile != null || (kugouPlatformEnabled && kugouAccount != null)
 
         val setDesktopLyric: (Boolean) -> Unit = { enabled ->
             scope.launch { settingsPreferences.saveShowDesktopLrc(enabled) }
@@ -470,7 +482,7 @@ fun main(args: Array<String>) {
                     withContext(Dispatchers.Default) { DesktopImageLoader.releaseMemory() }
                 }
         }
-        val fullscreen = rememberFullscreenState(windowState)
+        val fullscreen = rememberFullscreenState(windowState, windowEffects)
         val lyricsView = rememberLyricsViewState(fullscreen)
         val shellSession = rememberDesktopShellSession(appDependencies, lyricsView)
         // 关到托盘久了销毁主窗口，连同 GPU 上下文与整棵界面树一起释放；页面现场留在 shellSession，重建后原样接回
@@ -495,8 +507,12 @@ fun main(args: Array<String>) {
             undecorated = true,
             onPreviewKeyEvent = { event ->
                 if (event.key == Key.Escape && event.type == KeyEventType.KeyDown) {
-                    // 先收起全屏歌词；其后才轮到退出窗口全屏
+                    // 先关闭封面大图；再收起全屏歌词；其后才轮到退出窗口全屏
                     when {
+                        shellSession.state.coverPreview != null -> {
+                            shellSession.state.coverPreview = null
+                            true
+                        }
                         lyricsView.isOpen -> {
                             lyricsView.close()
                             true
@@ -514,20 +530,39 @@ fun main(args: Array<String>) {
                 }
             }
         ) {
+            DisposableEffect(window, fullscreen) {
+                fullscreen.attachWindow(window)
+                onDispose { fullscreen.detachWindow(window) }
+            }
+            LaunchedEffect(window, fullscreen, fullscreen.syncGeneration) {
+                if (fullscreen.syncGeneration == 0) return@LaunchedEffect
+                // 等 Compose 同步完 placement 并让 AWT 事件落地，避免还原尺寸覆盖原生全屏矩形
+                withFrameNanos { }
+                SwingUtilities.invokeLater {
+                    fullscreen.syncBorderlessWindow()
+                }
+            }
             LaunchedEffect(uiScaleFactor) {
                 val screen = window.graphicsConfiguration?.bounds
                 val (minWidth, minHeight) = scaledMinWindowSize(uiScaleFactor, screen?.width ?: 0, screen?.height ?: 0)
                 window.minimumSize = Dimension(minWidth, minHeight)
             }
             // 全屏不记；最小化时系统会把窗口挪到屏外，同样不记
-            LaunchedEffect(windowState) {
+            LaunchedEffect(windowState, fullscreen) {
                 // 读 size/position 只为订阅它们的变化，实际取值用 AWT 窗口
                 snapshotFlow {
-                    WindowSnapshot(windowState.placement, windowState.isMinimized, windowState.size, windowState.position, window.bounds)
+                    WindowSnapshot(
+                        windowState.placement,
+                        windowState.isMinimized,
+                        fullscreen.isFullscreen,
+                        windowState.size,
+                        windowState.position,
+                        window.bounds
+                    )
                 }
                     .debounce(WINDOW_SAVE_DEBOUNCE_MS)
                     .collect { snapshot ->
-                        if (snapshot.minimized) return@collect
+                        if (snapshot.minimized || snapshot.fullscreen) return@collect
                         val bounds = snapshot.awtBounds
                         when (snapshot.placement) {
                             WindowPlacement.Floating ->
@@ -544,7 +579,11 @@ fun main(args: Array<String>) {
                 }
             }
             // 全屏与最大化一样不要圆角和边框线
-            WindowChromeEffect(windowEffects, maximized = windowState.placement != WindowPlacement.Floating, palette = palette)
+            WindowChromeEffect(
+                windowEffects,
+                maximized = windowState.placement != WindowPlacement.Floating || fullscreen.isFullscreen,
+                palette = palette
+            )
             CanvasClearColorEffect(palette.windowBackground)
             TaskbarThumbnailEffect(taskbarThumbnail, localController)
             if (backdropHost != null && pluginBackdrop != null) {
@@ -561,6 +600,7 @@ fun main(args: Array<String>) {
                     uiScale = uiScaleFactor,
                     palette = palette,
                     style = skin?.style ?: MelodiaStyle.Default,
+                    fonts = resolvedFonts,
                     backdrop = backdropHost,
                     skin = skin
                 ) {
@@ -590,6 +630,7 @@ fun main(args: Array<String>) {
                 locked = isLyricLocked,
                 initialBounds = remember { loadLyricBounds() },
                 initialStyle = remember { loadLyricStyle() },
+                fonts = resolvedFonts,
                 playerViewModel = playerViewModel,
                 controller = controller,
                 desktopPreferences = desktopPreferences,
@@ -610,10 +651,11 @@ fun main(args: Array<String>) {
                 uiScale = uiScaleFactor,
                 palette = basePalette,
                 skin = skin,
+                fonts = resolvedFonts,
                 uiMotion = uiMotion,
                 windowEffects = windowEffects,
                 icon = appIcon,
-                isLoggedIn = userProfile != null,
+                isLoggedIn = hasCloudAccount,
                 playerViewModel = playerViewModel,
                 controller = controller,
                 desktopPreferences = desktopPreferences,

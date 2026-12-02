@@ -47,6 +47,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import coil3.compose.AsyncImage
 import com.lin0721.linmusic.core.auth.UserProfile
+import com.lin0721.linmusic.core.platform.PlatformCapabilities
+import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.core.ui.interaction.pressable
 import com.lin0721.linmusic.core.ui.theme.MelodiaColors
 import com.lin0721.linmusic.core.ui.theme.MelodiaPress
@@ -59,6 +61,8 @@ import com.lin0721.linmusic.core.ui.theme.uiTween
 import java.util.Calendar
 import kotlinx.coroutines.delay
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.height
 import androidx.compose.ui.semantics.Role
@@ -74,8 +78,17 @@ fun HomeSharedHeader(
     onSecondarySelected: () -> Unit,
     onAvatarClick: () -> Unit,
     showSearchButton: Boolean = true,
-    onSearchClick: () -> Unit = {}
+    onSearchClick: () -> Unit = {},
+    browsePlatform: MusicPlatform = MusicPlatform.NETEASE,
+    kugouAvatarUrl: String? = null
 ) {
+    val capabilities = PlatformCapabilities.of(browsePlatform)
+    val avatarModel = when {
+        browsePlatform == MusicPlatform.KUGOU && !kugouAvatarUrl.isNullOrBlank() -> kugouAvatarUrl
+        userProfile != null -> "${userProfile.avatarUrl}?param=200y200"
+        !kugouAvatarUrl.isNullOrBlank() -> kugouAvatarUrl
+        else -> null
+    }
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -90,9 +103,9 @@ fun HomeSharedHeader(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(modifier = Modifier.padding(start = 20.dp, end = 12.dp)) {
-                if (userProfile != null) {
+                if (avatarModel != null) {
                     AsyncImage(
-                        model = "${userProfile.avatarUrl}?param=200y200",
+                        model = avatarModel,
                         contentDescription = "用户头像",
                         modifier = Modifier
                             .size(36.dp)
@@ -119,34 +132,64 @@ fun HomeSharedHeader(
                 }
             }
 
-            FilterPills(
-                selectedIndex = selectedTab,
-                onSelected = onTabSelected,
-                secondarySelected = secondarySelected,
-                onSecondarySelected = onSecondarySelected,
-                modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(end = if (showSearchButton) 12.dp else 20.dp)
-            )
-
-            if (showSearchButton) {
-                Box(modifier = Modifier.padding(end = 20.dp)) {
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .pressable(MelodiaPress.Icon, shape = CircleShape, role = Role.Button, onClick = onSearchClick)
-                            .background(MelodiaColors.FilterPillInactive),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = MelodiaIcons.Search,
-                            contentDescription = "搜索",
-                            tint = MelodiaColors.PillContent,
-                            modifier = Modifier.size(20.dp)
+            if (browsePlatform == MusicPlatform.KUGOU) {
+                LazyRow(
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(end = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    item(key = "kugou_discover") {
+                        FilterPillChip(
+                            text = "发现",
+                            selected = true,
+                            onClick = { onTabSelected(TAB_ALL) }
                         )
                     }
                 }
+            } else if (browsePlatform == MusicPlatform.LOCAL) {
+                Spacer(modifier = Modifier.weight(1f))
+            } else {
+                FilterPills(
+                    selectedIndex = selectedTab,
+                    onSelected = onTabSelected,
+                    secondarySelected = secondarySelected,
+                    onSecondarySelected = onSecondarySelected,
+                    showPodcastTab = capabilities.supportsPodcast,
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(end = 20.dp),
+                    // 搜索与胶囊同处一行滚动，二级胶囊展开时把它挤出屏幕而不是截断胶囊
+                    trailing = if (showSearchButton) {
+                        { HomeSearchButton(onSearchClick) }
+                    } else {
+                        null
+                    }
+                )
+            }
+
+            if (showSearchButton && (browsePlatform == MusicPlatform.KUGOU || browsePlatform == MusicPlatform.LOCAL)) {
+                Box(modifier = Modifier.padding(end = 20.dp)) {
+                    HomeSearchButton(onSearchClick)
+                }
             }
         }
+    }
+}
+
+@Composable
+private fun HomeSearchButton(onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .size(36.dp)
+            .pressable(MelodiaPress.Icon, shape = CircleShape, role = Role.Button, onClick = onClick)
+            .background(MelodiaColors.FilterPillInactive),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = MelodiaIcons.Search,
+            contentDescription = "搜索",
+            tint = MelodiaColors.PillContent,
+            modifier = Modifier.size(20.dp)
+        )
     }
 }
 
@@ -181,6 +224,10 @@ private fun Modifier.overlapStart(amount: Dp): Modifier = layout { measurable, c
     }
 }
 
+private fun Modifier.clipStart(amount: Dp): Modifier = drawWithContent {
+    clipRect(left = amount.toPx()) { this@drawWithContent.drawContent() }
+}
+
 // 内容类型筛选胶囊；选中"音乐"时右侧联动展开二级药丸，"最新"的选中态由外部（HomeScreen）持有——
 // 它决定音乐 tab 内容区展示曲风浏览还是新作 feed，不是纯粹的本地视觉状态
 @Composable
@@ -189,10 +236,14 @@ fun FilterPills(
     onSelected: (Int) -> Unit,
     secondarySelected: Boolean,
     onSecondarySelected: () -> Unit,
+    showPodcastTab: Boolean = true,
     modifier: Modifier = Modifier,
-    contentPadding: PaddingValues = PaddingValues(horizontal = 20.dp)
+    contentPadding: PaddingValues = PaddingValues(horizontal = 20.dp),
+    trailing: (@Composable () -> Unit)? = null
 ) {
-    val labels = remember { listOf("全部", "音乐", "播客") }
+    val labels = remember(showPodcastTab) {
+        if (showPodcastTab) listOf("全部", "音乐", "播客") else listOf("全部", "音乐")
+    }
     val secondaryTarget = selectedIndex == SecondaryPillTriggerIndex
     var secondaryMounted by remember { mutableStateOf(secondaryTarget) }
     var secondaryVisible by remember { mutableStateOf(secondaryTarget) }
@@ -242,7 +293,10 @@ fun FilterPills(
                             expandHorizontally(uiTween(SecondaryPillAnimDurationMs), expandFrom = Alignment.Start),
                         exit = slideOutHorizontally(uiTween(SecondaryPillAnimDurationMs)) { -it } +
                             shrinkHorizontally(uiTween(SecondaryPillAnimDurationMs), shrinkTowards = Alignment.Start),
-                        modifier = Modifier.overlapStart(PillRadius)
+                        modifier = Modifier
+                            .overlapStart(PillRadius)
+                            // 主药丸取消选中后变半透明，收起期间切掉被它压住的一截，否则两层半透明叠加会发亮
+                            .then(if (secondaryTarget) Modifier else Modifier.clipStart(PillRadius))
                     ) {
                         // 未点击是标准未激活灰底，点击后颜色比主药丸的强调色更深，两者区分开
                         FilterPillChip(
@@ -258,6 +312,11 @@ fun FilterPills(
                         )
                     }
                 }
+            }
+        }
+        if (trailing != null) {
+            item(key = "trailing") {
+                Box(modifier = Modifier.padding(start = 12.dp)) { trailing() }
             }
         }
     }

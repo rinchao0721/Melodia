@@ -1,6 +1,7 @@
 package com.lin0721.linmusic.core.lanlink
 
 import com.lin0721.linmusic.core.model.PlaybackQuality
+import com.lin0721.linmusic.core.model.PlaybackSourceInfo
 import com.lin0721.linmusic.core.player.NowPlaying
 import com.lin0721.linmusic.core.player.PersonalFmMode
 import com.lin0721.linmusic.core.player.PlayMode
@@ -8,6 +9,7 @@ import com.lin0721.linmusic.core.player.PlaySource
 import com.lin0721.linmusic.core.player.PlaybackController
 import com.lin0721.linmusic.core.player.PlaybackLevel
 import com.lin0721.linmusic.core.player.QueueItem
+import com.lin0721.linmusic.core.source.MusicPlatform
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -34,6 +36,7 @@ open class RoutingPlaybackController(
 
     private val emptyPlaybackLevel = MutableStateFlow<PlaybackLevel?>(null)
     private val emptyPlaybackQuality = MutableStateFlow<PlaybackQuality?>(null)
+    private val emptyPlaybackSource = MutableStateFlow<PlaybackSourceInfo?>(null)
 
     private fun <T> routeFlow(local: StateFlow<T>, remote: StateFlow<T>): StateFlow<T> =
         combine(target, local, remote) { currentTarget, l, r ->
@@ -49,11 +52,14 @@ open class RoutingPlaybackController(
     override val nowPlaying: StateFlow<NowPlaying?> = routeFlow(localController.nowPlaying, remoteController.nowPlaying)
     override val playbackLevel: StateFlow<PlaybackLevel?> = routeFlow(localController.playbackLevel, emptyPlaybackLevel)
     override val playbackQuality: StateFlow<PlaybackQuality?> = routeFlow(localController.playbackQuality, emptyPlaybackQuality)
+    override val playbackSource: StateFlow<PlaybackSourceInfo?> = routeFlow(localController.playbackSource, emptyPlaybackSource)
+    override val playbackSpeed: StateFlow<Float> = routeFlow(localController.playbackSpeed, remoteController.playbackSpeed)
     override val currentPosition: StateFlow<Long> = routeFlow(localController.currentPosition, remoteController.currentPosition)
     override val duration: StateFlow<Long> = routeFlow(localController.duration, remoteController.duration)
     override val sleepTimerRemaining: StateFlow<Long> = routeFlow(localController.sleepTimerRemaining, remoteController.sleepTimerRemaining)
     override val playContext: StateFlow<String?> = routeFlow(localController.playContext, remoteController.playContext)
     override val playSource: StateFlow<PlaySource?> = routeFlow(localController.playSource, remoteController.playSource)
+    override val intelligencePreferred: StateFlow<Boolean> = routeFlow(localController.intelligencePreferred, remoteController.intelligencePreferred)
     override val currentIndex: StateFlow<Int> = routeFlow(localController.currentIndex, remoteController.currentIndex)
     override val playMode: StateFlow<PlayMode> = routeFlow(localController.playMode, remoteController.playMode)
     override val queue: StateFlow<List<QueueItem>> = routeFlow(localController.queue, remoteController.queue)
@@ -71,10 +77,19 @@ open class RoutingPlaybackController(
 
     fun switchToRemote(): Boolean = coordinator.switchToRemote()
 
+    override fun stopAndClearForAccountChange() {
+        coordinator.detachRemoteControl()
+        localController.stopAndClearQueue()
+    }
+
     override fun currentPositionNow(): Long = activeController.currentPositionNow()
 
     override suspend fun initController() {
         localController.initController()
+    }
+
+    override suspend fun autoPlayOnStartupIfNeeded() {
+        localController.autoPlayOnStartupIfNeeded()
     }
 
     override fun playQueue(
@@ -117,6 +132,8 @@ open class RoutingPlaybackController(
 
     override fun moveInQueue(from: Int, to: Int) = activeController.moveInQueue(from, to)
 
+    override fun reverseQueue() = activeController.reverseQueue()
+
     override fun clearQueue() = activeController.clearQueue()
 
     override fun stopAndClearQueue() = activeController.stopAndClearQueue()
@@ -135,6 +152,8 @@ open class RoutingPlaybackController(
 
     override fun seekTo(positionMs: Long) = activeController.seekTo(positionMs)
 
+    override fun setPlaybackSpeed(speed: Float) = activeController.setPlaybackSpeed(speed)
+
     override fun reloadCurrentTrack() = activeController.reloadCurrentTrack()
 
     override fun setSleepTimer(minutes: Int) = activeController.setSleepTimer(minutes)
@@ -150,11 +169,21 @@ open class RoutingPlaybackController(
 
     override fun disableIntelligence() = activeController.disableIntelligence()
 
+    override fun toggleIntelligence() = activeController.toggleIntelligence()
+
+    override fun setIntelligencePreferred(enabled: Boolean) = activeController.setIntelligencePreferred(enabled)
+
     override fun startPersonalFm(items: List<QueueItem>) = activeController.startPersonalFm(items)
+
+    override fun startPersonalFm(items: List<QueueItem>, platform: MusicPlatform) =
+        activeController.startPersonalFm(items, platform)
 
     override fun disablePersonalFm() = activeController.disablePersonalFm()
 
     override fun trashCurrentFmSong() = activeController.trashCurrentFmSong()
 
     override fun switchPersonalFmMode(mode: PersonalFmMode) = activeController.switchPersonalFmMode(mode)
+
+    override fun switchPersonalFmPlatform(platform: MusicPlatform) =
+        activeController.switchPersonalFmPlatform(platform)
 }

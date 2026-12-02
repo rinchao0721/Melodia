@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -53,6 +54,7 @@ import com.lin0721.linmusic.core.ui.theme.MelodiaPress
 import com.lin0721.linmusic.core.ui.theme.MelodiaSpacing
 import com.lin0721.linmusic.core.ui.theme.RadiusCompact
 import com.lin0721.linmusic.feature.search.domain.SearchSuggestion
+import com.lin0721.linmusic.feature.search.domain.SuggestionHighlightSpan
 import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
 import com.lin0721.linmusic.core.ui.icons.Play
 import com.lin0721.linmusic.core.ui.icons.Queue
@@ -61,6 +63,8 @@ import com.lin0721.linmusic.core.ui.icons.PlaylistAdd
 import com.lin0721.linmusic.core.ui.icons.Album
 import com.lin0721.linmusic.core.ui.icons.ArrowUpLeft
 import com.lin0721.linmusic.core.ui.icons.MusicNote
+import com.lin0721.linmusic.core.ui.components.platformScopedLabel
+import com.lin0721.linmusic.core.source.MusicPlatform
 
 private val LeadingSize = 40.dp
 
@@ -72,12 +76,17 @@ internal fun SearchTypingPanel(
     history: List<String>,
     onSubmitKeyword: (String) -> Unit,
     onFillQuery: (String) -> Unit,
+    onPlaySongHit: (Track) -> Unit,
     onOpenLinkTarget: (SongLinkTarget, Track?) -> Unit,
     onEnqueueLinkNext: (Long, Track?) -> Unit,
     onArtistClick: (Long) -> Unit,
     onAlbumClick: (Long) -> Unit,
     onRemoveHistory: (String) -> Unit,
-    onClearHistory: () -> Unit
+    onClearHistory: () -> Unit,
+    suggestionArtistEntityIds: Map<Long, String> = emptyMap(),
+    suggestionAlbumEntityIds: Map<Long, String> = emptyMap(),
+    onArtistEntityClick: ((String) -> Unit)? = null,
+    onAlbumEntityClick: ((String) -> Unit)? = null
 ) {
     val contentPadding = PaddingValues(bottom = LocalBottomOverlayInset.current + MelodiaSpacing.md)
 
@@ -153,8 +162,13 @@ internal fun SearchTypingPanel(
             )
         }
         items(suggestions, key = { it.stableKey }) { suggestion ->
-            val title = remember(suggestion.text, query, highlight) {
-                highlightMatch(suggestion.text, query, SpanStyle(color = highlight))
+            val highlights = when (suggestion) {
+                is SearchSuggestion.Keyword -> suggestion.highlights
+                is SearchSuggestion.SongMatch -> suggestion.highlights
+                else -> emptyList()
+            }
+            val title = remember(suggestion.text, highlights, query, highlight) {
+                highlightSuggestion(suggestion.text, highlights, query, SpanStyle(color = highlight))
             }
             val fillButton: @Composable () -> Unit = {
                 MelodiaIconButton(onClick = { onFillQuery(suggestion.text) }) {
@@ -168,14 +182,28 @@ internal fun SearchTypingPanel(
             }
             when (suggestion) {
                 is SearchSuggestion.ArtistMatch -> PanelRow(
-                    onClick = { onArtistClick(suggestion.id) },
+                    onClick = {
+                        val entityId = suggestionArtistEntityIds[suggestion.id]
+                        if (entityId != null && onArtistEntityClick != null) {
+                            onArtistEntityClick(entityId)
+                        } else {
+                            onArtistClick(suggestion.id)
+                        }
+                    },
                     leading = { SuggestionCover(suggestion.avatarUrl, MelodiaIcons.Person, circle = true) },
                     title = title,
                     subtitle = "歌手",
                     trailing = fillButton
                 )
                 is SearchSuggestion.AlbumMatch -> PanelRow(
-                    onClick = { onAlbumClick(suggestion.id) },
+                    onClick = {
+                        val entityId = suggestionAlbumEntityIds[suggestion.id]
+                        if (entityId != null && onAlbumEntityClick != null) {
+                            onAlbumEntityClick(entityId)
+                        } else {
+                            onAlbumClick(suggestion.id)
+                        }
+                    },
                     leading = { SuggestionCover(null, MelodiaIcons.Album, circle = false) },
                     title = title,
                     subtitle = listOf("专辑", suggestion.artistName).filter { it.isNotBlank() }.joinToString(" · "),
@@ -185,6 +213,17 @@ internal fun SearchTypingPanel(
                     onClick = { onSubmitKeyword(suggestion.text) },
                     leading = { LeadingIcon(MelodiaIcons.Search) },
                     title = title,
+                    tag = suggestion.tag,
+                    trailing = fillButton
+                )
+                is SearchSuggestion.SongMatch -> PanelRow(
+                    onClick = { onPlaySongHit(suggestion.track) },
+                    leading = { SuggestionCover(suggestion.track.al.picUrl, MelodiaIcons.MusicNote, circle = false) },
+                    title = title,
+                    tag = suggestion.tag,
+                    subtitle = listOf("单曲", suggestion.track.ar.joinToString(" / ") { it.name })
+                        .filter { it.isNotBlank() }
+                        .joinToString(" · "),
                     trailing = fillButton
                 )
             }
@@ -210,7 +249,7 @@ private fun SearchLinkHitCard(
     val titleText = when {
         preview != null -> preview.title
         hit.previewState is LinkPreviewState.Loading -> "正在读取${target.typeLabel}信息…"
-        else -> "网易云${target.typeLabel}"
+        else -> platformScopedLabel(MusicPlatform.NETEASE, target.typeLabel)
     }
     val subtitleText = when {
         preview != null && preview.subtitle.isNotBlank() -> preview.subtitle
@@ -277,6 +316,7 @@ private val SearchSuggestion.stableKey: String
         is SearchSuggestion.ArtistMatch -> "artist_$id"
         is SearchSuggestion.AlbumMatch -> "album_$id"
         is SearchSuggestion.Keyword -> "keyword_$text"
+        is SearchSuggestion.SongMatch -> "song_${track.id}"
     }
 
 @Composable
@@ -285,6 +325,7 @@ private fun PanelRow(
     leading: @Composable () -> Unit,
     title: AnnotatedString,
     subtitle: String? = null,
+    tag: String? = null,
     titleWeight: FontWeight = FontWeight.Normal,
     trailing: (@Composable () -> Unit)? = null
 ) {
@@ -298,14 +339,21 @@ private fun PanelRow(
         leading()
         Spacer(modifier = Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f).padding(vertical = 4.dp)) {
-            Text(
-                text = title,
-                color = MaterialTheme.colorScheme.onSurface,
-                fontSize = 15.sp,
-                fontWeight = titleWeight,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = title,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontSize = 15.sp,
+                    fontWeight = titleWeight,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                if (!tag.isNullOrBlank()) {
+                    Spacer(modifier = Modifier.width(MelodiaSpacing.sm))
+                    SuggestionTagChip(tag)
+                }
+            }
             if (!subtitle.isNullOrBlank()) {
                 Text(
                     text = subtitle,
@@ -322,6 +370,23 @@ private fun PanelRow(
         } else {
             Spacer(modifier = Modifier.width(MelodiaSpacing.md - MelodiaSpacing.xs))
         }
+    }
+}
+
+@Composable
+private fun SuggestionTagChip(tag: String) {
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = MelodiaColors.AccentText.copy(alpha = 0.12f)
+    ) {
+        Text(
+            text = tag,
+            color = MelodiaColors.AccentText,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = MelodiaSpacing.sm, vertical = 2.dp)
+        )
     }
 }
 
@@ -348,14 +413,37 @@ private fun SuggestionCover(url: String?, fallbackIcon: ImageVector, circle: Boo
         if (url.isNullOrBlank()) {
             placeholder()
         } else {
+            val coverModel = if ('?' !in url && "param=" !in url && ("126.net" in url || "163.com" in url)) {
+                "$url?param=120y120"
+            } else {
+                url
+            }
             SubcomposeAsyncImage(
-                model = "$url?param=120y120",
+                model = coverModel,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 loading = { placeholder() },
                 error = { placeholder() },
                 modifier = Modifier.fillMaxSize()
             )
+        }
+    }
+}
+
+private fun highlightSuggestion(
+    text: String,
+    highlights: List<SuggestionHighlightSpan>,
+    query: String,
+    style: SpanStyle
+): AnnotatedString {
+    if (highlights.isEmpty()) return highlightMatch(text, query, style)
+    return buildAnnotatedString {
+        highlights.forEach { span ->
+            if (span.highlighted) {
+                withStyle(style) { append(span.text) }
+            } else {
+                append(span.text)
+            }
         }
     }
 }

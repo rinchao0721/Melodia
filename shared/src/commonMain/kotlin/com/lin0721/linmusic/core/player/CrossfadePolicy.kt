@@ -6,9 +6,10 @@ import kotlin.math.sin
 
 object CrossfadePolicy {
 
-    // 写入 MediaItem extras，服务侧据此决定切歌时是否交叉淡化、新歌从哪里起播
+    // 写入 MediaItem extras，服务侧据此决定切歌时是否交叉淡化、新歌从哪里起播、以及冷启动起播淡入
     const val EXTRA_CROSSFADE_MS = "crossfadeMs"
     const val EXTRA_CROSSFADE_START_MS = "crossfadeStartMs"
+    const val EXTRA_FADE_IN_MS = "fadeInMs"
 
     const val MIN_DURATION_MS = 500
     const val MAX_DURATION_MS = 12_000

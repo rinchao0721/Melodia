@@ -23,13 +23,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -68,10 +65,12 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
+import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.core.ui.components.PlaylistCollectItem
 import com.lin0721.linmusic.core.ui.components.PlaylistCollectState
 import com.lin0721.linmusic.core.ui.theme.themedShadow
 import com.lin0721.linmusic.desktop.ui.components.Cover
+import com.lin0721.linmusic.desktop.ui.components.DialogButton
 import com.lin0721.linmusic.desktop.ui.components.HoverScrollbarBox
 import com.lin0721.linmusic.desktop.ui.components.trackTextInputFocus
 import com.lin0721.linmusic.desktop.ui.components.uiTween
@@ -228,14 +227,14 @@ private fun CollectPanel(
                         item(key = "header_joined") { SectionLabel("已加入 · ${joined.size}") }
                         items(joined, key = { it.playlistId }) { item ->
                             val checked = overrides[item.playlistId] ?: item.isContains
-                            CollectRow(item, checked) { overrides[item.playlistId] = !checked }
+                            CollectRow(item, checked, state.currentPlatform) { overrides[item.playlistId] = !checked }
                         }
                     }
                     if (others.isNotEmpty()) {
                         if (joined.isNotEmpty()) item(key = "header_others") { SectionLabel("其他歌单") }
                         items(others, key = { it.playlistId }) { item ->
                             val checked = overrides[item.playlistId] ?: item.isContains
-                            CollectRow(item, checked) { overrides[item.playlistId] = !checked }
+                            CollectRow(item, checked, state.currentPlatform) { overrides[item.playlistId] = !checked }
                         }
                     }
                 }
@@ -244,25 +243,19 @@ private fun CollectPanel(
 
         Row(
             Modifier.fillMaxWidth().padding(top = 8.dp),
-            horizontalArrangement = Arrangement.End,
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            TextButton(onClick = onDismiss) {
-                Text("取消", color = DesktopColors.TextGray, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-            }
+            DialogButton("取消", onDismiss)
             if (changeCount > 0) {
-                Button(
+                DialogButton(
+                    text = "保存 $changeCount 项更改",
                     onClick = {
                         onSave(state.collectItems.map { it.copy(isContains = overrides[it.playlistId] ?: it.isContains) })
                     },
-                    enabled = ready,
-                    shape = RoundedCornerShape(16.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = DesktopColors.Accent),
-                    contentPadding = PaddingValues(horizontal = 16.dp),
-                    modifier = Modifier.padding(start = 4.dp).height(32.dp)
-                ) {
-                    Text("保存 $changeCount 项更改", color = DesktopColors.OnAccent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                }
+                    primary = true,
+                    enabled = ready
+                )
             }
         }
     }
@@ -295,14 +288,8 @@ private fun CreateRow(name: String, onNameChange: (String) -> Unit, onSubmit: ()
             focusRequester = focusRequester,
             onSubmit = onSubmit
         )
-        TextButton(onClick = onSubmit, enabled = name.isNotBlank(), modifier = Modifier.padding(start = 4.dp)) {
-            Text(
-                "创建",
-                color = if (name.isNotBlank()) DesktopColors.TextPrimary else DesktopColors.TextGray,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Medium
-            )
-        }
+        Spacer(Modifier.width(4.dp))
+        DialogButton("创建", onSubmit, enabled = name.isNotBlank())
     }
 }
 
@@ -370,7 +357,7 @@ private fun EmptyHint(text: String) {
 }
 
 @Composable
-private fun CollectRow(item: PlaylistCollectItem, checked: Boolean, onToggle: () -> Unit) {
+private fun CollectRow(item: PlaylistCollectItem, checked: Boolean, currentPlatform: MusicPlatform, onToggle: () -> Unit) {
     val hoverSource = remember { MutableInteractionSource() }
     val hovered by hoverSource.collectIsHoveredAsState()
     Row(
@@ -380,15 +367,22 @@ private fun CollectRow(item: PlaylistCollectItem, checked: Boolean, onToggle: ()
             .padding(horizontal = 8.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Cover(item.coverUrl, 40.dp, shape = RoundedCornerShape(4.dp))
-        Text(
-            item.playlistName,
-            color = DesktopColors.TextPrimary,
-            fontSize = 14.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f).padding(horizontal = 12.dp)
-        )
+        Cover(item.coverUrl, 40.dp, shape = RoundedCornerShape(4.dp), overlayLikedHeart = item.overlayLikedHeart)
+        Row(
+            Modifier.weight(1f).padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Text(
+                item.playlistName,
+                color = DesktopColors.TextPrimary,
+                fontSize = 14.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false)
+            )
+            PlatformBadge(item.platform)
+        }
         Icon(
             if (checked) MelodiaIcons.CheckCircleFilled else MelodiaIcons.Unchecked,
             if (checked) "已加入" else "未加入",

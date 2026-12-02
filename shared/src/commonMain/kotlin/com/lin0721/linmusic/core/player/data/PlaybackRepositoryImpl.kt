@@ -1,11 +1,14 @@
 package com.lin0721.linmusic.core.player.data
 
+import com.lin0721.linmusic.core.auth.AuthEvents
 import com.lin0721.linmusic.core.auth.UserPreferences
 import com.lin0721.linmusic.core.contentfilter.ContentFilter
+import com.lin0721.linmusic.core.dislike.DislikeCache
 import com.lin0721.linmusic.core.log.AppLogger
 import com.lin0721.linmusic.core.network.NetworkStateProvider
 import com.lin0721.linmusic.core.model.Track
 import com.lin0721.linmusic.core.model.mergePrivilege
+import com.lin0721.linmusic.core.librarystore.RecentStore
 import com.lin0721.linmusic.core.network.AppError
 import com.lin0721.linmusic.core.network.apiFlow
 import com.lin0721.linmusic.core.network.mapToAppError
@@ -13,11 +16,15 @@ import com.lin0721.linmusic.core.player.LocalRecentPlaylist
 import com.lin0721.linmusic.core.player.LoudnessPolicy
 import com.lin0721.linmusic.core.player.PersonalFmMode
 import com.lin0721.linmusic.core.player.PlaySource
+import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.core.player.PlaybackPreferences
 import com.lin0721.linmusic.core.player.domain.LyricLine
 import com.lin0721.linmusic.core.player.domain.LyricParser
 import com.lin0721.linmusic.core.preferences.SettingsPreferences
 import com.lin0721.linmusic.core.userplaylist.UserPlaylistRepository
+import com.lin0721.linmusic.feature.recent.domain.RecentPlaylist
+import com.lin0721.linmusic.feature.recent.domain.formatClockTime
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -31,6 +38,7 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
 private const val TAG = "PlaybackRepositoryImpl"
+private const val MAX_FM_FILTER_RETRIES = 3
 
 class PlaybackRepositoryImpl(
     private val apiService: PlaybackApi,
@@ -40,12 +48,21 @@ class PlaybackRepositoryImpl(
     private val playbackPreferences: PlaybackPreferences,
     private val contentFilter: ContentFilter,
     private val networkStateProvider: NetworkStateProvider,
-    private val json: Json
+    private val json: Json,
+    private val dislikeCache: DislikeCache? = null,
+    private val recentStoreProvider: () -> RecentStore? = { null }
 ) : PlaybackRepository {
 
-    override fun getSongPlaybackInfo(songId: Long): Flow<Result<SongPlaybackInfo>> = apiFlow(
+    override fun getSongPlaybackInfo(songId: Long): Flow<Result<SongPlaybackInfo>> =
+        getSongPlaybackInfo(songId, qualityOverride = null, expectedDurationMs = 0L)
+
+    override fun getSongPlaybackInfo(
+        songId: Long,
+        qualityOverride: String?,
+        expectedDurationMs: Long
+    ): Flow<Result<SongPlaybackInfo>> = apiFlow(
         request = {
-            val quality = if (networkStateProvider.isWifiConnected()) {
+            val quality = qualityOverride?.takeIf { it.isNotBlank() } ?: if (networkStateProvider.isWifiConnected()) {
                 settingsPreferences.wifiQuality.first()
             } else {
                 settingsPreferences.mobileQuality.first()
@@ -61,7 +78,7 @@ class PlaybackRepositoryImpl(
             val loudness = LoudnessPolicy.fromNetease(item.gain, item.peak)
             SongPlaybackInfo(
                 url = item.url.orEmpty(),
-                isFreeTrial = item.isTrialAudio,
+                isFreeTrial = item.isTrialAudio(expectedDurationMs),
                 level = item.level?.takeIf { it.isNotBlank() },
                 loudness = loudness
             )
@@ -165,20 +182,46 @@ class PlaybackRepositoryImpl(
         transform = { contentFilter.filterBlockedArtists(it.songs) { song -> song.ar.map { a -> a.id } } }
     )
 
+    private val likedPlaylistMutex = kotlinx.coroutines.sync.Mutex()
+    private var cachedLikedUid: Long? = null
+    private var cachedLikedPlaylistId: Long? = null
+
+    // 获取当前登录用户的红心歌单 ID（按 uid 缓存）
+    override suspend fun getLikedPlaylistId(): Result<Long> {
+        val uid = userPreferences.userProfile.first()?.uid
+            ?: return Result.failure(AppError.BizError(-1, null))
+        likedPlaylistMutex.lock()
+        try {
+            if (cachedLikedUid == uid && cachedLikedPlaylistId != null) {
+                return Result.success(cachedLikedPlaylistId!!)
+            }
+        } finally {
+            likedPlaylistMutex.unlock()
+        }
+        val playlistsResult = userPlaylistRepository.getUserPlaylists(uid).first()
+        val playlists = playlistsResult.getOrElse { return Result.failure(it) }
+        val likedId = playlists.firstOrNull { it.isLikedPlaylist && it.userId == uid }?.id
+            ?: run {
+                AppLogger.w(TAG, "心动模式未找到红心歌单 uid=$uid playlists=${playlists.size}")
+                return Result.failure(AppError.BizError(-1, null))
+            }
+        likedPlaylistMutex.lock()
+        try {
+            cachedLikedUid = uid
+            cachedLikedPlaylistId = likedId
+        } finally {
+            likedPlaylistMutex.unlock()
+        }
+        return Result.success(likedId)
+    }
+
     // 未指定歌单上下文时（如首页心动模式入口），取用户的红心歌单；歌单顺序可被用户调整，不能取首位
     override fun getIntelligenceSongs(songId: Long, playlistId: Long): Flow<Result<List<Track>>> = apiFlow(
         request = {
             val finalPlaylistId = if (playlistId != 0L) {
                 playlistId
             } else {
-                val uid = userPreferences.userProfile.first()?.uid
-                    ?: throw AppError.BizError(-1, null)
-                val playlists = userPlaylistRepository.getUserPlaylists(uid).first().getOrThrow()
-                playlists.firstOrNull { it.isLikedPlaylist && it.userId == uid }?.id
-                    ?: run {
-                        AppLogger.w(TAG, "心动模式未找到红心歌单 uid=$uid playlists=${playlists.size}")
-                        throw AppError.BizError(-1, null)
-                    }
+                getLikedPlaylistId().getOrThrow()
             }
             apiService.getIntelligenceSongs(
                 IntelligenceSongsRequest(
@@ -192,22 +235,52 @@ class PlaybackRepositoryImpl(
         isSuccess = { response -> response.isSuccess && response.data.any { it.songInfo != null } },
         code = { it.code },
         transform = { response ->
-            contentFilter.filterBlockedArtists(response.data.mapNotNull { it.songInfo }) { it.ar.map { a -> a.id } }
+            val blockedFiltered = contentFilter.filterBlockedArtists(response.data.mapNotNull { it.songInfo }) { it.ar.map { a -> a.id } }
+            dislikeCache?.filterDisliked(
+                blockedFiltered,
+                songId = { it.id },
+                artistIds = { it.ar.map { a -> a.id } }
+            ) ?: blockedFiltered
         }
     )
 
-    override fun getPersonalFmSongs(mode: PersonalFmMode): Flow<Result<List<Track>>> = apiFlow(
-        request = {
-            apiService.getPersonalFmSongs(
-                PersonalFmRequest(mode = mode.mode, subMode = mode.subMode)
-            )
-        },
-        isSuccess = { it.isSuccess },
-        code = { it.code },
-        transform = { response ->
-            contentFilter.filterBlockedArtists(response.data) { song -> song.ar.map { it.id } }
+    override fun getPersonalFmSongs(mode: PersonalFmMode): Flow<Result<List<Track>>> = flow {
+        val request = PersonalFmRequest(mode = mode.mode, subMode = mode.subMode)
+        var attempt = 0
+        while (true) {
+            try {
+                val response = apiService.getPersonalFmSongs(request)
+                if (!response.isSuccess) {
+                    if (response.code == 301) {
+                        AuthEvents.notifyUnauthorized()
+                        emit(Result.failure(AppError.Unauthorized))
+                    } else {
+                        emit(Result.failure(AppError.BizError(response.code, null)))
+                    }
+                    return@flow
+                }
+                val raw = response.data
+                val blockedFiltered = contentFilter.filterBlockedArtists(raw) { song -> song.ar.map { it.id } }
+                val filtered = dislikeCache?.filterDisliked(
+                    blockedFiltered,
+                    songId = { it.id },
+                    artistIds = { song -> song.ar.map { it.id } }
+                ) ?: blockedFiltered
+                // 若接口有返回但全被过滤，最多重试有限次拉取下一批，避免死循环
+                if (filtered.isNotEmpty() || raw.isEmpty() || attempt >= MAX_FM_FILTER_RETRIES) {
+                    emit(Result.success(filtered))
+                    return@flow
+                }
+                attempt++
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                AppLogger.e(TAG, "getPersonalFmSongs 请求异常", e)
+                emit(Result.failure(mapToAppError(e)))
+                return@flow
+            }
         }
-    )
+    }
 
     override fun trashFmSong(songId: Long, playedSeconds: Long): Flow<Result<Unit>> = apiFlow(
         request = {
@@ -232,9 +305,34 @@ class PlaybackRepositoryImpl(
 
     // 服务端不记录本客户端的歌单播放，改在本地记录，记录完成后通知首页刷新
     private suspend fun recordPlaylistPlay(source: PlaySource) {
+        if (source.platform != MusicPlatform.NETEASE) return
         runCatching {
+            val now = System.currentTimeMillis()
+            val accountKey = userPreferences.activeAccountOf(MusicPlatform.NETEASE)
+                .first()?.accountId?.canonical
             playbackPreferences.recordRecentPlaylist(
-                LocalRecentPlaylist(source.id, source.name, source.coverUrl, System.currentTimeMillis())
+                LocalRecentPlaylist(
+                    id = source.id,
+                    name = source.name,
+                    coverUrl = source.coverUrl,
+                    playTime = now,
+                    platform = MusicPlatform.NETEASE,
+                    rawId = source.effectiveRawId,
+                    accountKey = accountKey,
+                    kind = source.kind
+                )
+            )
+            recentStoreProvider()?.prependLocalPlaylist(
+                platform = MusicPlatform.NETEASE,
+                accountKey = accountKey,
+                playlist = RecentPlaylist(
+                    id = source.id,
+                    name = source.name,
+                    coverUrl = source.coverUrl,
+                    creatorName = "",
+                    playTime = now,
+                    playedAtText = formatClockTime(now)
+                )
             )
         }.onSuccess { _playlistRecorded.tryEmit(source.id) }
             .onFailure { AppLogger.w(TAG, "记录本地最近播放歌单失败 playlistId=${source.id}", it) }
@@ -254,6 +352,7 @@ class PlaybackRepositoryImpl(
         AppLogger.i(TAG, "打卡上报 startplay 返回: songId=$songId container=$containerId code=${startRes.code} data=${startRes.data}")
 
         if (startRes.isSuccess) {
+            recentStoreProvider()?.markPlatformStale(MusicPlatform.NETEASE)
             emit(Result.success(Unit))
         } else {
             emit(Result.failure(AppError.BizError(startRes.code, startRes.data)))

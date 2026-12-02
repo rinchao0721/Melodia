@@ -11,11 +11,14 @@ import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -31,6 +34,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -74,7 +78,13 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.TextUnit
 import com.lin0721.linmusic.core.player.NowPlaying
+import com.lin0721.linmusic.core.ui.icons.Tv
 import com.lin0721.linmusic.core.player.PersonalFmMode
+import com.lin0721.linmusic.core.player.formatSleepTimerRemaining
+import com.lin0721.linmusic.core.preferences.PlayerButton
+import com.lin0721.linmusic.core.preferences.PlayerButtonLayout
+import com.lin0721.linmusic.core.preferences.PlayerButtonLayoutConfig
+import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.core.plugin.CONTROL_BUTTONS
 import com.lin0721.linmusic.core.plugin.CONTROL_PLAY_PAUSE
 import com.lin0721.linmusic.core.plugin.CONTROL_PLAY_MODE
@@ -106,7 +116,9 @@ import com.lin0721.linmusic.core.player.PlaybackController
 import com.lin0721.linmusic.core.ui.theme.outlinedControls
 import com.lin0721.linmusic.core.ui.theme.styledButtonShape
 import com.lin0721.linmusic.desktop.player.AudioDevice
+import com.lin0721.linmusic.desktop.data.local.LocalLibraryRepository
 import com.lin0721.linmusic.desktop.ui.components.Cover
+import com.lin0721.linmusic.desktop.ui.components.DesktopMenu
 import com.lin0721.linmusic.desktop.ui.components.DesktopTooltip
 import com.lin0721.linmusic.desktop.ui.components.LocalUiMotion
 import com.lin0721.linmusic.desktop.ui.components.PlayPauseIcon
@@ -115,8 +127,10 @@ import com.lin0721.linmusic.desktop.ui.components.uiTween
 import com.lin0721.linmusic.desktop.ui.icons.PlayerBarIcons
 import com.lin0721.linmusic.desktop.ui.nowplaying.NowPlayingArtists
 import com.lin0721.linmusic.desktop.ui.nowplaying.NowPlayingSongTitle
+import com.lin0721.linmusic.desktop.ui.nowplaying.SleepTimerMenuItems
 import com.lin0721.linmusic.desktop.ui.shell.LocalDesktopNavigator
 import com.lin0721.linmusic.desktop.ui.theme.DesktopColors
+import com.lin0721.linmusic.desktop.ui.theme.numericTextStyle
 import com.lin0721.linmusic.desktop.ui.theme.DesktopDimens
 import com.lin0721.linmusic.desktop.ui.track.CollectToPlaylistPopup
 import com.lin0721.linmusic.feature.player.ui.PlayerViewModel
@@ -144,7 +158,80 @@ import com.lin0721.linmusic.core.ui.icons.VolumeUp
 import com.lin0721.linmusic.core.ui.icons.AddCircle
 import com.lin0721.linmusic.core.ui.icons.CheckCircle
 import com.lin0721.linmusic.core.ui.icons.Delete
+import com.lin0721.linmusic.core.ui.icons.Forward15
+import com.lin0721.linmusic.core.ui.icons.Moon
+import com.lin0721.linmusic.core.ui.icons.Replay15
+import com.lin0721.linmusic.core.ui.icons.Sparkle
+import com.lin0721.linmusic.core.ui.icons.ThumbDown
 import com.lin0721.linmusic.core.ui.icons.Tune
+
+internal const val DESKTOP_CONTROL_FM_MODE = "fmMode"
+internal const val DESKTOP_CONTROL_FM_DISLIKE = "fmDislike"
+private const val SLOT_SEEK_STEP_MS = 15_000L
+private const val HEART_MODE_ANIM_MS = 200
+private const val PREVIEW_ICON_ANIM_MS = 180
+private const val PREVIEW_HIGHLIGHT_ANIM_MS = 200
+
+internal enum class PlayerButtonSlotTarget { LEFT, RIGHT }
+
+// 槽位按钮对应的桌面图标，预览与真实播放栏共用同一映射
+internal fun playerSlotIcon(
+    button: PlayerButton,
+    playMode: PlayMode = PlayMode.LIST_LOOP
+): ImageVector = when (button) {
+    PlayerButton.SHUFFLE -> MelodiaIcons.Shuffle
+    PlayerButton.REPEAT -> MelodiaIcons.Repeat
+    PlayerButton.PLAY_MODE -> when (playMode) {
+        PlayMode.LIST_LOOP -> MelodiaIcons.Repeat
+        PlayMode.SINGLE_LOOP -> MelodiaIcons.RepeatOne
+        PlayMode.SHUFFLE -> MelodiaIcons.Shuffle
+    }
+    PlayerButton.HEART_MODE -> MelodiaIcons.Sparkle
+    PlayerButton.LIKE -> MelodiaIcons.AddCircle
+    PlayerButton.DISLIKE -> MelodiaIcons.ThumbDown
+    PlayerButton.SEEK_BACK -> MelodiaIcons.Replay15
+    PlayerButton.SEEK_FORWARD -> MelodiaIcons.Forward15
+    PlayerButton.SLEEP_TIMER -> MelodiaIcons.Moon
+    else -> MelodiaIcons.Shuffle
+}
+
+// 替换左右槽位，非槽位按键自动回落并保留工具行配置
+internal fun replacePlayerButtonSlot(
+    config: PlayerButtonLayoutConfig,
+    target: PlayerButtonSlotTarget,
+    replacement: PlayerButton
+): PlayerButtonLayoutConfig {
+    if (!replacement.allowInSlot) return PlayerButtonLayout.normalize(config)
+    val updated = when (target) {
+        PlayerButtonSlotTarget.LEFT -> config.copy(leftSlot = replacement)
+        PlayerButtonSlotTarget.RIGHT -> config.copy(rightSlot = replacement)
+    }
+    return PlayerButtonLayout.normalize(updated)
+}
+
+// 桌面播放栏控制行按键解析：私人 FM 保留左 FM 模式、右不喜欢；其余复用共享布局替换逻辑
+internal fun resolveDesktopControlButtons(
+    buttons: List<String>,
+    config: PlayerButtonLayoutConfig,
+    isPersonalFm: Boolean,
+    isPodcast: Boolean
+): List<String> {
+    if (isPersonalFm) {
+        return buttons.map { key ->
+            when (key) {
+                PlayerButton.SHUFFLE.key -> DESKTOP_CONTROL_FM_MODE
+                PlayerButton.REPEAT.key, CONTROL_PLAY_MODE -> DESKTOP_CONTROL_FM_DISLIKE
+                else -> key
+            }
+        }
+    }
+    return PlayerButtonLayout.resolveControlButtons(
+        buttons = buttons,
+        config = config,
+        isPersonalFm = false,
+        isPodcast = isPodcast
+    )
+}
 
 private const val HOVER_SCALE = 1.1f
 private const val HOVER_SCALE_MS = 150
@@ -183,7 +270,9 @@ fun PlayerBar(
     onToggleLyricsView: () -> Unit,
     onEnterMiniPlayer: () -> Unit,
     modifier: Modifier = Modifier,
-    remoteDeviceName: String? = null
+    remoteDeviceName: String? = null,
+    isDlnaCasting: Boolean = false,
+    localLibrary: LocalLibraryRepository? = null
 ) {
     val nowPlaying by controller.nowPlaying.collectAsState()
     val isPlaying by controller.playWhenReady.collectAsState()
@@ -196,6 +285,13 @@ fun PlayerBar(
     val podcast by playerViewModel.podcastState.collectAsState()
     val playContext by controller.playContext.collectAsState()
     val personalFmMode by playerViewModel.personalFmMode.collectAsState()
+    val playerButtonLayout by playerViewModel.playerButtonLayout.collectAsState()
+    val intelligencePreferred by controller.intelligencePreferred.collectAsState()
+    val sleepTimerRemaining by controller.sleepTimerRemaining.collectAsState()
+    val currentQueueItem by controller.currentQueueItem.collectAsState()
+    val userProfile by playerViewModel.userProfile.collectAsState()
+    val isHeartModeAvailable = userProfile != null &&
+        (currentQueueItem == null || currentQueueItem?.effectivePlatform == MusicPlatform.NETEASE)
     val parts = PlayerBarParts(
         controller = controller,
         playerViewModel = playerViewModel,
@@ -207,6 +303,10 @@ fun PlayerBar(
         isPodcast = podcast.isPodcast,
         isPersonalFm = playContext == PlaybackController.CONTEXT_PERSONAL_FM,
         personalFmMode = personalFmMode,
+        playerButtonLayout = playerButtonLayout,
+        isHeartModeActive = intelligencePreferred || playContext == PlaybackController.CONTEXT_INTELLIGENCE,
+        isHeartModeAvailable = isHeartModeAvailable,
+        sleepTimerRemaining = sleepTimerRemaining,
         volume = volume,
         lastAudibleVolume = lastAudibleVolume,
         onVolumeChange = onVolumeChange,
@@ -218,13 +318,15 @@ fun PlayerBar(
         onToggleDevices = onToggleDevices,
         outputDevice = outputDevice,
         remoteDeviceName = remoteDeviceName,
+        isDlnaCasting = isDlnaCasting,
         isFullscreen = isFullscreen,
         onToggleFullscreen = onToggleFullscreen,
         lyricVisible = lyricVisible,
         onToggleLyric = onToggleLyric,
         lyricsViewOpen = lyricsViewOpen,
         onToggleLyricsView = onToggleLyricsView,
-        onEnterMiniPlayer = onEnterMiniPlayer
+        onEnterMiniPlayer = onEnterMiniPlayer,
+        localLibrary = localLibrary
     )
     val pluginLayout = LocalPlayerLayouts.current[PlayerLayoutArea.DESKTOP_PLAYER_BAR]
     Column(modifier.fillMaxWidth()) {
@@ -383,6 +485,10 @@ internal class PlayerBarParts(
     val isPodcast: Boolean,
     val isPersonalFm: Boolean,
     val personalFmMode: PersonalFmMode,
+    val playerButtonLayout: PlayerButtonLayoutConfig = PlayerButtonLayout.DEFAULT,
+    val isHeartModeActive: Boolean = false,
+    val isHeartModeAvailable: Boolean = true,
+    val sleepTimerRemaining: Long = 0L,
     val volume: Int?,
     val lastAudibleVolume: Int,
     val onVolumeChange: (Int) -> Unit,
@@ -394,15 +500,23 @@ internal class PlayerBarParts(
     val onToggleDevices: (() -> Unit)?,
     val outputDevice: AudioDevice?,
     val remoteDeviceName: String?,
+    val isDlnaCasting: Boolean = false,
     val isFullscreen: Boolean,
     val onToggleFullscreen: () -> Unit,
     val lyricVisible: Boolean,
     val onToggleLyric: () -> Unit,
     val lyricsViewOpen: Boolean,
     val onToggleLyricsView: () -> Unit,
-    val onEnterMiniPlayer: () -> Unit
+    val onEnterMiniPlayer: () -> Unit,
+    val localLibrary: LocalLibraryRepository? = null
 ) {
     private val hasTrack: Boolean get() = nowPlaying != null
+
+    private fun currentLocalPath(): String? {
+        val queue = controller.queue.value
+        val index = controller.currentIndex.value
+        return queue.getOrNull(index)?.localUri?.takeIf { it.isNotBlank() }
+    }
 
     // 插件布局节点到部件的映射；校验已保证只会出现本区域支持的组件
     @Composable
@@ -435,7 +549,16 @@ internal class PlayerBarParts(
             HostAction.PREVIOUS -> if (!isPersonalFm) controller.skipToPrevious()
             HostAction.SEEK_FORWARD -> controller.seekTo((position + SEEK_STEP_MS).coerceAtMost(duration.coerceAtLeast(0L)))
             HostAction.SEEK_BACK -> controller.seekTo((position - SEEK_STEP_MS).coerceAtLeast(0L))
-            HostAction.TOGGLE_LIKE -> if (isPodcast) playerViewModel.toggleSubscribe() else playerViewModel.toggleLike()
+            HostAction.TOGGLE_LIKE -> {
+                val localPath = currentLocalPath()
+                if (localPath != null && localLibrary != null) {
+                    localLibrary.toggleLiked(localPath)
+                } else if (isPodcast) {
+                    playerViewModel.toggleSubscribe()
+                } else {
+                    playerViewModel.toggleLike()
+                }
+            }
             HostAction.CYCLE_PLAY_MODE -> if (!isPersonalFm) {
                 if (playMode == PlayMode.LIST_LOOP) controller.toggleRepeat() else controller.toggleShuffle()
             }
@@ -527,18 +650,34 @@ internal class PlayerBarParts(
 
     // 歌曲为收藏到歌单，播客为订阅所属电台
     @Composable
-    fun LikeButton(modifier: Modifier = Modifier) {
+    fun LikeButton(modifier: Modifier = Modifier, size: Dp = SideButtonSize) {
         val track = nowPlaying ?: return
         val navigator = LocalDesktopNavigator.current
+        val queue by controller.queue.collectAsState()
+        val currentIndex by controller.currentIndex.collectAsState()
+        val localPath = queue.getOrNull(currentIndex)?.localUri?.takeIf { it.isNotBlank() }
+        val localLikedLocations = localLibrary?.likedLocations?.collectAsState()?.value ?: emptySet()
+        val isLocalLiked = localPath != null && localLibrary?.isLiked(localPath, localLikedLocations) == true
         val songDetail by playerViewModel.songDetailState.collectAsState()
         val podcast by playerViewModel.podcastState.collectAsState()
+        if (localPath != null && localLibrary != null) {
+            BarIconButton(
+                icon = if (isLocalLiked) MelodiaIcons.CheckCircleFilled else MelodiaIcons.AddCircle,
+                description = if (isLocalLiked) "取消喜欢" else "添加到“我喜欢的音乐”",
+                active = isLocalLiked,
+                size = size, iconSize = SideIconSize,
+                modifier = modifier,
+                onClick = { localLibrary.toggleLiked(localPath) }
+            )
+            return
+        }
         if (podcast.isPodcast) {
             if (podcast.canSubscribe) {
                 BarIconButton(
                     icon = if (podcast.subscribed) MelodiaIcons.FavoriteFilled else MelodiaIcons.Favorite,
                     description = if (podcast.subscribed) "取消订阅电台" else "订阅电台",
                     active = podcast.subscribed,
-                    size = SideButtonSize, iconSize = SideIconSize,
+                    size = size, iconSize = SideIconSize,
                     modifier = modifier,
                     onClick = playerViewModel::toggleSubscribe
                 )
@@ -553,10 +692,10 @@ internal class PlayerBarParts(
                 icon = if (songDetail.isLiked) MelodiaIcons.CheckCircleFilled else MelodiaIcons.AddCircle,
                 description = if (songDetail.isLiked) "收藏到歌单" else "添加到“已点赞的歌曲”",
                 active = songDetail.isLiked,
-                size = SideButtonSize, iconSize = SideIconSize,
+                size = size, iconSize = SideIconSize,
                 modifier = modifier,
                 onClick = {
-                    if (!navigator.isLoggedIn) {
+                    if (!navigator.hasCloudAccount) {
                         navigator.showMessage("请先登录账号")
                     } else {
                         track.songId?.let { songId ->
@@ -590,28 +729,41 @@ internal class PlayerBarParts(
         }
     }
 
-    // 播客没有随机与循环，对应按钮不显示；私人FM 禁用上一首、将循环替换为不喜欢、将随机替换为 FM 模式菜单
+    // 播客没有模式按钮，私人 FM 保留左 FM 模式、右不喜欢，其余按用户槽位偏好渲染
     @Composable
     fun Controls(buttons: List<String>, modifier: Modifier = Modifier, scale: Float = 1f, variant: ControlVariant = ControlVariant.DEFAULT) {
+        val navigator = LocalDesktopNavigator.current
         val transportSize = TransportButtonSize * scale
+        val resolvedButtons = remember(buttons, playerButtonLayout, isPersonalFm, isPodcast) {
+            resolveDesktopControlButtons(
+                buttons = buttons,
+                config = playerButtonLayout,
+                isPersonalFm = isPersonalFm,
+                isPodcast = isPodcast
+            )
+        }
         Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp * scale)) {
             val outlined = variant == ControlVariant.OUTLINED || (variant == ControlVariant.DEFAULT && outlinedControls)
             val transportOutline = if (outlined) Modifier.border(1.dp, DesktopColors.Outline, CircleShape) else Modifier
-            buttons.forEach { button ->
+            resolvedButtons.forEach { button ->
                 when (button) {
-                    "shuffle" -> if (isPersonalFm) {
-                        FmModeButton(size = transportSize)
-                    } else if (!isPodcast) {
-                        BarIconButton(
-                            MelodiaIcons.Shuffle,
-                            "随机播放",
-                            enabled = hasTrack,
-                            active = playMode == PlayMode.SHUFFLE,
-                            showDot = true,
-                            size = transportSize,
-                            onClick = controller::toggleShuffle
-                        )
-                    }
+                    DESKTOP_CONTROL_FM_MODE -> FmModeButton(size = transportSize)
+                    DESKTOP_CONTROL_FM_DISLIKE -> BarIconButton(
+                        MelodiaIcons.Delete,
+                        "不喜欢",
+                        enabled = hasTrack,
+                        size = transportSize,
+                        onClick = playerViewModel::trashCurrentFmSong
+                    )
+                    PlayerButton.SHUFFLE.key -> BarIconButton(
+                        MelodiaIcons.Shuffle,
+                        "随机播放",
+                        enabled = hasTrack,
+                        active = playMode == PlayMode.SHUFFLE,
+                        showDot = true,
+                        size = transportSize,
+                        onClick = controller::toggleShuffle
+                    )
                     "previous" -> BarIconButton(
                         MelodiaIcons.SkipPrevious, "上一首", enabled = hasTrack && !isPersonalFm, size = transportSize,
                         onClick = controller::skipToPrevious, modifier = transportOutline
@@ -626,55 +778,110 @@ internal class PlayerBarParts(
                         PlayPauseButton(transportSize, outlined)
                     }
                     // 列表循环 → 单曲循环 → 随机 → 列表循环
-                    CONTROL_PLAY_MODE -> if (isPersonalFm) {
-                        BarIconButton(
-                            MelodiaIcons.Delete,
-                            "不喜欢",
-                            enabled = hasTrack,
-                            size = transportSize,
-                            onClick = playerViewModel::trashCurrentFmSong
-                        )
-                    } else if (!isPodcast) {
-                        BarIconButton(
-                            when (playMode) {
-                                PlayMode.LIST_LOOP -> MelodiaIcons.Repeat
-                                PlayMode.SINGLE_LOOP -> MelodiaIcons.RepeatOne
-                                PlayMode.SHUFFLE -> MelodiaIcons.Shuffle
-                            },
-                            when (playMode) {
-                                PlayMode.LIST_LOOP -> "列表循环"
-                                PlayMode.SINGLE_LOOP -> "单曲循环"
-                                PlayMode.SHUFFLE -> "随机播放"
-                            },
-                            enabled = hasTrack,
-                            size = transportSize,
-                            onClick = if (playMode == PlayMode.LIST_LOOP) controller::toggleRepeat else controller::toggleShuffle
-                        )
-                    }
+                    CONTROL_PLAY_MODE -> BarIconButton(
+                        when (playMode) {
+                            PlayMode.LIST_LOOP -> MelodiaIcons.Repeat
+                            PlayMode.SINGLE_LOOP -> MelodiaIcons.RepeatOne
+                            PlayMode.SHUFFLE -> MelodiaIcons.Shuffle
+                        },
+                        when (playMode) {
+                            PlayMode.LIST_LOOP -> "列表循环"
+                            PlayMode.SINGLE_LOOP -> "单曲循环"
+                            PlayMode.SHUFFLE -> "随机播放"
+                        },
+                        enabled = hasTrack,
+                        size = transportSize,
+                        onClick = if (playMode == PlayMode.LIST_LOOP) controller::toggleRepeat else controller::toggleShuffle
+                    )
                     "next" -> BarIconButton(
                         MelodiaIcons.SkipNext, "下一首", enabled = hasTrack, size = transportSize,
                         onClick = controller::playNext, modifier = transportOutline
                     )
-                    "repeat" -> if (isPersonalFm) {
+                    PlayerButton.REPEAT.key -> BarIconButton(
+                        if (playMode == PlayMode.SINGLE_LOOP) MelodiaIcons.RepeatOne else MelodiaIcons.Repeat,
+                        "循环模式",
+                        enabled = hasTrack,
+                        active = playMode == PlayMode.SINGLE_LOOP,
+                        showDot = true,
+                        size = transportSize,
+                        onClick = controller::toggleRepeat
+                    )
+                    PlayerButton.HEART_MODE.key -> {
+                        val motion = LocalUiMotion.current
+                        val pulseScale = remember { Animatable(1f) }
+                        var lastActive by remember { mutableStateOf(isHeartModeActive) }
+                        LaunchedEffect(isHeartModeActive) {
+                            if (isHeartModeActive != lastActive) {
+                                lastActive = isHeartModeActive
+                                pulseScale.snapTo(0.85f)
+                                pulseScale.animateTo(1f, motion.tween(HEART_MODE_ANIM_MS))
+                            }
+                        }
                         BarIconButton(
-                            MelodiaIcons.Delete,
-                            "不喜欢",
-                            enabled = hasTrack,
-                            size = transportSize,
-                            onClick = playerViewModel::trashCurrentFmSong
-                        )
-                    } else if (!isPodcast) {
-                        BarIconButton(
-                            if (playMode == PlayMode.SINGLE_LOOP) MelodiaIcons.RepeatOne else MelodiaIcons.Repeat,
-                            "循环模式",
-                            enabled = hasTrack,
-                            active = playMode == PlayMode.SINGLE_LOOP,
+                            MelodiaIcons.Sparkle,
+                            if (isHeartModeActive) "关闭心动模式" else "心动模式",
+                            enabled = hasTrack && (isHeartModeActive || isHeartModeAvailable),
+                            active = isHeartModeActive,
                             showDot = true,
+                            animateTint = true,
+                            tintAnimMs = HEART_MODE_ANIM_MS,
                             size = transportSize,
-                            onClick = controller::toggleRepeat
+                            modifier = Modifier.graphicsLayer {
+                                scaleX = pulseScale.value
+                                scaleY = pulseScale.value
+                            },
+                            onClick = controller::toggleIntelligence
                         )
                     }
+                    PlayerButton.LIKE.key -> LikeButton(size = transportSize)
+                    PlayerButton.DISLIKE.key -> BarIconButton(
+                        MelodiaIcons.ThumbDown,
+                        "不喜欢",
+                        enabled = hasTrack,
+                        size = transportSize,
+                        onClick = { navigator.showMessage("仅私人 FM 支持不喜欢") }
+                    )
+                    PlayerButton.SEEK_BACK.key -> BarIconButton(
+                        MelodiaIcons.Replay15,
+                        "快退 15 秒",
+                        enabled = hasTrack && duration > 0,
+                        size = transportSize,
+                        onClick = { controller.seekTo((position - SLOT_SEEK_STEP_MS).coerceAtLeast(0L)) }
+                    )
+                    PlayerButton.SEEK_FORWARD.key -> BarIconButton(
+                        MelodiaIcons.Forward15,
+                        "快进 15 秒",
+                        enabled = hasTrack && duration > 0,
+                        size = transportSize,
+                        onClick = { controller.seekTo((position + SLOT_SEEK_STEP_MS).coerceAtMost(duration.coerceAtLeast(0L))) }
+                    )
+                    PlayerButton.SLEEP_TIMER.key -> SleepTimerSlotButton(size = transportSize)
                 }
+            }
+        }
+    }
+
+    @Composable
+    private fun SleepTimerSlotButton(size: Dp) {
+        var menuOpen by remember { mutableStateOf(false) }
+        val sleepActive = sleepTimerRemaining > 0L
+        Box {
+            BarIconButton(
+                MelodiaIcons.Moon,
+                if (sleepActive) "定时关闭 (${formatSleepTimerRemaining(sleepTimerRemaining)})" else "定时关闭",
+                active = sleepActive,
+                showDot = true,
+                size = size,
+                onClick = { menuOpen = true }
+            )
+            DesktopMenu(expanded = menuOpen, onDismiss = { menuOpen = false }, width = 200.dp) {
+                SleepTimerMenuItems(
+                    sleepActive = sleepActive,
+                    onSelectMinutes = { minutes ->
+                        menuOpen = false
+                        playerViewModel.setSleepTimer(minutes)
+                    }
+                )
             }
         }
     }
@@ -763,6 +970,7 @@ internal class PlayerBarParts(
                         OutputDeviceButton(
                             device = outputDevice,
                             remoteDeviceName = remoteDeviceName,
+                            isDlnaCasting = isDlnaCasting,
                             open = devicesOpen,
                             onClick = onToggleDevices,
                             modifier = Modifier.weight(1f, fill = false)
@@ -963,6 +1171,7 @@ private fun VolumeControl(volume: Int, lastAudible: Int, onVolumeChange: (Int) -
 private fun OutputDeviceButton(
     device: AudioDevice?,
     remoteDeviceName: String?,
+    isDlnaCasting: Boolean = false,
     open: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -970,6 +1179,7 @@ private fun OutputDeviceButton(
     val motion = LocalUiMotion.current
     val isRemote = remoteDeviceName != null
     val icon = when {
+        isRemote && isDlnaCasting -> MelodiaIcons.Tv
         isRemote -> MelodiaIcons.Phone
         device != null -> device.icon()
         else -> MelodiaIcons.Devices
@@ -1051,6 +1261,7 @@ private fun TimeLabel(ms: Long, align: TextAlign) {
         fontSize = 11.sp,
         textAlign = align,
         maxLines = 1,
+        style = numericTextStyle(),
         modifier = Modifier.width(40.dp)
     )
 }
@@ -1072,6 +1283,8 @@ private fun BarIconButton(
     highlighted: Boolean = false,
     showDot: Boolean = false,
     animateIcon: Boolean = false,
+    animateTint: Boolean = animateIcon,
+    tintAnimMs: Int = DEVICE_ANIM_MS,
     size: Dp = TransportButtonSize,
     iconSize: Dp = SideIconSize
 ) {
@@ -1085,7 +1298,7 @@ private fun BarIconButton(
             hovered -> DesktopColors.TextPrimary
             else -> DesktopColors.TextGray
         },
-        if (animateIcon) uiTween(DEVICE_ANIM_MS) else snap(),
+        if (animateTint) uiTween(tintAnimMs) else snap(),
         label = "barIconTint"
     )
     DesktopTooltip(description) {
@@ -1111,6 +1324,138 @@ private fun BarIconButton(
     }
 }
 
+// 设置弹窗顶部使用的播放栏控制区预览，复用真实尺寸与按钮样式，中间三键固定不可点
+@Composable
+internal fun PlayerBarControlsPreview(
+    leftSlot: PlayerButton,
+    rightSlot: PlayerButton,
+    selectedSlot: PlayerButtonSlotTarget,
+    onSelectSlot: (PlayerButtonSlotTarget) -> Unit,
+    modifier: Modifier = Modifier,
+    playMode: PlayMode = PlayMode.LIST_LOOP
+) {
+    val outlined = outlinedControls
+    val transportOutline = if (outlined) Modifier.border(1.dp, DesktopColors.Outline, CircleShape) else Modifier
+    val playShape = styledButtonShape(CircleShape)
+    val slotSpacing = 8.dp
+    val highlightOffset by animateDpAsState(
+        targetValue = if (selectedSlot == PlayerButtonSlotTarget.LEFT) 0.dp else (TransportButtonSize + slotSpacing) * 4,
+        animationSpec = uiTween(PREVIEW_HIGHLIGHT_ANIM_MS),
+        label = "previewHighlightOffset"
+    )
+    Box(modifier) {
+        Box(
+            Modifier.offset(x = highlightOffset)
+                .size(TransportButtonSize)
+                .clip(CircleShape)
+                .background(DesktopColors.Accent.copy(alpha = 0.14f))
+                .border(1.5.dp, DesktopColors.Accent, CircleShape)
+        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(slotSpacing)
+        ) {
+            PreviewSlotButton(
+                button = leftSlot,
+                selected = selectedSlot == PlayerButtonSlotTarget.LEFT,
+                playMode = playMode,
+                onClick = { onSelectSlot(PlayerButtonSlotTarget.LEFT) }
+            )
+            Box(Modifier.size(TransportButtonSize).then(transportOutline), contentAlignment = Alignment.Center) {
+                Icon(
+                    MelodiaIcons.SkipPrevious,
+                    contentDescription = "上一首",
+                    modifier = Modifier.size(SideIconSize),
+                    tint = DesktopColors.TextGray
+                )
+            }
+            Box(
+                Modifier.size(TransportButtonSize)
+                    .clip(playShape)
+                    .then(
+                        if (outlined) Modifier.border(1.5.dp, DesktopColors.TextPrimary, playShape)
+                        else Modifier.background(DesktopColors.TextPrimary)
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                PlayPauseIcon(
+                    isPlaying = false,
+                    tint = if (outlined) DesktopColors.TextPrimary else DesktopColors.Pane,
+                    size = PlayIconSize,
+                    contentDescription = "播放"
+                )
+            }
+            Box(Modifier.size(TransportButtonSize).then(transportOutline), contentAlignment = Alignment.Center) {
+                Icon(
+                    MelodiaIcons.SkipNext,
+                    contentDescription = "下一首",
+                    modifier = Modifier.size(SideIconSize),
+                    tint = DesktopColors.TextGray
+                )
+            }
+            PreviewSlotButton(
+                button = rightSlot,
+                selected = selectedSlot == PlayerButtonSlotTarget.RIGHT,
+                playMode = playMode,
+                onClick = { onSelectSlot(PlayerButtonSlotTarget.RIGHT) }
+            )
+        }
+    }
+}
+
+@Composable
+private fun PreviewSlotButton(
+    button: PlayerButton,
+    selected: Boolean,
+    playMode: PlayMode,
+    onClick: () -> Unit
+) {
+    val motion = LocalUiMotion.current
+    val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    val scale by hoverScale(hovered)
+    val tint by animateColorAsState(
+        when {
+            selected -> DesktopColors.Accent
+            hovered -> DesktopColors.TextPrimary
+            else -> DesktopColors.TextGray
+        },
+        uiTween(PREVIEW_HIGHLIGHT_ANIM_MS),
+        label = "previewSlotTint"
+    )
+    DesktopTooltip(button.title) {
+        Box(Modifier.size(TransportButtonSize), contentAlignment = Alignment.Center) {
+            IconButton(
+                onClick = onClick,
+                interactionSource = interaction,
+                modifier = Modifier.size(TransportButtonSize).graphicsLayer { scaleX = scale; scaleY = scale }
+            ) {
+                AnimatedContent(
+                    targetState = button,
+                    transitionSpec = {
+                        motion.transform(
+                            (fadeIn(motion.tween(PREVIEW_ICON_ANIM_MS)) +
+                                scaleIn(initialScale = 0.85f, animationSpec = motion.tween(PREVIEW_ICON_ANIM_MS)))
+                                togetherWith fadeOut(motion.tween(PREVIEW_ICON_ANIM_MS))
+                        )
+                    },
+                    label = "previewSlotIcon"
+                ) { currentButton ->
+                    Icon(
+                        playerSlotIcon(currentButton, playMode),
+                        contentDescription = currentButton.title,
+                        modifier = Modifier.size(SideIconSize),
+                        tint = tint
+                    )
+                }
+            }
+            if (selected) {
+                Box(Modifier.align(Alignment.BottomCenter).size(4.dp).clip(CircleShape).background(DesktopColors.Accent))
+            }
+        }
+    }
+}
+
 // 播放栏之外的区域（如「正在播放」面板）只用到封面、标题、收藏、播放控制与进度，其余回调留空
 @Composable
 internal fun rememberPlaybackParts(controller: PlaybackController, playerViewModel: PlayerViewModel): PlayerBarParts {
@@ -1125,6 +1470,13 @@ internal fun rememberPlaybackParts(controller: PlaybackController, playerViewMod
     val podcast by playerViewModel.podcastState.collectAsState()
     val playContext by controller.playContext.collectAsState()
     val personalFmMode by playerViewModel.personalFmMode.collectAsState()
+    val playerButtonLayout by playerViewModel.playerButtonLayout.collectAsState()
+    val intelligencePreferred by controller.intelligencePreferred.collectAsState()
+    val sleepTimerRemaining by controller.sleepTimerRemaining.collectAsState()
+    val currentQueueItem by controller.currentQueueItem.collectAsState()
+    val userProfile by playerViewModel.userProfile.collectAsState()
+    val isHeartModeAvailable = userProfile != null &&
+        (currentQueueItem == null || currentQueueItem?.effectivePlatform == MusicPlatform.NETEASE)
     return PlayerBarParts(
         controller = controller,
         playerViewModel = playerViewModel,
@@ -1136,6 +1488,10 @@ internal fun rememberPlaybackParts(controller: PlaybackController, playerViewMod
         isPodcast = podcast.isPodcast,
         isPersonalFm = playContext == PlaybackController.CONTEXT_PERSONAL_FM,
         personalFmMode = personalFmMode,
+        playerButtonLayout = playerButtonLayout,
+        isHeartModeActive = intelligencePreferred || playContext == PlaybackController.CONTEXT_INTELLIGENCE,
+        isHeartModeAvailable = isHeartModeAvailable,
+        sleepTimerRemaining = sleepTimerRemaining,
         volume = null,
         lastAudibleVolume = 0,
         onVolumeChange = {},

@@ -20,6 +20,9 @@ private const val OBSERVE_AUDIO_BITRATE = 7L
 private const val OBSERVE_CURRENT_AO = 8L
 private const val OBSERVE_AUDIO_DEVICE = 9L
 private const val OBSERVE_TRACK_LIST = 10L
+private const val OBSERVE_PAUSED_FOR_CACHE = 11L
+
+private const val CACHE_STALL_WARN_MS = 10_000L
 
 // 纯音频播放内核：只负责“播这个地址/暂停/跳转/音量”，队列与取地址由上层决定
 // 仅测试用：初始化前写入的额外选项
@@ -46,6 +49,9 @@ class MpvEngine(private val listener: Listener, extraOptions: Map<String, String
     @Volatile private var lastAudioInfo: MpvAudioInfo? = null
     @Volatile private var cachedDeviceListJson: String? = null
     @Volatile private var afCommandUsable = true
+    @Volatile private var currentHost: String = ""
+    private var cacheStallStartMs = 0L
+    private var cacheStallWarned = false
 
     init {
         setOption("vid", "no")
@@ -69,6 +75,7 @@ class MpvEngine(private val listener: Listener, extraOptions: Map<String, String
         mpv.mpv_observe_property(ctx, OBSERVE_CURRENT_AO, "current-ao", MpvConst.FORMAT_NONE)
         mpv.mpv_observe_property(ctx, OBSERVE_AUDIO_DEVICE, "audio-device", MpvConst.FORMAT_NONE)
         mpv.mpv_observe_property(ctx, OBSERVE_TRACK_LIST, "track-list", MpvConst.FORMAT_NONE)
+        mpv.mpv_observe_property(ctx, OBSERVE_PAUSED_FOR_CACHE, "paused-for-cache", MpvConst.FORMAT_FLAG)
         eventThread = Thread(::eventLoop, "mpv-events").apply {
             isDaemon = true
             start()
@@ -79,6 +86,7 @@ class MpvEngine(private val listener: Listener, extraOptions: Map<String, String
     // recordPath 非空时把读到的流录成该文件（容器由扩展名决定），空串关闭录制
     fun load(url: String, startMs: Long, paused: Boolean = false, recordPath: String? = null) {
         lastAudioInfo = null
+        currentHost = hostOf(url)
         setProperty("stream-record", recordPath.orEmpty())
         // start 为全局选项，对下一个载入的文件生效
         setProperty("start", if (startMs > 0) "+${startMs / 1000.0}" else "none")
@@ -89,6 +97,7 @@ class MpvEngine(private val listener: Listener, extraOptions: Map<String, String
     // 分析用：start 按 mpv 语法给出，如 "+12.5" 或 "25%"
     fun loadSegment(url: String, start: String) {
         lastAudioInfo = null
+        currentHost = hostOf(url)
         setProperty("stream-record", "")
         setProperty("start", start)
         setProperty("pause", "no")
@@ -182,8 +191,44 @@ class MpvEngine(private val listener: Listener, extraOptions: Map<String, String
             } catch (e: Exception) {
                 AppLogger.w(TAG, "处理 mpv 事件异常", e)
             }
+            checkCacheStall()
         }
     }
+
+    private fun onPausedForCacheChanged(stalled: Boolean) {
+        if (stalled) {
+            if (cacheStallStartMs == 0L) {
+                cacheStallStartMs = System.currentTimeMillis()
+                cacheStallWarned = false
+            }
+            return
+        }
+        if (cacheStallStartMs == 0L) return
+        if (cacheStallWarned) {
+            AppLogger.w(
+                TAG,
+                "缓冲结束 耗时=${System.currentTimeMillis() - cacheStallStartMs}ms host=$currentHost timePos=${getProperty("time-pos")}"
+            )
+        }
+        cacheStallStartMs = 0L
+        cacheStallWarned = false
+    }
+
+    // 正式版只落 W 级日志，网络卡住不报错时靠这里留痕；事件循环每 0.5s 至少醒一次
+    private fun checkCacheStall() {
+        if (cacheStallStartMs == 0L || cacheStallWarned) return
+        if (System.currentTimeMillis() - cacheStallStartMs < CACHE_STALL_WARN_MS) return
+        cacheStallWarned = true
+        AppLogger.w(
+            TAG,
+            "缓冲超过 ${CACHE_STALL_WARN_MS}ms 仍未恢复 host=$currentHost timePos=${getProperty("time-pos")} " +
+                "cacheDuration=${getProperty("demuxer-cache-duration")} cacheSpeed=${getProperty("cache-speed")}"
+        )
+    }
+
+    // 地址带鉴权参数，日志只留主机名
+    private fun hostOf(url: String): String =
+        runCatching { java.net.URI(url).host }.getOrNull() ?: if (url.contains("://")) "unknown" else "local"
 
     private fun handleEndFile(event: Pointer) {
         lastAudioInfo = null
@@ -216,6 +261,10 @@ class MpvEngine(private val listener: Listener, extraOptions: Map<String, String
             OBSERVE_PAUSE -> if (format == MpvConst.FORMAT_FLAG && value != null) {
                 listener.onPauseChanged(value.getInt(0) != 0)
             }
+            // 文件结束后属性变为不可用（FORMAT_NONE），按未卡住处理以复位计时
+            OBSERVE_PAUSED_FOR_CACHE -> onPausedForCacheChanged(
+                format == MpvConst.FORMAT_FLAG && value != null && value.getInt(0) != 0
+            )
             OBSERVE_AUDIO_CODEC,
             OBSERVE_AUDIO_PARAMS,
             OBSERVE_AUDIO_OUT_PARAMS,

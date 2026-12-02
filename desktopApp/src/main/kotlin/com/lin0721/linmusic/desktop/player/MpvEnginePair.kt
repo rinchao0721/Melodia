@@ -89,7 +89,10 @@ internal class MpvEnginePair(
 
         override fun onFileLoaded() {
             loaded = true
-            if (isActive) listener.onFileLoaded()
+            if (isActive) {
+                startFadeInIfNeeded()
+                listener.onFileLoaded()
+            }
         }
 
         override fun onAudioInfoChanged(info: MpvAudioInfo) {
@@ -108,13 +111,19 @@ internal class MpvEnginePair(
                     discardRecord()
                 }
             }
-            if (isActive) listener.onEnded(isError)
+            if (isActive) {
+                if (fadeInJob != null) scope.launch { cancelFadeIn(restoreVolume = true) }
+                listener.onEnded(isError)
+            }
         }
 
         override fun onAudioOutputFailed() {
             ended = true
             discardRecord()
-            if (isActive) listener.onAudioOutputFailed()
+            if (isActive) {
+                if (fadeInJob != null) scope.launch { cancelFadeIn(restoreVolume = true) }
+                listener.onAudioOutputFailed()
+            }
         }
     }
 
@@ -124,6 +133,8 @@ internal class MpvEnginePair(
     private var spareArmed = false
     private var spareUnavailable = false
     private var rampJob: Job? = null
+    private var fadeInJob: Job? = null
+    @Volatile private var pendingFadeInMs = 0L
     private var gainJob: Job? = null
     private var userVolume = 100.0
     private var deviceName: String? = null
@@ -138,7 +149,7 @@ internal class MpvEnginePair(
         active = newSlot()
     }
 
-    val isFading: Boolean get() = rampJob != null
+    val isFading: Boolean get() = rampJob != null || fadeInJob != null
 
     // 仅测试用
     internal fun volumes(): Pair<Double?, Double?> = activeSlot.engine.volume() to spare?.engine?.volume()
@@ -155,7 +166,14 @@ internal class MpvEnginePair(
     }
 
     // 从中途起播的录制必然不完整，不应传 record
-    fun load(url: String, startMs: Long, record: RecordRequest? = null, gainDb: Double? = null) {
+    fun load(
+        url: String,
+        startMs: Long,
+        record: RecordRequest? = null,
+        gainDb: Double? = null,
+        fadeInMs: Long = 0L,
+        paused: Boolean = false
+    ) {
         reset()
         gainJob?.cancel()
         gainJob = null
@@ -165,8 +183,9 @@ internal class MpvEnginePair(
         slot.record = record
         slot.seeked = false
         installGain(slot, gainDb)
-        slot.engine.setVolume(userVolume)
-        slot.engine.load(url, startMs, recordPath = record?.path)
+        pendingFadeInMs = fadeInMs.coerceAtLeast(0L)
+        slot.engine.setVolume(if (pendingFadeInMs > 0L) 0.0 else userVolume)
+        slot.engine.load(url, startMs, paused = paused, recordPath = record?.path)
     }
 
     private fun installGain(slot: Slot, gainDb: Double?) {
@@ -230,6 +249,8 @@ internal class MpvEnginePair(
 
     fun setVolume(percent: Int) {
         userVolume = percent.toDouble()
+        // 用户手动调音量时立即结束启动淡入
+        cancelFadeIn(restoreVolume = false)
         if (rampJob == null) activeSlot.engine.setVolume(userVolume)
     }
 
@@ -306,6 +327,7 @@ internal class MpvEnginePair(
     // 备用引擎升为主引擎并开始交叉，返回新主引擎的进度与时长；未就绪返回 null
     fun promote(fadeMs: Long): Pair<Long, Long>? {
         val incoming = spare?.takeIf { spareArmed && it.loaded } ?: return null
+        cancelFadeIn(restoreVolume = false)
         val outgoing = activeSlot
         spare = outgoing
         active = incoming
@@ -315,6 +337,33 @@ internal class MpvEnginePair(
         incoming.engine.setPaused(false)
         rampJob = scope.launch { ramp(outgoing, incoming, fadeMs) }
         return incoming.position to incoming.duration
+    }
+
+    private fun startFadeInIfNeeded() {
+        val fadeMs = pendingFadeInMs
+        if (fadeMs <= 0L) return
+        pendingFadeInMs = 0L
+        fadeInJob?.cancel()
+        val slot = activeSlot
+        fadeInJob = scope.launch {
+            val startedAt = System.nanoTime()
+            while (true) {
+                val elapsedMs = (System.nanoTime() - startedAt) / 1_000_000.0
+                val progress = (elapsedMs / fadeMs).coerceIn(0.0, 1.0).toFloat()
+                slot.engine.setVolume(userVolume * CrossfadePolicy.fadeInGain(progress))
+                if (progress >= 1f) break
+                delay(RAMP_STEP_MS)
+            }
+            slot.engine.setVolume(userVolume)
+            fadeInJob = null
+        }
+    }
+
+    private fun cancelFadeIn(restoreVolume: Boolean) {
+        pendingFadeInMs = 0L
+        fadeInJob?.cancel()
+        fadeInJob = null
+        if (restoreVolume) activeSlot.engine.setVolume(userVolume)
     }
 
     // 等功率交叉；录制缓存时渐出引擎多等它读完再停止
@@ -340,6 +389,7 @@ internal class MpvEnginePair(
     }
 
     private fun reset() {
+        cancelFadeIn(restoreVolume = false)
         rampJob?.cancel()
         rampJob = null
         spareArmed = false

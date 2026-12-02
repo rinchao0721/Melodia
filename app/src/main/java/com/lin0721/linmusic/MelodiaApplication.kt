@@ -29,6 +29,7 @@ import com.lin0721.linmusic.core.update.UpdateChecker
 import com.lin0721.linmusic.core.vehicle.LeapmotorMediaClaim
 import com.lin0721.linmusic.core.vehicle.LeapmotorSteeringControl
 import com.lin0721.linmusic.di.downloadModule
+import com.lin0721.linmusic.di.kugouModule
 import com.lin0721.linmusic.di.localModule
 import com.lin0721.linmusic.di.localMusicModule
 import com.lin0721.linmusic.di.lxPluginModule
@@ -71,6 +72,7 @@ class MelodiaApplication : Application() {
     private val androidLanNetworkMonitor: AndroidLanNetworkMonitor by inject()
     private val remoteCoordinator: LanLinkRemoteCoordinator by inject()
     private val mediaRouteCoordinator: LanLinkMediaRouteCoordinator by inject()
+    private val dlnaCastManager: com.lin0721.linmusic.core.dlna.DlnaCastManager by inject()
 
     override fun onCreate() {
         super.onCreate()
@@ -107,7 +109,7 @@ class MelodiaApplication : Application() {
             androidLogger(if (BuildConfig.DEBUG) Level.DEBUG else Level.ERROR)
             androidContext(this@MelodiaApplication)
             modules(
-                networkModule, localModule, repositoryModule, sourceModule, lxPluginModule, viewModelModule, playerModule,
+                networkModule, localModule, repositoryModule, kugouModule, sourceModule, lxPluginModule, viewModelModule, playerModule,
                 updateModule(BuildConfig.VERSION_CODE), downloadModule, localMusicModule, recognitionModule,
                 pluginModule { File(androidContext().filesDir, "plugins") },
                 listenTogetherModule(Dispatchers.Main)
@@ -153,6 +155,16 @@ class MelodiaApplication : Application() {
         CoroutineScope(Dispatchers.IO).launch {
             launch { lanLinkAndroidClient.messages.collect(ToastManager::showToast) }
             launch { remoteCoordinator.messages.collect(ToastManager::showToast) }
+            launch { dlnaCastManager.messages.collect(ToastManager::showToast) }
+            launch {
+                remoteCoordinator.activeTarget.collect { target ->
+                    if (target is com.lin0721.linmusic.core.lanlink.PlaybackTarget.Remote &&
+                        dlnaCastManager.target.value is com.lin0721.linmusic.core.dlna.DlnaCastManager.CastTarget.Dlna
+                    ) {
+                        dlnaCastManager.stopCasting()
+                    }
+                }
+            }
             launch {
                 combine(
                     settingsPreferences.lanLinkEnabled,
