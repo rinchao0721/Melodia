@@ -31,7 +31,9 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.serialization.Serializable
 
+@Serializable
 data class UnifiedUserPlaylist(
     val id: PlaylistId,
     val name: String,
@@ -50,9 +52,11 @@ data class UnifiedUserPlaylist(
     val listVer: Long = 0L,
     val totalVer: Long = 0L,
     val hasCustomCover: Boolean = false,
-    val remoteTopTrackAt: Long = 0L
+    val remoteTopTrackAt: Long = 0L,
+    val trackUpdateTimeMs: Long = 0L
 )
 
+@Serializable
 data class UnifiedCollectedAlbum(
     val id: AlbumId,
     val name: String,
@@ -67,6 +71,7 @@ data class UnifiedUserRecordTrack(
     val playCount: Int
 )
 
+@Serializable
 data class UnifiedUserSubcount(
     val artistCount: Int = 0,
     val createdPlaylistCount: Int = 0,
@@ -109,7 +114,8 @@ class NeteasePlatformLibraryRepository(
                         updateTimeMs = item.updateTime,
                         isTop = item.top,
                         isLikedPlaylist = item.isLikedPlaylist,
-                        isCollected = item.userId > 0L && item.userId != uid
+                        isCollected = item.userId > 0L && item.userId != uid,
+                        trackUpdateTimeMs = item.trackUpdateTime
                     )
                 }
             }

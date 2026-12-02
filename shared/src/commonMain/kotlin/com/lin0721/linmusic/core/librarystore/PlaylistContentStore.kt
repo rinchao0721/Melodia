@@ -130,7 +130,8 @@ class PlaylistContentStore(
     nowMs: () -> Long = { System.currentTimeMillis() },
     scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
     ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
-    coordinator: LibraryStoreCoordinator? = null
+    coordinator: LibraryStoreCoordinator? = null,
+    private val libraryListStoreProvider: (() -> LibraryListStore?)? = null
 ) {
     private val likedNeteasePlaylistIds = ConcurrentHashMap<Long, Long>()
 
@@ -161,11 +162,14 @@ class PlaylistContentStore(
 
     fun markPlaylistDirty(playlistId: PlaylistId) {
         store.markDirty(PlaylistContentKey.Playlist(playlistId))
+        libraryListStoreProvider?.invoke()?.onPlaylistMarkedDirty(playlistId)
     }
 
     fun markNeteasePlaylistDirty(playlistId: Long) {
         if (playlistId > 0L) {
-            store.markDirty(PlaylistContentKey.Playlist(PlaylistId.netease(playlistId)))
+            val pid = PlaylistId.netease(playlistId)
+            store.markDirty(PlaylistContentKey.Playlist(pid))
+            libraryListStoreProvider?.invoke()?.onPlaylistMarkedDirty(pid)
         }
     }
 
@@ -175,11 +179,23 @@ class PlaylistContentStore(
         remoteCall: suspend () -> Result<Unit>
     ): Result<Unit> {
         val key = PlaylistContentKey.Playlist(PlaylistId.netease(playlistId))
-        return store.mutateOrMarkDirty(
+        val result = store.mutateOrMarkDirty(
             key = key,
             transform = { applyAddNeteaseTracks(it, tracks) },
             remoteCall = remoteCall
         )
+        if (result.isSuccess) {
+            val cached = store.getCached(key)
+            val topCover = cached?.detail?.tracks?.firstOrNull()?.al?.picUrl
+                ?: tracks.firstOrNull()?.al?.picUrl
+            libraryListStoreProvider?.invoke()?.onPlaylistTracksChanged(
+                playlistId = PlaylistId.netease(playlistId),
+                exactTrackCount = cached?.detail?.trackCount,
+                trackCountDelta = tracks.size,
+                topCoverUrl = topCover
+            )
+        }
+        return result
     }
 
     suspend fun removeNeteaseTracks(
@@ -188,11 +204,26 @@ class PlaylistContentStore(
         remoteCall: suspend () -> Result<Unit>
     ): Result<Unit> {
         val key = PlaylistContentKey.Playlist(PlaylistId.netease(playlistId))
-        return store.mutateOrMarkDirty(
+        val result = store.mutateOrMarkDirty(
             key = key,
             transform = { applyRemoveNeteaseTracks(it, trackIds) },
             remoteCall = remoteCall
         )
+        if (result.isSuccess) {
+            val cached = store.getCached(key)
+            val topCover = cached?.detail?.tracks?.firstOrNull()?.al?.picUrl
+            val pid = PlaylistId.netease(playlistId)
+            libraryListStoreProvider?.invoke()?.onPlaylistTracksChanged(
+                playlistId = pid,
+                exactTrackCount = cached?.detail?.trackCount,
+                trackCountDelta = -trackIds.size,
+                topCoverUrl = topCover
+            )
+            if (topCover.isNullOrBlank()) {
+                libraryListStoreProvider?.invoke()?.onPlaylistMarkedDirty(pid)
+            }
+        }
+        return result
     }
 
     suspend fun reorderNeteaseTracks(
@@ -313,12 +344,26 @@ class PlaylistContentStore(
                 store.markDirty(key)
             }
         }
+        if (uid != null) {
+            val likedId = likedNeteasePlaylistIds[uid]
+            val cached = likedId?.let { store.getCached(PlaylistContentKey.Playlist(PlaylistId.netease(it))) }
+            val topCover = cached?.detail?.tracks?.firstOrNull()?.al?.picUrl
+                ?: if (like) track?.al?.picUrl else null
+            libraryListStoreProvider?.invoke()?.onNeteaseSongLikeChanged(
+                uid = uid,
+                likedPlaylistId = likedId,
+                like = like,
+                exactTrackCount = cached?.detail?.trackCount,
+                topCoverUrl = topCover
+            )
+        }
     }
 
     fun onKugouSongLikeChanged(likedPlaylistId: PlaylistId?) {
         if (likedPlaylistId != null) {
             store.markDirty(PlaylistContentKey.Playlist(likedPlaylistId))
         }
+        libraryListStoreProvider?.invoke()?.onKugouSongLikeChanged(likedPlaylistId)
     }
 
     private suspend fun fetchContent(key: PlaylistContentKey): Result<PlaylistContent> {

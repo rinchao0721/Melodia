@@ -17,6 +17,7 @@ import com.lin0721.linmusic.core.download.recognition.DownloadRecognizer
 import com.lin0721.linmusic.core.download.recognition.toRecognitionTarget
 import com.lin0721.linmusic.core.download.toDownloadTrackInfo
 import com.lin0721.linmusic.core.download.toToastMessage
+import com.lin0721.linmusic.core.librarystore.LibraryListStore
 import com.lin0721.linmusic.core.librarystore.PlaylistContent
 import com.lin0721.linmusic.core.librarystore.PlaylistContentKey
 import com.lin0721.linmusic.core.librarystore.PlaylistContentStore
@@ -30,6 +31,7 @@ import com.lin0721.linmusic.core.model.isLikedSongsPlaylist
 import com.lin0721.linmusic.core.network.ResourceProvider
 import com.lin0721.linmusic.core.network.toUserMessage
 import com.lin0721.linmusic.core.offline.OfflinePlayability
+import com.lin0721.linmusic.core.platform.AccountId
 import com.lin0721.linmusic.core.platform.AlbumId
 import com.lin0721.linmusic.core.platform.PlaylistId
 import com.lin0721.linmusic.core.platform.TrackId
@@ -181,7 +183,8 @@ class PlaylistViewModel(
     private val platformSearchRouter: PlatformSearchRouter? = null,
     private val settingsPreferences: SettingsPreferences? = null,
     private val platformDiscoverRouter: PlatformDiscoverRouter? = null,
-    private val playlistContentStore: PlaylistContentStore? = null
+    private val playlistContentStore: PlaylistContentStore? = null,
+    private val libraryListStore: LibraryListStore? = null
 ) : ViewModel() {
 
     private val contentStore: PlaylistContentStore by lazy {
@@ -1086,6 +1089,22 @@ class PlaylistViewModel(
 
     private fun checkAlbumSubscribed(albumId: Long) {
         viewModelScope.launch {
+            val uid = userPreferences.userProfile.firstOrNull()?.uid
+            if (uid != null && libraryListStore != null) {
+                val acc = AccountId.netease(uid)
+                val cached = libraryListStore.observeCollectedAlbums(acc).value.data
+                val albums = cached ?: libraryListStore.refreshCollectedAlbums(acc, force = false).getOrNull()
+                if (albums != null) {
+                    val subscribed = albums.any { it.id == AlbumId.netease(albumId) }
+                    contentStore.updateAlbumSubscribed(AlbumId.netease(albumId), subscribed)
+                    _uiState.update { state ->
+                        if (state is PlaylistUiState.Success && state.playlist.id == albumId) {
+                            state.copy(isSubscribed = subscribed)
+                        } else state
+                    }
+                    return@launch
+                }
+            }
             libraryRepository.getCollectedAlbums().collect { result ->
                 result.onSuccess { albums ->
                     val subscribed = albums.any { it.id == albumId }
@@ -1808,7 +1827,15 @@ class PlaylistViewModel(
             val pid = PlaylistId.parseOrNull(successState.entityId) ?: return
             val router = platformPlaylistRouter ?: return
             viewModelScope.launch {
-                router.subscribePlaylist(pid, targetSubscribe).first().onSuccess {
+                val kugouAcc = userPreferences.activeAccountOf(MusicPlatform.KUGOU).firstOrNull()
+                val result = if (kugouAcc != null && libraryListStore != null) {
+                    libraryListStore.setPlaylistSubscribed(kugouAcc.accountId, pid, targetSubscribe) {
+                        router.subscribePlaylist(pid, targetSubscribe).first()
+                    }
+                } else {
+                    router.subscribePlaylist(pid, targetSubscribe).first()
+                }
+                result.onSuccess {
                     contentStore.updateKugouMetadata(pid, subscribed = targetSubscribe)
                     _uiState.update { state ->
                         if (state is PlaylistUiState.Success) state.copy(isSubscribed = targetSubscribe) else state
@@ -1822,28 +1849,41 @@ class PlaylistViewModel(
             return
         }
         viewModelScope.launch {
-            val flow = if (isAlbumMode) {
-                playlistRepository.subscribeAlbum(id, targetSubscribe)
-            } else {
-                playlistRepository.subscribePlaylist(id, targetSubscribe)
-            }
-            flow.collect { result ->
-                result.onSuccess {
-                    if (isAlbumMode) {
-                        contentStore.updateAlbumSubscribed(AlbumId.netease(id), targetSubscribe)
-                    } else {
-                        contentStore.updateNeteaseMetadata(id, subscribed = targetSubscribe)
+            val uid = userPreferences.userProfile.firstOrNull()?.uid
+            val result = if (uid != null && libraryListStore != null) {
+                val acc = AccountId.netease(uid)
+                if (isAlbumMode) {
+                    libraryListStore.setAlbumSubscribed(acc, AlbumId.netease(id), targetSubscribe) {
+                        playlistRepository.subscribeAlbum(id, targetSubscribe).first()
                     }
-                    _uiState.update { state ->
-                        if (state is PlaylistUiState.Success) state.copy(isSubscribed = targetSubscribe) else state
+                } else {
+                    libraryListStore.setPlaylistSubscribed(acc, PlaylistId.netease(id), targetSubscribe) {
+                        playlistRepository.subscribePlaylist(id, targetSubscribe).first()
                     }
-                    if (!isAlbumMode) {
-                        playlistMutationBus.emit(PlaylistMutationEvent.Subscribed(id, targetSubscribe))
-                    }
-                    _toastEvent.emit(if (targetSubscribe) "已收藏$resourceLabel" else "已取消收藏$resourceLabel")
-                }.onFailure { e ->
-                    _toastEvent.emit(e.toUserMessage(resourceProvider))
                 }
+            } else {
+                val flow = if (isAlbumMode) {
+                    playlistRepository.subscribeAlbum(id, targetSubscribe)
+                } else {
+                    playlistRepository.subscribePlaylist(id, targetSubscribe)
+                }
+                flow.first()
+            }
+            result.onSuccess {
+                if (isAlbumMode) {
+                    contentStore.updateAlbumSubscribed(AlbumId.netease(id), targetSubscribe)
+                } else {
+                    contentStore.updateNeteaseMetadata(id, subscribed = targetSubscribe)
+                }
+                _uiState.update { state ->
+                    if (state is PlaylistUiState.Success) state.copy(isSubscribed = targetSubscribe) else state
+                }
+                if (!isAlbumMode) {
+                    playlistMutationBus.emit(PlaylistMutationEvent.Subscribed(id, targetSubscribe))
+                }
+                _toastEvent.emit(if (targetSubscribe) "已收藏$resourceLabel" else "已取消收藏$resourceLabel")
+            }.onFailure { e ->
+                _toastEvent.emit(e.toUserMessage(resourceProvider))
             }
         }
     }

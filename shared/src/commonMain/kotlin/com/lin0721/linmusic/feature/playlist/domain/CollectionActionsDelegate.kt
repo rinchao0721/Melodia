@@ -1,11 +1,14 @@
 package com.lin0721.linmusic.feature.playlist.domain
 
+import com.lin0721.linmusic.core.auth.UserPreferences
 import com.lin0721.linmusic.core.download.SongDownloader
 import com.lin0721.linmusic.core.download.toDownloadTrackInfo
 import com.lin0721.linmusic.core.download.toToastMessage
+import com.lin0721.linmusic.core.librarystore.LibraryListStore
 import com.lin0721.linmusic.core.model.Track
 import com.lin0721.linmusic.core.network.ResourceProvider
 import com.lin0721.linmusic.core.network.toUserMessage
+import com.lin0721.linmusic.core.platform.AccountId
 import com.lin0721.linmusic.core.platform.AlbumId
 import com.lin0721.linmusic.core.platform.PlaylistId
 import com.lin0721.linmusic.core.platform.UnifiedTrack
@@ -19,6 +22,7 @@ import com.lin0721.linmusic.core.playlistmutation.PlaylistMutationEvent
 import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.feature.playlist.data.PlaylistRepository
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.firstOrNull
 
 // 歌单与专辑整体操作：播放、加入下一首、批量下载、收藏。首页卡片与搜索结果共用
 class CollectionActionsDelegate(
@@ -28,7 +32,9 @@ class CollectionActionsDelegate(
     private val playlistMutationBus: PlaylistMutationBus,
     private val resourceProvider: ResourceProvider,
     private val platformPlaylistRouter: PlatformPlaylistRouter? = null,
-    private val platformAlbumRouter: PlatformAlbumRouter? = null
+    private val platformAlbumRouter: PlatformAlbumRouter? = null,
+    private val libraryListStore: LibraryListStore? = null,
+    private val userPreferences: UserPreferences? = null
 ) {
 
     private class Loaded(val id: Long, val name: String, val coverUrl: String, val tracks: List<Track>)
@@ -168,7 +174,16 @@ class CollectionActionsDelegate(
 
     // 成功返回 true，由调用方同步各自的已收藏状态
     suspend fun subscribePlaylist(playlistId: Long, onToast: suspend (String) -> Unit): Boolean {
-        val result = playlistRepository.subscribePlaylist(playlistId, subscribe = true).first()
+        val uid = userPreferences?.userProfile?.firstOrNull()?.uid
+        val result = if (uid != null && libraryListStore != null) {
+            libraryListStore.setPlaylistSubscribed(
+                AccountId.netease(uid),
+                PlaylistId.netease(playlistId),
+                subscribe = true
+            ) { playlistRepository.subscribePlaylist(playlistId, subscribe = true).first() }
+        } else {
+            playlistRepository.subscribePlaylist(playlistId, subscribe = true).first()
+        }
         return result.fold(
             onSuccess = {
                 playlistMutationBus.emit(PlaylistMutationEvent.Subscribed(playlistId, true))
@@ -186,7 +201,15 @@ class CollectionActionsDelegate(
         val pid = PlaylistId.parseOrNull(entityId) ?: return false
         pid.neteaseIdOrNull()?.let { return subscribePlaylist(it, onToast) }
         val router = platformPlaylistRouter ?: return false
-        return router.subscribePlaylist(pid, subscribe = true).first().fold(
+        val kugouAcc = userPreferences?.activeAccountOf(MusicPlatform.KUGOU)?.firstOrNull()
+        val result = if (kugouAcc != null && libraryListStore != null) {
+            libraryListStore.setPlaylistSubscribed(kugouAcc.accountId, pid, subscribe = true) {
+                router.subscribePlaylist(pid, subscribe = true).first()
+            }
+        } else {
+            router.subscribePlaylist(pid, subscribe = true).first()
+        }
+        return result.fold(
             onSuccess = {
                 playlistMutationBus.emit(PlaylistMutationEvent.Subscribed(0L, true, entityId = pid))
                 onToast("已收藏歌单")

@@ -13,11 +13,13 @@ import com.lin0721.linmusic.core.deeplink.NeteaseLink
 import com.lin0721.linmusic.core.deeplink.SongLinkTarget
 import com.lin0721.linmusic.core.deeplink.enqueueLinkTrackNext
 import com.lin0721.linmusic.core.deeplink.playLinkTrack
+import com.lin0721.linmusic.core.librarystore.LibraryListStore
 import com.lin0721.linmusic.core.model.Album
 import com.lin0721.linmusic.core.model.Artist
 import com.lin0721.linmusic.core.model.Track
 import com.lin0721.linmusic.core.network.ResourceProvider
 import com.lin0721.linmusic.core.network.toUserMessage
+import com.lin0721.linmusic.core.platform.AccountId
 import com.lin0721.linmusic.core.platform.ArtistId
 import com.lin0721.linmusic.core.platform.TrackId
 import com.lin0721.linmusic.core.platform.UnifiedTrack
@@ -69,6 +71,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
@@ -82,7 +85,7 @@ class SearchViewModel(
     private val repository: SearchRepository,
     private val historyPreferences: SearchHistoryPreferences,
     val playerManager: PlaybackController,
-    userPreferences: UserPreferences,
+    private val userPreferences: UserPreferences,
     private val resourceProvider: ResourceProvider,
     private val songCollectDelegate: SongCollectDelegate,
     private val loadLikedSongIdsUseCase: LoadLikedSongIdsUseCase,
@@ -98,7 +101,8 @@ class SearchViewModel(
     private val linkPreviewResolver: LinkPreviewResolver? = null,
     private val songQualityCache: SongQualityCache? = null,
     private val platformSearchRouter: PlatformSearchRouter? = null,
-    private val platformArtistRouter: PlatformArtistRouter? = null
+    private val platformArtistRouter: PlatformArtistRouter? = null,
+    private val libraryListStore: LibraryListStore? = null
 ) : ViewModel() {
 
     val userProfile: StateFlow<UserProfile?> = userPreferences.userProfile
@@ -1107,7 +1111,15 @@ class SearchViewModel(
         if (parsed != null && parsed.platform == MusicPlatform.KUGOU) {
             val router = platformArtistRouter ?: return
             viewModelScope.launch {
-                router.subscribeArtist(parsed, follow).firstOrNull()?.fold(
+                val kugouAcc = userPreferences.activeAccountOf(MusicPlatform.KUGOU).firstOrNull()
+                val result = if (kugouAcc != null && libraryListStore != null) {
+                    libraryListStore.setArtistFollowed(kugouAcc.accountId, parsed, follow) {
+                        router.subscribeArtist(parsed, follow).first()
+                    }
+                } else {
+                    router.subscribeArtist(parsed, follow).firstOrNull()
+                }
+                result?.fold(
                     onSuccess = { _toastEvent.emit(if (follow) "已关注" else "已取消关注") },
                     onFailure = { _toastEvent.emit(it.toUserMessage(resourceProvider)) }
                 )
@@ -1116,7 +1128,17 @@ class SearchViewModel(
         }
         val repo = artistRepository ?: return
         viewModelScope.launch {
-            repo.subscribeArtist(artistId, follow).firstOrNull()?.fold(
+            val uid = userPreferences.userProfile.firstOrNull()?.uid
+            val result = if (uid != null && libraryListStore != null) {
+                libraryListStore.setArtistFollowed(
+                    AccountId.netease(uid),
+                    ArtistId.netease(artistId),
+                    follow
+                ) { repo.subscribeArtist(artistId, follow).first() }
+            } else {
+                repo.subscribeArtist(artistId, follow).firstOrNull()
+            }
+            result?.fold(
                 onSuccess = { _toastEvent.emit(if (follow) "已关注" else "已取消关注") },
                 onFailure = { _toastEvent.emit(it.toUserMessage(resourceProvider)) }
             )

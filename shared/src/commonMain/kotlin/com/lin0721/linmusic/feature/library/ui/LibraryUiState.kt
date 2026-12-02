@@ -12,7 +12,8 @@ sealed interface LibraryUiState {
         val playlistCount: Int,
         val albumCount: Int,
         val kugouPlaylistCount: Int = 0,
-        val kugouArtistCount: Int = 0
+        val kugouArtistCount: Int = 0,
+        val isRefreshing: Boolean = false
     ) : LibraryUiState
 
     data class Error(val message: String) : LibraryUiState

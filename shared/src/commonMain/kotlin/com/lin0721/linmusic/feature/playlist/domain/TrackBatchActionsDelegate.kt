@@ -4,10 +4,12 @@ import com.lin0721.linmusic.core.auth.UserPreferences
 import com.lin0721.linmusic.core.download.SongDownloader
 import com.lin0721.linmusic.core.download.toDownloadTrackInfo
 import com.lin0721.linmusic.core.download.toToastMessage
+import com.lin0721.linmusic.core.librarystore.LibraryListStore
 import com.lin0721.linmusic.core.librarystore.PlaylistContentStore
 import com.lin0721.linmusic.core.model.Track
 import com.lin0721.linmusic.core.network.ResourceProvider
 import com.lin0721.linmusic.core.network.toUserMessage
+import com.lin0721.linmusic.core.platform.AccountId
 import com.lin0721.linmusic.core.platform.PlaylistId
 import com.lin0721.linmusic.core.platform.UnifiedTrack
 import com.lin0721.linmusic.core.platform.repository.PlatformLibraryRouter
@@ -49,7 +51,8 @@ class TrackBatchActionsDelegate(
     private val platformLibraryRouter: PlatformLibraryRouter? = null,
     private val settingsPreferences: SettingsPreferences? = null,
     private val playlistMutationBus: PlaylistMutationBus? = null,
-    private val playlistContentStore: PlaylistContentStore? = null
+    private val playlistContentStore: PlaylistContentStore? = null,
+    private val libraryListStore: LibraryListStore? = null
 ) {
 
     private fun Track.toQueueItem(
@@ -372,7 +375,46 @@ class TrackBatchActionsDelegate(
             onToast("请先登录账号")
             return null
         }
-        return userPlaylistRepository.getUserPlaylists(profile.uid).first().fold(
+        val playlistsResult = if (libraryListStore != null) {
+            val acc = AccountId.netease(profile.uid)
+            val cached = libraryListStore.observeUserPlaylists(acc).value.data
+            if (cached != null) {
+                Result.success(cached.filter { !it.isCollected }.map {
+                    UserPlaylist(
+                        id = it.id.neteaseIdOrNull() ?: 0L,
+                        name = it.name,
+                        coverImgUrl = it.coverUrl,
+                        playCount = it.playCount,
+                        trackCount = it.trackCount,
+                        userId = profile.uid,
+                        updateTime = it.updateTimeMs,
+                        top = it.isTop,
+                        specialType = if (it.isLikedPlaylist) UserPlaylist.SPECIAL_TYPE_LIKED else 0,
+                        trackUpdateTime = it.trackUpdateTimeMs
+                    )
+                })
+            } else {
+                libraryListStore.refreshUserPlaylists(acc, force = false).map { list ->
+                    list.filter { !it.isCollected }.map {
+                        UserPlaylist(
+                            id = it.id.neteaseIdOrNull() ?: 0L,
+                            name = it.name,
+                            coverImgUrl = it.coverUrl,
+                            playCount = it.playCount,
+                            trackCount = it.trackCount,
+                            userId = profile.uid,
+                            updateTime = it.updateTimeMs,
+                            top = it.isTop,
+                            specialType = if (it.isLikedPlaylist) UserPlaylist.SPECIAL_TYPE_LIKED else 0,
+                            trackUpdateTime = it.trackUpdateTimeMs
+                        )
+                    }
+                }
+            }
+        } else {
+            userPlaylistRepository.getUserPlaylists(profile.uid).first()
+        }
+        return playlistsResult.fold(
             onSuccess = { playlists ->
                 val filtered = playlists.filter { it.userId == profile.uid && it.id != excludePlaylistId && it.id != profile.uid }
                 if (filtered.isEmpty()) return@fold emptyList()
@@ -441,8 +483,14 @@ class TrackBatchActionsDelegate(
                 onFailure = { firstError = it }
             )
         }
-        if (kugouAccount != null && platformLibraryRouter != null) {
-            platformLibraryRouter.getUserPlaylists(kugouAccount.accountId).first().fold(
+        if (kugouAccount != null && (libraryListStore != null || platformLibraryRouter != null)) {
+            val kugouResult = if (libraryListStore != null) {
+                libraryListStore.observeUserPlaylists(kugouAccount.accountId).value.data?.let { Result.success(it) }
+                    ?: libraryListStore.refreshUserPlaylists(kugouAccount.accountId, force = false)
+            } else {
+                platformLibraryRouter!!.getUserPlaylists(kugouAccount.accountId).first()
+            }
+            kugouResult.fold(
                 onSuccess = { playlists ->
                     playlists
                         .filter { !it.isCollected && !it.isLikedPlaylist && it.id != excludePlaylistId }

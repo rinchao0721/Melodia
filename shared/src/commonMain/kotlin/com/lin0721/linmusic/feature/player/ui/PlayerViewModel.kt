@@ -14,6 +14,9 @@ import com.lin0721.linmusic.core.auth.UserPreferences
 import com.lin0721.linmusic.core.kugou.KugouArtistService
 import com.lin0721.linmusic.core.kugou.KugouTrackLinkResolver
 import com.lin0721.linmusic.core.kugou.KugouTrackLinks
+import com.lin0721.linmusic.core.librarystore.LibraryListStore
+import com.lin0721.linmusic.core.platform.AccountId
+import com.lin0721.linmusic.core.platform.ArtistId
 import com.lin0721.linmusic.core.download.DownloadTrackInfo
 import com.lin0721.linmusic.core.download.SongDownloader
 import com.lin0721.linmusic.core.model.getQualityDisplayName
@@ -144,7 +147,8 @@ class PlayerViewModel(
     private val platformCommentRouter: PlatformCommentRouter? = null,
     private val platformDiscoverRouter: PlatformDiscoverRouter? = null,
     private val kugouArtistService: KugouArtistService? = null,
-    private val kugouTrackLinkResolver: KugouTrackLinkResolver? = null
+    private val kugouTrackLinkResolver: KugouTrackLinkResolver? = null,
+    private val libraryListStore: LibraryListStore? = null
 ) : ViewModel() {
 
     // 监听 WiFi 下的播放音质设置
@@ -868,10 +872,15 @@ class PlayerViewModel(
         viewModelScope.launch {
             if (isKugou && kugouArtistService != null) {
                 val singerId = currentItem?.kugouSingerId?.takeIf { it.isNotBlank() } ?: artistId.toString()
-                val res = if (targetFollow) {
-                    kugouArtistService.followArtist(singerId)
+                val kugouAcc = userPreferences.activeAccountOf(MusicPlatform.KUGOU).firstOrNull()
+                val res = if (kugouAcc != null && libraryListStore != null) {
+                    libraryListStore.setArtistFollowed(kugouAcc.accountId, ArtistId.kugou(singerId), targetFollow) {
+                        if (targetFollow) kugouArtistService.followArtist(singerId)
+                        else kugouArtistService.unfollowArtist(singerId)
+                    }
                 } else {
-                    kugouArtistService.unfollowArtist(singerId)
+                    if (targetFollow) kugouArtistService.followArtist(singerId)
+                    else kugouArtistService.unfollowArtist(singerId)
                 }
                 res.onSuccess {
                     _songDetailState.update { currState ->
@@ -883,14 +892,22 @@ class PlayerViewModel(
                 }
                 return@launch
             }
-            artistRepository.subscribeArtist(artistId, targetFollow).collect { result ->
-                result.onSuccess {
-                    _songDetailState.update { currState ->
-                        val updated = currState.artists.map { item ->
-                            if (item.artistId == artistId) item.copy(isFollowed = targetFollow) else item
-                        }
-                        currState.copy(artists = updated)
+            val uid = userPreferences.userProfile.firstOrNull()?.uid
+            val result = if (uid != null && libraryListStore != null) {
+                libraryListStore.setArtistFollowed(
+                    AccountId.netease(uid),
+                    ArtistId.netease(artistId),
+                    targetFollow
+                ) { artistRepository.subscribeArtist(artistId, targetFollow).first() }
+            } else {
+                artistRepository.subscribeArtist(artistId, targetFollow).first()
+            }
+            result.onSuccess {
+                _songDetailState.update { currState ->
+                    val updated = currState.artists.map { item ->
+                        if (item.artistId == artistId) item.copy(isFollowed = targetFollow) else item
                     }
+                    currState.copy(artists = updated)
                 }
             }
         }

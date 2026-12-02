@@ -4,15 +4,19 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.lin0721.linmusic.core.auth.AccountEvents
 import com.lin0721.linmusic.core.auth.UserPreferences
+import com.lin0721.linmusic.core.librarystore.LibraryListStore
 import com.lin0721.linmusic.core.log.AppLogger
 import com.lin0721.linmusic.core.network.ResourceProvider
 import com.lin0721.linmusic.core.network.toUserMessage
+import com.lin0721.linmusic.core.platform.AccountId
+import com.lin0721.linmusic.core.platform.AlbumId
 import com.lin0721.linmusic.core.player.PlaybackController
 import com.lin0721.linmusic.core.player.QueueItem
 import com.lin0721.linmusic.core.songlike.SongLikeRepository
 import com.lin0721.linmusic.core.ui.components.CollectPromptEvent
 import com.lin0721.linmusic.core.ui.components.PlaylistCollectItem
 import com.lin0721.linmusic.core.ui.components.PlaylistCollectState
+import com.lin0721.linmusic.core.userplaylist.UserPlaylist
 import com.lin0721.linmusic.core.userplaylist.UserPlaylistRepository
 import com.lin0721.linmusic.feature.library.data.LibraryRepository
 import com.lin0721.linmusic.feature.newworks.data.NewWorksRepository
@@ -53,7 +57,8 @@ class NewWorksViewModel(
     private val songCollectDelegate: SongCollectDelegate,
     private val songLikeRepository: SongLikeRepository,
     private val userPreferences: UserPreferences,
-    private val libraryRepository: LibraryRepository
+    private val libraryRepository: LibraryRepository,
+    private val libraryListStore: LibraryListStore? = null
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow<NewWorksUiState>(NewWorksUiState.Loading)
@@ -246,12 +251,20 @@ class NewWorksViewModel(
             if (!ensureLoggedIn()) return@launch
             val inLibrary = currentStatus().isInLibrary(release)
             if (release.isAlbum) {
-                playlistRepository.subscribeAlbum(release.id, subscribe = !inLibrary).firstOrNull()
-                    ?.onSuccess {
-                        libraryAlbumIds.update { if (inLibrary) it - release.id else it + release.id }
-                        _toastEvent.emit(if (inLibrary) "已取消收藏专辑" else "已收藏专辑")
-                    }
-                    ?.onFailure { e -> _toastEvent.emit(e.toUserMessage(resourceProvider)) }
+                val uid = userPreferences.userProfile.firstOrNull()?.uid
+                val result = if (uid != null && libraryListStore != null) {
+                    libraryListStore.setAlbumSubscribed(
+                        AccountId.netease(uid),
+                        AlbumId.netease(release.id),
+                        subscribe = !inLibrary
+                    ) { playlistRepository.subscribeAlbum(release.id, subscribe = !inLibrary).first() }
+                } else {
+                    playlistRepository.subscribeAlbum(release.id, subscribe = !inLibrary).first()
+                }
+                result.onSuccess {
+                    libraryAlbumIds.update { if (inLibrary) it - release.id else it + release.id }
+                    _toastEvent.emit(if (inLibrary) "已取消收藏专辑" else "已收藏专辑")
+                }.onFailure { e -> _toastEvent.emit(e.toUserMessage(resourceProvider)) }
             } else {
                 // 喜欢状态由 SongLikeRepository 乐观更新并在失败时回滚
                 songLikeRepository.likeSong(release.id, like = !inLibrary).firstOrNull()
@@ -306,7 +319,31 @@ class NewWorksViewModel(
             }
             onReady()
             _importState.update { it.copy(isLoading = true) }
-            userPlaylistRepository.getUserPlaylists(profile.uid).firstOrNull()
+            val result = if (libraryListStore != null) {
+                val acc = AccountId.netease(profile.uid)
+                val cached = libraryListStore.observeUserPlaylists(acc).value.data
+                val listResult = cached?.let { Result.success(it) }
+                    ?: libraryListStore.refreshUserPlaylists(acc, force = false)
+                listResult.map { list ->
+                    list.filter { !it.isCollected }.map {
+                        UserPlaylist(
+                            id = it.id.neteaseIdOrNull() ?: 0L,
+                            name = it.name,
+                            coverImgUrl = it.coverUrl,
+                            playCount = it.playCount,
+                            trackCount = it.trackCount,
+                            userId = profile.uid,
+                            updateTime = it.updateTimeMs,
+                            top = it.isTop,
+                            specialType = if (it.isLikedPlaylist) UserPlaylist.SPECIAL_TYPE_LIKED else 0,
+                            trackUpdateTime = it.trackUpdateTimeMs
+                        )
+                    }
+                }
+            } else {
+                userPlaylistRepository.getUserPlaylists(profile.uid).firstOrNull()
+            }
+            result
                 ?.onSuccess { playlists ->
                     _importState.value = PlaylistImportState(
                         items = playlists.filter { it.userId == profile.uid && it.id != profile.uid },
@@ -360,8 +397,21 @@ class NewWorksViewModel(
 
     // 已收藏专辑列表只用于卡片状态展示，失败或未登录时按空集处理
     private suspend fun refreshLibraryAlbums() {
-        if (userPreferences.userProfile.first() == null) {
+        val profile = userPreferences.userProfile.first()
+        if (profile == null) {
             libraryAlbumIds.value = emptySet()
+            return
+        }
+        if (libraryListStore != null) {
+            val acc = AccountId.netease(profile.uid)
+            val cached = libraryListStore.observeCollectedAlbums(acc).value.data
+            if (cached != null) {
+                libraryAlbumIds.value = cached.mapNotNull { it.id.neteaseIdOrNull() }.toSet()
+                return
+            }
+            libraryListStore.refreshCollectedAlbums(acc, force = false)
+                .onSuccess { albums -> libraryAlbumIds.value = albums.mapNotNull { it.id.neteaseIdOrNull() }.toSet() }
+                .onFailure { AppLogger.w(TAG, "收藏专辑列表加载失败", it) }
             return
         }
         libraryRepository.getCollectedAlbums().firstOrNull()

@@ -10,6 +10,7 @@ import com.lin0721.linmusic.core.auth.SessionMonitor
 import com.lin0721.linmusic.core.auth.SyncProfileAfterLoginUseCase
 import com.lin0721.linmusic.core.cache.OfflineFallback
 import com.lin0721.linmusic.core.librarystore.CloudStore
+import com.lin0721.linmusic.core.librarystore.LibraryListStore
 import com.lin0721.linmusic.core.librarystore.LibraryStoreCoordinator
 import com.lin0721.linmusic.core.librarystore.PlaylistContentStore
 import com.lin0721.linmusic.core.librarystore.RecentStore
@@ -273,6 +274,21 @@ val repositoryModule = module {
             playlistRepository = get(),
             platformPlaylistRouter = getOrNull(),
             platformAlbumRouter = getOrNull(),
+            userPreferences = get(),
+            metadataCache = getOrNull(),
+            onlineState = getOrNull(),
+            coordinator = get(),
+            libraryListStoreProvider = { getOrNull<LibraryListStore>() }
+        )
+    }
+
+    // 音乐库列表单一数据源 Store（歌单/专辑/歌手/统计）
+    single {
+        LibraryListStore(
+            userPlaylistRepository = get(),
+            userArtistRepository = get(),
+            libraryRepository = get(),
+            platformLibraryRouter = getOrNull(),
             userPreferences = get(),
             metadataCache = getOrNull(),
             onlineState = getOrNull(),

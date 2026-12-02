@@ -24,6 +24,24 @@ fun <T, K> mergeOrderedByKey(
     }
 }
 
+// 有序 diff 合并：内容未变时保留旧对象引用，内容变化时采用远端新对象
+fun <T, K> mergeOrderedIfEqual(
+    oldList: List<T>,
+    newList: List<T>,
+    keySelector: (T) -> K
+): List<T> {
+    if (oldList.isEmpty()) return newList
+    if (newList.isEmpty()) return emptyList()
+    val oldByKey = HashMap<K, T>(oldList.size)
+    for (item in oldList) {
+        oldByKey.putIfAbsent(keySelector(item), item)
+    }
+    return newList.map { newItem ->
+        val existing = oldByKey[keySelector(newItem)]
+        if (existing != null && existing == newItem) existing else newItem
+    }
+}
+
 // 分页场景有序合并：保留已加载详情的旧对象引用，未加载 ID 列表以远端顺序为准
 fun <K, V> mergePagedByRemoteIds(
     remoteIds: List<K>,

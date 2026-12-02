@@ -92,6 +92,8 @@ import com.lin0721.linmusic.feature.home.domain.HomeSectionCard
 import com.lin0721.linmusic.feature.playlist.ui.KUGOU_DAILY_RECOMMEND_ID
 import com.lin0721.linmusic.feature.playlist.ui.kugouRankEntityId
 import com.lin0721.linmusic.core.kugou.runCatchingCancellable
+import com.lin0721.linmusic.core.librarystore.LibraryListStore
+import com.lin0721.linmusic.core.platform.AccountId
 import com.lin0721.linmusic.core.preferences.SettingsPreferences
 import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.feature.playlist.data.PlaylistRepository
@@ -126,7 +128,8 @@ class HomeViewModel(
     private val platformAlbumRouter: PlatformAlbumRouter? = null,
     private val platformLibraryRepository: PlatformLibraryRepository? = null,
     private val externalStore: PlaylistExternalTrackStore? = null,
-    private val recentStore: RecentStore? = null
+    private val recentStore: RecentStore? = null,
+    private val libraryListStore: LibraryListStore? = null
 ) : ViewModel() {
 
     private var loadHomeJob: Job? = null
@@ -313,10 +316,33 @@ class HomeViewModel(
             }.distinctUntilChanged().collectLatest { (profile, isLocal) ->
                 if (profile != null && !isLocal) {
                     loadLikedSongIdsUseCase()
-                    userPlaylistRepository.getUserPlaylists(profile.uid).collect { result ->
-                        result.getOrNull()?.let { list ->
-                            _subscribedPlaylistIds.value = list.map { it.id }.toSet()
-                            _userPlaylistsMap.value = list.associateBy { it.id }
+                    if (libraryListStore != null) {
+                        libraryListStore.observeUserPlaylists(AccountId.netease(profile.uid)).collect { snap ->
+                            snap.data?.let { list ->
+                                _subscribedPlaylistIds.value = list.mapNotNull { it.id.neteaseIdOrNull() }.toSet()
+                                _userPlaylistsMap.value = list.mapNotNull { item ->
+                                    val nid = item.id.neteaseIdOrNull() ?: return@mapNotNull null
+                                    nid to UserPlaylist(
+                                        id = nid,
+                                        name = item.name,
+                                        coverImgUrl = item.coverUrl,
+                                        playCount = item.playCount,
+                                        trackCount = item.trackCount,
+                                        userId = if (item.isCollected) 0L else profile.uid,
+                                        updateTime = item.updateTimeMs,
+                                        top = item.isTop,
+                                        specialType = if (item.isLikedPlaylist) UserPlaylist.SPECIAL_TYPE_LIKED else 0,
+                                        trackUpdateTime = item.trackUpdateTimeMs
+                                    )
+                                }.toMap()
+                            }
+                        }
+                    } else {
+                        userPlaylistRepository.getUserPlaylists(profile.uid).collect { result ->
+                            result.getOrNull()?.let { list ->
+                                _subscribedPlaylistIds.value = list.map { it.id }.toSet()
+                                _userPlaylistsMap.value = list.associateBy { it.id }
+                            }
                         }
                     }
                 } else {
@@ -329,7 +355,13 @@ class HomeViewModel(
             combine(kugouAccount, effectiveBrowsePlatformFlow) { acc, platform ->
                 if (platform == MusicPlatform.KUGOU) acc else null
             }.distinctUntilChanged().collectLatest { acc ->
-                if (acc != null && platformLibraryRepository != null) {
+                if (acc != null && libraryListStore != null) {
+                    libraryListStore.observeUserPlaylists(acc.accountId).collect { snap ->
+                        snap.data?.let { list ->
+                            _kugouPlaylistsMap.value = list.associateBy { it.id.canonical }
+                        }
+                    }
+                } else if (acc != null && platformLibraryRepository != null) {
                     runCatchingCancellable {
                         platformLibraryRepository.getUserPlaylists(acc.accountId).first().getOrNull()
                     }.getOrNull()?.let { list ->

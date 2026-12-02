@@ -419,6 +419,11 @@ class KeyedStore<K : Any, V : Any>(
         }
     }
 
+    // 读取当前内存中的有效缓存值（含未确认的乐观修改），不触发磁盘读取或刷新
+    fun getCached(key: K): V? = synchronized(stateLock) {
+        entries[key]?.let(::effectiveDataLocked)
+    }
+
     override fun clearMemory() {
         val observedKeys = synchronized(stateLock) {
             epoch++

@@ -482,7 +482,8 @@ val desktopViewModelModule = module {
             platformAlbumRouter = getOrNull(),
             platformLibraryRepository = getOrNull(),
             externalStore = getOrNull(),
-            recentStore = getOrNull()
+            recentStore = getOrNull(),
+            libraryListStore = getOrNull()
         )
     }
     singleOf(::MusicViewModel)
@@ -494,7 +495,33 @@ val desktopViewModelModule = module {
     factoryOf(::PodcastToplistViewModel)
     factoryOf(::RadioDetailViewModel)
     singleOf(::NewWorksViewModel)
-    singleOf(::LibraryViewModel)
+    single {
+        LibraryViewModel(
+            syncProfileAfterLoginUseCase = get(),
+            createRepository = get(),
+            libraryRepository = get(),
+            playlistRepository = get(),
+            artistRepository = get(),
+            userPlaylistRepository = get(),
+            userArtistRepository = get(),
+            userPreferences = get(),
+            playerManager = get(),
+            libraryPreferences = get(),
+            resourceProvider = get(),
+            playlistMutationBus = get(),
+            songDownloadManager = get(),
+            recentRepository = get(),
+            playbackRepository = get(),
+            onlineState = get(),
+            updatePlaylistCoverUseCase = get(),
+            externalStore = get(),
+            platformLibraryRouter = getOrNull(),
+            platformPlaylistRouter = getOrNull(),
+            settingsPreferences = getOrNull(),
+            platformArtistRouter = getOrNull(),
+            libraryListStore = getOrNull()
+        )
+    }
     factory {
         RecentPlayViewModel(
             recentRepository = get(),
@@ -532,7 +559,8 @@ val desktopViewModelModule = module {
             linkPreviewResolver = getOrNull(),
             songQualityCache = getOrNull(),
             platformSearchRouter = getOrNull(),
-            platformArtistRouter = getOrNull()
+            platformArtistRouter = getOrNull(),
+            libraryListStore = getOrNull()
         )
     }
     factoryOf(::PlaylistCategoryViewModel)
@@ -569,7 +597,8 @@ val desktopViewModelModule = module {
             platformSearchRouter = getOrNull(),
             settingsPreferences = getOrNull(),
             platformDiscoverRouter = getOrNull(),
-            playlistContentStore = getOrNull()
+            playlistContentStore = getOrNull(),
+            libraryListStore = getOrNull()
         )
     }
     singleOf(::PlayerViewModel)

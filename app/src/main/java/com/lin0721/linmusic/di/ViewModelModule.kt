@@ -77,7 +77,8 @@ val viewModelModule = module {
             platformAlbumRouter = getOrNull(),
             platformLibraryRepository = getOrNull(),
             externalStore = getOrNull(),
-            recentStore = getOrNull()
+            recentStore = getOrNull(),
+            libraryListStore = getOrNull()
         )
     }
     viewModelOf(::MusicViewModel)
@@ -121,7 +122,8 @@ val viewModelModule = module {
             platformSearchRouter = getOrNull(),
             settingsPreferences = getOrNull(),
             platformDiscoverRouter = getOrNull(),
-            playlistContentStore = getOrNull()
+            playlistContentStore = getOrNull(),
+            libraryListStore = getOrNull()
         )
     }
     viewModelOf(::ArtistViewModel)
@@ -143,11 +145,38 @@ val viewModelModule = module {
             linkPreviewResolver = getOrNull(),
             songQualityCache = getOrNull(),
             platformSearchRouter = getOrNull(),
-            platformArtistRouter = getOrNull()
+            platformArtistRouter = getOrNull(),
+            libraryListStore = getOrNull()
         )
     }
     viewModelOf(::PlaylistCategoryViewModel)
-    viewModelOf(::LibraryViewModel)
+    viewModel {
+        LibraryViewModel(
+            syncProfileAfterLoginUseCase = get(),
+            createRepository = get(),
+            libraryRepository = get(),
+            playlistRepository = get(),
+            artistRepository = get(),
+            userPlaylistRepository = get(),
+            userArtistRepository = get(),
+            userPreferences = get(),
+            playerManager = get(),
+            libraryPreferences = get(),
+            resourceProvider = get(),
+            playlistMutationBus = get(),
+            songDownloadManager = get(),
+            recentRepository = get(),
+            playbackRepository = get(),
+            onlineState = get(),
+            updatePlaylistCoverUseCase = get(),
+            externalStore = get(),
+            platformLibraryRouter = getOrNull(),
+            platformPlaylistRouter = getOrNull(),
+            settingsPreferences = getOrNull(),
+            platformArtistRouter = getOrNull(),
+            libraryListStore = getOrNull()
+        )
+    }
     viewModel {
         RecentPlayViewModel(
             recentRepository = get(),

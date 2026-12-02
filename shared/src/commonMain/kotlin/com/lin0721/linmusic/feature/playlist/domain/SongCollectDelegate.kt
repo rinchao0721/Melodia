@@ -1,6 +1,7 @@
 package com.lin0721.linmusic.feature.playlist.domain
 
 import com.lin0721.linmusic.core.auth.UserPreferences
+import com.lin0721.linmusic.core.librarystore.LibraryListStore
 import com.lin0721.linmusic.core.librarystore.PlaylistContentStore
 import com.lin0721.linmusic.core.model.isLikedSongsPlaylist
 import com.lin0721.linmusic.core.network.ResourceProvider
@@ -64,7 +65,8 @@ class SongCollectDelegate(
     private val platformPlaylistRouter: PlatformPlaylistRouter? = null,
     private val settingsPreferences: SettingsPreferences? = null,
     private val playlistMutationBus: PlaylistMutationBus? = null,
-    private val playlistContentStore: PlaylistContentStore? = null
+    private val playlistContentStore: PlaylistContentStore? = null,
+    private val libraryListStore: LibraryListStore? = null
 ) {
 
     companion object {
@@ -526,6 +528,22 @@ class SongCollectDelegate(
 
     // 优先使用已缓存的自建歌单列表，避免重复网络请求；失败返回 null 并已 toast
     private suspend fun ownPlaylists(uid: Long, songId: Long, onToast: suspend (String) -> Unit): List<UserPlaylist>? {
+        if (libraryListStore != null) {
+            val accountId = AccountId.netease(uid)
+            val cached = libraryListStore.observeUserPlaylists(accountId).value.data
+            if (cached != null) {
+                return cached.filter { !it.isCollected }.map { it.toNeteaseUserPlaylist(uid) }
+            }
+            _state.update { it.copy(songId = songId, isLoading = true, collectItems = emptyList()) }
+            val result = libraryListStore.refreshUserPlaylists(accountId, force = false)
+            val fetched = result.getOrNull()?.filter { !it.isCollected }?.map { it.toNeteaseUserPlaylist(uid) }
+            if (fetched == null) {
+                _state.update { it.copy(isLoading = false) }
+                result.exceptionOrNull()?.let { onToast(it.toUserMessage(resourceProvider)) }
+                return null
+            }
+            return fetched
+        }
         userPlaylistsCache[uid]?.let { return it }
         _state.update { it.copy(songId = songId, isLoading = true, collectItems = emptyList()) }
         val result = userPlaylistRepository.getUserPlaylists(uid).firstOrNull()
@@ -539,7 +557,30 @@ class SongCollectDelegate(
         return fetched
     }
 
+    private fun UnifiedUserPlaylist.toNeteaseUserPlaylist(uid: Long): UserPlaylist = UserPlaylist(
+        id = id.neteaseIdOrNull() ?: 0L,
+        name = name,
+        coverImgUrl = coverUrl,
+        playCount = playCount,
+        trackCount = trackCount,
+        userId = uid,
+        updateTime = updateTimeMs,
+        top = isTop,
+        specialType = if (isLikedPlaylist) UserPlaylist.SPECIAL_TYPE_LIKED else 0,
+        trackUpdateTime = trackUpdateTimeMs
+    )
+
     private suspend fun ownKugouPlaylists(accountId: AccountId, songId: Long): List<UnifiedUserPlaylist> {
+        if (libraryListStore != null) {
+            val cached = libraryListStore.observeUserPlaylists(accountId).value.data
+            if (cached != null) {
+                return cached.filter { !it.isCollected }
+            }
+            return libraryListStore.refreshUserPlaylists(accountId, force = false)
+                .getOrNull()
+                ?.filter { !it.isCollected }
+                .orEmpty()
+        }
         val router = platformLibraryRouter ?: return emptyList()
         kugouPlaylistsCache[accountId.canonical]?.let { return it }
         val fetched = router.getUserPlaylists(accountId).firstOrNull()?.getOrNull()
