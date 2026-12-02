@@ -439,7 +439,7 @@ class PlaylistViewModelStoreTest {
         val afterAdd = waitUntil {
             (vm.uiState.value as? PlaylistUiState.Success)?.takeIf { it.playlist.tracks.size == 3 }
         }
-        assertEquals(listOf(1L, 2L, 3L), afterAdd.playlist.tracks.map { it.id })
+        assertEquals(listOf(3L, 1L, 2L), afterAdd.playlist.tracks.map { it.id })
 
         // 删除乐观更新 + 失败回滚 + toast
         val deleteGate = CompletableDeferred<Result<Unit>>()
@@ -452,14 +452,14 @@ class PlaylistViewModelStoreTest {
         val optimistic = waitUntil {
             (vm.uiState.value as? PlaylistUiState.Success)?.takeIf { it.playlist.tracks.size == 2 }
         }
-        assertEquals(listOf(1L, 3L), optimistic.playlist.tracks.map { it.id })
+        assertEquals(listOf(3L, 1L), optimistic.playlist.tracks.map { it.id })
 
         // 远端失败后回滚
         deleteGate.complete(Result.failure(IllegalStateException("删除失败")))
         val rolledBack = waitUntil {
             (vm.uiState.value as? PlaylistUiState.Success)?.takeIf { it.playlist.tracks.size == 3 }
         }
-        assertEquals(listOf(1L, 2L, 3L), rolledBack.playlist.tracks.map { it.id })
+        assertEquals(listOf(3L, 1L, 2L), rolledBack.playlist.tracks.map { it.id })
         waitUntil { toasts.firstOrNull() }
         toastJob.cancel()
     }

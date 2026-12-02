@@ -427,8 +427,9 @@ class PlaylistContentStore(
             .filter { it.id !in existingTrackIdSet }
             .map { PlaylistTrackId(id = it.id) }
         if (freshTracks.isEmpty() && freshTrackIds.isEmpty()) return content
-        val updatedTracks = content.detail.tracks + freshTracks
-        val updatedTrackIds = content.detail.trackIds + freshTrackIds
+        // 网易新加的歌排在歌单最前，插到头部可避免后台刷新后整体跳位
+        val updatedTracks = freshTracks + content.detail.tracks
+        val updatedTrackIds = freshTrackIds + content.detail.trackIds
         val updatedCount = maxOf(
             content.detail.trackCount + freshTracks.size,
             updatedTrackIds.size,
