@@ -564,7 +564,8 @@ val desktopViewModelModule = module {
             platformLibraryRouter = getOrNull(),
             platformSearchRouter = getOrNull(),
             settingsPreferences = getOrNull(),
-            platformDiscoverRouter = getOrNull()
+            platformDiscoverRouter = getOrNull(),
+            playlistContentStore = getOrNull()
         )
     }
     singleOf(::PlayerViewModel)

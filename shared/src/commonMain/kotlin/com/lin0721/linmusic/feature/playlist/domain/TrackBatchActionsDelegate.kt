@@ -4,6 +4,7 @@ import com.lin0721.linmusic.core.auth.UserPreferences
 import com.lin0721.linmusic.core.download.SongDownloader
 import com.lin0721.linmusic.core.download.toDownloadTrackInfo
 import com.lin0721.linmusic.core.download.toToastMessage
+import com.lin0721.linmusic.core.librarystore.PlaylistContentStore
 import com.lin0721.linmusic.core.model.Track
 import com.lin0721.linmusic.core.network.ResourceProvider
 import com.lin0721.linmusic.core.network.toUserMessage
@@ -47,7 +48,8 @@ class TrackBatchActionsDelegate(
     private val platformPlaylistRouter: PlatformPlaylistRouter? = null,
     private val platformLibraryRouter: PlatformLibraryRouter? = null,
     private val settingsPreferences: SettingsPreferences? = null,
-    private val playlistMutationBus: PlaylistMutationBus? = null
+    private val playlistMutationBus: PlaylistMutationBus? = null,
+    private val playlistContentStore: PlaylistContentStore? = null
 ) {
 
     private fun Track.toQueueItem(
@@ -89,6 +91,7 @@ class TrackBatchActionsDelegate(
         tracks: List<Track>,
         externals: Map<Long, ExternalTrack> = emptyMap(),
         unifiedTracks: Map<Long, UnifiedTrack> = emptyMap(),
+        isImport: Boolean = false,
         onToast: suspend (String) -> Unit
     ): Boolean {
         if (tracks.isEmpty()) return false
@@ -104,13 +107,23 @@ class TrackBatchActionsDelegate(
         }
         val (externalTracks, neteaseTracks) = tracks.partition { it.id in externals }
         if (neteaseTracks.isNotEmpty()) {
-            val result = playlistRepository.manipulatePlaylistTracks("add", targetPlaylistId, neteaseTracks.map { it.id }).first()
+            val result = if (playlistContentStore != null && !isImport) {
+                playlistContentStore.addNeteaseTracks(targetPlaylistId, neteaseTracks) {
+                    playlistRepository.manipulatePlaylistTracks("add", targetPlaylistId, neteaseTracks.map { it.id }).first()
+                }
+            } else {
+                playlistRepository.manipulatePlaylistTracks("add", targetPlaylistId, neteaseTracks.map { it.id }).first()
+                    .onSuccess { playlistContentStore?.markNeteasePlaylistDirty(targetPlaylistId) }
+            }
             result.exceptionOrNull()?.let {
                 onToast(it.toUserMessage(resourceProvider))
                 return false
             }
         }
-        externalStore.add(targetPlaylistId, externalTracks.mapNotNull { externals[it.id] })
+        if (externalTracks.isNotEmpty()) {
+            externalStore.add(targetPlaylistId, externalTracks.mapNotNull { externals[it.id] })
+            playlistContentStore?.markNeteasePlaylistDirty(targetPlaylistId)
+        }
         onToast("已添加 ${tracks.size} 首歌曲到歌单")
         return true
     }
@@ -125,7 +138,7 @@ class TrackBatchActionsDelegate(
         if (tracks.isEmpty()) return false
         val router = platformPlaylistRouter ?: return if (targetPlaylistId.platform == MusicPlatform.NETEASE) {
             val id = targetPlaylistId.neteaseIdOrNull() ?: return false
-            addToPlaylist(id, tracks, externals, unifiedTracks, onToast)
+            addToPlaylist(id, tracks, externals, unifiedTracks, onToast = onToast)
         } else {
             onToast("歌单路由未就绪")
             false
@@ -134,6 +147,7 @@ class TrackBatchActionsDelegate(
         val result = router.addTracksToPlaylist(targetPlaylistId, unifiedList).first()
         return result.fold(
             onSuccess = {
+                playlistContentStore?.markPlaylistDirty(targetPlaylistId)
                 onToast("已添加 ${tracks.size} 首歌曲到歌单")
                 true
             },
@@ -267,7 +281,14 @@ class TrackBatchActionsDelegate(
         if (tracks.isEmpty()) return false
         val (externalTracks, neteaseTracks) = tracks.partition { it.id < 0L }
         if (neteaseTracks.isNotEmpty()) {
-            val result = playlistRepository.manipulatePlaylistTracks("del", playlistId, neteaseTracks.map { it.id }).first()
+            val neteaseIds = neteaseTracks.map { it.id }
+            val result = if (playlistContentStore != null) {
+                playlistContentStore.removeNeteaseTracks(playlistId, neteaseIds.toSet()) {
+                    playlistRepository.manipulatePlaylistTracks("del", playlistId, neteaseIds).first()
+                }
+            } else {
+                playlistRepository.manipulatePlaylistTracks("del", playlistId, neteaseIds).first()
+            }
             result.exceptionOrNull()?.let {
                 onToast(it.toUserMessage(resourceProvider))
                 return false
@@ -307,6 +328,7 @@ class TrackBatchActionsDelegate(
         val result = router.removeTracksFromPlaylist(playlistId, unifiedList).first()
         return result.fold(
             onSuccess = {
+                playlistContentStore?.markPlaylistDirty(playlistId)
                 onToast("已从歌单中删除 ${tracks.size} 首歌曲")
                 true
             },

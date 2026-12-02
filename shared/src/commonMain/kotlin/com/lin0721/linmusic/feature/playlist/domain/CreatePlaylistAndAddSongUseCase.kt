@@ -1,5 +1,6 @@
 package com.lin0721.linmusic.feature.playlist.domain
 
+import com.lin0721.linmusic.core.librarystore.PlaylistContentStore
 import com.lin0721.linmusic.core.model.PlaylistDetail
 import com.lin0721.linmusic.core.playlistmutation.PlaylistMutationBus
 import com.lin0721.linmusic.core.playlistmutation.PlaylistMutationEvent
@@ -12,7 +13,8 @@ import kotlinx.coroutines.flow.flow
 class CreatePlaylistAndAddSongUseCase(
     private val createRepository: CreateRepository,
     private val playlistRepository: PlaylistRepository,
-    private val playlistMutationBus: PlaylistMutationBus
+    private val playlistMutationBus: PlaylistMutationBus,
+    private val playlistContentStore: PlaylistContentStore? = null
 ) {
     operator fun invoke(name: String, songIds: List<Long>, privacy: Int = 0): Flow<Result<PlaylistDetail>> = flow {
         createRepository.createPlaylist(name, privacy).collect { createResult ->
@@ -25,6 +27,7 @@ class CreatePlaylistAndAddSongUseCase(
                         playlistRepository.manipulatePlaylistTracks("add", playlist.id, songIds).collect { addResult ->
                             addResult.fold(
                                 onSuccess = {
+                                    playlistContentStore?.markNeteasePlaylistDirty(playlist.id)
                                     playlistMutationBus.emit(PlaylistMutationEvent.Created(playlist.id))
                                     emit(Result.success(playlist))
                                 },

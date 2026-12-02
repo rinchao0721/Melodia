@@ -3,12 +3,14 @@ package com.lin0721.linmusic.core.songlike
 import com.lin0721.linmusic.core.auth.AccountEvents
 import com.lin0721.linmusic.core.auth.UserPreferences
 import com.lin0721.linmusic.core.kugou.KugouLikeService
+import com.lin0721.linmusic.core.librarystore.PlaylistContentStore
 import com.lin0721.linmusic.core.network.apiFlow
 import com.lin0721.linmusic.core.platform.KugouTrackMeta
 import com.lin0721.linmusic.core.platform.PlaylistId
 import com.lin0721.linmusic.core.platform.TrackId
 import com.lin0721.linmusic.core.platform.UnifiedTrack
 import com.lin0721.linmusic.core.platform.toDeterministicLegacyId
+import com.lin0721.linmusic.core.platform.toDisplayTrack
 import com.lin0721.linmusic.core.platform.toLegacyExternalTrackOrNull
 import com.lin0721.linmusic.core.platform.toUnified
 import com.lin0721.linmusic.core.playlistexternal.ExternalSongLikes
@@ -39,7 +41,8 @@ class SongLikeRepositoryImpl(
     private val kugouLikeService: KugouLikeService? = null,
     private val userPreferences: UserPreferences? = null,
     private val resolveUnifiedTrack: (suspend (TrackId?, Long?) -> UnifiedTrack?)? = null,
-    private val isKugouEnabled: suspend () -> Boolean = { true }
+    private val isKugouEnabled: suspend () -> Boolean = { true },
+    private val playlistContentStoreProvider: (() -> PlaylistContentStore?)? = null
 ) : SongLikeRepository {
 
     private val stateLock = Any()
@@ -302,7 +305,7 @@ class SongLikeRepositoryImpl(
                         emit(Result.failure(IllegalArgumentException("无效网易云曲目 ID: ${trackId.canonical}")))
                         return@flow
                     }
-                    emit(performNeteaseLike(neteaseId, like))
+                    emit(performNeteaseLike(neteaseId, like, track))
                 } else {
                     emit(performNeteaseExternalLike(trackId, like, title, kugouMeta, legacyExternalId, track))
                 }
@@ -358,7 +361,11 @@ class SongLikeRepositoryImpl(
         return resolveUnifiedTrack?.invoke(null, songId)
     }
 
-    private suspend fun performNeteaseLike(songId: Long, like: Boolean): Result<Unit> {
+    private suspend fun performNeteaseLike(
+        songId: Long,
+        like: Boolean,
+        track: UnifiedTrack? = null
+    ): Result<Unit> {
         val wasLikedBefore = synchronized(stateLock) {
             val prev = songId in neteaseLikedIds
             neteaseLikedIds = if (like) neteaseLikedIds + songId else neteaseLikedIds - songId
@@ -371,7 +378,13 @@ class SongLikeRepositoryImpl(
             code = { it.code },
             transform = { Unit }
         ).first()
-        result.onFailure {
+        if (result.isSuccess) {
+            playlistContentStoreProvider?.invoke()?.onNeteaseSongLikeChanged(
+                songId = songId,
+                like = like,
+                track = track?.toDisplayTrack()
+            )
+        } else {
             synchronized(stateLock) {
                 neteaseLikedIds = when {
                     like && !wasLikedBefore -> neteaseLikedIds - songId
@@ -600,7 +613,9 @@ class SongLikeRepositoryImpl(
             service.unlikeTrack(normalizedTrackId.rawId)
         }
 
-        result.onFailure {
+        if (result.isSuccess) {
+            playlistContentStoreProvider?.invoke()?.onKugouSongLikeChanged(kugouLikedPlaylistId.value)
+        } else {
             synchronized(stateLock) {
                 if (like && !wasLikedBefore) {
                     kugouLikedTracks = kugouLikedTracks - normalizedTrackId

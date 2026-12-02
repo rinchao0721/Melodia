@@ -119,7 +119,8 @@ val viewModelModule = module {
             platformLibraryRouter = getOrNull(),
             platformSearchRouter = getOrNull(),
             settingsPreferences = getOrNull(),
-            platformDiscoverRouter = getOrNull()
+            platformDiscoverRouter = getOrNull(),
+            playlistContentStore = getOrNull()
         )
     }
     viewModelOf(::ArtistViewModel)
