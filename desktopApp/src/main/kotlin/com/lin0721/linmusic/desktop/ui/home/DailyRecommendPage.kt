@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -83,14 +84,11 @@ import com.lin0721.linmusic.core.player.QueueItem
 import com.lin0721.linmusic.core.ui.icons.Checklist
 import com.lin0721.linmusic.core.ui.icons.ChevronLeft
 import com.lin0721.linmusic.core.ui.icons.ChevronRight
-import com.lin0721.linmusic.core.ui.icons.Favorite
 import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
 import com.lin0721.linmusic.core.ui.icons.MoreHoriz
 import com.lin0721.linmusic.core.ui.icons.PlaylistAdd
 import com.lin0721.linmusic.core.ui.icons.Queue
-import com.lin0721.linmusic.core.ui.icons.Repeat
 import com.lin0721.linmusic.core.ui.icons.Shuffle
-import com.lin0721.linmusic.core.ui.icons.Sparkle
 import com.lin0721.linmusic.core.ui.icons.Tune
 import com.lin0721.linmusic.desktop.ui.components.Cover
 import com.lin0721.linmusic.desktop.ui.components.DesktopDialog
@@ -116,10 +114,12 @@ import com.lin0721.linmusic.desktop.ui.track.rememberTrackActions
 import com.lin0721.linmusic.feature.home.data.DailySong
 import com.lin0721.linmusic.feature.home.domain.DailySongCategory
 import com.lin0721.linmusic.feature.home.ui.DailyRecommendHistoryState
+import com.lin0721.linmusic.feature.home.ui.DailyRecommendReasonTone
 import com.lin0721.linmusic.feature.home.ui.DailyRecommendSource
 import com.lin0721.linmusic.feature.home.ui.DailyRecommendSourceState
 import com.lin0721.linmusic.feature.home.ui.DailyRecommendUiState
 import com.lin0721.linmusic.feature.home.ui.DailyRecommendViewModel
+import com.lin0721.linmusic.feature.home.ui.resolveDailyRecommendReasonTone
 import com.lin0721.linmusic.feature.playlist.presentation.PlaylistSortOrder
 import com.lin0721.linmusic.feature.playlist.presentation.filterTracks
 import com.lin0721.linmusic.feature.playlist.presentation.sortTracks
@@ -168,12 +168,6 @@ internal fun resolveWheelPageStep(
     if (abs(dominant) <= WHEEL_DELTA_THRESHOLD) return 0
     if (nowMs - lastSwitchMs < throttleMs) return 0
     return if (dominant > 0f) 1 else -1
-}
-
-internal fun resolveReasonIcon(reason: String): ImageVector = when {
-    reason.contains("喜欢") -> MelodiaIcons.Favorite
-    reason.contains("常听") || reason.contains("最近") -> MelodiaIcons.Repeat
-    else -> MelodiaIcons.Sparkle
 }
 
 internal fun formatTodayBadge(date: LocalDate = LocalDate.now()): String {
@@ -454,9 +448,9 @@ private fun DailyRecommendReadyContent(
                                         null
                                     },
                                     modifier = Modifier.padding(horizontal = 16.dp),
-                                    extraSubtitle = item?.reasonLabel?.takeIf { it.isNotBlank() }?.let { reason ->
+                                    titleTrailingSlot = item?.reasonLabel?.takeIf { it.isNotBlank() }?.let { reason ->
                                         {
-                                            ReasonBadge(reason = reason, isStyleFallback = item.isStyleFallback)
+                                            DailyRecommendReasonInline(reason = reason, isStyleFallback = item.isStyleFallback)
                                         }
                                     }
                                 )
@@ -979,28 +973,30 @@ private fun ActionPillButton(
 }
 
 @Composable
-private fun ReasonBadge(reason: String, isStyleFallback: Boolean) {
-    val bgColor = if (isStyleFallback) DesktopColors.Accent.copy(alpha = 0.12f) else DesktopColors.SurfaceLight
-    val fgColor = if (isStyleFallback) DesktopColors.AccentText else DesktopColors.TextGray
-    val icon = remember(reason) { resolveReasonIcon(reason) }
-    Row(
-        modifier = Modifier
-            .padding(top = 3.dp)
-            .clip(RoundedCornerShape(4.dp))
-            .background(bgColor)
-            .padding(horizontal = 6.dp, vertical = 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
-        Icon(icon, null, tint = fgColor, modifier = Modifier.size(11.dp))
-        Text(
-            text = reason,
-            color = fgColor,
-            fontSize = 11.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
+private fun DailyRecommendReasonInline(reason: String, isStyleFallback: Boolean) {
+    val tone = remember(reason, isStyleFallback) {
+        resolveDailyRecommendReasonTone(reason, isStyleFallback)
     }
+    val textColor = when (tone) {
+        DailyRecommendReasonTone.ACCENT -> DesktopColors.AccentText.copy(alpha = 0.85f)
+        DailyRecommendReasonTone.MUTED -> DesktopColors.TextGray.copy(alpha = 0.78f)
+    }
+    Text(
+        text = " · ",
+        color = DesktopColors.TextGray.copy(alpha = 0.5f),
+        fontSize = 12.sp,
+        maxLines = 1,
+        softWrap = false
+    )
+    Text(
+        text = reason,
+        color = textColor,
+        fontSize = 12.sp,
+        maxLines = 1,
+        softWrap = false,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.widthIn(max = 160.dp)
+    )
 }
 
 @OptIn(ExperimentalLayoutApi::class)

@@ -381,6 +381,22 @@ class DailyRecommendViewModelTest {
         assertTrue(retryVm.uiState.value is DailyRecommendUiState.Ready)
     }
 
+    @Test
+    fun `推荐理由轻文字按泛统计与个人品味区分色阶`() {
+        assertEquals(DailyRecommendReasonTone.MUTED, resolveDailyRecommendReasonTone("超71%人播放"))
+        assertEquals(DailyRecommendReasonTone.MUTED, resolveDailyRecommendReasonTone("超45%人收藏"))
+        assertEquals(DailyRecommendReasonTone.MUTED, resolveDailyRecommendReasonTone("昨日上万播放"))
+        assertEquals(DailyRecommendReasonTone.MUTED, resolveDailyRecommendReasonTone("万人喜欢"))
+
+        assertEquals(DailyRecommendReasonTone.ACCENT, resolveDailyRecommendReasonTone("关注的人新歌"))
+        assertEquals(DailyRecommendReasonTone.ACCENT, resolveDailyRecommendReasonTone("常听的二次元曲风"))
+        assertEquals(DailyRecommendReasonTone.ACCENT, resolveDailyRecommendReasonTone("根据你喜欢的歌曲推荐"))
+        assertEquals(
+            DailyRecommendReasonTone.ACCENT,
+            resolveDailyRecommendReasonTone("流行", isStyleFallback = true)
+        )
+    }
+
     companion object {
         private fun defaultTodaySongs() = listOf(
             DailySong(id = 1L, name = "今日A", al = Album(picUrl = "https://p/1.jpg"), reason = "今日理由"),

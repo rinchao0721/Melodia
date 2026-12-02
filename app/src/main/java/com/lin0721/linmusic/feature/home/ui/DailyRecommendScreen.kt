@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -63,7 +64,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
@@ -90,6 +90,7 @@ import com.lin0721.linmusic.LocalGlobalOverlayOpen
 import com.lin0721.linmusic.core.model.Track
 import com.lin0721.linmusic.core.player.PlaybackController
 import com.lin0721.linmusic.core.player.QueueItem
+import com.lin0721.linmusic.core.preferences.SettingsPreferences
 import com.lin0721.linmusic.core.songlike.SongLikeRepository
 import com.lin0721.linmusic.core.ui.components.ArtistPickerEntry
 import com.lin0721.linmusic.core.ui.components.ArtistPickerSheet
@@ -116,7 +117,6 @@ import com.lin0721.linmusic.core.ui.icons.Checklist
 import com.lin0721.linmusic.core.ui.icons.ChevronLeft
 import com.lin0721.linmusic.core.ui.icons.ChevronRight
 import com.lin0721.linmusic.core.ui.icons.Close
-import com.lin0721.linmusic.core.ui.icons.Favorite
 import com.lin0721.linmusic.core.ui.icons.Locate
 import com.lin0721.linmusic.core.ui.icons.Lock
 import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
@@ -125,14 +125,14 @@ import com.lin0721.linmusic.core.ui.icons.MusicNote
 import com.lin0721.linmusic.core.ui.icons.Play
 import com.lin0721.linmusic.core.ui.icons.PlaylistAdd
 import com.lin0721.linmusic.core.ui.icons.Queue
-import com.lin0721.linmusic.core.ui.icons.Repeat
 import com.lin0721.linmusic.core.ui.icons.Shuffle
-import com.lin0721.linmusic.core.ui.icons.Sparkle
 import com.lin0721.linmusic.core.ui.interaction.pressable
 import com.lin0721.linmusic.core.ui.theme.BottomSheetShape
+import com.lin0721.linmusic.core.ui.theme.LocalMelodiaWindowSizeClass
 import com.lin0721.linmusic.core.ui.theme.MelodiaColors
 import com.lin0721.linmusic.core.ui.theme.MelodiaPress
 import com.lin0721.linmusic.core.ui.theme.MelodiaSpacing
+import com.lin0721.linmusic.core.ui.theme.MelodiaWindowSizeClass
 import com.lin0721.linmusic.core.ui.theme.PillRadius
 import com.lin0721.linmusic.core.ui.theme.RadiusCompact
 import com.lin0721.linmusic.core.ui.theme.headerCoverBase
@@ -264,11 +264,13 @@ private fun DailyRecommendReadyContent(
     val playerManager: PlaybackController = koinInject()
     val songLikeRepository: SongLikeRepository = koinInject()
     val songCollectDelegate: SongCollectDelegate = koinInject()
+    val settingsPreferences: SettingsPreferences = koinInject()
 
     val currentTrack by playerManager.nowPlaying.collectAsStateWithLifecycle()
     val isPlaying by playerManager.playWhenReady.collectAsStateWithLifecycle()
     val likedSongIds by songLikeRepository.likedSongIds.collectAsStateWithLifecycle()
     val collectState by songCollectDelegate.state.collectAsStateWithLifecycle()
+    val showTrackIndex by settingsPreferences.playlistTrackIndexEnabled.collectAsStateWithLifecycle(false)
     val showLikedBadge = rememberShowLikedBadge()
     val scope = rememberCoroutineScope()
 
@@ -456,10 +458,11 @@ private fun DailyRecommendReadyContent(
                             }
                         }
                     } else {
+                        val indexDigits = filteredItems.size.toString().length
                         itemsIndexed(
                             items = filteredItems,
                             key = { idx, item -> "${item.song.id}_$idx" }
-                        ) { _, item ->
+                        ) { idx, item ->
                             val song = item.song
                             val track = remember(song) { song.toTrack() }
                             val originalIndex = remember(allItems, song.id) {
@@ -480,6 +483,8 @@ private fun DailyRecommendReadyContent(
                                 ),
                                 isActive = isActive,
                                 isPlaying = isPlaying,
+                                index = if (showTrackIndex) idx + 1 else null,
+                                indexDigits = indexDigits,
                                 copyable = true,
                                 selectionChecked = if (selectionUi.active) song.id in selectionUi.selectedIds else null,
                                 onClick = {
@@ -500,11 +505,10 @@ private fun DailyRecommendReadyContent(
                                         )
                                     }
                                 },
-                                bottomSlot = if (item.reasonLabel.isNullOrBlank()) null else {
+                                subtitleTrailingSlot = item.reasonLabel?.takeIf { it.isNotBlank() }?.let { reason ->
                                     {
-                                        Spacer(Modifier.height(4.dp))
-                                        RecommendReasonTag(
-                                            label = item.reasonLabel!!,
+                                        DailyRecommendReasonInline(
+                                            label = reason,
                                             isStyleFallback = item.isStyleFallback
                                         )
                                     }
@@ -1316,48 +1320,37 @@ private fun ActionPillChip(
 }
 
 @Composable
-private fun RecommendReasonTag(
+private fun DailyRecommendReasonInline(
     label: String,
     isStyleFallback: Boolean
 ) {
-    val bgColor = if (isStyleFallback) {
-        MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
-    } else {
-        MaterialTheme.colorScheme.surfaceVariant
+    val isExpanded = LocalMelodiaWindowSizeClass.current == MelodiaWindowSizeClass.Expanded
+    val fontSize = if (isExpanded) 13.sp else 12.sp
+    val maxWidth = if (isExpanded) 160.dp else 96.dp
+    val tone = remember(label, isStyleFallback) {
+        resolveDailyRecommendReasonTone(label, isStyleFallback)
     }
-    val textColor = if (isStyleFallback) {
-        MaterialTheme.colorScheme.primary
-    } else {
-        MaterialTheme.colorScheme.onSurfaceVariant
-    }
-    val icon: ImageVector = when {
-        "喜欢" in label -> MelodiaIcons.Favorite
-        "常听" in label || "最近" in label -> MelodiaIcons.Repeat
-        else -> MelodiaIcons.Sparkle
+    val textColor = when (tone) {
+        DailyRecommendReasonTone.ACCENT -> MaterialTheme.colorScheme.primary.copy(alpha = 0.85f)
+        DailyRecommendReasonTone.MUTED -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f)
     }
 
-    Row(
-        modifier = Modifier
-            .clip(RoundedCornerShape(6.dp))
-            .background(bgColor)
-            .padding(horizontal = 6.dp, vertical = 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = textColor,
-            modifier = Modifier.size(11.dp)
-        )
-        Text(
-            text = label,
-            color = textColor,
-            fontSize = 11.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-    }
+    Text(
+        text = " · ",
+        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+        fontSize = fontSize,
+        maxLines = 1,
+        softWrap = false
+    )
+    Text(
+        text = label,
+        color = textColor,
+        fontSize = fontSize,
+        maxLines = 1,
+        softWrap = false,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.widthIn(max = maxWidth)
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

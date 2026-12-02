@@ -144,6 +144,8 @@ fun SongRow(
     // 列表最大序号的位数，序号列按它留宽，整列才对齐
     indexDigits: Int = 2,
     bottomSlot: (@Composable ColumnScope.() -> Unit)? = null,
+    // 歌手行尾部内联附加内容，保持歌曲行严格两行高度
+    subtitleTrailingSlot: (@Composable RowScope.() -> Unit)? = null,
     trailingSlot: @Composable RowScope.() -> Unit = {}
 ) {
     // 平板 Expanded 断点下行高/封面/字号统一加码，结构不变
@@ -294,12 +296,17 @@ fun SongRow(
                     fontSize = artistFontSize,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = when {
-                        copyable && enabled -> Modifier.copyOnLongClick(data.copyArtist ?: data.artist, "歌手", onArtistClick ?: onClick)
-                        onArtistClick != null && enabled -> Modifier.clickable { onArtistClick() }
-                        else -> Modifier
-                    }
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .then(
+                            when {
+                                copyable && enabled -> Modifier.copyOnLongClick(data.copyArtist ?: data.artist, "歌手", onArtistClick ?: onClick)
+                                onArtistClick != null && enabled -> Modifier.clickable { onArtistClick() }
+                                else -> Modifier
+                            }
+                        )
                 )
+                subtitleTrailingSlot?.invoke(this)
             }
             bottomSlot?.invoke(this)
         }

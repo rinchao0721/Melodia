@@ -29,7 +29,6 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -48,7 +47,6 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.isSecondaryPressed
@@ -180,7 +178,9 @@ fun TrackRow(
     artistEntityIds: Map<Long, String> = emptyMap(),
     albumEntityIds: Map<Long, String> = emptyMap(),
     // 歌手行下方附加内容（如歌词搜歌命中的歌词行）
-    extraSubtitle: (@Composable () -> Unit)? = null
+    extraSubtitle: (@Composable () -> Unit)? = null,
+    // 标题行尾部内联附加内容，保持歌曲行严格两行高度
+    titleTrailingSlot: (@Composable () -> Unit)? = null
 ) {
     val activeActions = actions.takeIf { selection == null }
     val activeMenu = menuContent.takeIf { selection == null }
@@ -300,6 +300,7 @@ fun TrackRow(
                         modifier = Modifier.weight(1f, fill = false)
                     )
                     if (sourcePlatform != null) PlatformBadge(sourcePlatform, Modifier.padding(start = 6.dp))
+                    titleTrailingSlot?.invoke()
                 }
                 val qualityBadge = rememberSongQualityBadge(
                     cache = LocalSongQualityCache.current,

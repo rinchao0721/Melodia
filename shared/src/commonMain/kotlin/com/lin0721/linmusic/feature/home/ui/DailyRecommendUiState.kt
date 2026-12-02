@@ -41,6 +41,35 @@ data class DailyRecommendTrackItem(
     val isStyleFallback: Boolean
 )
 
+// 推荐理由无框轻文字的视觉弱化分级：个人品味类用主色轻提亮，泛统计类用弱灰降噪
+enum class DailyRecommendReasonTone {
+    ACCENT,
+    MUTED
+}
+
+private val GenericStatReasonKeywords = listOf(
+    "人播放",
+    "人收藏",
+    "人喜欢",
+    "人点赞",
+    "万播放",
+    "万收藏",
+    "万评论",
+    "万红心",
+    "飙升",
+    "爆火"
+)
+
+fun resolveDailyRecommendReasonTone(
+    reason: String,
+    isStyleFallback: Boolean = false
+): DailyRecommendReasonTone {
+    if (isStyleFallback) return DailyRecommendReasonTone.ACCENT
+    val text = reason.trim()
+    val isGenericStat = '%' in text || GenericStatReasonKeywords.any { it in text }
+    return if (isGenericStat) DailyRecommendReasonTone.MUTED else DailyRecommendReasonTone.ACCENT
+}
+
 // 单组来源或历史日期的列表状态
 sealed interface DailyRecommendSourceState {
     data object Idle : DailyRecommendSourceState
