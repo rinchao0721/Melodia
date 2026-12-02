@@ -352,7 +352,7 @@ class PlaybackRepositoryImpl(
         AppLogger.i(TAG, "打卡上报 startplay 返回: songId=$songId container=$containerId code=${startRes.code} data=${startRes.data}")
 
         if (startRes.isSuccess) {
-            recentStoreProvider()?.markPlatformDirty(MusicPlatform.NETEASE)
+            recentStoreProvider()?.markPlatformStale(MusicPlatform.NETEASE)
             emit(Result.success(Unit))
         } else {
             emit(Result.failure(AppError.BizError(startRes.code, startRes.data)))

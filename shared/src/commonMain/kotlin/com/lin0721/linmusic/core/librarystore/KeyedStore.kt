@@ -262,6 +262,13 @@ class KeyedStore<K : Any, V : Any>(
         }
     }
 
+    // 只标记过期、不立即请求，下次 observe 或 refresh 时才拉取；用于高频触发的场景
+    fun markStale(key: K) {
+        synchronized(stateLock) {
+            dirtyKeys[key] = (dirtyKeys[key] ?: 0L) + 1L
+        }
+    }
+
     fun markDirty(key: K) {
         val shouldRefreshNow = synchronized(stateLock) {
             dirtyKeys[key] = (dirtyKeys[key] ?: 0L) + 1L

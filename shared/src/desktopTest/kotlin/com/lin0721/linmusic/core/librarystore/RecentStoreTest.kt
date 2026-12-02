@@ -221,8 +221,11 @@ class RecentStoreTest {
         )
         waitUntil { flow.value.data?.takeIf { it.playlists.map { p -> p.id } == listOf(20L, 10L) } }
 
-        // 歌曲播放上报成功标脏：触发后台刷新，服务端新歌曲 2 出现
-        store.markPlatformDirty(MusicPlatform.NETEASE, "netease:1")
+        // 歌曲播放上报只标过期：不立即请求，下次进入页面（observe）时才刷新出服务端新歌曲 2
+        store.markPlatformStale(MusicPlatform.NETEASE, "netease:1")
+        delay(100)
+        assertEquals(listOf(1L), flow.value.data?.songs?.map { s -> s.track.id })
+        store.observe(key)
         waitUntil { flow.value.data?.takeIf { it.songs.map { s -> s.track.id } == listOf(2L, 1L) } }
         job.cancel()
     }

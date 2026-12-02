@@ -318,7 +318,7 @@ class PlatformPlaybackRouter(
         if (result.isSuccess && trackId.platform == MusicPlatform.KUGOU) {
             val accountKey = userPreferences?.activeAccountOf(MusicPlatform.KUGOU)
                 ?.first()?.accountId?.canonical
-            recentStoreProvider()?.markPlatformDirty(MusicPlatform.KUGOU, accountKey)
+            recentStoreProvider()?.markPlatformStale(MusicPlatform.KUGOU, accountKey)
         }
         return result
     }

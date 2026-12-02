@@ -106,13 +106,14 @@ class RecentStore(
         store.markDirty(key)
     }
 
-    fun markPlatformDirty(platform: MusicPlatform, accountKey: String? = null) {
+    // 每首歌开播都会触发，只标过期不立即请求，避免常驻订阅的首页跟着每首歌重拉
+    fun markPlatformStale(platform: MusicPlatform, accountKey: String? = null) {
         if (!accountKey.isNullOrBlank()) {
-            store.markDirty(RecentStoreKey(platform, accountKey))
+            store.markStale(RecentStoreKey(platform, accountKey))
             return
         }
         store.findCachedKeys { key, _ -> key.platform == platform }
-            .forEach { store.markDirty(it) }
+            .forEach { store.markStale(it) }
     }
 
     // 播放歌单或专辑写入本地记录后，将最新项插到内存缓存最前并去重
