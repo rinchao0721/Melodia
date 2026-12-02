@@ -21,7 +21,8 @@ sealed interface RecentPlayUiState {
         val songs: List<RecentSong>,
         val playlists: List<RecentPlaylist>,
         val albums: List<RecentAlbum>,
-        val platform: MusicPlatform = MusicPlatform.NETEASE
+        val platform: MusicPlatform = MusicPlatform.NETEASE,
+        val isRefreshing: Boolean = false
     ) : RecentPlayUiState
 
     data class Error(val message: String) : RecentPlayUiState

@@ -9,8 +9,10 @@ import com.lin0721.linmusic.core.auth.AuthRepositoryImpl
 import com.lin0721.linmusic.core.auth.SessionMonitor
 import com.lin0721.linmusic.core.auth.SyncProfileAfterLoginUseCase
 import com.lin0721.linmusic.core.cache.OfflineFallback
+import com.lin0721.linmusic.core.librarystore.CloudStore
 import com.lin0721.linmusic.core.librarystore.LibraryStoreCoordinator
 import com.lin0721.linmusic.core.librarystore.PlaylistContentStore
+import com.lin0721.linmusic.core.librarystore.RecentStore
 import com.lin0721.linmusic.core.deeplink.LinkPreviewResolver
 import com.lin0721.linmusic.core.deeplink.SongLinkRequests
 import com.lin0721.linmusic.core.dislike.DislikeCache
@@ -278,8 +280,47 @@ val repositoryModule = module {
         )
     }
 
+    // 云盘单一数据源 Store（网易 + 酷狗）
+    single {
+        CloudStore(
+            cloudRepository = getOrNull(),
+            platformCloudRouter = getOrNull(),
+            metadataCache = getOrNull(),
+            onlineState = getOrNull(),
+            coordinator = get()
+        )
+    }
+
+    // 最近播放单一数据源 Store（网易 + 酷狗）
+    single {
+        RecentStore(
+            recentRepository = get(),
+            userPreferences = getOrNull(),
+            playbackPreferences = getOrNull(),
+            platformLibraryRepository = getOrNull(),
+            externalStore = getOrNull(),
+            userPlaylistRepository = getOrNull(),
+            metadataCache = getOrNull(),
+            onlineState = getOrNull(),
+            coordinator = get()
+        )
+    }
+
     // PlaybackRepositoryImpl 单例（供 SourceModule 中的 AudioSourceRouter 装饰器注入）
-    singleOf(::PlaybackRepositoryImpl)
+    single {
+        PlaybackRepositoryImpl(
+            apiService = get(),
+            settingsPreferences = get(),
+            userPreferences = get(),
+            userPlaylistRepository = get(),
+            playbackPreferences = get(),
+            contentFilter = get(),
+            networkStateProvider = get(),
+            json = get(),
+            dislikeCache = getOrNull(),
+            recentStoreProvider = { getOrNull<RecentStore>() }
+        )
+    }
 
     // 播放器详情页数据仓储（feature/player：歌曲详情/百科）
     singleOf(::PlayerRepositoryImpl) { bind<PlayerRepository>() }

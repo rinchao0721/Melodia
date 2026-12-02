@@ -215,7 +215,7 @@ private fun KugouCloudPage(
 
     LaunchedEffect(holder, navigator.isKugouLoggedIn) {
         holder.selectPlatform(MusicPlatform.KUGOU)
-        holder.load(refresh = true)
+        holder.load(refresh = false)
     }
     LaunchedEffect(holder) {
         holder.toastEvent.collect { navigator.showMessage(it) }

@@ -55,6 +55,7 @@ import com.lin0721.linmusic.core.platform.repository.PlatformPlaylistRouter
 import com.lin0721.linmusic.core.platform.repository.PlatformSearchRepository
 import com.lin0721.linmusic.core.platform.repository.PlatformSearchRouter
 import com.lin0721.linmusic.core.platform.repository.QQPlatformCommentRepository
+import com.lin0721.linmusic.core.librarystore.RecentStore
 import com.lin0721.linmusic.core.player.KugouPlaybackProvider
 import com.lin0721.linmusic.core.player.PlatformPlaybackRouter
 import com.lin0721.linmusic.core.player.data.PlaybackRepository
@@ -140,7 +141,8 @@ val kugouModule = module {
                 get<KugouPlaybackProvider>()
             ),
             playbackPreferences = getOrNull(),
-            userPreferences = getOrNull()
+            userPreferences = getOrNull(),
+            recentStoreProvider = { getOrNull<RecentStore>() }
         )
     }
     single { NeteaseAuthProvider(get(), get()) }

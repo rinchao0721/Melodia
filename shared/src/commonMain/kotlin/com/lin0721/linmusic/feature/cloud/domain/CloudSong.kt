@@ -1,5 +1,8 @@
 package com.lin0721.linmusic.feature.cloud.domain
 
+import kotlinx.serialization.Serializable
+
+@Serializable
 data class CloudSong(
     val songId: Long,
     val name: String,
@@ -18,6 +21,7 @@ data class CloudSong(
     val playSongId: Long = songId
 )
 
+@Serializable
 data class CloudQuota(
     val usedBytes: Long,
     val maxBytes: Long,

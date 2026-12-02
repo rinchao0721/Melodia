@@ -8,6 +8,7 @@ import com.lin0721.linmusic.core.log.AppLogger
 import com.lin0721.linmusic.core.network.NetworkStateProvider
 import com.lin0721.linmusic.core.model.Track
 import com.lin0721.linmusic.core.model.mergePrivilege
+import com.lin0721.linmusic.core.librarystore.RecentStore
 import com.lin0721.linmusic.core.network.AppError
 import com.lin0721.linmusic.core.network.apiFlow
 import com.lin0721.linmusic.core.network.mapToAppError
@@ -21,6 +22,8 @@ import com.lin0721.linmusic.core.player.domain.LyricLine
 import com.lin0721.linmusic.core.player.domain.LyricParser
 import com.lin0721.linmusic.core.preferences.SettingsPreferences
 import com.lin0721.linmusic.core.userplaylist.UserPlaylistRepository
+import com.lin0721.linmusic.feature.recent.domain.RecentPlaylist
+import com.lin0721.linmusic.feature.recent.domain.formatClockTime
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.Flow
@@ -46,7 +49,8 @@ class PlaybackRepositoryImpl(
     private val contentFilter: ContentFilter,
     private val networkStateProvider: NetworkStateProvider,
     private val json: Json,
-    private val dislikeCache: DislikeCache? = null
+    private val dislikeCache: DislikeCache? = null,
+    private val recentStoreProvider: () -> RecentStore? = { null }
 ) : PlaybackRepository {
 
     override fun getSongPlaybackInfo(songId: Long): Flow<Result<SongPlaybackInfo>> =
@@ -303,6 +307,7 @@ class PlaybackRepositoryImpl(
     private suspend fun recordPlaylistPlay(source: PlaySource) {
         if (source.platform != MusicPlatform.NETEASE) return
         runCatching {
+            val now = System.currentTimeMillis()
             val accountKey = userPreferences.activeAccountOf(MusicPlatform.NETEASE)
                 .first()?.accountId?.canonical
             playbackPreferences.recordRecentPlaylist(
@@ -310,11 +315,23 @@ class PlaybackRepositoryImpl(
                     id = source.id,
                     name = source.name,
                     coverUrl = source.coverUrl,
-                    playTime = System.currentTimeMillis(),
+                    playTime = now,
                     platform = MusicPlatform.NETEASE,
                     rawId = source.effectiveRawId,
                     accountKey = accountKey,
                     kind = source.kind
+                )
+            )
+            recentStoreProvider()?.prependLocalPlaylist(
+                platform = MusicPlatform.NETEASE,
+                accountKey = accountKey,
+                playlist = RecentPlaylist(
+                    id = source.id,
+                    name = source.name,
+                    coverUrl = source.coverUrl,
+                    creatorName = "",
+                    playTime = now,
+                    playedAtText = formatClockTime(now)
                 )
             )
         }.onSuccess { _playlistRecorded.tryEmit(source.id) }
@@ -335,6 +352,7 @@ class PlaybackRepositoryImpl(
         AppLogger.i(TAG, "打卡上报 startplay 返回: songId=$songId container=$containerId code=${startRes.code} data=${startRes.data}")
 
         if (startRes.isSuccess) {
+            recentStoreProvider()?.markPlatformDirty(MusicPlatform.NETEASE)
             emit(Result.success(Unit))
         } else {
             emit(Result.failure(AppError.BizError(startRes.code, startRes.data)))

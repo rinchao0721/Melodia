@@ -1,8 +1,10 @@
 package com.lin0721.linmusic.desktop.ui.cloud
 
+import com.lin0721.linmusic.core.auth.UserPreferences
 import com.lin0721.linmusic.core.download.SongDownloader
 import com.lin0721.linmusic.core.download.toDownloadTrackInfo
 import com.lin0721.linmusic.core.download.toToastMessage
+import com.lin0721.linmusic.core.librarystore.CloudStore
 import com.lin0721.linmusic.core.model.Track
 import com.lin0721.linmusic.core.network.ResourceProvider
 import com.lin0721.linmusic.core.platform.UnifiedTrack
@@ -36,7 +38,9 @@ class CloudMusicActions(
     private val resourceProvider: ResourceProvider? = null,
     private val scope: CoroutineScope? = null,
     private val trackBatchActions: TrackBatchActionsDelegate? = null,
-    private val songDownloader: SongDownloader? = null
+    private val songDownloader: SongDownloader? = null,
+    private val cloudStore: CloudStore? = null,
+    private val userPreferences: UserPreferences? = null
 ) {
 
     val kugouCloudHolder: PlatformCloudStateHolder? by lazy {
@@ -49,7 +53,9 @@ class CloudMusicActions(
                 cloudRouter = router,
                 settingsPreferences = prefs,
                 resourceProvider = res,
-                scope = s
+                scope = s,
+                cloudStore = cloudStore,
+                userPreferences = userPreferences
             ).also { it.selectPlatform(MusicPlatform.KUGOU) }
         } else {
             null

@@ -379,7 +379,7 @@ val desktopPlatformModule = module {
     single { LocalMusicActions(get(), get<PlaybackController>(), CoroutineScope(SupervisorJob() + Dispatchers.Main)) }
     single { LocalLibraryDesktopViewModel(get(), get<PlaybackController>()) }
     // 启动即监听账号变化，退出登录时清空云盘数据与上传队列
-    single(createdAtStart = true) { CloudLibrary(get(), get(), get(), get(), CoroutineScope(SupervisorJob() + Dispatchers.Main)) }
+    single(createdAtStart = true) { CloudLibrary(get(), get(), get(), get(), CoroutineScope(SupervisorJob() + Dispatchers.Main), cloudStore = getOrNull()) }
     single {
         CloudMusicActions(
             library = get(),
@@ -392,7 +392,9 @@ val desktopPlatformModule = module {
             resourceProvider = getOrNull(),
             scope = CoroutineScope(SupervisorJob() + Dispatchers.Main),
             trackBatchActions = getOrNull(),
-            songDownloader = getOrNull()
+            songDownloader = getOrNull(),
+            cloudStore = getOrNull(),
+            userPreferences = getOrNull()
         )
     }
     single { RecognitionHistoryPreferences(store(PreferencesStores.RECOGNITION_HISTORY), userPreferences = get()) }
@@ -479,7 +481,8 @@ val desktopViewModelModule = module {
             platformPlaylistRouter = getOrNull(),
             platformAlbumRouter = getOrNull(),
             platformLibraryRepository = getOrNull(),
-            externalStore = getOrNull()
+            externalStore = getOrNull(),
+            recentStore = getOrNull()
         )
     }
     singleOf(::MusicViewModel)
@@ -502,7 +505,8 @@ val desktopViewModelModule = module {
             playbackPreferences = get(),
             platformLibraryRepository = getOrNull(),
             externalStore = getOrNull(),
-            userPlaylistRepository = getOrNull()
+            userPlaylistRepository = getOrNull(),
+            recentStore = getOrNull()
         )
     }
     factoryOf(::ProfileViewModel)

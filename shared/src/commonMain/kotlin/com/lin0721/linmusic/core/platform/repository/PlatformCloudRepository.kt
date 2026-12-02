@@ -13,7 +13,9 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.serialization.Serializable
 
+@Serializable
 data class UnifiedCloudQuota(
     val usedBytes: Long = 0L,
     val maxBytes: Long = 0L,
@@ -23,6 +25,7 @@ data class UnifiedCloudQuota(
         get() = if (maxBytes <= 0L) 0f else (usedBytes.toFloat() / maxBytes).coerceIn(0f, 1f)
 }
 
+@Serializable
 data class UnifiedCloudTrack(
     val track: UnifiedTrack,
     val fileSizeBytes: Long = 0L,
@@ -33,6 +36,7 @@ data class UnifiedCloudTrack(
     val deleteKey: String = track.id.canonical
 )
 
+@Serializable
 data class UnifiedCloudPage(
     val platform: MusicPlatform,
     val tracks: List<UnifiedCloudTrack> = emptyList(),

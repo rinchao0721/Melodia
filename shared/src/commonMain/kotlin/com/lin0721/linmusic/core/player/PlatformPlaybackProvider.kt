@@ -1,6 +1,10 @@
 package com.lin0721.linmusic.core.player
 
 import com.lin0721.linmusic.core.auth.UserPreferences
+import com.lin0721.linmusic.core.librarystore.RecentStore
+import com.lin0721.linmusic.core.platform.AlbumId
+import com.lin0721.linmusic.core.platform.PlaylistId
+import com.lin0721.linmusic.core.platform.toDeterministicLegacyId
 import com.lin0721.linmusic.core.kugou.KugouCloudService
 import com.lin0721.linmusic.core.kugou.KugouPlaybackService
 import com.lin0721.linmusic.core.kugou.KugouSongUrlResult
@@ -15,6 +19,9 @@ import com.lin0721.linmusic.core.player.data.SongPlaybackInfo
 import com.lin0721.linmusic.core.player.domain.KrcLyricParser
 import com.lin0721.linmusic.core.player.domain.LyricLine
 import com.lin0721.linmusic.core.source.MusicPlatform
+import com.lin0721.linmusic.feature.recent.domain.RecentAlbum
+import com.lin0721.linmusic.feature.recent.domain.RecentPlaylist
+import com.lin0721.linmusic.feature.recent.domain.formatClockTime
 import kotlinx.coroutines.flow.first
 
 // 跨平台播放/歌词/打卡所需的曲目补充元数据
@@ -258,7 +265,8 @@ class KugouPlaybackProvider(
 class PlatformPlaybackRouter(
     providers: List<PlatformPlaybackProvider>,
     private val playbackPreferences: PlaybackPreferences? = null,
-    private val userPreferences: UserPreferences? = null
+    private val userPreferences: UserPreferences? = null,
+    private val recentStoreProvider: () -> RecentStore? = { null }
 ) {
     private val providerMap: Map<MusicPlatform, PlatformPlaybackProvider> =
         providers.associateBy { it.platform }
@@ -306,7 +314,13 @@ class PlatformPlaybackRouter(
         if (trackId.platform == MusicPlatform.KUGOU) {
             recordKugouRecentSource(meta?.playSource)
         }
-        return providerFor(trackId.platform)?.reportPlayStart(trackId, meta) ?: Result.success(Unit)
+        val result = providerFor(trackId.platform)?.reportPlayStart(trackId, meta) ?: Result.success(Unit)
+        if (result.isSuccess && trackId.platform == MusicPlatform.KUGOU) {
+            val accountKey = userPreferences?.activeAccountOf(MusicPlatform.KUGOU)
+                ?.first()?.accountId?.canonical
+            recentStoreProvider()?.markPlatformDirty(MusicPlatform.KUGOU, accountKey)
+        }
+        return result
     }
 
     // 酷狗歌单/专辑/榜单起播时写入本机最近播放，同一来源连续切歌不重复记录
@@ -321,18 +335,53 @@ class PlatformPlaybackRouter(
         if (sourceKey == lastRecordedKugouSourceKey) return
         lastRecordedKugouSourceKey = sourceKey
         runCatchingCancellable {
+            val now = System.currentTimeMillis()
             prefs.recordRecentPlaylist(
                 LocalRecentPlaylist(
                     id = source.id,
                     name = source.name,
                     coverUrl = source.coverUrl,
-                    playTime = System.currentTimeMillis(),
+                    playTime = now,
                     platform = MusicPlatform.KUGOU,
                     rawId = rawId,
                     accountKey = accountKey,
                     kind = source.kind
                 )
             )
+            val store = recentStoreProvider()
+            if (store != null) {
+                if (source.kind == PlaySource.Kind.ALBUM) {
+                    val albumId = AlbumId.of(MusicPlatform.KUGOU, rawId)
+                    store.prependLocalPlaylist(
+                        platform = MusicPlatform.KUGOU,
+                        accountKey = accountKey,
+                        album = RecentAlbum(
+                            id = albumId.toDeterministicLegacyId(),
+                            name = source.name,
+                            coverUrl = source.coverUrl,
+                            artistName = "",
+                            playTime = now,
+                            playedAtText = formatClockTime(now),
+                            entityId = albumId.canonical
+                        )
+                    )
+                } else {
+                    val playlistId = PlaylistId.of(MusicPlatform.KUGOU, rawId)
+                    store.prependLocalPlaylist(
+                        platform = MusicPlatform.KUGOU,
+                        accountKey = accountKey,
+                        playlist = RecentPlaylist(
+                            id = playlistId.toDeterministicLegacyId(),
+                            name = source.name,
+                            coverUrl = source.coverUrl,
+                            creatorName = "",
+                            playTime = now,
+                            playedAtText = formatClockTime(now),
+                            entityId = if (source.kind == PlaySource.Kind.RANK) rawId else playlistId.canonical
+                        )
+                    )
+                }
+            }
         }.onFailure { AppLogger.w("PlatformPlaybackRouter", "记录酷狗最近播放来源失败 rawId=$rawId", it) }
     }
 

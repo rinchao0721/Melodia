@@ -24,6 +24,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.mapNotNull
 import com.lin0721.linmusic.core.network.AppString
@@ -69,6 +70,9 @@ import com.lin0721.linmusic.core.player.PlaybackController
 import com.lin0721.linmusic.core.player.PlaybackPreferences
 import com.lin0721.linmusic.core.player.QueueItem
 import com.lin0721.linmusic.core.player.RecentFmTrack
+import com.lin0721.linmusic.core.librarystore.RecentStore
+import com.lin0721.linmusic.core.librarystore.RecentStoreKey
+import com.lin0721.linmusic.core.librarystore.mergeOrderedByKey
 import com.lin0721.linmusic.core.platform.PlaylistId
 import com.lin0721.linmusic.core.platform.UnifiedAlbum
 import com.lin0721.linmusic.core.platform.UnifiedTrack
@@ -121,7 +125,8 @@ class HomeViewModel(
     private val platformPlaylistRouter: PlatformPlaylistRouter? = null,
     private val platformAlbumRouter: PlatformAlbumRouter? = null,
     private val platformLibraryRepository: PlatformLibraryRepository? = null,
-    private val externalStore: PlaylistExternalTrackStore? = null
+    private val externalStore: PlaylistExternalTrackStore? = null,
+    private val recentStore: RecentStore? = null
 ) : ViewModel() {
 
     private var loadHomeJob: Job? = null
@@ -252,7 +257,30 @@ class HomeViewModel(
             playerManager.autoPlayOnStartupIfNeeded()
         }
         viewModelScope.launch {
-            playbackRepository.playlistRecorded.collect { refreshRecentPlaylists() }
+            playbackRepository.playlistRecorded.collect {
+                if (recentStore == null) {
+                    refreshRecentPlaylists()
+                }
+            }
+        }
+        // 网易首页最近播放订阅 RecentStore，播放后无需手动全量重拉
+        if (recentStore != null) {
+            viewModelScope.launch {
+                userPreferences.activeAccountOf(MusicPlatform.NETEASE)
+                    .map { it?.accountId?.canonical.orEmpty() }
+                    .distinctUntilChanged()
+                    .collectLatest { accountKey ->
+                        recentStore.observe(RecentStoreKey(MusicPlatform.NETEASE, accountKey)).collect { snapshot ->
+                            val latest = snapshot.data?.playlists ?: return@collect
+                            val current = _uiState.value as? HomeUiState.Success ?: return@collect
+                            if (current.data.browsePlatform != MusicPlatform.NETEASE) return@collect
+                            val merged = mergeOrderedByKey(current.data.recentPlaylists, latest) { it.id }
+                            if (merged != current.data.recentPlaylists) {
+                                _uiState.value = HomeUiState.Success(current.data.copy(recentPlaylists = merged))
+                            }
+                        }
+                    }
+            }
         }
         // 酷狗本机最近播放记录变化时只替换该区块
         viewModelScope.launch {
@@ -462,8 +490,23 @@ class HomeViewModel(
                 }
 
                 val recentDeferred = async {
-                    runCatching { recentRepository.getRecentPlaylists().first() }
-                        .getOrDefault(Result.success(emptyList()))
+                    if (recentStore != null) {
+                        val accountKey = runCatchingCancellable {
+                            userPreferences.activeAccountOf(MusicPlatform.NETEASE).first()?.accountId?.canonical
+                        }.getOrNull().orEmpty()
+                        val key = RecentStoreKey(MusicPlatform.NETEASE, accountKey)
+                        val cached = if (!refresh) recentStore.observe(key).value.data?.playlists else null
+                        if (cached != null) {
+                            Result.success(cached)
+                        } else {
+                            runCatchingCancellable {
+                                recentStore.refresh(key, force = refresh).map { it.playlists }
+                            }.getOrDefault(Result.success(emptyList()))
+                        }
+                    } else {
+                        runCatching { recentRepository.getRecentPlaylists().first() }
+                            .getOrDefault(Result.success(emptyList()))
+                    }
                 }
 
                 val dailySongsDeferred = async {

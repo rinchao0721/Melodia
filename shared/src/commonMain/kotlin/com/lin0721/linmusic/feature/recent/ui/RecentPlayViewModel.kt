@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.lin0721.linmusic.core.auth.UserPreferences
 import com.lin0721.linmusic.core.kugou.runCatchingCancellable
+import com.lin0721.linmusic.core.librarystore.RecentStore
+import com.lin0721.linmusic.core.librarystore.RecentStoreKey
 import com.lin0721.linmusic.core.log.AppLogger
 import com.lin0721.linmusic.core.model.isLikedSongsPlaylist
 import com.lin0721.linmusic.core.network.ResourceProvider
@@ -29,11 +31,17 @@ import com.lin0721.linmusic.feature.recent.domain.RecentAlbum
 import com.lin0721.linmusic.feature.recent.domain.RecentPlaylist
 import com.lin0721.linmusic.feature.recent.domain.RecentSong
 import com.lin0721.linmusic.feature.recent.domain.formatClockTime
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 private const val TAG = "RecentPlayViewModel"
@@ -47,7 +55,8 @@ class RecentPlayViewModel(
     private val playbackPreferences: PlaybackPreferences? = null,
     private val platformLibraryRepository: PlatformLibraryRepository? = null,
     private val externalStore: PlaylistExternalTrackStore? = null,
-    private val userPlaylistRepository: UserPlaylistRepository? = null
+    private val userPlaylistRepository: UserPlaylistRepository? = null,
+    private val recentStore: RecentStore? = null
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow<RecentPlayUiState>(RecentPlayUiState.Loading)
@@ -56,16 +65,80 @@ class RecentPlayViewModel(
     private val _selectedTab = MutableStateFlow(RecentTab.SONG)
     val selectedTab: StateFlow<RecentTab> = _selectedTab.asStateFlow()
 
+    private var loadJob: Job? = null
+    private var lastPrefetchedSongs: List<RecentSong>? = null
+
     init {
-        load()
+        if (recentStore != null) {
+            observeStore()
+        } else {
+            load()
+        }
     }
 
     fun selectTab(tab: RecentTab) {
         _selectedTab.value = tab
     }
 
-    fun load() {
+    private fun observeStore() {
+        val store = recentStore ?: return
+        val platformFlow = userPreferences?.currentPlatform ?: flowOf(MusicPlatform.NETEASE)
+        val accountsFlow = userPreferences?.activeAccountsByPlatform
+            ?.map { map -> map.mapValues { it.value.accountId.canonical } }
+            ?: flowOf(emptyMap())
+
         viewModelScope.launch {
+            combine(platformFlow, accountsFlow) { platform, accounts ->
+                val accountKey = accounts[platform].orEmpty()
+                RecentStoreKey(platform, accountKey)
+            }.distinctUntilChanged().collectLatest { key ->
+                if (key.platform == MusicPlatform.LOCAL) {
+                    _uiState.value = RecentPlayUiState.Success(
+                        songs = emptyList(),
+                        playlists = emptyList(),
+                        albums = emptyList(),
+                        platform = MusicPlatform.LOCAL
+                    )
+                    return@collectLatest
+                }
+                store.observe(key).collect { snapshot ->
+                    val data = snapshot.data
+                    if (data != null) {
+                        if (data.platform != MusicPlatform.KUGOU && lastPrefetchedSongs !== data.songs) {
+                            lastPrefetchedSongs = data.songs
+                            songQualityCache?.prefetch(data.songs.map { it.track })
+                        }
+                        _uiState.value = RecentPlayUiState.Success(
+                            songs = data.songs,
+                            playlists = data.playlists,
+                            albums = data.albums,
+                            platform = data.platform,
+                            isRefreshing = snapshot.isRefreshing
+                        )
+                    } else if (snapshot.error != null && !snapshot.isRefreshing) {
+                        _uiState.value = RecentPlayUiState.Error(snapshot.error.toUserMessage(resourceProvider))
+                    } else {
+                        _uiState.value = RecentPlayUiState.Loading
+                    }
+                }
+            }
+        }
+    }
+
+    fun load() {
+        val store = recentStore
+        if (store != null) {
+            loadJob?.cancel()
+            loadJob = viewModelScope.launch {
+                val key = currentStoreKey()
+                if (key.platform == MusicPlatform.LOCAL) return@launch
+                store.refresh(key, force = true)
+            }
+            return
+        }
+
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch {
             _uiState.value = RecentPlayUiState.Loading
 
             val platform = currentPlatform()
@@ -116,6 +189,14 @@ class RecentPlayViewModel(
                 platform = platform
             )
         }
+    }
+
+    private suspend fun currentStoreKey(): RecentStoreKey {
+        val platform = currentPlatform()
+        val accountKey = runCatchingCancellable {
+            userPreferences?.activeAccountOf(platform)?.first()?.accountId?.canonical
+        }.getOrNull().orEmpty()
+        return RecentStoreKey(platform, accountKey)
     }
 
     private suspend fun currentPlatform(): MusicPlatform =

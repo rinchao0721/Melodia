@@ -11,7 +11,11 @@ import com.lin0721.linmusic.core.auth.UserPreferences
 import com.lin0721.linmusic.core.download.SongDownloader
 import com.lin0721.linmusic.core.download.toDownloadTrackInfo
 import com.lin0721.linmusic.core.download.toToastMessage
+import com.lin0721.linmusic.core.kugou.runCatchingCancellable
+import com.lin0721.linmusic.core.librarystore.CloudStore
+import com.lin0721.linmusic.core.librarystore.CloudStoreKey
 import com.lin0721.linmusic.core.log.AppLogger
+import com.lin0721.linmusic.feature.cloud.domain.CloudQuota
 import com.lin0721.linmusic.core.model.Album
 import com.lin0721.linmusic.core.model.Artist
 import com.lin0721.linmusic.core.model.Track
@@ -54,6 +58,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
@@ -82,7 +87,8 @@ class CloudViewModel(
     private val resourceProvider: ResourceProvider,
     private val context: Context,
     private val platformCloudRouter: PlatformCloudRouter? = null,
-    private val settingsPreferences: SettingsPreferences? = null
+    private val settingsPreferences: SettingsPreferences? = null,
+    private val cloudStore: CloudStore? = null
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow<CloudUiState>(CloudUiState.Loading)
@@ -105,7 +111,9 @@ class CloudViewModel(
                 cloudRouter = router,
                 settingsPreferences = prefs,
                 resourceProvider = resourceProvider,
-                scope = viewModelScope
+                scope = viewModelScope,
+                cloudStore = cloudStore,
+                userPreferences = userPreferences
             )
         } else {
             null
@@ -141,7 +149,11 @@ class CloudViewModel(
     private var loadMoreJob: Job? = null
 
     init {
-        load()
+        if (cloudStore != null) {
+            observeNeteaseCloud()
+        } else {
+            load()
+        }
         loadLikedSongIds()
         // 云盘平台跟随当前账号平台；本地模式不改动云盘标签
         viewModelScope.launch {
@@ -155,7 +167,13 @@ class CloudViewModel(
             userPreferences.activeUid.drop(1).collect {
                 exitSelection()
                 dismissOverlay()
-                load()
+                if (cloudStore != null) {
+                    fetchAllSongsJob?.cancel()
+                    loadMoreJob?.cancel()
+                    loadJob?.cancel()
+                } else {
+                    load()
+                }
                 loadLikedSongIds()
             }
         }
@@ -183,7 +201,56 @@ class CloudViewModel(
         }
         // 每个文件发布成功就立刻刷一次列表第一页，不等整批上传结束
         viewModelScope.launch {
-            uploadManager.publishedEvent.collect { load() }
+            uploadManager.publishedEvent.collect {
+                if (cloudStore != null) {
+                    cloudStore.markNeteaseDirty(currentNeteaseAccountKey())
+                } else {
+                    load()
+                }
+            }
+        }
+    }
+
+    private suspend fun currentNeteaseAccountKey(): String =
+        runCatchingCancellable {
+            userPreferences.activeAccountOf(MusicPlatform.NETEASE).first()?.accountId?.canonical
+        }.getOrNull().orEmpty()
+
+    private fun observeNeteaseCloud() {
+        val store = cloudStore ?: return
+        viewModelScope.launch {
+            userPreferences.activeAccountOf(MusicPlatform.NETEASE)
+                .map { it?.accountId?.canonical.orEmpty() }
+                .distinctUntilChanged()
+                .collectLatest { accountKey ->
+                    store.observe(CloudStoreKey(MusicPlatform.NETEASE, accountKey)).collect { snapshot ->
+                        val data = snapshot.data
+                        val currentSuccess = _uiState.value as? CloudUiState.Success
+                        if (data != null && data.platform == MusicPlatform.NETEASE) {
+                            val newState = CloudUiState.Success(
+                                songs = data.neteaseSongs,
+                                quota = data.neteaseQuota ?: CloudQuota(0L, 0L, 0),
+                                hasMore = data.hasMore,
+                                isLoadingMore = currentSuccess?.isLoadingMore ?: false,
+                                isSearchActive = currentSuccess?.isSearchActive ?: false,
+                                searchQuery = currentSuccess?.searchQuery ?: "",
+                                isFetchingAll = currentSuccess?.isFetchingAll ?: false,
+                                isRefreshing = snapshot.isRefreshing
+                            )
+                            _uiState.value = newState
+                            if (newState.isSearchActive && newState.hasMore) {
+                                fetchAllSongs()
+                            }
+                        } else {
+                            val err = snapshot.error
+                            if (err != null && !snapshot.isRefreshing) {
+                                _uiState.value = CloudUiState.Error(err.toUserMessage(resourceProvider))
+                            } else {
+                                _uiState.value = CloudUiState.Loading
+                            }
+                        }
+                    }
+                }
         }
     }
 
@@ -252,6 +319,14 @@ class CloudViewModel(
         fetchAllSongsJob?.cancel()
         loadMoreJob?.cancel()
         loadJob?.cancel()
+        val store = cloudStore
+        if (store != null) {
+            loadJob = viewModelScope.launch {
+                val accountKey = currentNeteaseAccountKey()
+                store.refresh(CloudStoreKey(MusicPlatform.NETEASE, accountKey), force = true)
+            }
+            return
+        }
         loadJob = viewModelScope.launch {
             val currentSuccess = _uiState.value as? CloudUiState.Success
             _uiState.value = CloudUiState.Loading
@@ -283,16 +358,25 @@ class CloudViewModel(
             _uiState.value = state.copy(isLoadingMore = true)
             cloudRepository.getCloudSongs(limit = PAGE_SIZE, offset = state.songs.size).first()
                 .onSuccess { page ->
-                    _uiState.value = state.copy(
-                        songs = state.songs + page.songs,
-                        quota = page.quota,
-                        hasMore = page.hasMore,
-                        isLoadingMore = false
-                    )
+                    val store = cloudStore
+                    if (store != null) {
+                        (_uiState.value as? CloudUiState.Success)?.let { latest ->
+                            _uiState.value = latest.copy(isLoadingMore = false)
+                        }
+                        store.appendNeteasePage(currentNeteaseAccountKey(), page.songs, page.quota, page.hasMore)
+                    } else {
+                        _uiState.value = state.copy(
+                            songs = state.songs + page.songs,
+                            quota = page.quota,
+                            hasMore = page.hasMore,
+                            isLoadingMore = false
+                        )
+                    }
                 }
                 .onFailure { e ->
                     AppLogger.w(TAG, "加载更多失败", e)
-                    _uiState.value = state.copy(isLoadingMore = false)
+                    val latest = _uiState.value as? CloudUiState.Success ?: state
+                    _uiState.value = latest.copy(isLoadingMore = false)
                     _toastEvent.emit(e.toUserMessage(resourceProvider))
                 }
         }
@@ -337,12 +421,17 @@ class CloudViewModel(
                 val result = cloudRepository.getCloudSongs(limit = BATCH_FETCH_SIZE, offset = offset).first()
                 if (result.isSuccess) {
                     val page = result.getOrThrow()
-                    val latestState = _uiState.value as? CloudUiState.Success ?: break
-                    _uiState.value = latestState.copy(
-                        songs = latestState.songs + page.songs,
-                        quota = page.quota,
-                        hasMore = page.hasMore
-                    )
+                    val store = cloudStore
+                    if (store != null) {
+                        store.appendNeteasePage(currentNeteaseAccountKey(), page.songs, page.quota, page.hasMore)
+                    } else {
+                        val latestState = _uiState.value as? CloudUiState.Success ?: break
+                        _uiState.value = latestState.copy(
+                            songs = latestState.songs + page.songs,
+                            quota = page.quota,
+                            hasMore = page.hasMore
+                        )
+                    }
                     if (!page.hasMore) break
                 } else {
                     break
@@ -417,17 +506,24 @@ class CloudViewModel(
 
         viewModelScope.launch {
             _overlay.value = current.copy(isDeleting = true)
-            cloudRepository.deleteCloudSong(current.song.songId).first()
-                .onSuccess {
-                    removeSongFromList(current.song)
-                    _overlay.value = CloudOverlay.Hidden
-                    _toastEvent.emit("已删除")
+            val store = cloudStore
+            val res = if (store != null) {
+                store.deleteNeteaseSongs(currentNeteaseAccountKey(), listOf(current.song)) {
+                    cloudRepository.deleteCloudSong(current.song.songId).first()
                 }
-                .onFailure { e ->
-                    AppLogger.w(TAG, "删除云盘歌曲失败", e)
-                    _overlay.value = current.copy(isDeleting = false)
-                    _toastEvent.emit(e.toUserMessage(resourceProvider))
+            } else {
+                cloudRepository.deleteCloudSong(current.song.songId).first().also { r ->
+                    if (r.isSuccess) removeSongFromList(current.song)
                 }
+            }
+            res.onSuccess {
+                _overlay.value = CloudOverlay.Hidden
+                _toastEvent.emit("已删除")
+            }.onFailure { e ->
+                AppLogger.w(TAG, "删除云盘歌曲失败", e)
+                _overlay.value = current.copy(isDeleting = false)
+                _toastEvent.emit(e.toUserMessage(resourceProvider))
+            }
         }
     }
 
@@ -497,7 +593,12 @@ class CloudViewModel(
             _overlay.value = current.copy(isMatching = true)
             cloudRepository.matchCloudSong(userId = uid, songId = current.song.songId, adjustSongId = target.id).first()
                 .onSuccess {
-                    updateSongAfterMatch(current.song, target)
+                    val store = cloudStore
+                    if (store != null) {
+                        store.updateNeteaseSongAfterMatch(currentNeteaseAccountKey(), current.song, target)
+                    } else {
+                        updateSongAfterMatch(current.song, target)
+                    }
                     _overlay.value = CloudOverlay.Hidden
                     _toastEvent.emit("匹配成功")
                 }
@@ -734,16 +835,24 @@ class CloudViewModel(
             _isBatchDeleting.value = true
             var succeeded = 0
             var firstError: Throwable? = null
+            val store = cloudStore
+            val accountKey = if (store != null) currentNeteaseAccountKey() else ""
             for (song in selected) {
-                cloudRepository.deleteCloudSong(song.songId).first()
-                    .onSuccess {
-                        removeSongFromList(song)
-                        succeeded++
+                val res = if (store != null) {
+                    store.deleteNeteaseSongs(accountKey, listOf(song)) {
+                        cloudRepository.deleteCloudSong(song.songId).first()
                     }
-                    .onFailure { e ->
-                        AppLogger.w(TAG, "批量删除云盘歌曲失败 songId=${song.songId}", e)
-                        if (firstError == null) firstError = e
+                } else {
+                    cloudRepository.deleteCloudSong(song.songId).first().also { r ->
+                        if (r.isSuccess) removeSongFromList(song)
                     }
+                }
+                res.onSuccess {
+                    succeeded++
+                }.onFailure { e ->
+                    AppLogger.w(TAG, "批量删除云盘歌曲失败 songId=${song.songId}", e)
+                    if (firstError == null) firstError = e
+                }
             }
             _isBatchDeleting.value = false
             val failed = selected.size - succeeded

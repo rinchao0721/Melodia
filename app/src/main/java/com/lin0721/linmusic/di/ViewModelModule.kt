@@ -76,7 +76,8 @@ val viewModelModule = module {
             platformPlaylistRouter = getOrNull(),
             platformAlbumRouter = getOrNull(),
             platformLibraryRepository = getOrNull(),
-            externalStore = getOrNull()
+            externalStore = getOrNull(),
+            recentStore = getOrNull()
         )
     }
     viewModelOf(::MusicViewModel)
@@ -157,7 +158,8 @@ val viewModelModule = module {
             playbackPreferences = get(),
             platformLibraryRepository = getOrNull(),
             externalStore = getOrNull(),
-            userPlaylistRepository = getOrNull()
+            userPlaylistRepository = getOrNull(),
+            recentStore = getOrNull()
         )
     }
     viewModelOf(::CloudViewModel)

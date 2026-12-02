@@ -1,6 +1,10 @@
 package com.lin0721.linmusic.feature.cloud.ui
 
 import com.lin0721.linmusic.core.auth.AccountEvents
+import com.lin0721.linmusic.core.auth.UserPreferences
+import com.lin0721.linmusic.core.kugou.runCatchingCancellable
+import com.lin0721.linmusic.core.librarystore.CloudStore
+import com.lin0721.linmusic.core.librarystore.CloudStoreKey
 import com.lin0721.linmusic.core.network.ResourceProvider
 import com.lin0721.linmusic.core.network.toUserMessage
 import com.lin0721.linmusic.core.platform.repository.PlatformCloudRouter
@@ -31,7 +35,8 @@ sealed interface PlatformCloudUiState {
         val page: Int = 1,
         val hasMore: Boolean = false,
         val isLoadingMore: Boolean = false,
-        val isDeleting: Boolean = false
+        val isDeleting: Boolean = false,
+        val isRefreshing: Boolean = false
     ) : PlatformCloudUiState
 
     data class Error(val message: String, val platform: MusicPlatform) : PlatformCloudUiState
@@ -43,7 +48,9 @@ class PlatformCloudStateHolder(
     private val settingsPreferences: SettingsPreferences,
     private val resourceProvider: ResourceProvider,
     private val scope: CoroutineScope,
-    private val pageSize: Int = 30
+    private val pageSize: Int = 30,
+    private val cloudStore: CloudStore? = null,
+    private val userPreferences: UserPreferences? = null
 ) {
     private val _activePlatform = MutableStateFlow(MusicPlatform.NETEASE)
     val activePlatform: StateFlow<MusicPlatform> = _activePlatform.asStateFlow()
@@ -56,6 +63,8 @@ class PlatformCloudStateHolder(
 
     private var loadJob: Job? = null
     private var loadMoreJob: Job? = null
+    private var observeJob: Job? = null
+    private var observedKey: CloudStoreKey? = null
 
     init {
         scope.launch {
@@ -73,9 +82,19 @@ class PlatformCloudStateHolder(
                 if (event.platform == _activePlatform.value) {
                     loadJob?.cancel()
                     loadMoreJob?.cancel()
-                    _uiState.value = PlatformCloudUiState.Idle
-                    if (event.currentAccountId != null) {
-                        load(refresh = true)
+                    if (cloudStore != null) {
+                        observedKey = null
+                        observeJob?.cancel()
+                        if (event.currentAccountId != null) {
+                            ensureStoreObserved(event.platform, event.currentAccountId.canonical)
+                        } else {
+                            _uiState.value = PlatformCloudUiState.Idle
+                        }
+                    } else {
+                        _uiState.value = PlatformCloudUiState.Idle
+                        if (event.currentAccountId != null) {
+                            load(refresh = true)
+                        }
                     }
                 }
             }
@@ -95,7 +114,12 @@ class PlatformCloudStateHolder(
             }
             if (_activePlatform.value != resolved || _uiState.value is PlatformCloudUiState.Idle) {
                 _activePlatform.value = resolved
-                load(refresh = true)
+                if (cloudStore != null) {
+                    val accountKey = resolveAccountKey(resolved)
+                    ensureStoreObserved(resolved, accountKey)
+                } else {
+                    load(refresh = true)
+                }
             }
         }
     }
@@ -109,6 +133,16 @@ class PlatformCloudStateHolder(
             if (_activePlatform.value != target) {
                 _activePlatform.value = target
             }
+            val store = cloudStore
+            if (store != null) {
+                val accountKey = resolveAccountKey(target)
+                val key = ensureStoreObserved(target, accountKey)
+                if (refresh) {
+                    store.refresh(key, force = true)
+                }
+                return@launch
+            }
+
             val shouldShowLoading = refresh || _uiState.value !is PlatformCloudUiState.Success
             if (shouldShowLoading) {
                 _uiState.value = PlatformCloudUiState.Loading
@@ -151,15 +185,22 @@ class PlatformCloudStateHolder(
                 onSuccess = { page ->
                     val latest = _uiState.value as? PlatformCloudUiState.Success ?: return@fold
                     if (latest.platform != target) return@fold
-                    val existingKeys = latest.tracks.mapTo(HashSet()) { it.track.id.canonical }
-                    val merged = latest.tracks + page.tracks.filter { it.track.id.canonical !in existingKeys }
-                    _uiState.value = latest.copy(
-                        tracks = merged,
-                        quota = page.quota,
-                        page = page.page,
-                        hasMore = page.hasMore,
-                        isLoadingMore = false
-                    )
+                    val store = cloudStore
+                    if (store != null && target == MusicPlatform.KUGOU) {
+                        val accountKey = resolveAccountKey(target)
+                        _uiState.value = latest.copy(isLoadingMore = false)
+                        store.appendKugouPage(accountKey, page.tracks, page.quota, page.page, page.hasMore)
+                    } else {
+                        val existingKeys = latest.tracks.mapTo(HashSet()) { it.track.id.canonical }
+                        val merged = latest.tracks + page.tracks.filter { it.track.id.canonical !in existingKeys }
+                        _uiState.value = latest.copy(
+                            tracks = merged,
+                            quota = page.quota,
+                            page = page.page,
+                            hasMore = page.hasMore,
+                            isLoadingMore = false
+                        )
+                    }
                 },
                 onFailure = { err ->
                     val latest = _uiState.value as? PlatformCloudUiState.Success ?: return@fold
@@ -180,13 +221,26 @@ class PlatformCloudStateHolder(
         _uiState.value = current.copy(isDeleting = true)
 
         scope.launch {
-            cloudRouter.deleteCloudTracks(current.platform, tracks).first().fold(
+            val store = cloudStore
+            val result = if (store != null && current.platform == MusicPlatform.KUGOU) {
+                val accountKey = resolveAccountKey(current.platform)
+                store.deleteKugouTracks(accountKey, tracks) {
+                    cloudRouter.deleteCloudTracks(current.platform, tracks).first()
+                }
+            } else {
+                cloudRouter.deleteCloudTracks(current.platform, tracks).first()
+            }
+            result.fold(
                 onSuccess = {
-                    val deleteKeys = tracks.mapTo(HashSet()) { it.deleteKey }
-                    val canonicalIds = tracks.mapTo(HashSet()) { it.track.id.canonical }
-                    val removedBytes = tracks.sumOf { it.fileSizeBytes.coerceAtLeast(0L) }
                     val latest = _uiState.value as? PlatformCloudUiState.Success
-                    if (latest != null && latest.platform == current.platform) {
+                    if (store != null && current.platform == MusicPlatform.KUGOU) {
+                        if (latest != null && latest.platform == current.platform) {
+                            _uiState.value = latest.copy(isDeleting = false)
+                        }
+                    } else if (latest != null && latest.platform == current.platform) {
+                        val deleteKeys = tracks.mapTo(HashSet()) { it.deleteKey }
+                        val canonicalIds = tracks.mapTo(HashSet()) { it.track.id.canonical }
+                        val removedBytes = tracks.sumOf { it.fileSizeBytes.coerceAtLeast(0L) }
                         val remaining = latest.tracks.filter {
                             it.deleteKey !in deleteKeys && it.track.id.canonical !in canonicalIds
                         }
@@ -218,4 +272,45 @@ class PlatformCloudStateHolder(
     fun toQueueItems(
         tracks: List<UnifiedCloudTrack> = (_uiState.value as? PlatformCloudUiState.Success)?.tracks.orEmpty()
     ): List<QueueItem> = tracks.map { QueueItem.fromUnified(it.track) }
+
+    private suspend fun resolveAccountKey(platform: MusicPlatform): String =
+        runCatchingCancellable {
+            userPreferences?.activeAccountOf(platform)?.first()?.accountId?.canonical
+        }.getOrNull().orEmpty()
+
+    private fun ensureStoreObserved(platform: MusicPlatform, accountKey: String): CloudStoreKey {
+        val store = requireNotNull(cloudStore)
+        val key = CloudStoreKey(platform, accountKey)
+        if (observedKey == key && observeJob?.isActive == true) {
+            return key
+        }
+        observedKey = key
+        observeJob?.cancel()
+        observeJob = scope.launch {
+            store.observe(key).collect { snapshot ->
+                val data = snapshot.data
+                val prevSuccess = _uiState.value as? PlatformCloudUiState.Success
+                if (data != null && data.platform == MusicPlatform.KUGOU) {
+                    _uiState.value = PlatformCloudUiState.Success(
+                        platform = data.platform,
+                        tracks = data.kugouTracks,
+                        quota = data.kugouQuota ?: UnifiedCloudQuota(),
+                        page = data.page,
+                        hasMore = data.hasMore,
+                        isLoadingMore = prevSuccess?.takeIf { it.platform == data.platform }?.isLoadingMore ?: false,
+                        isDeleting = prevSuccess?.takeIf { it.platform == data.platform }?.isDeleting ?: false,
+                        isRefreshing = snapshot.isRefreshing
+                    )
+                } else if (snapshot.error != null && !snapshot.isRefreshing) {
+                    _uiState.value = PlatformCloudUiState.Error(
+                        message = snapshot.error.toUserMessage(resourceProvider),
+                        platform = platform
+                    )
+                } else {
+                    _uiState.value = PlatformCloudUiState.Loading
+                }
+            }
+        }
+        return key
+    }
 }

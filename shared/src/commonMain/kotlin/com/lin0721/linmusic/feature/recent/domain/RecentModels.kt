@@ -5,6 +5,7 @@ import com.lin0721.linmusic.core.platform.UnifiedTrack
 import kotlinx.serialization.Serializable
 
 // 最近播放的三类记录。playTime 用于按天分区块，playedAtText 是区块内的时钟时间（HH:mm）
+@Serializable
 data class RecentSong(
     val track: Track,
     val playTime: Long,
@@ -26,6 +27,7 @@ data class RecentPlaylist(
     val overlayLikedHeart: Boolean = false
 )
 
+@Serializable
 data class RecentAlbum(
     val id: Long,
     val name: String,
