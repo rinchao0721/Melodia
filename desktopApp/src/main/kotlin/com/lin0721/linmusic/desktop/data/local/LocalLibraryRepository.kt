@@ -81,8 +81,10 @@ class LocalLibraryRepository(
     private val scanMutex = Mutex()
     private var matchJob: Job? = null
 
+    private val recordsSource: Flow<List<DownloadRecord>> = downloadPreferences.records
+
     private val records: StateFlow<List<DownloadRecord>> =
-        downloadPreferences.records.stateIn(scope, SharingStarted.Eagerly, emptyList())
+        recordsSource.stateIn(scope, SharingStarted.Eagerly, emptyList())
 
     private val _scanState = MutableStateFlow<LocalScanState>(LocalScanState.Idle)
     val scanState: StateFlow<LocalScanState> = _scanState.asStateFlow()
@@ -372,7 +374,7 @@ class LocalLibraryRepository(
         val currentPlaylists = sharedPlaylists.observePlaylists().first()
         val folderPaths = currentPlaylists.flatMap { it.folderSources }.distinct()
         val manualLocations = currentPlaylists.flatMap { p -> p.tracks.mapNotNull { it.path } }
-        val downloadList = records.value
+        val downloadList = recordsSource.first()
         val downloadMap = downloadList.associateBy { normalizePath(it.mediaStoreUri).lowercase() }
         val excluded = sharedLibrary.scanFilter.value.excludedFolders
 
