@@ -15,6 +15,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -69,6 +70,7 @@ class KeyedStore<K : Any, V : Any>(
     private val dirtyKeys = HashMap<K, Long>()
     private val inFlightRefreshes = HashMap<K, Deferred<Result<V>>>()
     private val diskWriteJobs = HashMap<K, Job>()
+    private val reloadOnSubscribeJobs = ArrayList<Job>()
     private var nextMutationId = 0L
     private var epoch = 0L
 
@@ -441,11 +443,18 @@ class KeyedStore<K : Any, V : Any>(
                 entry.pendingMutations.clear()
                 entry.state.value = Snapshot()
             }
-            // 仍被页面订阅的条目保留同一个 StateFlow，否则页面拿着的旧流再也收不到新账号数据
-            val observed = entries.filterValues { it.state.subscriptionCount.value > 0 }
-            entries.clear()
-            entries.putAll(observed)
-            observed.keys.toList()
+            reloadOnSubscribeJobs.forEach { it.cancel() }
+            reloadOnSubscribeJobs.clear()
+            // 条目一律保留同一个 StateFlow：页面可能已拿到流但尚未开始收集，移除条目会让它永远收不到新账号数据
+            val (observed, idle) = entries.entries.partition { it.value.state.subscriptionCount.value > 0 }
+            val clearEpoch = epoch
+            idle.forEach { (key, entry) ->
+                reloadOnSubscribeJobs += scope.launch {
+                    entry.state.subscriptionCount.first { it > 0 }
+                    if (synchronized(stateLock) { epoch == clearEpoch }) observe(key)
+                }
+            }
+            observed.map { it.key }
         }
         observedKeys.forEach { observe(it) }
     }

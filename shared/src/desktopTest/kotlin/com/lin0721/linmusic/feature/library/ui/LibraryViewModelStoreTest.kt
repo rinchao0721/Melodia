@@ -232,6 +232,11 @@ class LibraryViewModelStoreTest {
         val userArtistRepo = object : UserArtistRepository {
             override fun getFavoriteArtists() = flow { emit(favoriteArtistsHandler()) }
         }
+        // 先登录再建协调器，否则初始登录会在测试中途异步触发一次清空，打乱断言
+        init {
+            runBlocking { prefs.saveUserProfile(UserProfile(uid = 100L, nickname = "UserA", avatarUrl = "")) }
+        }
+
         val coordinator = LibraryStoreCoordinator(prefs, storeScope)
         var currentUid = 100L
         val metaCache = testMetadataCache(dir) { currentUid }
@@ -299,7 +304,6 @@ class LibraryViewModelStoreTest {
     @Test
     fun `库页再次进入直接命中缓存不出现 Loading`() = runBlocking {
         val h = Harness(dir, storeScope, { nowMs }, vmStores)
-        h.prefs.saveUserProfile(UserProfile(uid = 100L, nickname = "UserA", avatarUrl = ""))
         h.userPlaylistRepo.handler = {
             Result.success(listOf(UserPlaylist(id = 1L, name = "歌单A", trackCount = 5, userId = 100L)))
         }
@@ -322,7 +326,6 @@ class LibraryViewModelStoreTest {
     @Test
     fun `从歌单页加歌后库列表歌曲数即时变化`() = runBlocking {
         val h = Harness(dir, storeScope, { nowMs }, vmStores)
-        h.prefs.saveUserProfile(UserProfile(uid = 100L, nickname = "UserA", avatarUrl = ""))
         h.userPlaylistRepo.handler = {
             Result.success(listOf(UserPlaylist(id = 20L, name = "常听", coverImgUrl = "https://old.jpg", trackCount = 2, userId = 100L)))
         }
@@ -361,7 +364,6 @@ class LibraryViewModelStoreTest {
     @Test
     fun `取消收藏乐观更新与失败回滚，删除歌单后列表移除`() = runBlocking {
         val h = Harness(dir, storeScope, { nowMs }, vmStores)
-        h.prefs.saveUserProfile(UserProfile(uid = 100L, nickname = "UserA", avatarUrl = ""))
         h.userPlaylistRepo.handler = {
             Result.success(
                 listOf(
@@ -406,7 +408,6 @@ class LibraryViewModelStoreTest {
     @Test
     fun `切换账号清空缓存并展示新账号数据，增量合并保持未变项引用`() = runBlocking {
         val h = Harness(dir, storeScope, { nowMs }, vmStores)
-        h.prefs.saveUserProfile(UserProfile(uid = 100L, nickname = "UserA", avatarUrl = ""))
         var fetchRound = 0
         h.userPlaylistRepo.handler = { uid ->
             fetchRound++

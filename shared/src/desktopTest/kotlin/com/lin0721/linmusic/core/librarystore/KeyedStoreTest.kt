@@ -357,6 +357,22 @@ class KeyedStoreTest {
     }
 
     @Test
+    fun `拿到流但尚未订阅时清空内存，开始订阅后仍能加载新数据`() = runBlocking {
+        var version = 1
+        val store = createStore(cache = null) { key -> Result.success(listOf("$key-v$version")) }
+
+        val flow = store.observe("k")
+        waitUntil { flow.value.data }
+        version = 2
+        store.clearMemory()
+        assertNull(flow.value.data)
+
+        val collector = launch(start = CoroutineStart.UNDISPATCHED) { flow.collect { } }
+        waitUntil { flow.value.data?.takeIf { it == listOf("k-v2") } }
+        collector.cancel()
+    }
+
+    @Test
     fun `账号或主平台切换清空内存层并取消进行中的刷新`() = runBlocking {
         val prefs = UserPreferences(PreferencesStores.get(File(dir, "user.preferences_pb")))
         prefs.upsertPlatformAccount(
