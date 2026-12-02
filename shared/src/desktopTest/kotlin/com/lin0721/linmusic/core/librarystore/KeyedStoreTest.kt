@@ -424,4 +424,82 @@ class KeyedStoreTest {
         waitUntil { offlineMiss.value.error }
         assertTrue(offlineMiss.value.error is AppError.NetworkError)
     }
+
+    @Test
+    fun `自定义 merge 在后台刷新时保留旧数据与合并结果`() = runBlocking {
+        val round = AtomicInteger(0)
+        val store = KeyedStore<String, List<String>>(
+            serializer = ListSerializer(String.serializer()),
+            diskKey = { "merge_$it" },
+            fetcher = {
+                val n = round.incrementAndGet()
+                Result.success(if (n == 1) listOf("a", "b") else listOf("b", "c"))
+            },
+            merge = { old, new -> (old + new).distinct() },
+            metadataCache = newCache(),
+            onlineState = FakeOnlineState(true),
+            ttlMs = 1_000L,
+            diskWriteDebounceMs = 0L,
+            nowMs = { currentTimeMs },
+            scope = storeScope
+        )
+        val flow = store.observe("k1")
+        waitUntil { flow.value.data?.takeIf { it == listOf("a", "b") } }
+
+        currentTimeMs += 2_000L
+        store.observe("k1")
+        waitUntil { flow.value.data?.takeIf { it == listOf("a", "b", "c") } }
+        assertEquals(listOf("a", "b", "c"), flow.value.data)
+    }
+
+    @Test
+    fun `mutateOrMarkDirty 无缓存时直接调接口并标脏，有缓存时走乐观更新`() = runBlocking {
+        val fetchCount = AtomicInteger(0)
+        val store = createStore(ttlMs = 60_000L) {
+            val n = fetchCount.incrementAndGet()
+            Result.success(listOf("remote_$n"))
+        }
+
+        // 无缓存时直接执行远端调用并标脏
+        var remoteExecuted = false
+        val noCacheRes = store.mutateOrMarkDirty(
+            key = "uncached",
+            transform = { it + "local" },
+            remoteCall = {
+                remoteExecuted = true
+                Result.success(Unit)
+            }
+        )
+        assertTrue(noCacheRes.isSuccess)
+        assertTrue(remoteExecuted)
+
+        // 随后 observe 会拉取最新远端数据
+        val flow = store.observe("uncached")
+        waitUntil { flow.value.data }
+        assertEquals(listOf("remote_1"), flow.value.data)
+
+        // 有缓存时走乐观更新
+        val cachedRes = store.mutateOrMarkDirty(
+            key = "uncached",
+            transform = { if ("local_added" in it) it else it + "local_added" },
+            remoteCall = { Result.success(Unit) }
+        )
+        assertTrue(cachedRes.isSuccess)
+        assertEquals(listOf("remote_1", "local_added"), flow.value.data)
+        assertEquals(1, fetchCount.get())
+    }
+
+    @Test
+    fun `updateIfPresent 原地更新内存缓存且 findCachedKeys 可检索命中项`() = runBlocking {
+        val store = createStore { key -> Result.success(listOf("base_$key")) }
+        val f1 = store.observe("p1")
+        val f2 = store.observe("p2")
+        waitUntil { if (f1.value.data != null && f2.value.data != null) true else null }
+
+        val matched = store.findCachedKeys { k, _ -> k == "p2" }
+        assertEquals(listOf("p2"), matched)
+
+        store.updateIfPresent("p2") { it + "appended" }
+        assertEquals(listOf("base_p2", "appended"), f2.value.data)
+    }
 }

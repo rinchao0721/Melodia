@@ -96,6 +96,7 @@ class SharedModulesResolveTest {
             listOf(
                 AuthRepositoryImpl::class, AccountSwitcher::class, SessionMonitor::class,
                 com.lin0721.linmusic.core.librarystore.LibraryStoreCoordinator::class,
+                com.lin0721.linmusic.core.librarystore.PlaylistContentStore::class,
                 HomeRepositoryImpl::class, MusicRepositoryImpl::class,
                 com.lin0721.linmusic.feature.music.data.StyleCoverCache::class,
                 com.lin0721.linmusic.feature.home.data.DailyStyleRecentPreferences::class,

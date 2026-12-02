@@ -10,6 +10,7 @@ import com.lin0721.linmusic.core.auth.SessionMonitor
 import com.lin0721.linmusic.core.auth.SyncProfileAfterLoginUseCase
 import com.lin0721.linmusic.core.cache.OfflineFallback
 import com.lin0721.linmusic.core.librarystore.LibraryStoreCoordinator
+import com.lin0721.linmusic.core.librarystore.PlaylistContentStore
 import com.lin0721.linmusic.core.deeplink.LinkPreviewResolver
 import com.lin0721.linmusic.core.deeplink.SongLinkRequests
 import com.lin0721.linmusic.core.dislike.DislikeCache
@@ -241,7 +242,8 @@ val repositoryModule = module {
                         getOrNull<PlayerRepository>()?.getSongDetail(id)?.firstOrNull()?.getOrNull()?.toUnified()
                     }
             },
-            isKugouEnabled = { getOrNull<SettingsPreferences>()?.kugouPlatformEnabled?.first() ?: true }
+            isKugouEnabled = { getOrNull<SettingsPreferences>()?.kugouPlatformEnabled?.first() ?: true },
+            playlistContentStoreProvider = { getOrNull<PlaylistContentStore>() }
         )
     }
     single<SongLikeRepository> { get<SongLikeRepositoryImpl>() }
@@ -262,6 +264,19 @@ val repositoryModule = module {
     single { ExtensionRegistry() }
     single { PluginContent(get()) }
     single<PlaylistRepository> { PluginAwarePlaylistRepository(get<PlaylistRepositoryImpl>(), get()) }
+
+    // 歌单/专辑内容单一数据源 Store
+    single {
+        PlaylistContentStore(
+            playlistRepository = get(),
+            platformPlaylistRouter = getOrNull(),
+            platformAlbumRouter = getOrNull(),
+            userPreferences = get(),
+            metadataCache = getOrNull(),
+            onlineState = getOrNull(),
+            coordinator = get()
+        )
+    }
 
     // PlaybackRepositoryImpl 单例（供 SourceModule 中的 AudioSourceRouter 装饰器注入）
     singleOf(::PlaybackRepositoryImpl)

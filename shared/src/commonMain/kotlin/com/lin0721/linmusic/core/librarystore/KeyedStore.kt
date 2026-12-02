@@ -33,6 +33,7 @@ class KeyedStore<K : Any, V : Any>(
     private val serializer: KSerializer<V>,
     private val diskKey: (K) -> String,
     private val fetcher: suspend (K) -> Result<V>,
+    private val merge: (old: V, new: V) -> V = { _, new -> new },
     private val metadataCache: MetadataCache? = null,
     private val onlineState: OnlineStateProvider? = null,
     private val ttlMs: Long = LibraryStoreDefaults.PLAYLIST_CONTENT_TTL_MS,
@@ -222,7 +223,8 @@ class KeyedStore<K : Any, V : Any>(
                 entry.isRefreshing = false
                 result.fold(
                     onSuccess = { remoteData ->
-                        entry.baseData = remoteData
+                        val mergedData = entry.baseData?.let { old -> merge(old, remoteData) } ?: remoteData
+                        entry.baseData = mergedData
                         entry.fetchedAt = fetchedTime
                         entry.diskChecked = true
                         entry.error = null
@@ -233,7 +235,7 @@ class KeyedStore<K : Any, V : Any>(
                         // 刷新结果回来时将进行中的乐观修改重放其上，避免被旧或新远端数据覆盖
                         publishLocked(entry)
                         if (entry.pendingMutations.isEmpty()) {
-                            scheduleDiskWriteLocked(key, remoteData, fetchedTime, startEpoch)
+                            scheduleDiskWriteLocked(key, mergedData, fetchedTime, startEpoch)
                         }
                         dirtyChanged && entry.state.subscriptionCount.value > 0
                     },
@@ -342,6 +344,71 @@ class KeyedStore<K : Any, V : Any>(
                 rollbackMutation(entry, applied.mutation, applied.epoch)
                 Result.failure(err)
             }
+        }
+    }
+
+    // 有缓存时走乐观更新与失败回滚；无缓存时直接调远端接口，成功后标脏
+    suspend fun mutateOrMarkDirty(
+        key: K,
+        transform: (V) -> V,
+        remoteCall: suspend () -> Result<Unit>
+    ): Result<Unit> {
+        if (!isOnline()) {
+            return Result.failure(AppError.NetworkError)
+        }
+        val (entry, needDisk) = synchronized(stateLock) {
+            val item = touchOrCreateEntryLocked(key)
+            item to (!item.diskChecked && item.baseData == null)
+        }
+        if (needDisk) {
+            val diskHit = readDiskIfAvailable(key)
+            synchronized(stateLock) {
+                entry.diskChecked = true
+                if (diskHit != null && entry.baseData == null) {
+                    entry.baseData = diskHit.data
+                    entry.fetchedAt = diskHit.fetchedAt
+                    publishLocked(entry)
+                }
+            }
+        }
+        val hasBase = synchronized(stateLock) { entry.baseData != null }
+        if (hasBase) {
+            return mutate(key, transform, remoteCall).map { Unit }
+        }
+        val result = try {
+            remoteCall()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            Result.failure(t)
+        }
+        if (result.isSuccess) {
+            markDirty(key)
+        }
+        return result
+    }
+
+    // 仅在已有内存缓存时原地更新（用于分页追加、本地元数据同步），不触发网络请求
+    fun updateIfPresent(key: K, transform: (V) -> V) {
+        synchronized(stateLock) {
+            val entry = entries[key] ?: return
+            val base = entry.baseData ?: return
+            val updated = transform(base)
+            entry.baseData = updated
+            val timestamp = if (entry.fetchedAt > 0L) entry.fetchedAt else nowMs()
+            entry.fetchedAt = timestamp
+            publishLocked(entry)
+            if (entry.pendingMutations.isEmpty()) {
+                scheduleDiskWriteLocked(key, updated, timestamp, epoch)
+            }
+        }
+    }
+
+    // 查询当前内存缓存中满足条件的 key，供跨入口联动（如红心变更同步「我喜欢的音乐」）
+    fun findCachedKeys(predicate: (K, V) -> Boolean): List<K> = synchronized(stateLock) {
+        entries.entries.mapNotNull { (k, entry) ->
+            val base = entry.baseData ?: return@mapNotNull null
+            if (predicate(k, base)) k else null
         }
     }
 

@@ -24,25 +24,23 @@ class PlaylistRepositoryImpl(
 ) : PlaylistRepository {
 
     override fun getPlaylistDetail(id: Long): Flow<Result<PlaylistDetail>> =
-        offline.cached("playlist_detail_$id") {
-            apiFlow(
-                request = { apiService.getPlaylistDetail(PlaylistDetailRequest(id = id)) },
-                isSuccess = { it.isSuccess && it.playlist != null },
-                code = { it.code },
-                transform = { response ->
-                    val playlist = response.playlist!!
-                    val mergedTracks = playlist.tracks.mergePrivileges(response.privileges)
-                    val filteredTracks = contentFilter.filterBlockedArtists(mergedTracks) { it.ar.map { a -> a.id } }
-                    // 被屏蔽歌手过滤掉的曲目同步从 trackIds 剔除，避免后续分页按数量对齐时错位、总数也与可见曲目一致
-                    val keptIds = filteredTracks.mapTo(HashSet()) { it.id }
-                    val blockedIds = mergedTracks.mapNotNullTo(HashSet()) { t -> t.id.takeIf { it !in keptIds } }
-                    playlist.copy(
-                        tracks = filteredTracks,
-                        trackIds = if (blockedIds.isEmpty()) playlist.trackIds else playlist.trackIds.filter { it.id !in blockedIds }
-                    )
-                }
-            )
-        }
+        apiFlow(
+            request = { apiService.getPlaylistDetail(PlaylistDetailRequest(id = id)) },
+            isSuccess = { it.isSuccess && it.playlist != null },
+            code = { it.code },
+            transform = { response ->
+                val playlist = response.playlist!!
+                val mergedTracks = playlist.tracks.mergePrivileges(response.privileges)
+                val filteredTracks = contentFilter.filterBlockedArtists(mergedTracks) { it.ar.map { a -> a.id } }
+                // 被屏蔽歌手过滤掉的曲目同步从 trackIds 剔除，避免后续分页按数量对齐时错位、总数也与可见曲目一致
+                val keptIds = filteredTracks.mapTo(HashSet()) { it.id }
+                val blockedIds = mergedTracks.mapNotNullTo(HashSet()) { t -> t.id.takeIf { it !in keptIds } }
+                playlist.copy(
+                    tracks = filteredTracks,
+                    trackIds = if (blockedIds.isEmpty()) playlist.trackIds else playlist.trackIds.filter { it.id !in blockedIds }
+                )
+            }
+        )
 
     override fun loadMoreTracks(trackIds: List<Long>): Flow<Result<List<Track>>> =
         playerRepository.getSongDetails(trackIds).map { result ->
@@ -68,27 +66,25 @@ class PlaylistRepositoryImpl(
     }
 
     override fun getAlbumDetail(id: Long): Flow<Result<PlaylistDetail>> =
-        offline.cached("album_detail_$id") {
-            apiFlow(
-                // 专辑 ID 需作为 URL 路径参数传入，不使用 AlbumDetailRequest 请求体
-                request = { apiService.getAlbumDetail(id = id) },
-                isSuccess = { it.isSuccess },
-                code = { it.code },
-                transform = { response ->
-                    val album = response.album
-                    val filteredTracks = contentFilter.filterBlockedArtists(response.songs) { it.ar.map { a -> a.id } }
-                    PlaylistDetail(
-                        id = album.id,
-                        name = album.name,
-                        coverImgUrl = album.picUrl,
-                        description = album.description,
-                        playCount = 0L,
-                        tracks = filteredTracks,
-                        artists = album.artists
-                    )
-                }
-            )
-        }
+        apiFlow(
+            // 专辑 ID 需作为 URL 路径参数传入，不使用 AlbumDetailRequest 请求体
+            request = { apiService.getAlbumDetail(id = id) },
+            isSuccess = { it.isSuccess },
+            code = { it.code },
+            transform = { response ->
+                val album = response.album
+                val filteredTracks = contentFilter.filterBlockedArtists(response.songs) { it.ar.map { a -> a.id } }
+                PlaylistDetail(
+                    id = album.id,
+                    name = album.name,
+                    coverImgUrl = album.picUrl,
+                    description = album.description,
+                    playCount = 0L,
+                    tracks = filteredTracks,
+                    artists = album.artists
+                )
+            }
+        )
 
     override fun subscribePlaylist(playlistId: Long, subscribe: Boolean): Flow<Result<Unit>> = apiFlow(
         request = {
