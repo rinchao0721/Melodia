@@ -29,6 +29,7 @@ import com.lin0721.linmusic.core.offline.OfflinePlayability
 import com.lin0721.linmusic.core.platform.AlbumId
 import com.lin0721.linmusic.core.platform.PlaylistId
 import com.lin0721.linmusic.core.platform.TrackId
+import com.lin0721.linmusic.core.platform.UnifiedPlaylist
 import com.lin0721.linmusic.core.platform.UnifiedTrack
 import com.lin0721.linmusic.core.platform.repository.CommentTarget
 import com.lin0721.linmusic.core.platform.repository.PlatformAlbumRouter
@@ -49,9 +50,12 @@ import com.lin0721.linmusic.core.player.PlaySource
 import com.lin0721.linmusic.core.player.PlaybackController
 import com.lin0721.linmusic.core.player.QueueItem
 import com.lin0721.linmusic.core.player.data.PlaybackRepository
+import com.lin0721.linmusic.core.playlistexternal.PlaylistCoverMeta
+import com.lin0721.linmusic.core.playlistexternal.PlaylistCoverResolver
 import com.lin0721.linmusic.core.playlistexternal.PlaylistExternalEntry
 import com.lin0721.linmusic.core.playlistexternal.PlaylistExternalTrackStore
 import com.lin0721.linmusic.core.playlistexternal.PlaylistUnifiedEntry
+import com.lin0721.linmusic.core.playlistexternal.ResolvedPlaylistCover
 import com.lin0721.linmusic.core.playlistexternal.likedExternalKey
 import com.lin0721.linmusic.core.playlistexternal.mergeExternalTracks
 import com.lin0721.linmusic.core.playlistexternal.mergeUnifiedPlaylistTracks
@@ -204,12 +208,18 @@ class PlaylistViewModel(
     // 当前歌单的外部歌曲在本机存储里的 key，「我喜欢的音乐」用账号派生 key；不支持混排时为 null
     private var externalKey: Long? = null
     private var externalPlaylistId: PlaylistId? = null
+    private var currentNeteaseIsLiked: Boolean = false
 
-    val uiState: StateFlow<PlaylistUiState> = combine(_uiState, externalEntries, unifiedExternalEntries) { state, entries, unifiedEntries ->
+    val uiState: StateFlow<PlaylistUiState> = combine(
+        _uiState,
+        externalEntries,
+        unifiedExternalEntries,
+        externalStore.allCoverMeta
+    ) { state, entries, unifiedEntries, coverMeta ->
         when {
             state !is PlaylistUiState.Success -> state
-            state.platform == MusicPlatform.KUGOU -> withKugouUnifiedExternalTracks(state, unifiedEntries)
-            else -> withExternalTracks(state, mergeExternalEntries(entries, unifiedEntries))
+            state.platform == MusicPlatform.KUGOU -> withKugouUnifiedExternalTracks(state, unifiedEntries, coverMeta)
+            else -> withExternalTracks(state, mergeExternalEntries(entries, unifiedEntries), coverMeta)
         }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, PlaylistUiState.Loading)
 
@@ -432,6 +442,7 @@ class PlaylistViewModel(
         }
         requestedEntityId = entityId
         isAlbumMode = isAlbum
+        currentNeteaseIsLiked = false
         _uiState.value = PlaylistUiState.Loading
         allRecommendedTracks = emptyList()
         _baseUnifiedTracks.value = emptyList()
@@ -511,17 +522,20 @@ class PlaylistViewModel(
                 router.getPlaylistDetail(playlistId).collect { result ->
                     result.fold(
                         onSuccess = { unifiedPlaylist ->
-                            activeKugouPlaylist = unifiedPlaylist
                             val localAtLoad = externalStore.entriesOf(playlistId).first()
                             val localIds = localAtLoad.mapTo(HashSet()) { it.track.id }
                             val baseRemote = unifiedPlaylist.tracks.filterNot { it.id in localIds }
                             val removedLocalCount = unifiedPlaylist.tracks.size - baseRemote.size
                             kugouRemoteTrackCount = (unifiedPlaylist.trackCount - removedLocalCount)
                                 .coerceAtLeast(baseRemote.size)
+                            val baseRemoteCover = resolveKugouRemoteCover(unifiedPlaylist, baseRemote)
                             val basePlaylist = unifiedPlaylist.copy(
+                                coverUrl = baseRemoteCover,
                                 tracks = baseRemote,
                                 trackCount = kugouRemoteTrackCount
                             )
+                            activeKugouPlaylist = basePlaylist
+                            saveKugouCoverMetaAsync(playlistId, baseRemoteCover, unifiedPlaylist.hasCustomCover, baseRemote)
                             val displayDetail = basePlaylist.toDisplayPlaylistDetail()
                             requestedPlaylistId = displayDetail.id
                             kugouPlaylistTrackAddedAt = buildKugouTrackAddedAt(baseRemote)
@@ -659,6 +673,7 @@ class PlaylistViewModel(
         _baseUnifiedTracks.value = emptyList()
         _baseKugouTracks.value = emptyList()
         kugouPlaylistTrackAddedAt = emptyMap()
+        currentNeteaseIsLiked = false
         isAlbumMode = isAlbum
         _uiState.value = PlaylistUiState.Loading
         allRecommendedTracks = emptyList()
@@ -714,6 +729,25 @@ class PlaylistViewModel(
                 result.fold(
                     onSuccess = { detail ->
                         songQualityCache?.prefetch(detail.tracks)
+                        val uid = if (!isAlbum && detail.id > 0L) userPreferences.userProfile.first()?.uid else null
+                        val isLiked = uid != null &&
+                            isLikedSongsPlaylist(detail.name, detail.id, uid) &&
+                            (detail.creator?.userId == null || detail.creator.userId == 0L || detail.creator.userId == uid)
+                        val isOwned = uid != null && (detail.creator?.userId == uid || detail.id == uid || isLiked)
+                        currentNeteaseIsLiked = isLiked
+                        if (!isAlbum && detail.id > 0L && isOwned) {
+                            val pid = PlaylistId.netease(detail.id)
+                            viewModelScope.launch {
+                                val cachedMeta = externalStore.allCoverMeta.first()[pid]
+                                val meta = PlaylistCoverResolver.resolveNeteaseDetailCover(
+                                    detail = detail,
+                                    mergedTracks = detail.tracks,
+                                    isLikedPlaylist = isLiked,
+                                    cachedMeta = cachedMeta
+                                ).meta
+                                externalStore.saveCoverMeta(pid, meta)
+                            }
+                        }
                         _uiState.value = PlaylistUiState.Success(
                             detail,
                             isSubscribed = detail.subscribed,
@@ -797,29 +831,88 @@ class PlaylistViewModel(
         return if (extra.isEmpty()) legacyEntries else legacyEntries + extra
     }
 
+    private fun resolveKugouRemoteCover(
+        unifiedPlaylist: UnifiedPlaylist,
+        baseRemote: List<UnifiedTrack>
+    ): String {
+        if (unifiedPlaylist.hasCustomCover) return unifiedPlaylist.coverUrl
+        return baseRemote.firstNotNullOfOrNull { track ->
+            track.coverUrl.ifBlank { track.album?.coverUrl.orEmpty() }.takeIf { it.isNotBlank() }
+        }.orEmpty()
+    }
+
+    private fun saveKugouCoverMetaAsync(
+        playlistId: PlaylistId,
+        baseRemoteCover: String,
+        hasCustomCover: Boolean,
+        baseRemote: List<UnifiedTrack>
+    ) {
+        viewModelScope.launch {
+            val cachedMeta = externalStore.allCoverMeta.first()[playlistId]
+            val meta = PlaylistCoverResolver.resolveKugouDetailCover(
+                baseCoverUrl = baseRemoteCover,
+                hasCustomCover = hasCustomCover,
+                baseRemoteTracks = baseRemote,
+                mergedTracks = baseRemote,
+                cachedMeta = cachedMeta
+            ).meta
+            externalStore.saveCoverMeta(playlistId, meta)
+        }
+    }
+
     private fun withKugouUnifiedExternalTracks(
         state: PlaylistUiState.Success,
-        entries: List<PlaylistUnifiedEntry>
+        entries: List<PlaylistUnifiedEntry>,
+        coverMeta: Map<PlaylistId, PlaylistCoverMeta>
     ): PlaylistUiState {
-        if (state.isReadOnlyKugou || isAlbumMode || entries.isEmpty()) return state
+        if (state.isReadOnlyKugou || isAlbumMode) return state
+        val pid = PlaylistId.parseOrNull(state.entityId)
         val baseUnified = _baseKugouTracks.value
-        val mergedUnified = mergeUnifiedPlaylistTracks(
-            baseTracks = baseUnified,
-            trackAddedAt = kugouPlaylistTrackAddedAt,
-            entries = entries,
-            fullyLoaded = true
-        )
+        val mergedUnified = if (entries.isEmpty()) {
+            baseUnified
+        } else {
+            mergeUnifiedPlaylistTracks(
+                baseTracks = baseUnified,
+                trackAddedAt = kugouPlaylistTrackAddedAt,
+                entries = entries,
+                fullyLoaded = true
+            )
+        }
+        val basePlaylist = activeKugouPlaylist
+        val resolvedCover = if (basePlaylist != null && pid != null) {
+            PlaylistCoverResolver.resolveKugouDetailCover(
+                baseCoverUrl = basePlaylist.coverUrl,
+                hasCustomCover = basePlaylist.hasCustomCover,
+                baseRemoteTracks = baseUnified,
+                mergedTracks = mergedUnified,
+                cachedMeta = coverMeta[pid]
+            ).resolved
+        } else {
+            ResolvedPlaylistCover(state.playlist.coverImgUrl, overlayLikedHeart = false)
+        }
+        if (entries.isEmpty()) {
+            return if (resolvedCover.coverUrl == state.playlist.coverImgUrl && !state.overlayLikedHeart) {
+                state
+            } else {
+                state.copy(
+                    playlist = state.playlist.copy(coverImgUrl = resolvedCover.coverUrl),
+                    overlayLikedHeart = false
+                )
+            }
+        }
         val mergedDisplay = mergedUnified.map { it.toDisplayTrack() }
         val unseenCount = (mergedUnified.size - baseUnified.size).coerceAtLeast(0)
         val (artistIds, albumIds) = buildEntityIdMaps(mergedUnified, emptyList())
         return state.copy(
             playlist = state.playlist.copy(
+                coverImgUrl = resolvedCover.coverUrl,
                 tracks = mergedDisplay,
                 trackIds = mergedDisplay.map { PlaylistTrackId(id = it.id) },
                 trackCount = kugouRemoteTrackCount + unseenCount
             ),
             artistEntityIds = state.artistEntityIds + artistIds,
-            albumEntityIds = state.albumEntityIds + albumIds
+            albumEntityIds = state.albumEntityIds + albumIds,
+            overlayLikedHeart = false
         )
     }
 
@@ -849,15 +942,36 @@ class PlaylistViewModel(
         return artistIds to albumIds
     }
 
-    private fun withExternalTracks(state: PlaylistUiState, entries: List<PlaylistExternalEntry>): PlaylistUiState {
-        if (state !is PlaylistUiState.Success || entries.isEmpty() || state.playlist.id != requestedPlaylistId) return state
+    private fun withExternalTracks(
+        state: PlaylistUiState,
+        entries: List<PlaylistExternalEntry>,
+        coverMeta: Map<PlaylistId, PlaylistCoverMeta>
+    ): PlaylistUiState {
+        if (state !is PlaylistUiState.Success ||
+            isAlbumMode ||
+            state.playlist.id <= 0L ||
+            state.playlist.id != requestedPlaylistId ||
+            entries.isEmpty()
+        ) {
+            return state
+        }
         val playlist = state.playlist
+        val mergedTracks = mergeExternalTracks(playlist.tracks, playlist.trackIds, entries, fullyLoaded = !state.hasMoreTracks)
+        val pid = PlaylistId.netease(playlist.id)
+        val resolvedCover = PlaylistCoverResolver.resolveNeteaseDetailCover(
+            detail = playlist,
+            mergedTracks = mergedTracks,
+            isLikedPlaylist = currentNeteaseIsLiked,
+            cachedMeta = coverMeta[pid]
+        ).resolved
         return state.copy(
             playlist = playlist.copy(
-                tracks = mergeExternalTracks(playlist.tracks, playlist.trackIds, entries, fullyLoaded = !state.hasMoreTracks),
+                coverImgUrl = resolvedCover.coverUrl,
+                tracks = mergedTracks,
                 trackIds = playlist.trackIds + entries.toTrackIds(),
                 trackCount = playlist.trackCount + entries.size
-            )
+            ),
+            overlayLikedHeart = resolvedCover.overlayLikedHeart
         )
     }
 
@@ -1112,10 +1226,17 @@ class PlaylistViewModel(
         }
     }
 
-    private fun currentPlaySource(): PlaySource? =
-        (_uiState.value as? PlaylistUiState.Success)?.playlist?.let {
-            PlaySource(if (isAlbumMode) PlaySource.Kind.ALBUM else PlaySource.Kind.PLAYLIST, it.id, it.name, it.coverImgUrl)
-        }
+    private fun currentPlaySource(): PlaySource? {
+        val playlist = (uiState.value as? PlaylistUiState.Success)?.playlist
+            ?: (_uiState.value as? PlaylistUiState.Success)?.playlist
+            ?: return null
+        return PlaySource(
+            if (isAlbumMode) PlaySource.Kind.ALBUM else PlaySource.Kind.PLAYLIST,
+            playlist.id,
+            playlist.name,
+            playlist.coverImgUrl
+        )
+    }
 
     // 全部加入下一首播放
     fun addAllTracksToPlayNext() {
@@ -1123,7 +1244,8 @@ class PlaylistViewModel(
     }
 
     fun playSongInList(track: Track, allTracks: List<Track>) {
-        val playlist = (_uiState.value as? PlaylistUiState.Success)?.playlist
+        val playlist = (uiState.value as? PlaylistUiState.Success)?.playlist
+            ?: (_uiState.value as? PlaylistUiState.Success)?.playlist
         val queueItems = allTracks.map { it.toQueueItem() }
         val startIndex = allTracks.indexOfFirst { it.id == track.id }.coerceAtLeast(0)
         playerManager.playQueue(queueItems, startIndex, playlist?.name, currentPlaySource())
@@ -1929,6 +2051,7 @@ class PlaylistViewModel(
                     onComplete(false)
                     return@launch
                 }
+                externalStore.markCustomCover(PlaylistId.netease(id), newCoverUrl)
                 _uiState.update { state ->
                     if (state is PlaylistUiState.Success && state.playlist.id == id) {
                         state.copy(playlist = state.playlist.copy(coverImgUrl = newCoverUrl))
@@ -2031,6 +2154,8 @@ class PlaylistViewModel(
                         onComplete(false)
                         return@launch
                     }
+                    activeKugouPlaylist = activeKugouPlaylist?.copy(coverUrl = newCoverUrl, hasCustomCover = true)
+                    externalStore.markCustomCover(pid, newCoverUrl)
                     _uiState.update { state ->
                         if (state is PlaylistUiState.Success && state.entityId == entityId) {
                             state.copy(playlist = state.playlist.copy(coverImgUrl = newCoverUrl))
@@ -2279,7 +2404,6 @@ class PlaylistViewModel(
                         if (pid.platform == MusicPlatform.KUGOU) {
                             val refreshed = runCatching { router.getPlaylistDetail(pid).first().getOrNull() }.getOrNull()
                             if (refreshed != null) {
-                                activeKugouPlaylist = refreshed
                                 val localIds = unifiedExternalEntries.value.mapTo(HashSet()) { it.track.id }
                                 val refreshedBase = refreshed.tracks.filterNot { it.id in localIds }.let { list ->
                                     if (list.any { it.id == unified.id }) list else list + unified
@@ -2289,6 +2413,13 @@ class PlaylistViewModel(
                                     (refreshed.trackCount - removedLocalCount).coerceAtLeast(refreshedBase.size),
                                     refreshedBase.size
                                 )
+                                val baseRemoteCover = resolveKugouRemoteCover(refreshed, refreshedBase)
+                                activeKugouPlaylist = refreshed.copy(
+                                    coverUrl = baseRemoteCover,
+                                    tracks = refreshedBase,
+                                    trackCount = kugouRemoteTrackCount
+                                )
+                                saveKugouCoverMetaAsync(pid, baseRemoteCover, refreshed.hasCustomCover, refreshedBase)
                                 kugouPlaylistTrackAddedAt = buildKugouTrackAddedAt(refreshedBase, kugouPlaylistTrackAddedAt)
                                 _baseKugouTracks.value = refreshedBase
                                 _baseUnifiedTracks.value = refreshed.tracks.let { list ->
@@ -2300,6 +2431,7 @@ class PlaylistViewModel(
                                         val baseDisplay = refreshedBase.map { it.toDisplayTrack() }
                                         state.copy(
                                             playlist = state.playlist.copy(
+                                                coverImgUrl = baseRemoteCover,
                                                 tracks = baseDisplay,
                                                 trackIds = baseDisplay.map { PlaylistTrackId(id = it.id) },
                                                 trackCount = kugouRemoteTrackCount

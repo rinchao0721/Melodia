@@ -44,9 +44,11 @@ import coil3.request.ImageRequest
 import coil3.request.crossfade
 import com.lin0721.linmusic.core.ui.components.CoverPlaceholder
 import com.lin0721.linmusic.core.ui.components.CoverPreviewBounds
+import com.lin0721.linmusic.core.ui.components.LikedHeartCoverOverlay
 import com.lin0721.linmusic.core.ui.components.LocalCoverPreview
 import com.lin0721.linmusic.core.ui.components.MelodiaIconButton
 import com.lin0721.linmusic.core.ui.components.toCoverPreviewBounds
+import com.lin0721.linmusic.core.ui.components.toSizedCoverUrl
 import com.lin0721.linmusic.core.ui.theme.MelodiaColors
 import com.lin0721.linmusic.core.ui.theme.RadiusCompact
 import com.lin0721.linmusic.core.ui.theme.MelodiaSpacing
@@ -102,7 +104,8 @@ fun PlaylistHeaderItem(
     canSubscribe: Boolean = !isLikedSongsPlaylistView && !isOwnedPlaylist && !isPluginCollectionId(playlist.id),
     canComment: Boolean = !isPluginCollectionId(playlist.id),
     canShare: Boolean = !isPluginCollectionId(playlist.id),
-    isKugou: Boolean = false
+    isKugou: Boolean = false,
+    overlayLikedHeart: Boolean = false
 ) {
     var showDescriptionSheet by remember { mutableStateOf(false) }
     var hasDescOverflow by remember(playlist.description) { mutableStateOf(false) }
@@ -149,10 +152,10 @@ fun PlaylistHeaderItem(
             val coverPreview = LocalCoverPreview.current
             val haptic = LocalHapticFeedback.current
             var coverBounds by remember { mutableStateOf<CoverPreviewBounds?>(null) }
-            val cachedCoverUrl = "${playlist.coverImgUrl}?param=400y400"
+            val cachedCoverUrl = playlist.coverImgUrl.toSizedCoverUrl("400y400") ?: ""
             val coverRequest = remember(cachedCoverUrl) {
                 ImageRequest.Builder(context)
-                    .data(cachedCoverUrl)
+                    .data(cachedCoverUrl.ifBlank { null })
                     .crossfade(true)
                     .build()
             }
@@ -162,13 +165,8 @@ fun PlaylistHeaderItem(
                     onColorCalculated(extractBaseColorFromUrl(context, playlist.coverImgUrl))
                 }
             }
-            SubcomposeAsyncImage(
-                model              = coverRequest,
-                contentDescription = playlist.name,
-                contentScale       = ContentScale.Crop,
-                loading            = { CoverPlaceholder() },
-                error              = { CoverPlaceholder() },
-                modifier           = Modifier
+            Box(
+                modifier = Modifier
                     .size(coverSize)
                     .onGloballyPositioned { coverBounds = it.toCoverPreviewBounds() }
                     .graphicsLayer {
@@ -190,7 +188,19 @@ fun PlaylistHeaderItem(
                             Modifier
                         }
                     )
-            )
+            ) {
+                SubcomposeAsyncImage(
+                    model              = coverRequest,
+                    contentDescription = playlist.name,
+                    contentScale       = ContentScale.Crop,
+                    loading            = { CoverPlaceholder() },
+                    error              = { CoverPlaceholder() },
+                    modifier           = Modifier.fillMaxSize()
+                )
+                if (overlayLikedHeart && playlist.coverImgUrl.isNotBlank()) {
+                    LikedHeartCoverOverlay(coverSize)
+                }
+            }
         }
 
         // 歌单信息与操作行：普通内容，随列表正常滚动划走，不做特殊处理
@@ -393,6 +403,7 @@ fun PlaylistHeaderItem(
     if (showDescriptionSheet) {
         PlaylistDescriptionSheet(
             playlist = playlist,
+            overlayLikedHeart = overlayLikedHeart,
             onDismiss = { showDescriptionSheet = false }
         )
     }

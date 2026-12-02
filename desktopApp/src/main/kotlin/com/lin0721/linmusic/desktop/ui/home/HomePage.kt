@@ -658,7 +658,13 @@ private fun RecentTile(
             verticalAlignment = Alignment.CenterVertically
         ) {
             // 尺寸随拖动连续变化，固定请求尺寸避免反复换缩略图
-            Cover(card.coverUrl, height, shape = RoundedCornerShape(0.dp), requestSize = RecentTileMaxHeight)
+            Cover(
+                card.coverUrl,
+                height,
+                shape = RoundedCornerShape(0.dp),
+                requestSize = RecentTileMaxHeight,
+                overlayLikedHeart = card.overlayLikedHeart
+            )
             Text(
                 card.title,
                 color = DesktopColors.TextPrimary,

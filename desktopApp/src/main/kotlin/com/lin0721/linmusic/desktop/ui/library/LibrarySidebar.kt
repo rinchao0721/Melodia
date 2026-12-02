@@ -1029,7 +1029,13 @@ private fun LibraryRow(item: LibraryItem, onClick: () -> Unit) {
             .clickable(onClick = onClick).padding(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Cover(item.coverUrl, 48.dp, modifier = Modifier.libraryCoverElement(item.id), shape = coverShape(item))
+        Cover(
+            item.coverUrl,
+            48.dp,
+            modifier = Modifier.libraryCoverElement(item.id),
+            shape = coverShape(item),
+            overlayLikedHeart = item.overlayLikedHeart
+        )
         Column(Modifier.padding(start = 12.dp)) {
             Text(
                 item.title,
@@ -1106,7 +1112,8 @@ private fun LibraryCoverTile(item: LibraryItem, onClick: () -> Unit) {
             BoxWithConstraints(Modifier.fillMaxWidth()) {
                 Cover(
                     item.coverUrl, maxWidth, modifier = Modifier.libraryCoverElement(item.id), shape = shape,
-                    requestSize = GridCoverRequestSize
+                    requestSize = GridCoverRequestSize,
+                    overlayLikedHeart = item.overlayLikedHeart
                 )
             }
         }
@@ -1119,7 +1126,8 @@ private fun LibraryCard(item: LibraryItem, onClick: () -> Unit) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             Cover(
                 item.coverUrl, maxWidth, modifier = Modifier.libraryCoverElement(item.id), shape = coverShape(item),
-                requestSize = GridCoverRequestSize
+                requestSize = GridCoverRequestSize,
+                overlayLikedHeart = item.overlayLikedHeart
             )
         }
         Text(

@@ -160,7 +160,8 @@ data class UnifiedPlaylist(
     val isPublic: Boolean = true,
     val isAlbum: Boolean = false,
     val tags: List<String> = emptyList(),
-    val listVer: Long = 0L
+    val listVer: Long = 0L,
+    val hasCustomCover: Boolean = false
 ) {
     val platform: MusicPlatform
         get() = id.platform

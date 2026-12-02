@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -27,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.SubcomposeAsyncImage
 import com.lin0721.linmusic.core.ui.components.CoverPlaceholder
+import com.lin0721.linmusic.core.ui.components.LikedHeartCoverOverlay
 import com.lin0721.linmusic.core.ui.icons.Leaderboard
 import com.lin0721.linmusic.core.ui.interaction.pressable
 import com.lin0721.linmusic.core.ui.theme.LocalMelodiaOrientationClass
@@ -119,14 +121,19 @@ private fun RecentPlayRow(
             .background(rowBg),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        SubcomposeAsyncImage(
-            model = item.coverUrl.withCoverParam("200y200"),
-            contentDescription = null,
-            modifier = Modifier.size(rowHeight),
-            contentScale = ContentScale.Crop,
-            loading = { CoverPlaceholder() },
-            error = { CoverPlaceholder() }
-        )
+        Box(modifier = Modifier.size(rowHeight)) {
+            SubcomposeAsyncImage(
+                model = item.coverUrl.withCoverParam("200y200"),
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop,
+                loading = { CoverPlaceholder() },
+                error = { CoverPlaceholder() }
+            )
+            if (item.overlayLikedHeart && item.coverUrl.isNotBlank()) {
+                LikedHeartCoverOverlay(rowHeight)
+            }
+        }
         Text(
             text = item.title,
             color = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,

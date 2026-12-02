@@ -478,7 +478,8 @@ val desktopViewModelModule = module {
             platformDiscoverRouter = getOrNull(),
             platformPlaylistRouter = getOrNull(),
             platformAlbumRouter = getOrNull(),
-            platformLibraryRepository = getOrNull()
+            platformLibraryRepository = getOrNull(),
+            externalStore = getOrNull()
         )
     }
     singleOf(::MusicViewModel)
@@ -499,7 +500,9 @@ val desktopViewModelModule = module {
             songQualityCache = getOrNull(),
             userPreferences = get(),
             playbackPreferences = get(),
-            platformLibraryRepository = getOrNull()
+            platformLibraryRepository = getOrNull(),
+            externalStore = getOrNull(),
+            userPlaylistRepository = getOrNull()
         )
     }
     factoryOf(::ProfileViewModel)

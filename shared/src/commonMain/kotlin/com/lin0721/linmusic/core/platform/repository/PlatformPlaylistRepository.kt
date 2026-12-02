@@ -239,7 +239,8 @@ class KugouPlatformPlaylistRepository(
                         baseDetail.copy(
                             id = resolvedId,
                             coverUrl = baseDetail.coverUrl.ifBlank { unifiedTracks.firstOrNull()?.coverUrl.orEmpty() },
-                            listVer = maxOf(detail.listVer, tracksPage.listVer)
+                            listVer = maxOf(detail.listVer, tracksPage.listVer),
+                            hasCustomCover = baseDetail.coverUrl.isNotBlank()
                         )
                     )
                 )
@@ -281,7 +282,8 @@ class KugouPlatformPlaylistRepository(
                 trackIds = unifiedTracks.map { it.id },
                 isPublic = !(meta?.isPrivate ?: false),
                 tags = meta?.tags?.split(",", "，")?.map { it.trim() }?.filter { it.isNotEmpty() }.orEmpty(),
-                listVer = maxOf(meta?.listVer ?: 0L, page.listVer)
+                listVer = maxOf(meta?.listVer ?: 0L, page.listVer),
+                hasCustomCover = !meta?.coverUrl.isNullOrBlank()
             )
         }
     }
@@ -740,9 +742,17 @@ class PlatformPlaylistRouter(
                 entries = localEntries,
                 fullyLoaded = fullyLoaded
             )
+            val resolvedCover = if (!detail.hasCustomCover) {
+                merged.firstNotNullOfOrNull { track ->
+                    track.coverUrl.ifBlank { track.album?.coverUrl.orEmpty() }.takeIf { it.isNotBlank() }
+                } ?: detail.coverUrl
+            } else {
+                detail.coverUrl
+            }
             emit(
                 Result.success(
                     detail.copy(
+                        coverUrl = resolvedCover,
                         tracks = merged,
                         trackCount = maxOf(detail.trackCount, merged.size)
                     )

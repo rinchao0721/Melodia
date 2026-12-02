@@ -595,7 +595,7 @@ private fun PlaylistContent(
                         .background(Brush.verticalGradient(listOf(heroColor, DesktopColors.PageFill)))
                 ) {
                     Box(Modifier.onSizeChanged { heroHeightPx = it.height }) {
-                        PlaylistHero(playlist, isAlbum, isKugou, state.isKugouDiscover, count, totalMs)
+                        PlaylistHero(playlist, isAlbum, isKugou, state.isKugouDiscover, count, totalMs, state.overlayLikedHeart)
                     }
                     PlaylistActionBar(
                         isAlbum = isAlbum,
@@ -812,7 +812,8 @@ private fun PlaylistHero(
     isKugou: Boolean,
     isKugouDiscover: Boolean,
     count: Int,
-    totalMs: Long?
+    totalMs: Long?,
+    overlayLikedHeart: Boolean = false
 ) {
     val typeLabel = when {
         isKugouDiscover -> platformScopedLabel(MusicPlatform.KUGOU, "发现")
@@ -838,7 +839,8 @@ private fun PlaylistHero(
             shape = RoundedCornerShape(6.dp),
             onClick = playlist.coverImgUrl.takeIf { it.isNotBlank() }?.let { url ->
                 { bounds -> navigator.openCoverPreview(sizedCoverUrl(url, 400) ?: url, playlist.name, bounds) }
-            }
+            },
+            overlayLikedHeart = overlayLikedHeart
         )
         Column(Modifier.weight(1f).padding(start = HeaderPadding)) {
             Row(verticalAlignment = Alignment.CenterVertically) {

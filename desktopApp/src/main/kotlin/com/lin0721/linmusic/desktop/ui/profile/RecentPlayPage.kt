@@ -134,6 +134,7 @@ private fun RecentContent(
                         cover = RecentPlaylist::coverUrl,
                         title = RecentPlaylist::name,
                         subtitle = { listOf(it.creatorName, it.playedAtText).filter(String::isNotBlank).joinToString(" · ") },
+                        overlayLikedHeart = RecentPlaylist::overlayLikedHeart,
                         onClick = { item ->
                             item.entityId?.let { navigator.openPlaylistEntity(it, item.name, false) }
                                 ?: navigator.openPlaylist(item.id, item.name)
@@ -194,6 +195,7 @@ private fun <T> LazyListScope.cardItems(
     cover: (T) -> String,
     title: (T) -> String,
     subtitle: (T) -> String,
+    overlayLikedHeart: (T) -> Boolean = { false },
     onClick: (T) -> Unit
 ) {
     groups.forEachIndexed { groupIndex, group ->
@@ -207,7 +209,12 @@ private fun <T> LazyListScope.cardItems(
                 horizontalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 rows[rowIndex].forEach { item ->
-                    MediaCard(cover(item), title(item), subtitle(item)) { onClick(item) }
+                    MediaCard(
+                        cover(item),
+                        title(item),
+                        subtitle(item),
+                        overlayLikedHeart = overlayLikedHeart(item)
+                    ) { onClick(item) }
                 }
             }
         }
@@ -227,12 +234,18 @@ private fun DayHeader(label: String) {
 }
 
 @Composable
-private fun MediaCard(coverUrl: String, title: String, subtitle: String, onClick: () -> Unit) {
+private fun MediaCard(
+    coverUrl: String,
+    title: String,
+    subtitle: String,
+    overlayLikedHeart: Boolean = false,
+    onClick: () -> Unit
+) {
     Column(
         Modifier.width(MediaCardWidth).clip(RoundedCornerShape(6.dp)).pointerHoverIcon(PointerIcon.Hand)
             .clickable(onClick = onClick).padding(8.dp)
     ) {
-        Cover(coverUrl, MediaCardWidth - 16.dp, shape = RoundedCornerShape(4.dp))
+        Cover(coverUrl, MediaCardWidth - 16.dp, shape = RoundedCornerShape(4.dp), overlayLikedHeart = overlayLikedHeart)
         Text(
             title,
             color = DesktopColors.TextPrimary,

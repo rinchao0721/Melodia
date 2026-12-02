@@ -48,7 +48,9 @@ data class UnifiedUserPlaylist(
     val listId: Long? = null,
     val globalCollectionId: String? = null,
     val listVer: Long = 0L,
-    val totalVer: Long = 0L
+    val totalVer: Long = 0L,
+    val hasCustomCover: Boolean = false,
+    val remoteTopTrackAt: Long = 0L
 )
 
 data class UnifiedCollectedAlbum(
@@ -202,8 +204,8 @@ class KugouPlatformLibraryRepository(
         }
         val items = collected.take(safeLimit)
         val semaphore = Semaphore(3)
-        // 默认「我喜欢」列表的 count 常为 0，不能据此跳过；首曲请求顺带回填曲目数
-        val fallbacks: Map<Long, Pair<String, Int>> = coroutineScope {
+        // 默认「我喜欢」列表的 count 常为 0，不能据此跳过；首曲请求顺带回填曲目数与首曲加入时间
+        val fallbacks: Map<Long, KugouPlaylistFallback> = coroutineScope {
             items.filter { it.coverUrl.isBlank() && it.listId > 0L && (it.trackCount > 0 || it.isDefaultLike) }
                 .map { dto ->
                     async {
@@ -214,10 +216,12 @@ class KugouPlatformLibraryRepository(
                                 page = 1,
                                 pageSize = 1
                             ).getOrNull()
-                            dto.listId to (
-                                page?.tracks?.firstOrNull()?.toUnifiedTrack()?.coverUrl.orEmpty() to
-                                    (page?.totalCount ?: 0)
-                                )
+                            val firstTrack = page?.tracks?.firstOrNull()
+                            dto.listId to KugouPlaylistFallback(
+                                coverUrl = firstTrack?.toUnifiedTrack()?.coverUrl.orEmpty(),
+                                trackCount = page?.totalCount ?: 0,
+                                topTrackAt = firstTrack?.addTimeMs ?: 0L
+                            )
                         }
                     }
                 }
@@ -228,8 +232,9 @@ class KugouPlatformLibraryRepository(
             Result.success(
                 items.map { dto ->
                     val fallback = fallbacks[dto.listId]
-                    val resolvedCover = dto.coverUrl.ifBlank { fallback?.first.orEmpty() }
-                    val resolvedCount = if (dto.trackCount > 0) dto.trackCount else fallback?.second ?: 0
+                    val hasCustomCover = dto.coverUrl.isNotBlank()
+                    val resolvedCover = dto.coverUrl.ifBlank { fallback?.coverUrl.orEmpty() }
+                    val resolvedCount = if (dto.trackCount > 0) dto.trackCount else fallback?.trackCount ?: 0
                     UnifiedUserPlaylist(
                         id = dto.preferredPlaylistId(),
                         name = dto.name,
@@ -251,7 +256,9 @@ class KugouPlatformLibraryRepository(
                         listId = dto.listId,
                         globalCollectionId = dto.globalCollectionId.takeIf { it.isNotBlank() },
                         listVer = dto.listVer,
-                        totalVer = dto.totalVer
+                        totalVer = dto.totalVer,
+                        hasCustomCover = hasCustomCover,
+                        remoteTopTrackAt = fallback?.topTrackAt ?: 0L
                     )
                 }
             )
@@ -421,6 +428,12 @@ class KugouPlatformLibraryRepository(
         }
         return Result.success(collected)
     }
+
+    private data class KugouPlaylistFallback(
+        val coverUrl: String,
+        val trackCount: Int,
+        val topTrackAt: Long
+    )
 
     private companion object {
         private const val USER_PLAYLIST_PAGE_SIZE = 100

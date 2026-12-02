@@ -1,9 +1,11 @@
 package com.lin0721.linmusic.core.ui.components
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -41,7 +43,8 @@ data class EntityRowData(
     val title: String,
     val subtitle: String? = null,
     val coverUrl: String?,
-    val coverShape: EntityCoverShape = EntityCoverShape.Rounded
+    val coverShape: EntityCoverShape = EntityCoverShape.Rounded,
+    val overlayLikedHeart: Boolean = false
 )
 
 // 通用实体行：专辑/歌手/歌单等非歌曲结果共用，视觉比例照抄 SongRow 保持列表族群观感统一
@@ -69,24 +72,32 @@ fun EntityRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         val context = LocalContext.current
-        val imageRequest = remember(data.coverUrl) {
-            if (!data.coverUrl.isNullOrBlank()) {
+        val sizedCoverUrl = remember(data.coverUrl) {
+            data.coverUrl.toSizedCoverUrl("100y100")
+        }
+        val imageRequest = remember(sizedCoverUrl) {
+            if (sizedCoverUrl != null) {
                 ImageRequest.Builder(context)
-                    .data("${data.coverUrl}?param=100y100")
+                    .data(sizedCoverUrl)
                     .crossfade(true)
                     .build()
             } else {
                 null
             }
         }
-        SubcomposeAsyncImage(
-            model = imageRequest,
-            contentDescription = data.title,
-            contentScale = ContentScale.Crop,
-            loading = { CoverPlaceholder() },
-            error = { CoverPlaceholder() },
-            modifier = Modifier.size(coverSize).clip(shape)
-        )
+        Box(modifier = Modifier.size(coverSize).clip(shape)) {
+            SubcomposeAsyncImage(
+                model = imageRequest,
+                contentDescription = data.title,
+                contentScale = ContentScale.Crop,
+                loading = { CoverPlaceholder() },
+                error = { CoverPlaceholder() },
+                modifier = Modifier.fillMaxSize()
+            )
+            if (data.overlayLikedHeart && !data.coverUrl.isNullOrBlank()) {
+                LikedHeartCoverOverlay(coverSize)
+            }
+        }
         Spacer(Modifier.width(12.dp))
 
         Column(modifier = Modifier.weight(1f)) {

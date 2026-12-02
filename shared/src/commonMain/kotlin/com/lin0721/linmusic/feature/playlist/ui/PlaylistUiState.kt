@@ -26,7 +26,8 @@ sealed interface PlaylistUiState {
         val artistEntityIds: Map<Long, String> = emptyMap(),
         val albumEntityIds: Map<Long, String> = emptyMap(),
         val listVer: Long = 0L,
-        val isKugouDiscover: Boolean = false
+        val isKugouDiscover: Boolean = false,
+        val overlayLikedHeart: Boolean = false
     ) : PlaylistUiState {
         val hasMoreTracks: Boolean get() = pendingTrackIds.isNotEmpty()
         val isReadOnlyKugou: Boolean get() = isKugouDiscover

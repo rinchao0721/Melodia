@@ -15,7 +15,11 @@ import com.lin0721.linmusic.core.platform.repository.UnifiedUserPlaylist
 import com.lin0721.linmusic.core.platform.toUnified
 import com.lin0721.linmusic.core.player.PlaybackController
 import com.lin0721.linmusic.core.player.QueueItem
+import com.lin0721.linmusic.core.playlistexternal.PlaylistCoverMeta
+import com.lin0721.linmusic.core.playlistexternal.PlaylistCoverResolver
+import com.lin0721.linmusic.core.playlistexternal.PlaylistExternalEntry
 import com.lin0721.linmusic.core.playlistexternal.PlaylistExternalTrackStore
+import com.lin0721.linmusic.core.playlistexternal.PlaylistUnifiedEntry
 import com.lin0721.linmusic.core.playlistexternal.toQueueItem
 import com.lin0721.linmusic.core.playlistmutation.PlaylistMutationBus
 import com.lin0721.linmusic.core.playlistmutation.PlaylistMutationEvent
@@ -313,6 +317,32 @@ class TrackBatchActionsDelegate(
         )
     }
 
+    private fun resolveNeteaseTargetCover(
+        playlist: UserPlaylist,
+        uid: Long,
+        legacyEntries: Map<Long, List<PlaylistExternalEntry>>,
+        unifiedEntries: Map<PlaylistId, List<PlaylistUnifiedEntry>>,
+        coverMeta: Map<PlaylistId, PlaylistCoverMeta>
+    ): String {
+        val pid = PlaylistId.netease(playlist.id)
+        val candidates = PlaylistCoverResolver.collectNeteaseExternalCovers(
+            playlistId = playlist.id,
+            uid = uid,
+            isLikedPlaylist = false,
+            legacyEntries = legacyEntries,
+            unifiedEntries = unifiedEntries
+        )
+        return PlaylistCoverResolver.resolveNeteaseListCover(
+            remoteCoverUrl = playlist.coverImgUrl,
+            remoteTrackCount = playlist.trackCount,
+            trackUpdateTime = playlist.trackUpdateTime,
+            updateTime = playlist.updateTime,
+            isLikedPlaylist = false,
+            externalEntries = candidates,
+            cachedMeta = coverMeta[pid]
+        ).coverUrl
+    }
+
     // 当前用户自建、可作为添加目标的歌单；排除指定歌单与"我喜欢的音乐"。未登录或失败时返回 null
     suspend fun loadTargetPlaylists(excludePlaylistId: Long?, onToast: suspend (String) -> Unit): List<UserPlaylist>? {
         val profile = userPreferences.userProfile.first()
@@ -322,7 +352,21 @@ class TrackBatchActionsDelegate(
         }
         return userPlaylistRepository.getUserPlaylists(profile.uid).first().fold(
             onSuccess = { playlists ->
-                playlists.filter { it.userId == profile.uid && it.id != excludePlaylistId && it.id != profile.uid }
+                val filtered = playlists.filter { it.userId == profile.uid && it.id != excludePlaylistId && it.id != profile.uid }
+                if (filtered.isEmpty()) return@fold emptyList()
+                val legacyEntries = externalStore.all.first()
+                val unifiedEntries = externalStore.allUnified.first()
+                val coverMeta = externalStore.allCoverMeta.first()
+                filtered.map { playlist ->
+                    val resolvedCover = resolveNeteaseTargetCover(
+                        playlist = playlist,
+                        uid = profile.uid,
+                        legacyEntries = legacyEntries,
+                        unifiedEntries = unifiedEntries,
+                        coverMeta = coverMeta
+                    )
+                    if (resolvedCover != playlist.coverImgUrl) playlist.copy(coverImgUrl = resolvedCover) else playlist
+                }
             },
             onFailure = {
                 onToast(it.toUserMessage(resourceProvider))
@@ -344,6 +388,10 @@ class TrackBatchActionsDelegate(
             return null
         }
 
+        val legacyEntries = externalStore.all.first()
+        val unifiedEntries = externalStore.allUnified.first()
+        val coverMeta = externalStore.allCoverMeta.first()
+
         val combined = mutableListOf<UnifiedUserPlaylist>()
         var firstError: Throwable? = null
         if (profile != null) {
@@ -352,10 +400,17 @@ class TrackBatchActionsDelegate(
                     playlists
                         .filter { it.userId == profile.uid && it.id != profile.uid && PlaylistId.netease(it.id) != excludePlaylistId }
                         .forEach { item ->
+                            val resolvedCover = resolveNeteaseTargetCover(
+                                playlist = item,
+                                uid = profile.uid,
+                                legacyEntries = legacyEntries,
+                                unifiedEntries = unifiedEntries,
+                                coverMeta = coverMeta
+                            )
                             combined += UnifiedUserPlaylist(
                                 id = PlaylistId.netease(item.id),
                                 name = item.name,
-                                coverUrl = item.coverImgUrl,
+                                coverUrl = resolvedCover,
                                 playCount = item.playCount,
                                 trackCount = item.trackCount
                             )
@@ -369,7 +424,17 @@ class TrackBatchActionsDelegate(
                 onSuccess = { playlists ->
                     playlists
                         .filter { !it.isCollected && !it.isLikedPlaylist && it.id != excludePlaylistId }
-                        .let(combined::addAll)
+                        .forEach { item ->
+                            val resolvedCover = PlaylistCoverResolver.resolveKugouListCover(
+                                remoteCoverUrl = item.coverUrl,
+                                hasCustomCover = item.hasCustomCover,
+                                remoteTrackCount = item.trackCount,
+                                remoteTopTrackAt = item.remoteTopTrackAt,
+                                unifiedEntries = unifiedEntries[item.id].orEmpty(),
+                                cachedMeta = coverMeta[item.id]
+                            ).coverUrl
+                            combined += if (resolvedCover != item.coverUrl) item.copy(coverUrl = resolvedCover) else item
+                        }
                 },
                 onFailure = { if (firstError == null) firstError = it }
             )

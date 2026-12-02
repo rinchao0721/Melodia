@@ -142,7 +142,8 @@ fun PlaylistContent(
     canSubscribe: Boolean? = null,
     canComment: Boolean? = null,
     canShare: Boolean? = null,
-    isKugou: Boolean = false
+    isKugou: Boolean = false,
+    overlayLikedHeart: Boolean = false
 ) {
     val motion = LocalUiMotion.current
     val density = LocalDensity.current
@@ -333,7 +334,8 @@ fun PlaylistContent(
                             canSubscribe = canSubscribe ?: (!isLikedSongsPlaylistView && !canRemoveFromPlaylist && !com.lin0721.linmusic.core.plugin.isPluginCollectionId(playlist.id)),
                             canComment = canComment ?: !com.lin0721.linmusic.core.plugin.isPluginCollectionId(playlist.id),
                             canShare = canShare ?: !com.lin0721.linmusic.core.plugin.isPluginCollectionId(playlist.id),
-                            isKugou = isKugou
+                            isKugou = isKugou,
+                            overlayLikedHeart = overlayLikedHeart
                         )
                     }
                 }

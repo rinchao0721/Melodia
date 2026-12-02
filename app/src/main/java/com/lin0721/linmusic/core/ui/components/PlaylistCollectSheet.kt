@@ -267,7 +267,13 @@ fun PlaylistCollectSheet(
                         platform = likedItem.platform,
                         checked = isChecked(likedItem),
                         onToggle = { toggle(likedItem) },
-                        cover = { LikedSongsMiniCover(size = RowCoverSize, coverUrl = likedItem.coverUrl) }
+                        cover = {
+                            LikedSongsMiniCover(
+                                size = RowCoverSize,
+                                coverUrl = likedItem.coverUrl,
+                                overlayLikedHeart = likedItem.overlayLikedHeart
+                            )
+                        }
                     )
                 }
 
@@ -538,19 +544,30 @@ private fun CollectTargetRow(
 
 // "已点赞的歌曲"小封面：优先使用真实封面，缺失时用主题色加爱心图标
 @Composable
-private fun LikedSongsMiniCover(size: Dp, coverUrl: String = "") {
+private fun LikedSongsMiniCover(
+    size: Dp,
+    coverUrl: String = "",
+    overlayLikedHeart: Boolean = false
+) {
     val model = collectCoverModel(coverUrl)
     if (model != null) {
-        SubcomposeAsyncImage(
-            model = model,
-            contentDescription = "已点赞的歌曲",
-            contentScale = ContentScale.Crop,
-            loading = { LikedSongsFallbackCover(size) },
-            error = { LikedSongsFallbackCover(size) },
+        Box(
             modifier = Modifier
                 .size(size)
                 .clip(RoundedCornerShape(4.dp))
-        )
+        ) {
+            SubcomposeAsyncImage(
+                model = model,
+                contentDescription = "已点赞的歌曲",
+                contentScale = ContentScale.Crop,
+                loading = { LikedSongsFallbackCover(size) },
+                error = { LikedSongsFallbackCover(size) },
+                modifier = Modifier.fillMaxSize()
+            )
+            if (overlayLikedHeart) {
+                LikedHeartCoverOverlay(size)
+            }
+        }
     } else {
         LikedSongsFallbackCover(size)
     }
@@ -569,13 +586,4 @@ private fun LikedSongsFallbackCover(size: Dp) {
     }
 }
 
-private fun collectCoverModel(url: String): String? {
-    val trimmed = url.trim()
-    if (trimmed.isEmpty()) return null
-    val isNetease = trimmed.contains("126.net", ignoreCase = true) || trimmed.contains("163.com", ignoreCase = true)
-    return if (isNetease && '?' !in trimmed && "param=" !in trimmed) {
-        "$trimmed?param=100y100"
-    } else {
-        trimmed
-    }
-}
+private fun collectCoverModel(url: String): String? = url.toSizedCoverUrl("100y100")

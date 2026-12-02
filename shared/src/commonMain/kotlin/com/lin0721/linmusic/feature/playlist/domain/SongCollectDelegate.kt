@@ -15,7 +15,12 @@ import com.lin0721.linmusic.core.platform.toLegacyExternalTrackOrNull
 import com.lin0721.linmusic.core.platform.toUnified
 import com.lin0721.linmusic.core.player.QueueItem
 import com.lin0721.linmusic.core.playlistexternal.ExternalSongLikes
+import com.lin0721.linmusic.core.playlistexternal.PlaylistCoverMeta
+import com.lin0721.linmusic.core.playlistexternal.PlaylistCoverResolver
+import com.lin0721.linmusic.core.playlistexternal.PlaylistExternalEntry
 import com.lin0721.linmusic.core.playlistexternal.PlaylistExternalTrackStore
+import com.lin0721.linmusic.core.playlistexternal.PlaylistUnifiedEntry
+import com.lin0721.linmusic.core.playlistexternal.ResolvedPlaylistCover
 import com.lin0721.linmusic.core.playlistmutation.PlaylistMutationBus
 import com.lin0721.linmusic.core.playlistmutation.PlaylistMutationEvent
 import com.lin0721.linmusic.core.preferences.SettingsPreferences
@@ -218,31 +223,43 @@ class SongCollectDelegate(
         val likedTracks = songLikeRepository.likedTrackIds.value
         val isTrackLiked = trackId in likedTracks || songId in likedSongIds
 
+        val legacyEntries = externalStore.all.first()
+        val unifiedEntries = externalStore.allUnified.first()
+        val coverMeta = externalStore.allCoverMeta.first()
+
         val neteaseItems = if (profile != null) {
             neteasePlaylists.map { playlist ->
-                val isLikedPl = isLikedSongsPlaylist(playlist.name, playlist.id, profile.uid)
+                val isLikedPl = playlist.isLikedPlaylist || isLikedSongsPlaylist(playlist.name, playlist.id, profile.uid)
                 val contains = if (isLikedPl) {
                     isTrackLiked
                 } else {
                     playlistTrackIdsCache[playlist.id]?.contains(songId) ?: false
                 }
+                val resolvedCover = resolveNeteaseCollectCover(
+                    playlist = playlist,
+                    uid = profile.uid,
+                    isLiked = isLikedPl,
+                    legacyEntries = legacyEntries,
+                    unifiedEntries = unifiedEntries,
+                    coverMeta = coverMeta
+                )
                 PlaylistCollectItem(
                     playlistId = playlist.id,
                     playlistName = playlist.name,
-                    coverUrl = playlist.coverImgUrl,
+                    coverUrl = resolvedCover.coverUrl,
                     isInitiallyContains = contains,
                     isContains = contains,
                     trackCount = playlist.trackCount,
                     entityId = PlaylistId.netease(playlist.id),
                     platform = MusicPlatform.NETEASE,
-                    isLikedPlaylist = isLikedPl
+                    isLikedPlaylist = isLikedPl,
+                    overlayLikedHeart = resolvedCover.overlayLikedHeart
                 )
             }
         } else {
             emptyList()
         }
 
-        val unifiedEntries = if (kugouPlaylists.isNotEmpty()) externalStore.allUnified.first() else emptyMap()
         val kugouItems = kugouPlaylists.map { playlist ->
             val key = kugouAccount?.let { kugouTrackCacheKey(it.accountId, playlist.id) }
             val contains = if (playlist.isLikedPlaylist) {
@@ -251,16 +268,18 @@ class SongCollectDelegate(
                 (key != null && kugouPlaylistTrackKeysCache[key]?.contains(trackId.canonical) == true) ||
                     unifiedEntries[playlist.id].orEmpty().any { it.track.id == trackId }
             }
+            val resolvedCover = resolveKugouCollectCover(playlist, unifiedEntries, coverMeta)
             PlaylistCollectItem(
                 playlistId = kugouUiPlaylistId(playlist.id),
                 playlistName = playlist.name,
-                coverUrl = playlist.coverUrl,
+                coverUrl = resolvedCover.coverUrl,
                 isInitiallyContains = contains,
                 isContains = contains,
                 trackCount = playlist.trackCount,
                 entityId = playlist.id,
                 platform = MusicPlatform.KUGOU,
-                isLikedPlaylist = playlist.isLikedPlaylist
+                isLikedPlaylist = playlist.isLikedPlaylist,
+                overlayLikedHeart = resolvedCover.overlayLikedHeart
             )
         }
 
@@ -357,13 +376,14 @@ class SongCollectDelegate(
 
         val unifiedEntries = externalStore.allUnified.first()
         val legacyEntries = externalStore.all.first()
+        val coverMeta = externalStore.allCoverMeta.first()
         val legacyTrack = track.toLegacyExternalTrackOrNull()
         val likedTracks = songLikeRepository.likedTrackIds.value
         val isTrackLiked = track.id in likedTracks || displaySongId in likedSongIds
 
         val neteaseItems = if (profile != null) {
             neteasePlaylists.map { playlist ->
-                val likedPl = isLikedSongsPlaylist(playlist.name, playlist.id, profile.uid)
+                val likedPl = playlist.isLikedPlaylist || isLikedSongsPlaylist(playlist.name, playlist.id, profile.uid)
                 val contains = if (likedPl) {
                     isTrackLiked
                 } else {
@@ -372,16 +392,25 @@ class SongCollectDelegate(
                     val inUnified = unifiedEntries[PlaylistId.netease(playlist.id)].orEmpty().any { it.track.id == track.id }
                     inLegacy || inUnified
                 }
+                val resolvedCover = resolveNeteaseCollectCover(
+                    playlist = playlist,
+                    uid = profile.uid,
+                    isLiked = likedPl,
+                    legacyEntries = legacyEntries,
+                    unifiedEntries = unifiedEntries,
+                    coverMeta = coverMeta
+                )
                 PlaylistCollectItem(
                     playlistId = playlist.id,
                     playlistName = playlist.name,
-                    coverUrl = playlist.coverImgUrl,
+                    coverUrl = resolvedCover.coverUrl,
                     isInitiallyContains = contains,
                     isContains = contains,
                     trackCount = playlist.trackCount,
                     entityId = PlaylistId.netease(playlist.id),
                     platform = MusicPlatform.NETEASE,
-                    isLikedPlaylist = likedPl
+                    isLikedPlaylist = likedPl,
+                    overlayLikedHeart = resolvedCover.overlayLikedHeart
                 )
             }
         } else {
@@ -397,16 +426,18 @@ class SongCollectDelegate(
                 (key != null && kugouPlaylistTrackKeysCache[key]?.contains(track.id.canonical) == true) ||
                     unifiedEntries[playlist.id].orEmpty().any { it.track.id == track.id }
             }
+            val resolvedCover = resolveKugouCollectCover(playlist, unifiedEntries, coverMeta)
             PlaylistCollectItem(
                 playlistId = kugouUiPlaylistId(playlist.id),
                 playlistName = playlist.name,
-                coverUrl = playlist.coverUrl,
+                coverUrl = resolvedCover.coverUrl,
                 isInitiallyContains = contains,
                 isContains = contains,
                 trackCount = playlist.trackCount,
                 entityId = playlist.id,
                 platform = MusicPlatform.KUGOU,
-                isLikedPlaylist = playlist.isLikedPlaylist
+                isLikedPlaylist = playlist.isLikedPlaylist,
+                overlayLikedHeart = resolvedCover.overlayLikedHeart
             )
         }
 
@@ -453,6 +484,42 @@ class SongCollectDelegate(
             }
         }
     }
+
+    private fun resolveNeteaseCollectCover(
+        playlist: UserPlaylist,
+        uid: Long,
+        isLiked: Boolean,
+        legacyEntries: Map<Long, List<PlaylistExternalEntry>>,
+        unifiedEntries: Map<PlaylistId, List<PlaylistUnifiedEntry>>,
+        coverMeta: Map<PlaylistId, PlaylistCoverMeta>
+    ): ResolvedPlaylistCover = PlaylistCoverResolver.resolveNeteaseListCover(
+        remoteCoverUrl = playlist.coverImgUrl,
+        remoteTrackCount = playlist.trackCount,
+        trackUpdateTime = playlist.trackUpdateTime,
+        updateTime = playlist.updateTime,
+        isLikedPlaylist = isLiked,
+        externalEntries = PlaylistCoverResolver.collectNeteaseExternalCovers(
+            playlistId = playlist.id,
+            uid = uid,
+            isLikedPlaylist = isLiked,
+            legacyEntries = legacyEntries,
+            unifiedEntries = unifiedEntries
+        ),
+        cachedMeta = coverMeta[PlaylistId.netease(playlist.id)]
+    )
+
+    private fun resolveKugouCollectCover(
+        playlist: UnifiedUserPlaylist,
+        unifiedEntries: Map<PlaylistId, List<PlaylistUnifiedEntry>>,
+        coverMeta: Map<PlaylistId, PlaylistCoverMeta>
+    ): ResolvedPlaylistCover = PlaylistCoverResolver.resolveKugouListCover(
+        remoteCoverUrl = playlist.coverUrl,
+        hasCustomCover = playlist.hasCustomCover,
+        remoteTrackCount = playlist.trackCount,
+        remoteTopTrackAt = playlist.remoteTopTrackAt,
+        unifiedEntries = unifiedEntries[playlist.id].orEmpty(),
+        cachedMeta = coverMeta[playlist.id]
+    )
 
     // 优先使用已缓存的自建歌单列表，避免重复网络请求；失败返回 null 并已 toast
     private suspend fun ownPlaylists(uid: Long, songId: Long, onToast: suspend (String) -> Unit): List<UserPlaylist>? {

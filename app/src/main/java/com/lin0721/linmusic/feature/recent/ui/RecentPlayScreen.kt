@@ -166,7 +166,8 @@ private fun RecentPlayList(
                                 title = playlist.name,
                                 subtitle = buildSubtitle(playlist.creatorName, playlist.playedAtText),
                                 coverUrl = playlist.coverUrl,
-                                coverShape = EntityCoverShape.Rounded
+                                coverShape = EntityCoverShape.Rounded,
+                                overlayLikedHeart = playlist.overlayLikedHeart
                             ),
                             onClick = { playlist.entityId?.let { onEntityClick(it, false) } ?: onPlaylistClick(playlist.id) }
                         )

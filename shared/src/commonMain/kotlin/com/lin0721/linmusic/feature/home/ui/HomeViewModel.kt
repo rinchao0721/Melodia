@@ -52,7 +52,15 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import com.lin0721.linmusic.core.download.SongDownloader
+import com.lin0721.linmusic.core.model.isLikedSongsPlaylist
+import com.lin0721.linmusic.core.playlistexternal.PlaylistCoverMeta
+import com.lin0721.linmusic.core.playlistexternal.PlaylistCoverResolver
+import com.lin0721.linmusic.core.playlistexternal.PlaylistExternalEntry
+import com.lin0721.linmusic.core.playlistexternal.PlaylistExternalTrackStore
+import com.lin0721.linmusic.core.playlistexternal.PlaylistUnifiedEntry
+import com.lin0721.linmusic.core.playlistexternal.ResolvedPlaylistCover
 import com.lin0721.linmusic.core.playlistmutation.PlaylistMutationBus
+import com.lin0721.linmusic.core.userplaylist.UserPlaylist
 import com.lin0721.linmusic.core.userplaylist.UserPlaylistRepository
 import com.lin0721.linmusic.core.player.PersonalFmMode
 import com.lin0721.linmusic.core.player.LocalRecentPlaylist
@@ -70,6 +78,9 @@ import com.lin0721.linmusic.core.platform.repository.PlatformLibraryRepository
 import com.lin0721.linmusic.core.platform.repository.PlatformPlaylistRouter
 import com.lin0721.linmusic.core.platform.repository.UnifiedRank
 import com.lin0721.linmusic.core.platform.repository.UnifiedStyleRecommend
+import com.lin0721.linmusic.core.platform.repository.UnifiedUserPlaylist
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 import com.lin0721.linmusic.feature.home.domain.HomeCardKind
 import com.lin0721.linmusic.feature.home.domain.HomeCardTarget
 import com.lin0721.linmusic.feature.home.domain.HomeSection
@@ -109,7 +120,8 @@ class HomeViewModel(
     private val platformDiscoverRouter: PlatformDiscoverRouter? = null,
     private val platformPlaylistRouter: PlatformPlaylistRouter? = null,
     private val platformAlbumRouter: PlatformAlbumRouter? = null,
-    private val platformLibraryRepository: PlatformLibraryRepository? = null
+    private val platformLibraryRepository: PlatformLibraryRepository? = null,
+    private val externalStore: PlaylistExternalTrackStore? = null
 ) : ViewModel() {
 
     private var loadHomeJob: Job? = null
@@ -145,13 +157,44 @@ class HomeViewModel(
     val showSearchButton: StateFlow<Boolean> = settingsPreferences.homeSearchButtonEnabled
         .stateIn(viewModelScope, SharingStarted.Eagerly, true)
 
+    private data class ExternalCoverBundle(
+        val legacyEntries: Map<Long, List<PlaylistExternalEntry>> = emptyMap(),
+        val unifiedEntries: Map<PlaylistId, List<PlaylistUnifiedEntry>> = emptyMap(),
+        val coverMeta: Map<PlaylistId, PlaylistCoverMeta> = emptyMap()
+    )
+
+    private val _userPlaylistsMap = MutableStateFlow<Map<Long, UserPlaylist>>(emptyMap())
+    private val _kugouPlaylistsMap = MutableStateFlow<Map<String, UnifiedUserPlaylist>>(emptyMap())
+
+    private val externalCoverBundleFlow: Flow<ExternalCoverBundle> = if (externalStore != null) {
+        combine(
+            externalStore.all,
+            externalStore.allUnified,
+            externalStore.allCoverMeta
+        ) { legacy, unified, meta ->
+            ExternalCoverBundle(legacy, unified, meta)
+        }.distinctUntilChanged()
+    } else {
+        flowOf(ExternalCoverBundle())
+    }
+
     // 平台无关的首页区块流，供桌面端与 Android 端统一渲染
     val sections: StateFlow<List<HomeSection>> = combine(
         _uiState,
-        showRecentPlay
-    ) { state, recentEnabled ->
+        showRecentPlay,
+        _userPlaylistsMap,
+        combine(userPreferences.userProfile, _kugouPlaylistsMap) { profile, kugouMap -> profile to kugouMap },
+        externalCoverBundleFlow
+    ) { state, recentEnabled, neteasePlaylists, (profile, kugouPlaylists), externalBundle ->
         val data = (state as? HomeUiState.Success)?.data ?: return@combine emptyList()
-        buildHomeSections(data, recentEnabled)
+        buildHomeSections(
+            data = data,
+            showRecentPlay = recentEnabled,
+            neteasePlaylists = neteasePlaylists,
+            kugouPlaylists = kugouPlaylists,
+            neteaseProfile = profile,
+            externalBundle = externalBundle
+        )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val personalFmMode: StateFlow<PersonalFmMode> = settingsPreferences.personalFmMode
         .stateIn(viewModelScope, SharingStarted.Eagerly, PersonalFmMode.DEFAULT)
@@ -245,10 +288,27 @@ class HomeViewModel(
                     userPlaylistRepository.getUserPlaylists(profile.uid).collect { result ->
                         result.getOrNull()?.let { list ->
                             _subscribedPlaylistIds.value = list.map { it.id }.toSet()
+                            _userPlaylistsMap.value = list.associateBy { it.id }
                         }
                     }
                 } else {
                     _subscribedPlaylistIds.value = emptySet()
+                    _userPlaylistsMap.value = emptyMap()
+                }
+            }
+        }
+        viewModelScope.launch {
+            combine(kugouAccount, effectiveBrowsePlatformFlow) { acc, platform ->
+                if (platform == MusicPlatform.KUGOU) acc else null
+            }.distinctUntilChanged().collectLatest { acc ->
+                if (acc != null && platformLibraryRepository != null) {
+                    runCatchingCancellable {
+                        platformLibraryRepository.getUserPlaylists(acc.accountId).first().getOrNull()
+                    }.getOrNull()?.let { list ->
+                        _kugouPlaylistsMap.value = list.associateBy { it.id.canonical }
+                    }
+                } else if (acc == null) {
+                    _kugouPlaylistsMap.value = emptyMap()
                 }
             }
         }
@@ -956,26 +1016,74 @@ class HomeViewModel(
         }
     }
 
-    private fun buildHomeSections(data: HomeFeedData, showRecentPlay: Boolean): List<HomeSection> {
+    private fun buildHomeSections(
+        data: HomeFeedData,
+        showRecentPlay: Boolean,
+        neteasePlaylists: Map<Long, UserPlaylist>,
+        kugouPlaylists: Map<String, UnifiedUserPlaylist>,
+        neteaseProfile: UserProfile?,
+        externalBundle: ExternalCoverBundle
+    ): List<HomeSection> {
         return when (data.browsePlatform) {
             MusicPlatform.LOCAL -> emptyList()
-            MusicPlatform.KUGOU -> buildKugouSections(data)
-            else -> buildNeteaseSections(data, showRecentPlay)
+            MusicPlatform.KUGOU -> buildKugouSections(data, kugouPlaylists, externalBundle)
+            else -> buildNeteaseSections(data, showRecentPlay, neteasePlaylists, neteaseProfile, externalBundle)
         }
     }
 
-    private fun buildNeteaseSections(data: HomeFeedData, showRecentPlay: Boolean): List<HomeSection> {
+    private fun buildNeteaseSections(
+        data: HomeFeedData,
+        showRecentPlay: Boolean,
+        neteasePlaylists: Map<Long, UserPlaylist>,
+        neteaseProfile: UserProfile?,
+        externalBundle: ExternalCoverBundle
+    ): List<HomeSection> {
+        val neteaseUid = neteaseProfile?.uid
         val result = mutableListOf<HomeSection>()
         if (showRecentPlay && data.recentPlaylists.isNotEmpty()) {
             result += HomeSection.Quick(
                 items = data.recentPlaylists.map { playlist ->
+                    val resolved = if (externalStore != null && playlist.id > 0L) {
+                        val userPl = neteasePlaylists[playlist.id]
+                        val isOwnedByMe = userPl != null && neteaseUid != null &&
+                            (userPl.userId == neteaseUid || userPl.creator?.userId == neteaseUid)
+                        val isLiked = if (userPl != null) {
+                            isOwnedByMe && (userPl.isLikedPlaylist || isLikedSongsPlaylist(userPl.name, userPl.id, neteaseUid))
+                        } else {
+                            neteasePlaylists.isEmpty() &&
+                                neteaseUid != null &&
+                                isLikedSongsPlaylist(playlist.name, playlist.id, neteaseUid) &&
+                                (playlist.creatorName.isBlank() || playlist.creatorName == neteaseProfile.nickname)
+                        }
+                        val remoteCover = userPl?.coverImgUrl?.takeIf { it.isNotBlank() } ?: playlist.coverUrl
+                        val pid = PlaylistId.netease(playlist.id)
+                        val candidates = PlaylistCoverResolver.collectNeteaseExternalCovers(
+                            playlistId = playlist.id,
+                            uid = neteaseUid,
+                            isLikedPlaylist = isLiked,
+                            legacyEntries = externalBundle.legacyEntries,
+                            unifiedEntries = externalBundle.unifiedEntries
+                        )
+                        PlaylistCoverResolver.resolveNeteaseListCover(
+                            remoteCoverUrl = remoteCover,
+                            remoteTrackCount = userPl?.trackCount ?: 1,
+                            trackUpdateTime = userPl?.trackUpdateTime ?: 0L,
+                            updateTime = userPl?.updateTime ?: 0L,
+                            isLikedPlaylist = isLiked,
+                            externalEntries = candidates,
+                            cachedMeta = externalBundle.coverMeta[pid]
+                        )
+                    } else {
+                        ResolvedPlaylistCover(playlist.coverUrl, overlayLikedHeart = false)
+                    }
                     HomeSectionCard(
                         platform = MusicPlatform.NETEASE,
                         entityId = playlist.id.toString(),
                         kind = HomeCardKind.PLAYLIST,
                         title = playlist.name,
-                        coverUrl = playlist.coverUrl,
-                        caption = playlist.creatorName
+                        coverUrl = resolved.coverUrl,
+                        caption = playlist.creatorName,
+                        overlayLikedHeart = resolved.overlayLikedHeart
                     )
                 }
             )
@@ -1065,20 +1173,40 @@ class HomeViewModel(
             .take(KUGOU_RECENT_LIMIT)
     }
 
-    private fun buildKugouSections(data: HomeFeedData): List<HomeSection> {
+    private fun buildKugouSections(
+        data: HomeFeedData,
+        kugouPlaylists: Map<String, UnifiedUserPlaylist>,
+        externalBundle: ExternalCoverBundle
+    ): List<HomeSection> {
         val result = mutableListOf<HomeSection>()
         val recentCards = data.kugouRecentPlaylists.take(KUGOU_RECENT_LIMIT).map { item ->
             val (kind, entityId) = when (item.kind) {
                 PlaySource.Kind.ALBUM -> HomeCardKind.ALBUM to com.lin0721.linmusic.core.platform.AlbumId.of(MusicPlatform.KUGOU, item.effectiveRawId).canonical
                 PlaySource.Kind.RANK -> HomeCardKind.RANK to item.effectiveRawId
-                PlaySource.Kind.PLAYLIST, PlaySource.Kind.RADIO -> HomeCardKind.PLAYLIST to com.lin0721.linmusic.core.platform.PlaylistId.of(MusicPlatform.KUGOU, item.effectiveRawId).canonical
+                PlaySource.Kind.PLAYLIST, PlaySource.Kind.RADIO -> HomeCardKind.PLAYLIST to PlaylistId.of(MusicPlatform.KUGOU, item.effectiveRawId).canonical
+            }
+            val resolved = if (item.kind == PlaySource.Kind.PLAYLIST && externalStore != null) {
+                val pid = PlaylistId.of(MusicPlatform.KUGOU, item.effectiveRawId)
+                val kugouPl = kugouPlaylists[pid.canonical]
+                val remoteCover = if (kugouPl != null) kugouPl.coverUrl else item.coverUrl
+                PlaylistCoverResolver.resolveKugouListCover(
+                    remoteCoverUrl = remoteCover,
+                    hasCustomCover = kugouPl?.hasCustomCover ?: false,
+                    remoteTrackCount = kugouPl?.trackCount ?: 1,
+                    remoteTopTrackAt = kugouPl?.remoteTopTrackAt ?: 0L,
+                    unifiedEntries = externalBundle.unifiedEntries[pid].orEmpty(),
+                    cachedMeta = externalBundle.coverMeta[pid]
+                )
+            } else {
+                ResolvedPlaylistCover(item.coverUrl, overlayLikedHeart = false)
             }
             HomeSectionCard(
                 platform = MusicPlatform.KUGOU,
                 entityId = entityId,
                 kind = kind,
                 title = item.name,
-                coverUrl = item.coverUrl
+                coverUrl = resolved.coverUrl,
+                overlayLikedHeart = resolved.overlayLikedHeart
             )
         }
         if (recentCards.isNotEmpty()) {

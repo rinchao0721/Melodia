@@ -40,6 +40,7 @@ import androidx.compose.ui.zIndex
 import coil3.compose.SubcomposeAsyncImage
 import com.lin0721.linmusic.core.ui.components.CoverPlaceholder
 import com.lin0721.linmusic.core.ui.components.MelodiaButton
+import com.lin0721.linmusic.core.ui.components.toSizedCoverUrl
 import com.lin0721.linmusic.core.ui.interaction.pressable
 import com.lin0721.linmusic.core.ui.interaction.pressScale
 import com.lin0721.linmusic.core.ui.theme.MelodiaColors
@@ -305,7 +306,7 @@ fun LibraryItemRow(
             val shape = if (item.type == LibraryItemType.ARTIST) CircleShape else RoundedCornerShape(RadiusCompact)
 
             SubcomposeAsyncImage(
-                model = "${item.coverUrl}?param=150y150",
+                model = item.coverUrl.toSizedCoverUrl("150y150"),
                 contentDescription = item.title,
                 modifier = Modifier
                     .size(60.dp)
@@ -390,7 +391,7 @@ fun LibraryGridItem(
             LibrarySpecialCover(SpecialCoverKind.Rank, Modifier.fillMaxWidth().aspectRatio(1f))
         } else {
             SubcomposeAsyncImage(
-                model = "${item.coverUrl}?param=300y300",
+                model = item.coverUrl.toSizedCoverUrl("300y300"),
                 contentDescription = item.title,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -480,7 +481,7 @@ fun DraggablePlaylistRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         SubcomposeAsyncImage(
-            model = "${item.coverUrl}?param=150y150",
+            model = item.coverUrl.toSizedCoverUrl("150y150"),
             contentDescription = item.title,
             modifier = Modifier
                 .size(60.dp)

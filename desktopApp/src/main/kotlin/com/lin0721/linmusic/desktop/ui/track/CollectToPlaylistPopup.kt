@@ -367,7 +367,7 @@ private fun CollectRow(item: PlaylistCollectItem, checked: Boolean, currentPlatf
             .padding(horizontal = 8.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Cover(item.coverUrl, 40.dp, shape = RoundedCornerShape(4.dp))
+        Cover(item.coverUrl, 40.dp, shape = RoundedCornerShape(4.dp), overlayLikedHeart = item.overlayLikedHeart)
         Row(
             Modifier.weight(1f).padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,

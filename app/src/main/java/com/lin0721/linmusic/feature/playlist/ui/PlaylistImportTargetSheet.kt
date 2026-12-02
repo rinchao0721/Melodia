@@ -29,6 +29,7 @@ import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.core.ui.components.CoverPlaceholder
 import com.lin0721.linmusic.core.ui.components.CreatePlaylistDialog
 import com.lin0721.linmusic.core.ui.components.MelodiaDragHandle
+import com.lin0721.linmusic.core.ui.components.toSizedCoverUrl
 import com.lin0721.linmusic.core.ui.theme.BottomSheetShape
 import com.lin0721.linmusic.core.ui.theme.RadiusCompact
 import com.lin0721.linmusic.core.ui.theme.MelodiaSpacing
@@ -141,13 +142,8 @@ fun PlaylistImportTargetSheet(
                                     .padding(vertical = MelodiaSpacing.sm),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                val coverModel = if (item.coverUrl.isNotBlank() && item.id.platform == MusicPlatform.NETEASE) {
-                                    "${item.coverUrl}?param=100y100"
-                                } else {
-                                    item.coverUrl.ifBlank { null }
-                                }
                                 SubcomposeAsyncImage(
-                                    model = coverModel,
+                                    model = item.coverUrl.toSizedCoverUrl("100y100"),
                                     contentDescription = item.name,
                                     contentScale = ContentScale.Crop,
                                     loading = { CoverPlaceholder() },
@@ -181,7 +177,7 @@ fun PlaylistImportTargetSheet(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 SubcomposeAsyncImage(
-                                    model = "${item.coverImgUrl}?param=100y100",
+                                    model = item.coverImgUrl.toSizedCoverUrl("100y100"),
                                     contentDescription = item.name,
                                     contentScale = ContentScale.Crop,
                                     loading = { CoverPlaceholder() },

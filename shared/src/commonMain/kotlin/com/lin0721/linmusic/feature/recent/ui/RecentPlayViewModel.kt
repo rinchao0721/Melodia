@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.lin0721.linmusic.core.auth.UserPreferences
 import com.lin0721.linmusic.core.kugou.runCatchingCancellable
 import com.lin0721.linmusic.core.log.AppLogger
+import com.lin0721.linmusic.core.model.isLikedSongsPlaylist
 import com.lin0721.linmusic.core.network.ResourceProvider
 import com.lin0721.linmusic.core.network.toUserMessage
 import com.lin0721.linmusic.core.platform.AccountId
@@ -18,8 +19,11 @@ import com.lin0721.linmusic.core.player.PlaySource
 import com.lin0721.linmusic.core.player.PlaybackController
 import com.lin0721.linmusic.core.player.PlaybackPreferences
 import com.lin0721.linmusic.core.player.QueueItem
+import com.lin0721.linmusic.core.playlistexternal.PlaylistCoverResolver
+import com.lin0721.linmusic.core.playlistexternal.PlaylistExternalTrackStore
 import com.lin0721.linmusic.core.songquality.SongQualityCache
 import com.lin0721.linmusic.core.source.MusicPlatform
+import com.lin0721.linmusic.core.userplaylist.UserPlaylistRepository
 import com.lin0721.linmusic.feature.recent.data.RecentRepository
 import com.lin0721.linmusic.feature.recent.domain.RecentAlbum
 import com.lin0721.linmusic.feature.recent.domain.RecentPlaylist
@@ -41,7 +45,9 @@ class RecentPlayViewModel(
     private val songQualityCache: SongQualityCache? = null,
     private val userPreferences: UserPreferences? = null,
     private val playbackPreferences: PlaybackPreferences? = null,
-    private val platformLibraryRepository: PlatformLibraryRepository? = null
+    private val platformLibraryRepository: PlatformLibraryRepository? = null,
+    private val externalStore: PlaylistExternalTrackStore? = null,
+    private val userPlaylistRepository: UserPlaylistRepository? = null
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow<RecentPlayUiState>(RecentPlayUiState.Loading)
@@ -81,7 +87,7 @@ class RecentPlayViewModel(
             }
             val playlistsDeferred = async {
                 if (isKugou) fetch("酷狗最近歌单") { kugouRecentPlaylists(kugouAccount) }
-                else fetch("最近播放歌单") { recentRepository.getRecentPlaylists().first() }
+                else fetch("最近播放歌单") { neteaseRecentPlaylists() }
             }
             val albumsDeferred = async {
                 if (isKugou) fetch("酷狗最近专辑") { kugouRecentAlbums(kugouAccount) }
@@ -148,23 +154,109 @@ class RecentPlayViewModel(
             .sortedByDescending { it.playTime }
     }
 
+    private suspend fun neteaseRecentPlaylists(): Result<List<RecentPlaylist>> {
+        val result = recentRepository.getRecentPlaylists().first()
+        val store = externalStore ?: return result
+        val list = result.getOrNull() ?: return result
+        if (list.isEmpty()) return result
+
+        val profile = runCatchingCancellable { userPreferences?.userProfile?.first() }.getOrNull()
+        val userPlaylists = if (profile != null && userPlaylistRepository != null) {
+            runCatchingCancellable {
+                userPlaylistRepository.getUserPlaylists(profile.uid).first().getOrNull()
+            }.getOrNull().orEmpty().associateBy { it.id }
+        } else {
+            emptyMap()
+        }
+        val legacyEntries = runCatchingCancellable { store.all.first() }.getOrNull().orEmpty()
+        val unifiedEntries = runCatchingCancellable { store.allUnified.first() }.getOrNull().orEmpty()
+        val coverMeta = runCatchingCancellable { store.allCoverMeta.first() }.getOrNull().orEmpty()
+
+        return Result.success(
+            list.map { playlist ->
+                if (playlist.id <= 0L) return@map playlist
+                val userPl = userPlaylists[playlist.id]
+                val uid = profile?.uid
+                val isOwnedByMe = userPl != null && uid != null &&
+                    (userPl.userId == uid || userPl.creator?.userId == uid)
+                val isLiked = if (userPl != null) {
+                    isOwnedByMe && (userPl.isLikedPlaylist || isLikedSongsPlaylist(userPl.name, userPl.id, uid))
+                } else {
+                    userPlaylists.isEmpty() &&
+                        uid != null &&
+                        isLikedSongsPlaylist(playlist.name, playlist.id, uid) &&
+                        (playlist.creatorName.isBlank() || playlist.creatorName == profile.nickname)
+                }
+                val remoteCover = userPl?.coverImgUrl?.takeIf { it.isNotBlank() } ?: playlist.coverUrl
+                val pid = PlaylistId.netease(playlist.id)
+                val candidates = PlaylistCoverResolver.collectNeteaseExternalCovers(
+                    playlistId = playlist.id,
+                    uid = profile?.uid,
+                    isLikedPlaylist = isLiked,
+                    legacyEntries = legacyEntries,
+                    unifiedEntries = unifiedEntries
+                )
+                val resolved = PlaylistCoverResolver.resolveNeteaseListCover(
+                    remoteCoverUrl = remoteCover,
+                    remoteTrackCount = userPl?.trackCount ?: 1,
+                    trackUpdateTime = userPl?.trackUpdateTime ?: 0L,
+                    updateTime = userPl?.updateTime ?: 0L,
+                    isLikedPlaylist = isLiked,
+                    externalEntries = candidates,
+                    cachedMeta = coverMeta[pid]
+                )
+                playlist.copy(coverUrl = resolved.coverUrl, overlayLikedHeart = resolved.overlayLikedHeart)
+            }
+        )
+    }
+
     private suspend fun kugouRecentPlaylists(
         account: AccountId?
-    ): Result<List<RecentPlaylist>> = Result.success(
-        kugouLocalRecords(account, albums = false).map { record ->
-            val playlistId = PlaylistId.of(MusicPlatform.KUGOU, record.effectiveRawId)
-            RecentPlaylist(
-                id = playlistId.toDeterministicLegacyId(),
-                name = record.name,
-                coverUrl = record.coverUrl,
-                creatorName = "",
-                playTime = record.playTime,
-                playedAtText = formatClockTime(record.playTime),
-                // 榜单沿用首页的约定，直接用原始 id 作为实体 id
-                entityId = if (record.kind == PlaySource.Kind.RANK) record.effectiveRawId else playlistId.canonical
-            )
+    ): Result<List<RecentPlaylist>> {
+        val records = kugouLocalRecords(account, albums = false)
+        if (records.isEmpty()) return Result.success(emptyList())
+        val store = externalStore
+        val kugouPlaylists = if (store != null && account != null && platformLibraryRepository != null) {
+            runCatchingCancellable {
+                platformLibraryRepository.getUserPlaylists(account).first().getOrNull()
+            }.getOrNull().orEmpty().associateBy { it.id }
+        } else {
+            emptyMap()
         }
-    )
+        val unifiedEntries = if (store != null) runCatchingCancellable { store.allUnified.first() }.getOrNull().orEmpty() else emptyMap()
+        val coverMeta = if (store != null) runCatchingCancellable { store.allCoverMeta.first() }.getOrNull().orEmpty() else emptyMap()
+
+        return Result.success(
+            records.map { record ->
+                val playlistId = PlaylistId.of(MusicPlatform.KUGOU, record.effectiveRawId)
+                val resolved = if (store != null && record.kind == PlaySource.Kind.PLAYLIST) {
+                    val kugouPl = kugouPlaylists[playlistId]
+                    val remoteCover = if (kugouPl != null) kugouPl.coverUrl else record.coverUrl
+                    PlaylistCoverResolver.resolveKugouListCover(
+                        remoteCoverUrl = remoteCover,
+                        hasCustomCover = kugouPl?.hasCustomCover ?: false,
+                        remoteTrackCount = kugouPl?.trackCount ?: 1,
+                        remoteTopTrackAt = kugouPl?.remoteTopTrackAt ?: 0L,
+                        unifiedEntries = unifiedEntries[playlistId].orEmpty(),
+                        cachedMeta = coverMeta[playlistId]
+                    )
+                } else {
+                    null
+                }
+                RecentPlaylist(
+                    id = playlistId.toDeterministicLegacyId(),
+                    name = record.name,
+                    coverUrl = resolved?.coverUrl ?: record.coverUrl,
+                    creatorName = "",
+                    playTime = record.playTime,
+                    playedAtText = formatClockTime(record.playTime),
+                    // 榜单沿用首页的约定，直接用原始 id 作为实体 id
+                    entityId = if (record.kind == PlaySource.Kind.RANK) record.effectiveRawId else playlistId.canonical,
+                    overlayLikedHeart = resolved?.overlayLikedHeart ?: false
+                )
+            }
+        )
+    }
 
     private suspend fun kugouRecentAlbums(
         account: AccountId?

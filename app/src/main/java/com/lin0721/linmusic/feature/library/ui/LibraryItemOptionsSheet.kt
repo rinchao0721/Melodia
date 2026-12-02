@@ -21,6 +21,7 @@ import coil3.compose.SubcomposeAsyncImage
 import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.core.ui.components.CoverPlaceholder
 import com.lin0721.linmusic.core.ui.components.MelodiaDragHandle
+import com.lin0721.linmusic.core.ui.components.toSizedCoverUrl
 import com.lin0721.linmusic.core.ui.theme.BottomSheetShape
 import com.lin0721.linmusic.core.ui.theme.MelodiaColors
 import com.lin0721.linmusic.core.ui.theme.MelodiaSpacing
@@ -84,7 +85,7 @@ fun LibraryItemOptionsSheet(
                 } else {
                     val shape = if (item.type == LibraryItemType.ARTIST) CircleShape else RoundedCornerShape(RadiusCompact)
                     SubcomposeAsyncImage(
-                        model = if (item.coverUrl.isNotEmpty()) "${item.coverUrl}?param=150y150" else null,
+                        model = item.coverUrl.toSizedCoverUrl("150y150"),
                         contentDescription = item.title,
                         contentScale = ContentScale.Crop,
                         loading = { CoverPlaceholder() },

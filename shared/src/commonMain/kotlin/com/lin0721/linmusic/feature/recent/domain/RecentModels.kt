@@ -22,7 +22,8 @@ data class RecentPlaylist(
     val playTime: Long,
     val playedAtText: String,
     // 非网易平台的规范实体 id，空表示网易歌单（用 id 跳转）
-    val entityId: String? = null
+    val entityId: String? = null,
+    val overlayLikedHeart: Boolean = false
 )
 
 data class RecentAlbum(

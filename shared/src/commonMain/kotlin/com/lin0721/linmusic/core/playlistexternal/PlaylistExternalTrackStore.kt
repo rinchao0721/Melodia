@@ -55,6 +55,14 @@ data class PlaylistUnifiedTombstone(
     val removedAt: Long
 )
 
+@Serializable
+data class PlaylistCoverMeta(
+    val isAutoCover: Boolean,
+    val observedRemoteCover: String = "",
+    val remoteTopTrackAt: Long = 0L,
+    val isLikedPlaylist: Boolean = false
+)
+
 // 跨平台歌单混排本地持久化仓库，同时保持与旧版网易云 Long 键与 LanLink 快照的双向兼容
 class PlaylistExternalTrackStore(
     private val dataStore: DataStore<Preferences>,
@@ -66,6 +74,8 @@ class PlaylistExternalTrackStore(
         private val KEY_TOMBSTONES = stringPreferencesKey("playlist_external_tombstones")
         private val KEY_UNIFIED_ENTRIES = stringPreferencesKey("playlist_unified_entries")
         private val KEY_UNIFIED_TOMBSTONES = stringPreferencesKey("playlist_unified_tombstones")
+        // 仅作本机封面判定缓存，刻意不并入 PlaylistExternalSnapshot 避免影响 LanLink 同步
+        private val KEY_COVER_META = stringPreferencesKey("playlist_cover_meta")
         private val json = Json { ignoreUnknownKeys = true }
     }
 
@@ -78,6 +88,15 @@ class PlaylistExternalTrackStore(
             legacy = decodeEntries(prefs[KEY_ENTRIES]),
             unified = decodeUnifiedEntries(prefs[KEY_UNIFIED_ENTRIES])
         )
+    }.distinctUntilChanged()
+
+    val allCoverMeta: Flow<Map<PlaylistId, PlaylistCoverMeta>> = dataStore.data.map { prefs ->
+        decodeCoverMeta(prefs[KEY_COVER_META])
+            .entries
+            .mapNotNull { (rawKey, meta) ->
+                PlaylistId.parseOrNull(rawKey)?.let { it to meta }
+            }
+            .toMap()
     }.distinctUntilChanged()
 
     val snapshotFlow: Flow<PlaylistExternalSnapshot> = dataStore.data.map { prefs ->
@@ -250,19 +269,61 @@ class PlaylistExternalTrackStore(
         }
     }
 
+    suspend fun saveCoverMeta(playlistId: PlaylistId, meta: PlaylistCoverMeta) {
+        val key = playlistId.canonical
+        val existing = decodeCoverMeta(dataStore.data.first()[KEY_COVER_META])[key]
+        if (existing == meta) return
+        dataStore.edit { prefs ->
+            val current = decodeCoverMeta(prefs[KEY_COVER_META])
+            if (current[key] == meta) return@edit
+            prefs[KEY_COVER_META] = json.encodeToString(current + (key to meta))
+        }
+    }
+
+    suspend fun markCustomCover(playlistId: PlaylistId, coverUrl: String) {
+        val key = playlistId.canonical
+        val normalized = PlaylistCoverResolver.normalizeCoverIdentity(coverUrl)
+        val existingMap = decodeCoverMeta(dataStore.data.first()[KEY_COVER_META])
+        val prevExisting = existingMap[key]
+        val targetMeta = PlaylistCoverMeta(
+            isAutoCover = false,
+            observedRemoteCover = normalized,
+            remoteTopTrackAt = prevExisting?.remoteTopTrackAt ?: 0L,
+            isLikedPlaylist = prevExisting?.isLikedPlaylist ?: false
+        )
+        if (prevExisting == targetMeta) return
+        dataStore.edit { prefs ->
+            val current = decodeCoverMeta(prefs[KEY_COVER_META])
+            val prev = current[key]
+            val updated = PlaylistCoverMeta(
+                isAutoCover = false,
+                observedRemoteCover = normalized,
+                remoteTopTrackAt = prev?.remoteTopTrackAt ?: 0L,
+                isLikedPlaylist = prev?.isLikedPlaylist ?: false
+            )
+            if (prev == updated) return@edit
+            prefs[KEY_COVER_META] = json.encodeToString(current + (key to updated))
+        }
+    }
+
     suspend fun clearPlaylist(playlistId: Long) {
         val now = nowMs()
         dataStore.edit { prefs ->
             val current = decodeEntries(prefs[KEY_ENTRIES])
-            val entries = current[playlistId] ?: return@edit
-            prefs[KEY_ENTRIES] = json.encodeToString(current - playlistId)
+            val entries = current[playlistId]
+            if (entries != null) {
+                prefs[KEY_ENTRIES] = json.encodeToString(current - playlistId)
 
-            val currentTombstones = decodeTombstones(prefs[KEY_TOMBSTONES])
-            val newTombstones = entries.map {
-                PlaylistExternalTombstone(playlistId = playlistId, resolveKey = it.track.resolveKey, removedAt = now)
+                val currentTombstones = decodeTombstones(prefs[KEY_TOMBSTONES])
+                val newTombstones = entries.map {
+                    PlaylistExternalTombstone(playlistId = playlistId, resolveKey = it.track.resolveKey, removedAt = now)
+                }
+                val updatedTombstones = mergeTombstones(currentTombstones, newTombstones, now)
+                prefs[KEY_TOMBSTONES] = json.encodeToString(updatedTombstones)
             }
-            val updatedTombstones = mergeTombstones(currentTombstones, newTombstones, now)
-            prefs[KEY_TOMBSTONES] = json.encodeToString(updatedTombstones)
+            if (playlistId >= 0L) {
+                removeCoverMetaIfPresent(prefs, PlaylistId.netease(playlistId).canonical)
+            }
         }
     }
 
@@ -298,6 +359,7 @@ class PlaylistExternalTrackStore(
                     prefs[KEY_TOMBSTONES] = json.encodeToString(mergeTombstones(currentTombstones, newTombstones, now))
                 }
             }
+            removeCoverMetaIfPresent(prefs, canonicalKey)
         }
     }
 
@@ -440,6 +502,27 @@ class PlaylistExternalTrackStore(
         } catch (e: Exception) {
             AppLogger.w(TAG, "跨平台歌单混排墓碑反序列化失败", e)
             emptyList()
+        }
+    }
+
+    private fun decodeCoverMeta(raw: String?): Map<String, PlaylistCoverMeta> {
+        if (raw.isNullOrBlank()) return emptyMap()
+        return try {
+            json.decodeFromString<Map<String, PlaylistCoverMeta>>(raw)
+        } catch (e: Exception) {
+            AppLogger.w(TAG, "歌单封面元数据反序列化失败", e)
+            emptyMap()
+        }
+    }
+
+    private fun removeCoverMetaIfPresent(prefs: MutablePreferences, canonicalKey: String) {
+        val current = decodeCoverMeta(prefs[KEY_COVER_META])
+        if (canonicalKey !in current) return
+        val updated = current - canonicalKey
+        if (updated.isEmpty()) {
+            prefs.remove(KEY_COVER_META)
+        } else {
+            prefs[KEY_COVER_META] = json.encodeToString(updated)
         }
     }
 }

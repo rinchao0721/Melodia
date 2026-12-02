@@ -66,6 +66,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.zIndex
 import coil3.compose.SubcomposeAsyncImage
 import com.lin0721.linmusic.core.ui.components.CoverPlaceholder
+import com.lin0721.linmusic.core.ui.components.LikedHeartCoverOverlay
+import com.lin0721.linmusic.core.ui.components.toSizedCoverUrl
 import com.canhub.cropper.CropImageContract
 import com.canhub.cropper.CropImageContractOptions
 import com.canhub.cropper.CropImageOptions
@@ -779,7 +781,8 @@ fun PlaylistScreen(
                         canSubscribe = canSubscribe,
                         canComment = canComment,
                         canShare = canShare,
-                        isKugou = isKugou
+                        isKugou = isKugou,
+                        overlayLikedHeart = state.overlayLikedHeart
                     )
                 }
                 }
@@ -1064,18 +1067,23 @@ fun PlaylistScreen(
                             .padding(horizontal = 20.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        SubcomposeAsyncImage(
-                            model = if (playlist.coverImgUrl.isNotEmpty()) {
-                                if (isKugou) playlist.coverImgUrl else "${playlist.coverImgUrl}?param=150y150"
-                            } else null,
-                            contentDescription = playlist.name,
-                            contentScale = ContentScale.Crop,
-                            loading = { CoverPlaceholder() },
-                            error = { CoverPlaceholder() },
+                        Box(
                             modifier = Modifier
                                 .size(54.dp)
                                 .clip(MaterialTheme.shapes.small)
-                        )
+                        ) {
+                            SubcomposeAsyncImage(
+                                model = playlist.coverImgUrl.toSizedCoverUrl("150y150"),
+                                contentDescription = playlist.name,
+                                contentScale = ContentScale.Crop,
+                                loading = { CoverPlaceholder() },
+                                error = { CoverPlaceholder() },
+                                modifier = Modifier.fillMaxSize()
+                            )
+                            if (successState.overlayLikedHeart && playlist.coverImgUrl.isNotBlank()) {
+                                LikedHeartCoverOverlay(54.dp)
+                            }
+                        }
                         Spacer(modifier = Modifier.width(MelodiaSpacing.md))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(

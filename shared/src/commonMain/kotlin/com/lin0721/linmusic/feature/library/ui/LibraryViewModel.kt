@@ -26,7 +26,11 @@ import com.lin0721.linmusic.core.player.PlaySource
 import com.lin0721.linmusic.core.player.PlaybackController
 import com.lin0721.linmusic.core.player.QueueItem
 import com.lin0721.linmusic.core.player.data.PlaybackRepository
+import com.lin0721.linmusic.core.playlistexternal.PlaylistCoverMeta
+import com.lin0721.linmusic.core.playlistexternal.PlaylistCoverResolver
+import com.lin0721.linmusic.core.playlistexternal.PlaylistExternalEntry
 import com.lin0721.linmusic.core.playlistexternal.PlaylistExternalTrackStore
+import com.lin0721.linmusic.core.playlistexternal.PlaylistUnifiedEntry
 import com.lin0721.linmusic.core.playlistmutation.PlaylistMutationBus
 import com.lin0721.linmusic.core.playlistmutation.PlaylistMutationEvent
 import com.lin0721.linmusic.core.preferences.SettingsPreferences
@@ -75,7 +79,8 @@ data class LibraryItem(
     val isOwnedByMe: Boolean = false,
     val lastPlayTime: Long = 0,
     val platform: MusicPlatform = MusicPlatform.NETEASE,
-    val entityId: String = id
+    val entityId: String = id,
+    val overlayLikedHeart: Boolean = false
 )
 
 enum class LibraryFilter {
@@ -250,6 +255,19 @@ class LibraryViewModel(
                         loadLibraryData()
                     }
                     is PlaylistMutationEvent.CoverUpdated -> {
+                        val resolvedId = event.resolvedPlaylistId
+                        if (resolvedId.platform == MusicPlatform.KUGOU) {
+                            rawKugouMeta[resolvedId.canonical]?.let { existing ->
+                                rawKugouMeta = rawKugouMeta + (resolvedId.canonical to existing.copy(coverUrl = event.newCoverUrl, hasCustomCover = true))
+                                applyFilterAndSort()
+                            }
+                        } else if (event.playlistId > 0L) {
+                            val idStr = event.playlistId.toString()
+                            rawNeteaseMeta[idStr]?.let { existing ->
+                                rawNeteaseMeta = rawNeteaseMeta + (idStr to existing.copy(coverUrl = event.newCoverUrl))
+                                applyFilterAndSort()
+                            }
+                        }
                         loadLibraryData()
                     }
                     is PlaylistMutationEvent.Created -> {
@@ -274,6 +292,21 @@ class LibraryViewModel(
         viewModelScope.launch {
             playbackRepository.playlistRecorded.collect {
                 refreshRecentPlaylists()
+            }
+        }
+
+        viewModelScope.launch {
+            combine(
+                externalStore.all,
+                externalStore.allUnified,
+                externalStore.allCoverMeta
+            ) { legacy, unified, coverMeta ->
+                Triple(legacy, unified, coverMeta)
+            }.distinctUntilChanged().collect { (legacy, unified, coverMeta) ->
+                latestLegacyEntries = legacy
+                latestUnifiedEntries = unified
+                latestCoverMeta = coverMeta
+                applyFilterAndSort()
             }
         }
     }
@@ -312,6 +345,27 @@ class LibraryViewModel(
     private var lastLoadedPlatform: MusicPlatform? = null
     private var lastLoadedUid: Long? = null
     private var lastLoadedKugouKey: String? = null
+    private var rawNeteaseMeta: Map<String, RawNeteaseListMeta> = emptyMap()
+    private var rawKugouMeta: Map<String, RawKugouListMeta> = emptyMap()
+    private var latestLegacyEntries: Map<Long, List<PlaylistExternalEntry>> = emptyMap()
+    private var latestUnifiedEntries: Map<PlaylistId, List<PlaylistUnifiedEntry>> = emptyMap()
+    private var latestCoverMeta: Map<PlaylistId, PlaylistCoverMeta> = emptyMap()
+
+    private data class RawNeteaseListMeta(
+        val coverUrl: String,
+        val trackCount: Int,
+        val trackUpdateTime: Long,
+        val updateTime: Long,
+        val isLikedPlaylist: Boolean,
+        val uid: Long?
+    )
+
+    private data class RawKugouListMeta(
+        val coverUrl: String,
+        val hasCustomCover: Boolean,
+        val trackCount: Int,
+        val remoteTopTrackAt: Long
+    )
 
     fun loadLibraryData(
         profileOverride: UserProfile? = null,
@@ -445,8 +499,20 @@ class LibraryViewModel(
                 val kugouRecentCover = kugouRecentCoverDeferred?.await().orEmpty()
 
                 // 数据归一化 (Mapping)
+                val nextNeteaseMeta = LinkedHashMap<String, RawNeteaseListMeta>(playlists.size)
                 val mappedPlaylists = playlists.mapIndexed { index, playlist ->
                     val playlistIdStr = playlist.id.toString()
+                    val isOwnedByMe = neteaseProfile != null &&
+                        (playlist.creator?.userId == neteaseProfile.uid || playlist.userId == neteaseProfile.uid)
+                    val isLiked = isOwnedByMe && (playlist.isLikedPlaylist || index == 0)
+                    nextNeteaseMeta[playlistIdStr] = RawNeteaseListMeta(
+                        coverUrl = playlist.coverImgUrl,
+                        trackCount = playlist.trackCount,
+                        trackUpdateTime = playlist.trackUpdateTime,
+                        updateTime = playlist.updateTime,
+                        isLikedPlaylist = isLiked,
+                        uid = neteaseProfile?.uid
+                    )
                     LibraryItem(
                         id = playlistIdStr,
                         title = playlist.name,
@@ -456,8 +522,8 @@ class LibraryViewModel(
                         updateTime = playlist.updateTime,
                         trackCount = playlist.trackCount,
                         playCount = playlist.playCount,
-                        isLikedSongs = index == 0 && playlist.creator?.userId == neteaseProfile?.uid,
-                        isOwnedByMe = playlist.creator?.userId == neteaseProfile?.uid,
+                        isLikedSongs = isLiked,
+                        isOwnedByMe = isOwnedByMe,
                         lastPlayTime = recentPlayTimes[playlistIdStr] ?: 0L,
                         platform = MusicPlatform.NETEASE,
                         entityId = playlistIdStr
@@ -487,7 +553,14 @@ class LibraryViewModel(
                     }
                 }
 
+                val nextKugouMeta = LinkedHashMap<String, RawKugouListMeta>(kugouPlaylists.size)
                 val mappedKugouPlaylists = kugouPlaylists.mapIndexed { index, playlist ->
+                    nextKugouMeta[playlist.id.canonical] = RawKugouListMeta(
+                        coverUrl = playlist.coverUrl,
+                        hasCustomCover = playlist.hasCustomCover,
+                        trackCount = playlist.trackCount,
+                        remoteTopTrackAt = playlist.remoteTopTrackAt
+                    )
                     val ownerName = playlist.creator?.nickname?.takeIf { it.isNotBlank() }
                         ?: effectiveKugouAcc?.nickname.orEmpty()
                     val subtitle = if (playlist.isCollected) {
@@ -585,6 +658,12 @@ class LibraryViewModel(
                     _toastEvent.emit(artistsError.toUserMessage(resourceProvider))
                 }
 
+                rawNeteaseMeta = nextNeteaseMeta
+                rawKugouMeta = nextKugouMeta
+                latestLegacyEntries = externalStore.all.first()
+                latestUnifiedEntries = externalStore.allUnified.first()
+                latestCoverMeta = externalStore.allCoverMeta.first()
+
                 val combinedItems = mappedPlaylists + mappedKugouPlaylists + displayArtists + mappedKugouArtists + mappedAlbums
 
                 _uiState.update { state ->
@@ -621,7 +700,8 @@ class LibraryViewModel(
         val query = _searchQuery.value
 
         var list = state.allItems.map { item ->
-            item.copy(isPinned = pinned.contains(item.id))
+            val pinnedItem = item.copy(isPinned = pinned.contains(item.id))
+            if (pinnedItem.type == LibraryItemType.PLAYLIST) resolvePlaylistItemCover(pinnedItem) else pinnedItem
         }
 
         if (query.isNotBlank()) {
@@ -678,6 +758,47 @@ class LibraryViewModel(
 
         _uiState.update { current ->
             if (current is LibraryUiState.Success) current.copy(filteredItems = finalList) else current
+        }
+    }
+
+    private fun resolvePlaylistItemCover(item: LibraryItem): LibraryItem {
+        return when (item.platform) {
+            MusicPlatform.NETEASE -> {
+                val meta = rawNeteaseMeta[item.id] ?: return item
+                val numericId = item.id.toLongOrNull() ?: return item
+                val pid = PlaylistId.netease(numericId)
+                val candidates = PlaylistCoverResolver.collectNeteaseExternalCovers(
+                    playlistId = numericId,
+                    uid = meta.uid,
+                    isLikedPlaylist = meta.isLikedPlaylist,
+                    legacyEntries = latestLegacyEntries,
+                    unifiedEntries = latestUnifiedEntries
+                )
+                val resolved = PlaylistCoverResolver.resolveNeteaseListCover(
+                    remoteCoverUrl = meta.coverUrl,
+                    remoteTrackCount = meta.trackCount,
+                    trackUpdateTime = meta.trackUpdateTime,
+                    updateTime = meta.updateTime,
+                    isLikedPlaylist = meta.isLikedPlaylist,
+                    externalEntries = candidates,
+                    cachedMeta = latestCoverMeta[pid]
+                )
+                item.copy(coverUrl = resolved.coverUrl, overlayLikedHeart = resolved.overlayLikedHeart)
+            }
+            MusicPlatform.KUGOU -> {
+                val meta = rawKugouMeta[item.entityId] ?: return item
+                val pid = PlaylistId.parseOrNull(item.entityId) ?: return item
+                val resolved = PlaylistCoverResolver.resolveKugouListCover(
+                    remoteCoverUrl = meta.coverUrl,
+                    hasCustomCover = meta.hasCustomCover,
+                    remoteTrackCount = meta.trackCount,
+                    remoteTopTrackAt = meta.remoteTopTrackAt,
+                    unifiedEntries = latestUnifiedEntries[pid].orEmpty(),
+                    cachedMeta = latestCoverMeta[pid]
+                )
+                item.copy(coverUrl = resolved.coverUrl, overlayLikedHeart = resolved.overlayLikedHeart)
+            }
+            else -> item
         }
     }
 
@@ -1267,6 +1388,11 @@ class LibraryViewModel(
                         onComplete(false)
                         return@launch
                     }
+                    externalStore.markCustomCover(PlaylistId.netease(id), newCoverUrl)
+                    rawNeteaseMeta[id.toString()]?.let { existing ->
+                        rawNeteaseMeta = rawNeteaseMeta + (id.toString() to existing.copy(coverUrl = newCoverUrl))
+                    }
+                    applyFilterAndSort()
                     playlistMutationBus.emit(PlaylistMutationEvent.CoverUpdated(id, newCoverUrl))
                     if (!nameChanged && !descChanged) {
                         _toastEvent.emit("封面已更新")
@@ -1352,6 +1478,11 @@ class LibraryViewModel(
                         onComplete(false)
                         return@launch
                     }
+                    externalStore.markCustomCover(pid, newCoverUrl)
+                    rawKugouMeta[entityId]?.let { existing ->
+                        rawKugouMeta = rawKugouMeta + (entityId to existing.copy(coverUrl = newCoverUrl, hasCustomCover = true))
+                    }
+                    applyFilterAndSort()
                     playlistMutationBus.emit(PlaylistMutationEvent.CoverUpdated(0L, newCoverUrl, entityId = pid))
                 }
                 if (nameChanged) {

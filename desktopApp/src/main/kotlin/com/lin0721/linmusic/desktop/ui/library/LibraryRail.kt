@@ -109,7 +109,13 @@ fun LibraryRail(
                                     Box(
                                         Modifier.clip(shape).pointerHoverIcon(PointerIcon.Hand).clickable { openItem(item) }
                                     ) {
-                                        Cover(item.coverUrl, RailCoverSize, modifier = Modifier.libraryCoverElement(item.id), shape = shape)
+                                        Cover(
+                                            item.coverUrl,
+                                            RailCoverSize,
+                                            modifier = Modifier.libraryCoverElement(item.id),
+                                            shape = shape,
+                                            overlayLikedHeart = item.overlayLikedHeart
+                                        )
                                     }
                                 }
                             }

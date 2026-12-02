@@ -15,7 +15,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.lin0721.linmusic.core.model.PlaylistDetail
+import com.lin0721.linmusic.core.ui.components.LikedHeartCoverOverlay
 import com.lin0721.linmusic.core.ui.components.MelodiaDragHandle
+import com.lin0721.linmusic.core.ui.components.toSizedCoverUrl
 import com.lin0721.linmusic.core.ui.theme.BottomSheetShape
 import com.lin0721.linmusic.core.ui.theme.MelodiaSpacing
 
@@ -24,7 +26,8 @@ import com.lin0721.linmusic.core.ui.theme.MelodiaSpacing
 @Composable
 fun PlaylistDescriptionSheet(
     playlist: PlaylistDetail,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    overlayLikedHeart: Boolean = false
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
@@ -47,14 +50,21 @@ fun PlaylistDescriptionSheet(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (playlist.coverImgUrl.isNotBlank()) {
-                    AsyncImage(
-                        model = "${playlist.coverImgUrl}?param=140y140",
-                        contentDescription = playlist.name,
-                        contentScale = ContentScale.Crop,
+                    Box(
                         modifier = Modifier
                             .size(50.dp)
                             .clip(RoundedCornerShape(8.dp))
-                    )
+                    ) {
+                        AsyncImage(
+                            model = playlist.coverImgUrl.toSizedCoverUrl("140y140"),
+                            contentDescription = playlist.name,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                        if (overlayLikedHeart) {
+                            LikedHeartCoverOverlay(50.dp)
+                        }
+                    }
                     Spacer(Modifier.width(12.dp))
                 }
                 Column(modifier = Modifier.weight(1f)) {

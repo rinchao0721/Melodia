@@ -16,7 +16,8 @@ data class PlaylistCollectItem(
     val trackCount: Int = 0,
     val entityId: PlaylistId? = null,
     val platform: MusicPlatform = MusicPlatform.NETEASE,
-    val isLikedPlaylist: Boolean = false
+    val isLikedPlaylist: Boolean = false,
+    val overlayLikedHeart: Boolean = false
 )
 
 data class PlaylistCollectState(
