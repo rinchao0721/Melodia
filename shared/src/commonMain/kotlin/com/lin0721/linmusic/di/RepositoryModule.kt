@@ -9,6 +9,7 @@ import com.lin0721.linmusic.core.auth.AuthRepositoryImpl
 import com.lin0721.linmusic.core.auth.SessionMonitor
 import com.lin0721.linmusic.core.auth.SyncProfileAfterLoginUseCase
 import com.lin0721.linmusic.core.cache.OfflineFallback
+import com.lin0721.linmusic.core.librarystore.LibraryStoreCoordinator
 import com.lin0721.linmusic.core.deeplink.LinkPreviewResolver
 import com.lin0721.linmusic.core.deeplink.SongLinkRequests
 import com.lin0721.linmusic.core.dislike.DislikeCache
@@ -98,6 +99,14 @@ val repositoryModule = module {
 
     // 离线回退：在线写缓存，离线读缓存（core/cache，由各仓储复用）
     singleOf(::OfflineFallback)
+
+    // 账号/主平台切换时统一清空各 Store 内存层
+    single(createdAtStart = true) {
+        LibraryStoreCoordinator(
+            userPreferences = get(),
+            scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        )
+    }
 
     // 离线时哪些歌曲可播放（依赖各平台的 CachedAudioIndex）
     singleOf(::OfflinePlayability)

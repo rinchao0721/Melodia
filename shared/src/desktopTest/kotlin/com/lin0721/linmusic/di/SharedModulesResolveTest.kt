@@ -94,7 +94,9 @@ class SharedModulesResolveTest {
         val koin = koinApplication { modules(platformModule, networkModule, repositoryModule, kugouModule) }.koin
         try {
             listOf(
-                AuthRepositoryImpl::class, AccountSwitcher::class, SessionMonitor::class, HomeRepositoryImpl::class, MusicRepositoryImpl::class,
+                AuthRepositoryImpl::class, AccountSwitcher::class, SessionMonitor::class,
+                com.lin0721.linmusic.core.librarystore.LibraryStoreCoordinator::class,
+                HomeRepositoryImpl::class, MusicRepositoryImpl::class,
                 com.lin0721.linmusic.feature.music.data.StyleCoverCache::class,
                 com.lin0721.linmusic.feature.home.data.DailyStyleRecentPreferences::class,
                 PodcastRepositoryImpl::class, SearchRepositoryImpl::class, LibraryRepositoryImpl::class,
