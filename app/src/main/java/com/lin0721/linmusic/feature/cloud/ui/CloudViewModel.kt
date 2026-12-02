@@ -234,8 +234,7 @@ class CloudViewModel(
                                 isLoadingMore = currentSuccess?.isLoadingMore ?: false,
                                 isSearchActive = currentSuccess?.isSearchActive ?: false,
                                 searchQuery = currentSuccess?.searchQuery ?: "",
-                                isFetchingAll = currentSuccess?.isFetchingAll ?: false,
-                                isRefreshing = snapshot.isRefreshing
+                                isFetchingAll = currentSuccess?.isFetchingAll ?: false
                             )
                             _uiState.value = newState
                             if (newState.isSearchActive && newState.hasMore) {

@@ -35,8 +35,7 @@ data class CloudLibraryState(
     val loading: Boolean = false,
     // 已拉完全部分页
     val complete: Boolean = false,
-    val failed: Boolean = false,
-    val isRefreshing: Boolean = false
+    val failed: Boolean = false
 ) {
     val loaded: Boolean get() = quota != null
 }
@@ -224,8 +223,7 @@ class CloudLibrary(
                         quota = data.neteaseQuota,
                         loading = snapshot.isRefreshing && data.neteaseQuota == null,
                         complete = !data.hasMore,
-                        failed = false,
-                        isRefreshing = snapshot.isRefreshing
+                        failed = false
                     )
                     if (data.hasMore && !snapshot.isRefreshing && loadJob?.isActive != true) {
                         loadJob = scope.launch {
@@ -235,8 +233,7 @@ class CloudLibrary(
                 } else {
                     _state.value = CloudLibraryState(
                         loading = snapshot.isRefreshing,
-                        failed = snapshot.error != null && !snapshot.isRefreshing,
-                        isRefreshing = snapshot.isRefreshing
+                        failed = snapshot.error != null && !snapshot.isRefreshing
                     )
                 }
             }

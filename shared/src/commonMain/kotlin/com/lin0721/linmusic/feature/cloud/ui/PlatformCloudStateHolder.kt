@@ -35,8 +35,7 @@ sealed interface PlatformCloudUiState {
         val page: Int = 1,
         val hasMore: Boolean = false,
         val isLoadingMore: Boolean = false,
-        val isDeleting: Boolean = false,
-        val isRefreshing: Boolean = false
+        val isDeleting: Boolean = false
     ) : PlatformCloudUiState
 
     data class Error(val message: String, val platform: MusicPlatform) : PlatformCloudUiState
@@ -298,8 +297,7 @@ class PlatformCloudStateHolder(
                         page = data.page,
                         hasMore = data.hasMore,
                         isLoadingMore = prevSuccess?.takeIf { it.platform == data.platform }?.isLoadingMore ?: false,
-                        isDeleting = prevSuccess?.takeIf { it.platform == data.platform }?.isDeleting ?: false,
-                        isRefreshing = snapshot.isRefreshing
+                        isDeleting = prevSuccess?.takeIf { it.platform == data.platform }?.isDeleting ?: false
                     )
                 } else if (snapshot.error != null && !snapshot.isRefreshing) {
                     _uiState.value = PlatformCloudUiState.Error(

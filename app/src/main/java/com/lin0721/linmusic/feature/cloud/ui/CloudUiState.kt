@@ -15,8 +15,7 @@ sealed interface CloudUiState {
         val isLoadingMore: Boolean = false,
         val isSearchActive: Boolean = false,
         val searchQuery: String = "",
-        val isFetchingAll: Boolean = false,
-        val isRefreshing: Boolean = false
+        val isFetchingAll: Boolean = false
     ) : CloudUiState {
         val filteredSongs: List<CloudSong>
             get() {

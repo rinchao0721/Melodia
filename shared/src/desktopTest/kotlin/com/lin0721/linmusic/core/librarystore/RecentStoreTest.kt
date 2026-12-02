@@ -180,7 +180,7 @@ class RecentStoreTest {
 
         round2Gate.complete(Unit)
         val updatedVm2 = waitUntil {
-            (vm2.uiState.value as? RecentPlayUiState.Success)?.takeIf { it.songs.size == 3 && !it.isRefreshing }
+            (vm2.uiState.value as? RecentPlayUiState.Success)?.takeIf { it.songs.size == 3 }
         }
         assertEquals(listOf(3L, 1L, 2L), updatedVm2.songs.map { it.track.id })
         assertSame(cachedSong1, updatedVm2.songs[1])

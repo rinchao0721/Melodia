@@ -112,8 +112,7 @@ class RecentPlayViewModel(
                             songs = data.songs,
                             playlists = data.playlists,
                             albums = data.albums,
-                            platform = data.platform,
-                            isRefreshing = snapshot.isRefreshing
+                            platform = data.platform
                         )
                     } else if (snapshot.error != null && !snapshot.isRefreshing) {
                         _uiState.value = RecentPlayUiState.Error(snapshot.error.toUserMessage(resourceProvider))

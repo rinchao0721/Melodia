@@ -760,8 +760,7 @@ class PlaylistViewModel(
                 _uiState.value = PlaylistUiState.Success(
                     playlist = detail,
                     isSubscribed = preservedSubscribed ?: detail.subscribed,
-                    pendingTrackIds = emptyList(),
-                    isRefreshing = snapshot.isRefreshing
+                    pendingTrackIds = emptyList()
                 )
                 if (albumSubscribedCheckedId != detail.id) {
                     albumSubscribedCheckedId = detail.id
@@ -792,8 +791,7 @@ class PlaylistViewModel(
                     recommendedSongs = if (isSameTarget) currentSuccess?.recommendedSongs.orEmpty() else emptyList(),
                     isSubscribed = detail.subscribed,
                     pendingTrackIds = pendingTrackIds(detail),
-                    isLoadingMoreTracks = if (isSameTarget) currentSuccess?.isLoadingMoreTracks == true else false,
-                    isRefreshing = snapshot.isRefreshing
+                    isLoadingMoreTracks = if (isSameTarget) currentSuccess?.isLoadingMoreTracks == true else false
                 )
                 if (externalPlaylistId != PlaylistId.netease(detail.id)) {
                     observeExternalTracks(detail)
@@ -820,8 +818,7 @@ class PlaylistViewModel(
                 entityId = (key as PlaylistContentKey.Album).albumId.canonical,
                 platform = MusicPlatform.KUGOU,
                 artistEntityIds = content.artistEntityIds,
-                albumEntityIds = content.albumEntityIds,
-                isRefreshing = snapshot.isRefreshing
+                albumEntityIds = content.albumEntityIds
             )
             return
         }
@@ -857,8 +854,7 @@ class PlaylistViewModel(
             creatorEntityId = unifiedPlaylist.creator?.id?.canonical,
             artistEntityIds = artistIds,
             albumEntityIds = albumIds,
-            listVer = unifiedPlaylist.listVer,
-            isRefreshing = snapshot.isRefreshing
+            listVer = unifiedPlaylist.listVer
         )
         if (externalPlaylistId != playlistId) {
             observeKugouExternalTracks(playlistId, displayDetail.id)

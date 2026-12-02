@@ -606,8 +606,7 @@ class LibraryViewModel(
                 playlistCount = subcount?.playlistCount ?: playlistList.size,
                 albumCount = albumList.size,
                 kugouPlaylistCount = 0,
-                kugouArtistCount = 0,
-                isRefreshing = isRefreshing
+                kugouArtistCount = 0
             )
         }
         applyFilterAndSort()
@@ -717,8 +716,7 @@ class LibraryViewModel(
                 playlistCount = playlistList.size,
                 albumCount = 0,
                 kugouPlaylistCount = playlistList.size,
-                kugouArtistCount = mappedKugouArtists.size,
-                isRefreshing = isRefreshing
+                kugouArtistCount = mappedKugouArtists.size
             )
         }
         applyFilterAndSort()
