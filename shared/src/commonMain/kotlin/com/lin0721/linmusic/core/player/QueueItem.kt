@@ -1,9 +1,12 @@
 package com.lin0721.linmusic.core.player
 
+import com.lin0721.linmusic.core.platform.ArtistId
 import com.lin0721.linmusic.core.platform.KugouTrackMeta
 import com.lin0721.linmusic.core.platform.TrackId
+import com.lin0721.linmusic.core.platform.UnifiedArtist
 import com.lin0721.linmusic.core.platform.UnifiedTrack
 import com.lin0721.linmusic.core.platform.toLegacyExternalTrackOrNull
+import com.lin0721.linmusic.core.platform.toUnified
 import com.lin0721.linmusic.core.source.ExternalTrack
 import com.lin0721.linmusic.core.source.MusicPlatform
 import kotlinx.serialization.Serializable
@@ -55,6 +58,18 @@ data class QueueItem(
 
     val effectivePlatform: MusicPlatform
         get() = effectiveTrackId.platform
+
+    // 队列项不带专辑信息，反向转换只保留展示字段
+    fun toUnifiedTrack(): UnifiedTrack = external?.toUnified() ?: UnifiedTrack(
+        id = effectiveTrackId,
+        name = title,
+        artists = kugouArtists.map { UnifiedArtist(id = ArtistId.kugou(it.id), name = it.name) },
+        artistNames = artist,
+        durationMs = durationMs,
+        coverUrl = coverUrl,
+        kugouMeta = kugouMeta,
+        localUri = localUri
+    )
 
     companion object {
         fun fromUnified(track: UnifiedTrack): QueueItem {

@@ -80,6 +80,46 @@ class KugouAlbumService(
         )
     }
 
+    // module/krm_audio.js：按 mixsongid 取歌曲所属专辑与歌手，privilege/lite 不返回专辑 id 时兜底
+    suspend fun getAudioMeta(mixSongId: Long): Result<KugouAudioMetaDto> = runCatchingCancellable {
+        require(mixSongId > 0L) { "缺少歌曲 mixsongid" }
+        val dataObj = buildJsonObject {
+            put("data", buildJsonArray { add(buildJsonObject { put("entity_id", mixSongId) }) })
+            put("fields", "album_info,base,authors.base")
+        }
+        val response = gatewayClient.executeRequest(
+            KugouRequestOptions(
+                method = "POST",
+                url = "/kmr/v2/audio",
+                data = dataObj,
+                encryptType = KugouEncryptType.ANDROID,
+                headers = mapOf(
+                    "x-router" to "openapi.kugou.com",
+                    "kg-tid" to "238"
+                )
+            )
+        )
+        ensureKugouBizSuccess(response, "获取酷狗歌曲信息失败")
+
+        // data 可能是二维数组（每个 entity 一组结果）
+        var node = response.bodyJson?.get("data")
+        while (node is JsonArray) node = node.firstOrNull()
+        val audioObj = (node as? JsonObject) ?: throw AppError.BizError(-1, "未找到酷狗歌曲信息")
+        val base = audioObj["base"]?.jsonObjectOrNull()
+        val albumInfo = audioObj["album_info"]?.jsonObjectOrNull()
+        val albumId = albumInfo?.firstNonBlank("album_id", "albumid").orEmpty()
+            .ifBlank { base?.firstNonBlank("album_id", "albumid").orEmpty() }
+            .ifBlank { audioObj.firstNonBlank("album_id", "albumid") }
+        val authors = audioObj["authors"]?.jsonArrayOrNull()?.mapNotNull { elem ->
+            val aObj = elem.jsonObjectOrNull() ?: return@mapNotNull null
+            val info = aObj["base"]?.jsonObjectOrNull() ?: aObj
+            val name = info.firstNonBlank("author_name", "name")
+            val id = info.firstNonBlank("author_id", "id")
+            if (name.isBlank() || id.isBlank()) null else KugouTrackArtistDto(id = id, name = name)
+        }.orEmpty()
+        KugouAudioMetaDto(albumId = albumId, authors = authors)
+    }
+
     // module/album_songs.js
     suspend fun getAlbumSongs(
         albumId: String,

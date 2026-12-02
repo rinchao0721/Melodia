@@ -28,6 +28,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.firstOrNull
+import com.lin0721.linmusic.core.platform.toUnified
 import com.lin0721.linmusic.feature.music.data.MusicRepository
 import com.lin0721.linmusic.feature.music.data.MusicRepositoryImpl
 import com.lin0721.linmusic.feature.home.data.HomeRepository
@@ -214,15 +216,21 @@ val repositoryModule = module {
     single { CommentRepositoryImpl(get()) }
     single<CommentRepository> { QQAwareCommentRepository(get<CommentRepositoryImpl>(), QQCommentApi()) }
 
-    // 歌曲红心数据仓储（core/songlike 共享能力，统一合并网易红心 + 酷狗云端红心 + 本机外部红心）
+    // 歌曲红心数据仓储（core/songlike 共享能力，按当前主平台隔离）
     single {
         SongLikeRepositoryImpl(
             apiService = get(),
             externalLikes = getOrNull(),
             kugouLikeService = getOrNull(),
             userPreferences = getOrNull(),
-            resolveTrackByLegacyId = { legacyId ->
-                getOrNull<PlaybackController>()?.queue?.value?.firstOrNull { it.songId == legacyId }?.external
+            resolveUnifiedTrack = { trackId, legacyId ->
+                getOrNull<PlaybackController>()?.queue?.value?.firstOrNull { item ->
+                    (trackId != null && item.effectiveTrackId == trackId) ||
+                        (legacyId != null && item.songId == legacyId)
+                }?.toUnifiedTrack()
+                    ?: trackId?.neteaseIdOrNull()?.let { id ->
+                        getOrNull<PlayerRepository>()?.getSongDetail(id)?.firstOrNull()?.getOrNull()?.toUnified()
+                    }
             },
             isKugouEnabled = { getOrNull<SettingsPreferences>()?.kugouPlatformEnabled?.first() ?: true }
         )

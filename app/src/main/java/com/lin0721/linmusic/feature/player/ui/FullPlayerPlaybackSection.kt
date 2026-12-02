@@ -175,7 +175,8 @@ fun LazyListScope.fullPlayerPlaybackSection(
                 currentLyricIndex = currentLyricIndex,
                 isPlaying = isPlaying,
                 isLoading = songState.isMiniLyricLoading,
-                onClick = onMiniLyricClick
+                onClick = onMiniLyricClick,
+                marquee = true
             )
         }
     }

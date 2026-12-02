@@ -2,7 +2,11 @@ package com.lin0721.linmusic.core.kugou
 
 import com.lin0721.linmusic.core.platform.AlbumId
 import com.lin0721.linmusic.core.platform.ArtistId
+import com.lin0721.linmusic.core.log.AppLogger
 import com.lin0721.linmusic.core.player.QueueItem
+import com.lin0721.linmusic.core.source.MusicPlatform
+
+private const val TAG = "KugouTrackLink"
 
 data class KugouArtistLink(val id: String, val name: String) {
     val entityId: String get() = ArtistId.kugou(id).canonical
@@ -16,10 +20,18 @@ data class KugouTrackLinks(
     val albumEntityId: String? get() = albumId?.let { AlbumId.kugou(it).canonical }
 }
 
-// 队列项缺专辑或歌手 id 时补查：hash -> privilege/lite 取专辑 id，专辑详情 authors 取歌手 id
+// hash 查到的专辑 id 与 mixsongid
+data class KugouHashLookup(val albumId: String? = null, val mixSongId: Long? = null)
+
+// 歌曲所属专辑与歌手
+data class KugouAudioMeta(val albumId: String? = null, val authors: List<KugouArtistLink> = emptyList())
+
+// 队列项缺专辑或歌手 id 时补查：hash -> privilege/lite 取专辑 id 与 mixsongid，
+// mixsongid -> 歌曲信息取歌手（部分歌曲 privilege/lite 不带专辑 id），最后用专辑详情 authors 兜底
 class KugouTrackLinkResolver(
-    private val albumIdOfHash: suspend (hash: String) -> String?,
-    private val authorsOfAlbum: suspend (albumId: String) -> List<KugouArtistLink>
+    private val lookupHash: suspend (hash: String) -> KugouHashLookup?,
+    private val authorsOfAlbum: suspend (albumId: String) -> List<KugouArtistLink>,
+    private val audioMetaOfMix: suspend (mixSongId: Long) -> KugouAudioMeta? = { null }
 ) {
 
     // 只用队列项里已有的信息，不请求网络
@@ -30,21 +42,38 @@ class KugouTrackLinkResolver(
         if (artists.isEmpty()) {
             validId(item.kugouSingerId)?.let { artists = listOf(KugouArtistLink(it, firstName(item.artist))) }
         }
-        return KugouTrackLinks(albumId = validId(item.kugouMeta?.albumId), artists = artists)
+        val albumId = validId(item.kugouMeta?.albumId) ?: validId(item.external?.albumId)
+        return KugouTrackLinks(albumId = albumId, artists = artists)
     }
 
     suspend fun resolve(item: QueueItem): KugouTrackLinks {
         val known = known(item)
         var albumId = known.albumId
         var artists = known.artists
-        val hash = item.kugouMeta?.hash?.trim().orEmpty().ifEmpty { item.trackId?.rawId?.trim().orEmpty() }
+        // 非主平台搜索播放的酷狗歌曲是外部条目，没有 kugouMeta 与显式 trackId，hash 取外部条目原值
+        val hash = item.kugouMeta?.hash?.trim().orEmpty()
+            .ifEmpty { item.external?.takeIf { it.platform == MusicPlatform.KUGOU }?.hash?.trim().orEmpty() }
+            .ifEmpty { item.effectiveTrackId.takeIf { it.platform == MusicPlatform.KUGOU }?.rawId?.trim().orEmpty() }
+        var mixSongId = item.kugouMeta?.mixSongId?.takeIf { it > 0L }
         if (albumId == null && hash.isNotEmpty()) {
-            albumId = validId(runCatchingCancellable { albumIdOfHash(hash) }.getOrNull())
+            val lookup = runCatchingCancellable { lookupHash(hash) }.getOrNull()
+            albumId = validId(lookup?.albumId)
+            if (mixSongId == null) mixSongId = lookup?.mixSongId?.takeIf { it > 0L }
         }
         if (artists.isEmpty() && albumId != null) {
             val authors = runCatchingCancellable { authorsOfAlbum(albumId) }.getOrNull().orEmpty()
             artists = matchAuthors(authors, item.artist)
         }
+        if ((artists.isEmpty() || albumId == null) && mixSongId != null) {
+            val meta = runCatchingCancellable { audioMetaOfMix(mixSongId) }.getOrNull()
+            if (albumId == null) albumId = validId(meta?.albumId)
+            if (artists.isEmpty() && meta != null) {
+                // 歌曲自身的歌手，名字对不上时全部采用
+                val usable = meta.authors.filter { validId(it.id) != null }
+                artists = matchAuthors(usable, item.artist).ifEmpty { usable }
+            }
+        }
+        AppLogger.d(TAG, "补查结果 hash=$hash mix=$mixSongId album=$albumId artists=${artists.joinToString { "${it.name}(${it.id})" }}")
         return KugouTrackLinks(albumId = albumId, artists = artists)
     }
 

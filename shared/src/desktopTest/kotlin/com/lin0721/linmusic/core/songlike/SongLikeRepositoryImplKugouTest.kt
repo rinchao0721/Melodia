@@ -10,9 +10,15 @@ import com.lin0721.linmusic.core.kugou.KugouGatewayClient
 import com.lin0721.linmusic.core.kugou.KugouLikeService
 import com.lin0721.linmusic.core.platform.AccountId
 import com.lin0721.linmusic.core.platform.KugouTrackMeta
+import com.lin0721.linmusic.core.platform.PlaylistId
 import com.lin0721.linmusic.core.platform.TrackId
+import com.lin0721.linmusic.core.platform.UnifiedTrack
+import com.lin0721.linmusic.core.platform.toDeterministicLegacyId
+import com.lin0721.linmusic.core.platform.toUnified
+import com.lin0721.linmusic.core.player.QueueItem
 import com.lin0721.linmusic.core.playlistexternal.ExternalSongLikes
 import com.lin0721.linmusic.core.playlistexternal.PlaylistExternalTrackStore
+import com.lin0721.linmusic.core.playlistexternal.likedExternalKey
 import com.lin0721.linmusic.core.source.ExternalTrack
 import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.feature.podcast.ui.InMemoryPreferencesStore
@@ -40,8 +46,10 @@ class SongLikeRepositoryImplKugouTest {
 
     private class FakeSongLikeApi : SongLikeApi {
         var likedIds = listOf(101L)
+        var likeCalls = 0
         var likeGateById: MutableMap<Long, CompletableDeferred<LikeSongResponse>> = mutableMapOf()
         override suspend fun likeSong(body: LikeSongRequest): LikeSongResponse {
+            likeCalls++
             likeGateById[body.trackId]?.let { return it.await() }
             return LikeSongResponse(code = 200)
         }
@@ -58,6 +66,7 @@ class SongLikeRepositoryImplKugouTest {
         ),
         userPreferences = userPreferences
     ) {
+        var likeListIdValue = 10001L
         var likedMap: MutableMap<String, Long> = linkedMapOf("hash_synced" to 11L)
         var shouldFailLike = false
         var shouldFailSync = false
@@ -68,6 +77,11 @@ class SongLikeRepositoryImplKugouTest {
 
         override fun clearCache() {
             clearCacheCount++
+        }
+
+        override suspend fun likeListId(): Result<Long> {
+            if (shouldFailSync) return Result.failure(IllegalStateException("获取我喜欢歌单失败"))
+            return Result.success(likeListIdValue)
         }
 
         override suspend fun fetchLikedTrackMap(): Result<Map<String, Long>> {
@@ -109,7 +123,22 @@ class SongLikeRepositoryImplKugouTest {
         scope.cancel()
     }
 
-    private suspend fun loginKugou(uid: Long = 889900L) {
+    private suspend fun loginNetease(uid: Long = 1001L, setCurrent: Boolean = false) {
+        userPreferences.upsertPlatformAccount(
+            StoredAccount(
+                uid = uid,
+                nickname = "网易测试",
+                platform = MusicPlatform.NETEASE,
+                platformUid = uid.toString()
+            ),
+            activate = true
+        )
+        if (setCurrent) {
+            userPreferences.setCurrentPlatform(MusicPlatform.NETEASE)
+        }
+    }
+
+    private suspend fun loginKugou(uid: Long = 889900L, setCurrent: Boolean = true) {
         userPreferences.upsertPlatformAccount(
             StoredAccount(
                 uid = uid,
@@ -120,11 +149,14 @@ class SongLikeRepositoryImplKugouTest {
             ),
             activate = true
         )
-        userPreferences.setCurrentPlatform(MusicPlatform.KUGOU)
+        if (setCurrent) {
+            userPreferences.setCurrentPlatform(MusicPlatform.KUGOU)
+        }
     }
 
     @Test
-    fun `已登录酷狗同步云端红心并与网易红心合并，失败时回滚`() = runBlocking {
+    fun `酷狗为主平台时仅展示酷狗红心，切到网易才看到网易红心，失败时回滚`() = runBlocking {
+        loginNetease(1L)
         loginKugou()
         val kugouService = FakeKugouLikeService(userPreferences)
         val repo = SongLikeRepositoryImpl(
@@ -134,13 +166,11 @@ class SongLikeRepositoryImplKugouTest {
             userPreferences = userPreferences
         )
 
-        // 拉取网易红心
         repo.getLikedSongIds(1L).first()
         val synced = repo.syncKugouLikedTracks().first().getOrThrow()
         assertEquals(setOf(TrackId.kugou("hash_synced")), synced)
-        assertTrue(TrackId.netease(101L) in repo.likedTrackIds.value)
-        assertTrue(101L in repo.likedSongIds.value)
-        assertTrue(TrackId.kugou("hash_synced") in repo.likedTrackIds.value)
+        assertEquals(setOf(TrackId.kugou("hash_synced")), repo.likedTrackIds.value)
+        assertFalse(101L in repo.likedSongIds.value)
 
         // 乐观收藏成功
         val newTrack = TrackId.kugou("HASH_NEW")
@@ -162,6 +192,13 @@ class SongLikeRepositoryImplKugouTest {
         assertTrue(failRes.isFailure)
         assertTrue(newTrack in repo.likedTrackIds.value)
         assertTrue(legacyId in repo.likedSongIds.value)
+
+        // 切回网易后仅展示网易红心
+        userPreferences.setCurrentPlatform(MusicPlatform.NETEASE)
+        delay(50)
+        assertEquals(setOf(TrackId.netease(101L)), repo.likedTrackIds.value)
+        assertTrue(101L in repo.likedSongIds.value)
+        assertFalse(legacyId in repo.likedSongIds.value)
     }
 
     @Test
@@ -225,6 +262,7 @@ class SongLikeRepositoryImplKugouTest {
 
     @Test
     fun `酷狗与网易红心并发修改时失败回滚仅还原目标单曲不覆盖在途变更`() = runBlocking {
+        loginNetease(1L)
         loginKugou()
         val api = FakeSongLikeApi()
         val kugouService = FakeKugouLikeService(userPreferences)
@@ -292,35 +330,29 @@ class SongLikeRepositoryImplKugouTest {
     }
 
     @Test
-    fun `未登录酷狗时传入 legacyExternalId 回退到本机 ExternalSongLikes`() = runBlocking {
-        val track = ExternalTrack(
-            id = "hash_local",
+    fun `网易为主平台时收藏酷狗与QQ歌曲写入网易本机外部红心，不调酷狗接口且切换主平台互不干扰`() = runBlocking {
+        loginKugou(setCurrent = false)
+        loginNetease(1000L, setCurrent = true)
+        val kugouTrack = ExternalTrack(
+            id = "HASH_UPPER",
             name = "酷狗歌",
-            artists = "歌手",
+            artists = "歌手A",
             albumName = "专辑",
             durationMs = 180_000L,
             platform = MusicPlatform.KUGOU,
-            hash = "hash_local"
+            hash = "HASH_UPPER"
         )
-        userPreferences.upsertPlatformAccount(
-            StoredAccount(uid = 1000L, nickname = "网易用户", platform = MusicPlatform.NETEASE, platformUid = "1000"),
-            activate = true
+        val qqTrack = ExternalTrack(
+            id = "qq_mid_1",
+            name = "QQ歌",
+            artists = "歌手B",
+            platform = MusicPlatform.QQ
         )
         val externalStore = PlaylistExternalTrackStore(InMemoryPreferencesStore())
         val externalLikes = ExternalSongLikes(
             store = externalStore,
             userPreferences = userPreferences,
-            queueSnapshot = {
-                listOf(
-                    com.lin0721.linmusic.core.player.QueueItem(
-                        songId = track.queueSongId,
-                        title = track.name,
-                        artist = track.artists,
-                        coverUrl = "",
-                        external = track
-                    )
-                )
-            }
+            queueSnapshot = { emptyList() }
         )
         val kugouService = FakeKugouLikeService(userPreferences)
         val repo = SongLikeRepositoryImpl(
@@ -331,78 +363,277 @@ class SongLikeRepositoryImplKugouTest {
             userPreferences = userPreferences
         )
 
-        val result = repo.likeTrack(
-            trackId = TrackId.kugou("hash_local"),
-            like = true,
-            title = track.name,
-            legacyExternalId = track.queueSongId
-        ).first()
-        assertTrue(result.isSuccess)
-        delay(50)
-        assertTrue(track.queueSongId in repo.likedSongIds.value)
-        assertTrue(TrackId.kugou("hash_local") in repo.likedTrackIds.value)
-
-        // 通过 likeSong 负数 ID 取消本机外部红心也应经由 stateLock 同步更新状态
-        val unlikeResult = repo.likeSong(track.queueSongId, like = false).first()
-        assertTrue(unlikeResult.isSuccess)
-        delay(50)
-        assertFalse(track.queueSongId in repo.likedSongIds.value)
-        assertFalse(TrackId.kugou("hash_local") in repo.likedTrackIds.value)
-    }
-
-    @Test
-    fun `红心状态不随当前平台切换，各平台条目始终保留`() = runBlocking {
-        loginKugou()
-        val kugouService = FakeKugouLikeService(userPreferences)
-        val repo = SongLikeRepositoryImpl(
-            apiService = FakeSongLikeApi(),
-            scope = scope,
-            kugouLikeService = kugouService,
-            userPreferences = userPreferences
+        val kugouUnified = kugouTrack.toUnified()
+        val qqUnified = qqTrack.toUnified()
+        assertTrue(
+            repo.likeTrack(
+                trackId = kugouUnified.id,
+                like = true,
+                title = kugouUnified.name,
+                kugouMeta = kugouUnified.kugouMeta,
+                legacyExternalId = kugouTrack.queueSongId,
+                track = kugouUnified
+            ).first().isSuccess
         )
-        repo.getLikedSongIds(1L).first()
-        repo.syncKugouLikedTracks().first()
-        val expected = setOf(TrackId.netease(101L), TrackId.kugou("hash_synced"))
-        assertEquals(expected, repo.likedTrackIds.value)
-        assertTrue(101L in repo.likedSongIds.value)
-
-        userPreferences.setCurrentPlatform(MusicPlatform.NETEASE)
+        assertTrue(
+            repo.likeTrack(
+                trackId = qqUnified.id,
+                like = true,
+                title = qqUnified.name,
+                legacyExternalId = qqTrack.queueSongId,
+                track = qqUnified
+            ).first().isSuccess
+        )
         delay(50)
-        assertEquals(expected, repo.likedTrackIds.value)
 
-        // 网易为主平台时收藏酷狗歌曲，对勾应立即可见
-        val newTrack = TrackId.kugou("hash_cross")
-        assertTrue(repo.likeTrack(newTrack, like = true, legacyExternalId = -901L).first().isSuccess)
-        assertTrue(newTrack in repo.likedTrackIds.value)
-        assertTrue(-901L in repo.likedSongIds.value)
+        assertEquals(0, kugouService.likeCalls)
+        assertTrue(kugouTrack.queueSongId in repo.likedSongIds.value)
+        assertTrue(kugouUnified.id.toDeterministicLegacyId() in repo.likedSongIds.value)
+        assertTrue(kugouUnified.id in repo.likedTrackIds.value)
+        assertTrue(qqTrack.queueSongId in repo.likedSongIds.value)
+        assertTrue(qqUnified.id in repo.likedTrackIds.value)
+        assertEquals(
+            setOf(kugouUnified.id, qqUnified.id),
+            externalStore.entriesOf(likedExternalKey(1000L)).first().mapTo(HashSet()) { it.track.toUnified().id }
+        )
 
-        // 酷狗为主平台时收藏网易歌曲同样可见
+        // 切到酷狗主平台后，网易账号下的跨平台红心不可见
         userPreferences.setCurrentPlatform(MusicPlatform.KUGOU)
         delay(50)
-        assertTrue(repo.likeSong(202L, like = true).first().isSuccess)
-        assertTrue(202L in repo.likedSongIds.value)
-        assertTrue(TrackId.netease(202L) in repo.likedTrackIds.value)
+        assertFalse(kugouUnified.id in repo.likedTrackIds.value)
+        assertFalse(qqUnified.id in repo.likedTrackIds.value)
+        assertTrue(TrackId.kugou("hash_synced") in repo.likedTrackIds.value)
+
+        // 模拟外部存储已有大写 HASH_UPPER 旧条目，重新创建仓储切回网易主平台可恢复并可按小写 TrackId 取消
+        externalStore.add(likedExternalKey(1000L), listOf(kugouTrack))
+        userPreferences.setCurrentPlatform(MusicPlatform.NETEASE)
+        val restoredRepo = SongLikeRepositoryImpl(
+            apiService = FakeSongLikeApi(),
+            externalLikes = ExternalSongLikes(externalStore, userPreferences) { emptyList() },
+            scope = scope,
+            kugouLikeService = kugouService,
+            userPreferences = userPreferences
+        )
+        delay(50)
+        assertTrue(kugouTrack.queueSongId in restoredRepo.likedSongIds.value)
+        assertTrue(kugouUnified.id.toDeterministicLegacyId() in restoredRepo.likedSongIds.value)
+        assertTrue(kugouUnified.id in restoredRepo.likedTrackIds.value)
+        assertTrue(qqUnified.id in restoredRepo.likedTrackIds.value)
+
+        // 通过小写 TrackId + deterministic id 取消收藏应能精准移除大写与小写两种形态的条目
+        assertTrue(
+            restoredRepo.likeTrack(
+                trackId = TrackId.kugou("hash_upper"),
+                like = false,
+                legacyExternalId = kugouUnified.id.toDeterministicLegacyId()
+            ).first().isSuccess
+        )
+        delay(50)
+        assertFalse(kugouTrack.queueSongId in restoredRepo.likedSongIds.value)
+        assertFalse(kugouUnified.id in restoredRepo.likedTrackIds.value)
+        assertEquals(
+            setOf(qqTrack.resolveKey),
+            externalStore.entriesOf(likedExternalKey(1000L)).first().mapTo(HashSet()) { it.track.resolveKey }
+        )
     }
 
     @Test
-    fun `回写网易红心时剔除酷狗派生 id，酷狗取消红心后不残留`() = runBlocking {
-        loginKugou()
+    fun `酷狗为主平台时收藏网易与QQ歌曲写入酷狗我喜欢混排存储，不调网易接口且切换主平台互不干扰`() = runBlocking {
+        loginNetease(1000L, setCurrent = false)
+        loginKugou(889900L, setCurrent = true)
+        val api = FakeSongLikeApi()
+        val externalStore = PlaylistExternalTrackStore(InMemoryPreferencesStore())
+        val externalLikes = ExternalSongLikes(externalStore, userPreferences) { emptyList() }
+        val kugouService = FakeKugouLikeService(userPreferences).apply { likeListIdValue = 10001L }
+        val repo = SongLikeRepositoryImpl(
+            apiService = api,
+            externalLikes = externalLikes,
+            scope = scope,
+            kugouLikeService = kugouService,
+            userPreferences = userPreferences
+        )
+        repo.getLikedSongIds(1000L).first()
+
+        val neteaseTrack = UnifiedTrack(id = TrackId.netease(555L), name = "晴天")
+        val qqTrack = UnifiedTrack(id = TrackId.qq("qq_2"), name = "七里香")
+        assertTrue(
+            repo.likeTrack(
+                trackId = neteaseTrack.id,
+                like = true,
+                title = neteaseTrack.name,
+                legacyExternalId = 555L,
+                track = neteaseTrack
+            ).first().isSuccess
+        )
+        assertTrue(
+            repo.likeTrack(
+                trackId = qqTrack.id,
+                like = true,
+                title = qqTrack.name,
+                legacyExternalId = qqTrack.id.toDeterministicLegacyId(),
+                track = qqTrack
+            ).first().isSuccess
+        )
+        delay(50)
+
+        assertEquals(0, api.likeCalls)
+        assertTrue(neteaseTrack.id in repo.likedTrackIds.value)
+        assertTrue(555L in repo.likedSongIds.value)
+        assertTrue(qqTrack.id in repo.likedTrackIds.value)
+        assertTrue(qqTrack.id.toDeterministicLegacyId() in repo.likedSongIds.value)
+        assertEquals(
+            setOf(neteaseTrack.id, qqTrack.id),
+            externalStore.entriesOf(PlaylistId.kugou("10001")).first().mapTo(HashSet()) { it.track.id }
+        )
+
+        // 切到网易主平台：555L（未在网易红心）和 qq_2 不可见，只有网易云端红心 101L 可见
         userPreferences.setCurrentPlatform(MusicPlatform.NETEASE)
-        val kugouService = FakeKugouLikeService(userPreferences)
+        delay(50)
+        assertFalse(neteaseTrack.id in repo.likedTrackIds.value)
+        assertFalse(555L in repo.likedSongIds.value)
+        assertFalse(qqTrack.id in repo.likedTrackIds.value)
+        assertTrue(101L in repo.likedSongIds.value)
+
+        // 切回酷狗（含重新构造实例恢复）：555L 与 qq_2 恢复显示
+        userPreferences.setCurrentPlatform(MusicPlatform.KUGOU)
+        val restoredRepo = SongLikeRepositoryImpl(
+            apiService = api,
+            externalLikes = ExternalSongLikes(externalStore, userPreferences) { emptyList() },
+            scope = scope,
+            kugouLikeService = kugouService,
+            userPreferences = userPreferences
+        )
+        delay(50)
+        assertTrue(neteaseTrack.id in restoredRepo.likedTrackIds.value)
+        assertTrue(555L in restoredRepo.likedSongIds.value)
+        assertTrue(qqTrack.id in restoredRepo.likedTrackIds.value)
+
+        // 酷狗主平台取消收藏 555L，应从混排存储移除且不调网易接口
+        assertTrue(restoredRepo.likeSong(555L, like = false).first().isSuccess)
+        delay(50)
+        assertEquals(0, api.likeCalls)
+        assertFalse(neteaseTrack.id in restoredRepo.likedTrackIds.value)
+        assertFalse(555L in restoredRepo.likedSongIds.value)
+        assertEquals(
+            setOf(qqTrack.id),
+            externalStore.entriesOf(PlaylistId.kugou("10001")).first().mapTo(HashSet()) { it.track.id }
+        )
+    }
+
+    @Test
+    fun `已有酷狗云端红心在网易为主平台时不显示，切到酷狗后原样保留`() = runBlocking {
+        loginKugou(setCurrent = false)
+        loginNetease(1000L, setCurrent = true)
+        val kugouService = FakeKugouLikeService(userPreferences).apply {
+            likedMap["hash_forever"] = 77L
+        }
         val repo = SongLikeRepositoryImpl(
             apiService = FakeSongLikeApi(),
             scope = scope,
             kugouLikeService = kugouService,
             userPreferences = userPreferences
         )
-        val track = TrackId.kugou("hash_sync_guard")
-        assertTrue(repo.likeTrack(track, like = true, legacyExternalId = -911L).first().isSuccess)
+        repo.syncKugouLikedTracks().first()
+        delay(50)
+
+        assertFalse(TrackId.kugou("hash_forever") in repo.likedTrackIds.value)
+        assertTrue("hash_forever" in kugouService.likedMap)
+
+        userPreferences.setCurrentPlatform(MusicPlatform.KUGOU)
+        delay(50)
+        assertTrue(TrackId.kugou("hash_forever") in repo.likedTrackIds.value)
+    }
+
+    @Test
+    fun `主平台未登录时点喜欢失败且不写入`() = runBlocking {
+        val externalStore = PlaylistExternalTrackStore(InMemoryPreferencesStore())
+        val externalLikes = ExternalSongLikes(externalStore, userPreferences) { emptyList() }
+        val api = FakeSongLikeApi()
+        val kugouService = FakeKugouLikeService(userPreferences)
+        val repo = SongLikeRepositoryImpl(
+            apiService = api,
+            externalLikes = externalLikes,
+            scope = scope,
+            kugouLikeService = kugouService,
+            userPreferences = userPreferences
+        )
+
+        // 1. 网易为主平台但仅登录酷狗 -> 拦截
+        loginKugou(setCurrent = false)
+        userPreferences.setCurrentPlatform(MusicPlatform.NETEASE)
+        delay(50)
+        assertTrue(repo.likeSong(123L, true).first().isFailure)
+        assertTrue(
+            repo.likeTrack(
+                trackId = TrackId.kugou("hash_x"),
+                like = true,
+                title = "歌",
+                track = UnifiedTrack(id = TrackId.kugou("hash_x"), name = "歌")
+            ).first().isFailure
+        )
+        assertEquals(0, api.likeCalls)
+        assertEquals(0, kugouService.likeCalls)
+        assertTrue(externalStore.all.first().isEmpty())
+
+        // 2. 退出酷狗并登录网易，切到酷狗为主平台 -> 拦截
+        userPreferences.removePlatformAccount(AccountId.kugou("889900"))
+        loginNetease(1000L, setCurrent = false)
+        userPreferences.setCurrentPlatform(MusicPlatform.KUGOU)
+        delay(50)
+        assertTrue(
+            repo.likeTrack(
+                trackId = TrackId.netease(123L),
+                like = true,
+                title = "晴天",
+                track = UnifiedTrack(id = TrackId.netease(123L), name = "晴天")
+            ).first().isFailure
+        )
+        assertTrue(repo.likeTrack(TrackId.kugou("hash_x"), like = true, title = "歌").first().isFailure)
+        assertEquals(0, api.likeCalls)
+        assertEquals(0, kugouService.likeCalls)
+        assertTrue(externalStore.allUnified.first().isEmpty())
+    }
+
+    @Test
+    fun `回写网易红心时剔除外部与酷狗派生 id，酷狗为主时不接受回写`() = runBlocking {
+        loginNetease(1000L, setCurrent = true)
+        val externalStore = PlaylistExternalTrackStore(InMemoryPreferencesStore())
+        val externalLikes = ExternalSongLikes(externalStore, userPreferences) { emptyList() }
+        val kugouService = FakeKugouLikeService(userPreferences)
+        val repo = SongLikeRepositoryImpl(
+            apiService = FakeSongLikeApi(),
+            externalLikes = externalLikes,
+            scope = scope,
+            kugouLikeService = kugouService,
+            userPreferences = userPreferences
+        )
+        val track = ExternalTrack(id = "hash_sync_guard", name = "测试歌", artists = "歌手", platform = MusicPlatform.KUGOU, hash = "hash_sync_guard")
+        val unified = track.toUnified()
+        assertTrue(
+            repo.likeTrack(
+                trackId = unified.id,
+                like = true,
+                title = track.name,
+                legacyExternalId = track.queueSongId,
+                track = unified
+            ).first().isSuccess
+        )
 
         repo.syncLikedSongIds(repo.likedSongIds.value + 303L)
         assertTrue(303L in repo.likedSongIds.value)
 
-        assertTrue(repo.likeTrack(track, like = false, legacyExternalId = -911L).first().isSuccess)
-        assertFalse(track in repo.likedTrackIds.value)
-        assertFalse(-911L in repo.likedSongIds.value)
+        assertTrue(repo.likeTrack(unified.id, like = false, legacyExternalId = track.queueSongId).first().isSuccess)
+        delay(50)
+        assertFalse(unified.id in repo.likedTrackIds.value)
+        assertFalse(track.queueSongId in repo.likedSongIds.value)
+
+        // 切到酷狗为主平台后，syncLikedSongIds 应直接忽略
+        loginKugou(setCurrent = true)
+        delay(50)
+        repo.syncLikedSongIds(setOf(999L))
+        userPreferences.setCurrentPlatform(MusicPlatform.NETEASE)
+        delay(50)
+        assertFalse(999L in repo.likedSongIds.value)
+        assertTrue(303L in repo.likedSongIds.value)
     }
 }

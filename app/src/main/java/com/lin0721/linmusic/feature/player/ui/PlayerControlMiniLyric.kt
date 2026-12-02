@@ -10,9 +10,10 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -20,6 +21,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
@@ -29,6 +31,7 @@ import com.lin0721.linmusic.core.plugin.LayoutAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lin0721.linmusic.core.player.domain.LyricLine
+import com.lin0721.linmusic.core.ui.components.fadingMarquee
 import com.lin0721.linmusic.core.ui.theme.MelodiaColors
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -81,7 +84,12 @@ fun MiniLyricLine(
     ) {
         AnimatedContent(
             targetState = content,
-            transitionSpec = { fadeIn(tween(300)) togetherWith fadeOut(tween(200)) },
+            // 换行时新句自下而上推入，旧句向上推出
+            transitionSpec = {
+                (slideInVertically(tween(300)) { it } + fadeIn(tween(300))) togetherWith
+                    (slideOutVertically(tween(300)) { -it } + fadeOut(tween(200)))
+            },
+            modifier = Modifier.clipToBounds(),
             label = "mini_lyric"
         ) { target ->
             val text = target.text
@@ -103,7 +111,7 @@ fun MiniLyricLine(
                     fontFamily = LocalMelodiaFonts.current.lyrics,
                     maxLines = 1,
                     overflow = if (marquee) TextOverflow.Clip else TextOverflow.Ellipsis,
-                    modifier = if (marquee) Modifier.basicMarquee() else Modifier
+                    modifier = if (marquee) Modifier.fadingMarquee() else Modifier
                 )
             }
         }

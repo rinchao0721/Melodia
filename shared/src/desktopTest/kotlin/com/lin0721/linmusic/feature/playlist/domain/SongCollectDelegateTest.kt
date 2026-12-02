@@ -6,14 +6,17 @@ import com.lin0721.linmusic.core.auth.PlatformSessionRegistry
 import com.lin0721.linmusic.core.auth.StoredAccount
 import com.lin0721.linmusic.core.auth.UserPreferences
 import com.lin0721.linmusic.core.auth.UserProfile
+import com.lin0721.linmusic.core.kugou.KugouConfig
+import com.lin0721.linmusic.core.kugou.KugouDeviceStore
+import com.lin0721.linmusic.core.kugou.KugouGatewayClient
+import com.lin0721.linmusic.core.kugou.KugouLikeService
 import com.lin0721.linmusic.core.platform.AccountId
 import com.lin0721.linmusic.core.platform.PlaylistId
 import com.lin0721.linmusic.core.platform.TrackId
 import com.lin0721.linmusic.core.platform.UnifiedArtist
 import com.lin0721.linmusic.core.platform.UnifiedPlaylist
 import com.lin0721.linmusic.core.platform.UnifiedTrack
-import com.lin0721.linmusic.core.platform.repository.PlatformAlbumRepository
-import com.lin0721.linmusic.core.platform.repository.PlatformArtistRepository
+import com.lin0721.linmusic.core.platform.toUnified
 import com.lin0721.linmusic.core.platform.repository.PlatformLibraryRepository
 import com.lin0721.linmusic.core.platform.repository.PlatformLibraryRouter
 import com.lin0721.linmusic.core.platform.repository.PlatformPlaylistRepository
@@ -28,6 +31,12 @@ import com.lin0721.linmusic.core.playlistexternal.PlaylistExternalTrackStore
 import com.lin0721.linmusic.core.playlistexternal.likedExternalKey
 import com.lin0721.linmusic.core.playlistmutation.PlaylistMutationBus
 import com.lin0721.linmusic.core.preferences.SettingsPreferences
+import com.lin0721.linmusic.core.songlike.LikeSongListRequest
+import com.lin0721.linmusic.core.songlike.LikeSongListResponse
+import com.lin0721.linmusic.core.songlike.LikeSongRequest
+import com.lin0721.linmusic.core.songlike.LikeSongResponse
+import com.lin0721.linmusic.core.songlike.SongLikeApi
+import com.lin0721.linmusic.core.songlike.SongLikeRepositoryImpl
 import com.lin0721.linmusic.core.source.ExternalTrack
 import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.core.ui.components.CollectPromptEvent
@@ -35,6 +44,11 @@ import com.lin0721.linmusic.core.ui.components.PlaylistCollectItem
 import com.lin0721.linmusic.core.userplaylist.UserPlaylist
 import com.lin0721.linmusic.feature.podcast.ui.InMemoryPreferencesStore
 import com.lin0721.linmusic.feature.podcast.ui.testResourceProvider
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
@@ -156,13 +170,18 @@ class SongCollectDelegateTest {
 
     @Test
     fun `quickLike 外部歌曲写入本机喜欢列表并发送提示事件`() = runBlocking {
+        SongCollectDelegate.clearCache()
         val track = ExternalTrack(
             id = "mid-1",
             name = "晴天",
             artists = "周杰伦",
             platform = MusicPlatform.QQ
         )
-        val env = createEnv {
+        val prefsStore = InMemoryPreferencesStore()
+        val userPreferences = UserPreferences(prefsStore)
+        userPreferences.saveUserProfile(UserProfile(uid = 8L, nickname = "我", avatarUrl = ""))
+        val externalStore = PlaylistExternalTrackStore(InMemoryPreferencesStore())
+        val externalLikes = ExternalSongLikes(externalStore, userPreferences) {
             listOf(
                 QueueItem(
                     songId = track.queueSongId,
@@ -173,21 +192,51 @@ class SongCollectDelegateTest {
                 )
             )
         }
-        env.userPreferences.saveUserProfile(UserProfile(uid = 8L, nickname = "我", avatarUrl = ""))
-        val events = mutableListOf<CollectPromptEvent>()
-        val toasts = mutableListOf<String>()
-        val job = launch(UnconfinedTestDispatcher()) {
-            env.delegate.collectPromptEvent.collect { events += it }
+        val repoScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val api = object : SongLikeApi {
+                override suspend fun likeSong(body: LikeSongRequest) = LikeSongResponse(code = 200)
+                override suspend fun getLikedSongIds(body: LikeSongListRequest) = LikeSongListResponse(code = 200)
+            }
+            val likeRepo = SongLikeRepositoryImpl(
+                apiService = api,
+                externalLikes = externalLikes,
+                scope = repoScope,
+                userPreferences = userPreferences
+            )
+            val playlistRepo = FakePlaylistRepository()
+            val delegate = SongCollectDelegate(
+                userPlaylistRepository = FakeUserPlaylistRepository(),
+                playlistRepository = playlistRepo,
+                songLikeRepository = likeRepo,
+                createPlaylistAndAddSongUseCase = CreatePlaylistAndAddSongUseCase(
+                    FakeCreateRepository(),
+                    playlistRepo,
+                    PlaylistMutationBus()
+                ),
+                userPreferences = userPreferences,
+                resourceProvider = testResourceProvider,
+                externalStore = externalStore,
+                externalSongLikes = externalLikes
+            )
+            val events = mutableListOf<CollectPromptEvent>()
+            val toasts = mutableListOf<String>()
+            val job = launch(UnconfinedTestDispatcher()) {
+                delegate.collectPromptEvent.collect { events += it }
+            }
+
+            delegate.quickLike(track.queueSongId) { toasts += it }
+            delay(50)
+            job.cancel()
+
+            val saved = externalStore.entriesOf(likedExternalKey(8L)).first()
+            assertEquals(listOf(track.queueSongId), saved.map { it.track.queueSongId })
+            assertTrue(track.queueSongId in likeRepo.likedSongIds.value)
+            assertEquals(listOf(CollectPromptEvent(track.queueSongId)), events)
+            assertTrue(toasts.isEmpty())
+        } finally {
+            repoScope.cancel()
         }
-
-        env.delegate.quickLike(track.queueSongId) { toasts += it }
-        job.cancel()
-
-        val saved = env.externalStore.entriesOf(likedExternalKey(8L)).first()
-        assertEquals(listOf(track.queueSongId), saved.map { it.track.queueSongId })
-        assertTrue(track.queueSongId in env.likeRepo.likedSongIds.value)
-        assertEquals(listOf(CollectPromptEvent(track.queueSongId)), events)
-        assertTrue(toasts.isEmpty())
     }
 
     private val ownPlaylists = listOf(
@@ -392,5 +441,177 @@ class SongCollectDelegateTest {
         delegate.prepareUnified(targetTrack, emptySet()) {}
         assertTrue(playlistsCalls > playlistsBeforeDisable)
         assertEquals(4, detailCalls)
+    }
+
+    @Test
+    fun `收藏面板按当前主平台隔离喜欢歌单与勾选状态`() = runBlocking {
+        SongCollectDelegate.clearCache()
+        val prefsStore = InMemoryPreferencesStore()
+        val userPreferences = UserPreferences(prefsStore)
+        val settings = SettingsPreferences(prefsStore)
+        val externalStore = PlaylistExternalTrackStore(InMemoryPreferencesStore())
+        val externalLikes = ExternalSongLikes(externalStore, userPreferences) { emptyList() }
+        val repoScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            userPreferences.upsertPlatformAccount(
+                StoredAccount(uid = 8L, nickname = "网易用户", platform = MusicPlatform.NETEASE, platformUid = "8"),
+                activate = true
+            )
+            userPreferences.upsertPlatformAccount(
+                StoredAccount(
+                    uid = 2001L,
+                    nickname = "酷狗用户",
+                    platform = MusicPlatform.KUGOU,
+                    platformUid = "2001",
+                    credentials = mapOf("token" to "tok", "userid" to "2001")
+                ),
+                activate = true
+            )
+            var apiLikeCalls = 0
+            val api = object : SongLikeApi {
+                override suspend fun likeSong(body: LikeSongRequest): LikeSongResponse {
+                    apiLikeCalls++
+                    return LikeSongResponse(code = 200)
+                }
+                override suspend fun getLikedSongIds(body: LikeSongListRequest) = LikeSongListResponse(code = 200)
+            }
+            var kugouLikeCalls = 0
+            val kugouLikeService = object : KugouLikeService(
+                gatewayClient = KugouGatewayClient(KugouConfig(), KugouDeviceStore(InMemoryPreferencesStore()), userPreferences),
+                userPreferences = userPreferences
+            ) {
+                override suspend fun likeListId() = Result.success(10001L)
+                override suspend fun fetchLikedTrackMap() = Result.success(emptyMap<String, Long>())
+                override suspend fun likeTrack(trackName: String, hash: String, albumId: String?, mixSongId: Long?): Result<Unit> {
+                    kugouLikeCalls++
+                    return Result.success(Unit)
+                }
+            }
+            val likeRepo = SongLikeRepositoryImpl(
+                apiService = api,
+                externalLikes = externalLikes,
+                scope = repoScope,
+                kugouLikeService = kugouLikeService,
+                userPreferences = userPreferences
+            )
+            val neteasePlaylists = listOf(
+                UserPlaylist(id = 1L, name = "我喜欢的音乐", userId = 8L, specialType = UserPlaylist.SPECIAL_TYPE_LIKED),
+                UserPlaylist(id = 2L, name = "网易日常", userId = 8L)
+            )
+            val kugouLikedPid = PlaylistId.kugou("10001")
+            val kugouNormalPid = PlaylistId.kugou("10002")
+            val kugouLib = object : PlatformLibraryRepository {
+                override fun getUserPlaylists(accountId: AccountId, limit: Int) = flowOf(
+                    Result.success(
+                        listOf(
+                            UnifiedUserPlaylist(id = kugouLikedPid, name = "我喜欢", isLikedPlaylist = true, listId = 10001L),
+                            UnifiedUserPlaylist(id = kugouNormalPid, name = "酷狗自建", isLikedPlaylist = false, listId = 10002L)
+                        )
+                    )
+                )
+                override fun getFavoriteArtists(platform: MusicPlatform) = flowOf(Result.success(emptyList<UnifiedArtist>()))
+                override fun getCollectedAlbums(platform: MusicPlatform, limit: Int) = flowOf(Result.success(emptyList<UnifiedCollectedAlbum>()))
+                override fun getUserRecord(accountId: AccountId, type: Int) = flowOf(Result.success(emptyList<UnifiedUserRecordTrack>()))
+                override fun getUserSubcount(platform: MusicPlatform) = flowOf(Result.success(UnifiedUserSubcount()))
+                override fun updatePlaylistOrder(platform: MusicPlatform, playlistIds: List<PlaylistId>) = flowOf(Result.success(Unit))
+                override fun setPlaylistTop(playlistId: PlaylistId, top: Boolean) = flowOf(Result.success(Unit))
+            }
+            val kugouPlaylistRepo = object : PlatformPlaylistRepository {
+                override fun getPlaylistDetail(playlistId: PlaylistId) =
+                    flowOf(Result.success(UnifiedPlaylist(id = playlistId, name = "酷狗歌单")))
+                override fun loadMoreTracks(trackIds: List<TrackId>) = flowOf(Result.success(emptyList<UnifiedTrack>()))
+                override fun loadAllTracks(detail: UnifiedPlaylist) = flowOf(Result.success(detail.tracks))
+                override fun createPlaylist(platform: MusicPlatform, name: String, isPrivate: Boolean) =
+                    flowOf(Result.failure<UnifiedPlaylist>(UnsupportedOperationException()))
+                override fun subscribePlaylist(playlistId: PlaylistId, subscribe: Boolean) = flowOf(Result.success(Unit))
+                override fun addTracksToPlaylist(playlistId: PlaylistId, tracks: List<UnifiedTrack>) = flowOf(Result.success(Unit))
+                override fun removeTracksFromPlaylist(playlistId: PlaylistId, tracks: List<UnifiedTrack>) = flowOf(Result.success(Unit))
+                override fun renamePlaylist(playlistId: PlaylistId, name: String) = flowOf(Result.success(Unit))
+                override fun updateDescription(playlistId: PlaylistId, description: String) = flowOf(Result.success(Unit))
+                override fun deletePlaylist(playlistId: PlaylistId) = flowOf(Result.success(Unit))
+                override fun updatePlaylistCover(playlistId: PlaylistId, imageBytes: ByteArray) = flowOf(Result.success(""))
+                override fun sortPlaylistTracks(playlistId: PlaylistId, orderedTracks: List<UnifiedTrack>, listVer: Long) = flowOf(Result.success(Unit))
+            }
+            val playlistRepo = FakePlaylistRepository()
+            val delegate = SongCollectDelegate(
+                userPlaylistRepository = FakeUserPlaylistRepository(neteasePlaylists),
+                playlistRepository = playlistRepo,
+                songLikeRepository = likeRepo,
+                createPlaylistAndAddSongUseCase = CreatePlaylistAndAddSongUseCase(FakeCreateRepository(), playlistRepo, PlaylistMutationBus()),
+                userPreferences = userPreferences,
+                resourceProvider = testResourceProvider,
+                externalStore = externalStore,
+                externalSongLikes = externalLikes,
+                platformLibraryRouter = PlatformLibraryRouter(kugouLib, kugouLib) { true },
+                platformPlaylistRouter = PlatformPlaylistRouter(kugouPlaylistRepo, kugouPlaylistRepo, externalStore) { true },
+                settingsPreferences = settings
+            )
+
+            // 1. 网易为主平台：收藏酷狗歌曲只展示网易歌单，勾选「我喜欢的音乐」写本机 likedExternalKey，不调酷狗云端
+            userPreferences.setCurrentPlatform(MusicPlatform.NETEASE)
+            delay(50)
+            val kgTrack = UnifiedTrack(id = TrackId.kugou("kg_cross_1"), name = "酷狗跨平台")
+            delegate.prepareUnified(kgTrack, likeRepo.likedSongIds.value) {}
+            assertEquals(listOf(MusicPlatform.NETEASE), delegate.state.value.collectItems.map { it.platform }.distinct())
+            val neLikedItem = delegate.state.value.collectItems.first { it.isLikedPlaylist }
+            assertFalse(neLikedItem.isContains)
+
+            delegate.saveUnified(
+                track = kgTrack,
+                items = listOf(neLikedItem.copy(isInitiallyContains = false, isContains = true)),
+                likedSongIds = likeRepo.likedSongIds.value,
+                onToast = {},
+                onLikedChanged = { likeRepo.syncLikedSongIds(it) },
+                silent = true
+            )
+            delay(50)
+            assertEquals(0, kugouLikeCalls)
+            assertTrue(kgTrack.id in likeRepo.likedTrackIds.value)
+            assertEquals(listOf(kgTrack.id), externalStore.entriesOf(likedExternalKey(8L)).first().map { it.track.toUnified().id })
+
+            delegate.prepareUnified(kgTrack, likeRepo.likedSongIds.value) {}
+            assertTrue(delegate.state.value.collectItems.first { it.isLikedPlaylist }.isContains)
+
+            // 2. 切到酷狗为主平台：收藏网易歌曲只展示酷狗歌单，勾选「我喜欢」写酷狗歌单混排存储，不调网易接口
+            userPreferences.setCurrentPlatform(MusicPlatform.KUGOU)
+            delay(50)
+            val neTrack = UnifiedTrack(id = TrackId.netease(777L), name = "网易跨平台")
+            delegate.prepareUnified(neTrack, likeRepo.likedSongIds.value) {}
+            assertEquals(listOf(MusicPlatform.KUGOU), delegate.state.value.collectItems.map { it.platform }.distinct())
+            val kgLikedItem = delegate.state.value.collectItems.first { it.isLikedPlaylist }
+            assertFalse(kgLikedItem.isContains)
+
+            delegate.saveUnified(
+                track = neTrack,
+                items = listOf(kgLikedItem.copy(isInitiallyContains = false, isContains = true)),
+                likedSongIds = likeRepo.likedSongIds.value,
+                onToast = {},
+                onLikedChanged = { likeRepo.syncLikedSongIds(it) },
+                silent = true
+            )
+            delay(50)
+            assertEquals(0, apiLikeCalls)
+            assertTrue(neTrack.id in likeRepo.likedTrackIds.value)
+            assertEquals(listOf(neTrack.id), externalStore.entriesOf(kugouLikedPid).first().map { it.track.id })
+
+            delegate.prepareUnified(neTrack, likeRepo.likedSongIds.value) {}
+            assertTrue(delegate.state.value.collectItems.first { it.isLikedPlaylist }.isContains)
+
+            // 取消酷狗主平台下的网易曲目红心
+            val checkedKgLiked = delegate.state.value.collectItems.first { it.isLikedPlaylist }
+            delegate.saveUnified(
+                track = neTrack,
+                items = listOf(checkedKgLiked.copy(isInitiallyContains = true, isContains = false)),
+                likedSongIds = likeRepo.likedSongIds.value,
+                onToast = {},
+                onLikedChanged = { likeRepo.syncLikedSongIds(it) },
+                silent = true
+            )
+            delay(50)
+            assertFalse(neTrack.id in likeRepo.likedTrackIds.value)
+            assertTrue(externalStore.entriesOf(kugouLikedPid).first().isEmpty())
+        } finally {
+            repoScope.cancel()
+        }
     }
 }

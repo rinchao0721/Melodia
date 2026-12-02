@@ -40,6 +40,11 @@ open class KugouLikeService(
         cachedLikeListId = null
     }
 
+    // 当前酷狗用户「我喜欢」云歌单的 listid
+    open suspend fun likeListId(): Result<Long> = runCatchingCancellable {
+        ensureLikeListId(requireActiveKugouSession())
+    }
+
     // 拉取当前酷狗用户「我喜欢」云歌单的 hash -> fileid 映射并刷新本地缓存
     open suspend fun fetchLikedTrackMap(): Result<Map<String, Long>> = runCatchingCancellable {
         val session = requireActiveKugouSession()

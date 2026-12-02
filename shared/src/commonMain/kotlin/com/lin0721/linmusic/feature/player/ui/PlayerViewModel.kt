@@ -394,13 +394,14 @@ class PlayerViewModel(
             ?: playerManager.queue.value.firstOrNull { it.songId == songId }
         val newLiked = !_songDetailState.value.isLiked
         viewModelScope.launch {
-            val flow = if (currentItem != null && currentItem.effectivePlatform == MusicPlatform.KUGOU) {
+            val flow = if (currentItem != null) {
                 songLikeRepository.likeTrack(
                     trackId = currentItem.effectiveTrackId,
                     like = newLiked,
                     title = currentItem.title,
                     kugouMeta = currentItem.kugouMeta,
-                    legacyExternalId = currentItem.songId
+                    legacyExternalId = currentItem.songId,
+                    track = currentItem.toUnifiedTrack()
                 )
             } else {
                 songLikeRepository.likeSong(songId, newLiked)
@@ -416,8 +417,14 @@ class PlayerViewModel(
     // 一键收藏当前或指定歌曲到“已点赞的歌曲”，成功后发出 CollectPromptEvent 提示
     fun quickLike(songId: Long = currentSongId) {
         if (songId <= 0L && !isExternalSong(songId)) return
+        val item = playerManager.currentQueueItem.value?.takeIf { it.songId == songId }
+            ?: playerManager.queue.value.firstOrNull { it.songId == songId }
         viewModelScope.launch {
-            songCollectDelegate.quickLike(songId) { _toastEvent.emit(it) }
+            if (item != null) {
+                songCollectDelegate.quickLikeUnified(item.toUnifiedTrack(), legacySongId = songId) { _toastEvent.emit(it) }
+            } else {
+                songCollectDelegate.quickLike(songId) { _toastEvent.emit(it) }
+            }
         }
     }
 

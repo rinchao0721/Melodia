@@ -3,6 +3,7 @@ package com.lin0721.linmusic.core.platform.repository
 import com.lin0721.linmusic.core.comment.data.CommentRepository
 import com.lin0721.linmusic.core.comment.data.CommentSortType
 import com.lin0721.linmusic.core.kugou.KugouCommentResourceType
+import com.lin0721.linmusic.core.log.AppLogger
 import com.lin0721.linmusic.core.kugou.KugouCommentService
 import com.lin0721.linmusic.core.kugou.KugouPlaybackService
 import com.lin0721.linmusic.core.platform.AlbumId
@@ -23,6 +24,8 @@ import kotlinx.coroutines.flow.map
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+
+private const val KUGOU_COMMENT_TAG = "PlatformComment"
 
 sealed interface CommentTarget {
     val platform: MusicPlatform
@@ -245,9 +248,12 @@ class KugouPlatformCommentRepository(
             is CommentTarget.TrackTarget -> {
                 val mixSongId = resolveMixSongId(target)
                 if (mixSongId <= 0L) {
+                    AppLogger.w(KUGOU_COMMENT_TAG, "评论缺少 mixsongid track=${target.trackId.canonical}")
                     Result.failure(IllegalArgumentException("缺少酷狗歌曲 mixsongid，无法加载评论"))
                 } else {
-                    commentService.getMusicComments(mixSongId, pageNo, pageSize)
+                    commentService.getMusicComments(mixSongId, pageNo, pageSize).onFailure {
+                        AppLogger.w(KUGOU_COMMENT_TAG, "评论加载失败 mixsongid=$mixSongId track=${target.trackId.canonical}", it)
+                    }
                 }
             }
             is CommentTarget.PlaylistTarget -> commentService.getPlaylistComments(target.playlistId.rawId, pageNo, pageSize)
@@ -395,11 +401,13 @@ class KugouPlatformCommentRepository(
     private suspend fun resolveMixSongId(target: CommentTarget.TrackTarget): Long {
         target.kugouMixSongId?.takeIf { it > 0L }?.let { return it }
         val service = playbackService ?: return 0L
-        return service.getPrivilegeLite(listOf(target.trackId.rawId))
-            .getOrNull()
-            ?.firstOrNull()
-            ?.mixSongId
-            ?: 0L
+        val result = service.getPrivilegeLite(listOf(target.trackId.rawId))
+        val mixSongId = result.getOrNull()?.firstOrNull()?.mixSongId ?: 0L
+        AppLogger.d(
+            KUGOU_COMMENT_TAG,
+            "评论按 hash 补查 mixsongid=$mixSongId hash=${target.trackId.rawId} 失败=${result.exceptionOrNull()?.message}"
+        )
+        return mixSongId
     }
 
     private suspend fun resolveCommentMeta(

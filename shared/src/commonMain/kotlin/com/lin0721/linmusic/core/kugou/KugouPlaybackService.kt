@@ -393,13 +393,22 @@ class KugouPlaybackService(
         }
     }
 
-    // 对照 module/search_lyric.js：搜索歌词候选（返回 id / accesskey / score）
+    // 对照 module/search_lyric.js：搜索歌词候选（返回 id / accesskey / score）。
+    // /v1/search 实测 2026-12-02 对任何歌都返回 200 空响应，空结果时回退旧版 /search（实测可用，参考项目没有）
     suspend fun searchLyrics(
         hash: String,
         keyword: String = "",
         durationMs: Long = 0L
     ): Result<List<KugouLyricCandidateDto>> = runCatchingCancellable {
         config.ensureModeSynced()
+        val primary = runCatchingCancellable { searchLyricsV1(hash, keyword, durationMs) }
+        primary.getOrNull()?.takeIf { it.isNotEmpty() }?.let { return@runCatchingCancellable it }
+        val legacy = searchLyricsLegacy(hash, keyword, durationMs)
+        AppLogger.d(TAG, "酷狗歌词 v1 无结果(${primary.exceptionOrNull()?.message ?: "空"})，旧版接口候选 ${legacy.size} 条")
+        legacy
+    }
+
+    private suspend fun searchLyricsV1(hash: String, keyword: String, durationMs: Long): List<KugouLyricCandidateDto> {
         val response = gatewayClient.executeRequest(
             KugouRequestOptions(
                 method = "GET",
@@ -420,9 +429,38 @@ class KugouPlaybackService(
                 notSignature = true
             )
         )
+        if (response.bodyJson == null) return emptyList()
         ensureBizSuccess(response, "搜索酷狗歌词失败")
-        val candidates = response.bodyJson?.get("candidates")?.jsonArrayOrNull() ?: emptyList()
-        candidates.mapNotNull { elem ->
+        return parseLyricCandidates(response.bodyJson)
+    }
+
+    // 抓包/实测 2026-12-02：lyrics.kugou.com/search?ver=1&man=yes&client=pc，无需签名，返回结构与 /v1/search 相同
+    private suspend fun searchLyricsLegacy(hash: String, keyword: String, durationMs: Long): List<KugouLyricCandidateDto> {
+        val response = gatewayClient.executeRequest(
+            KugouRequestOptions(
+                method = "GET",
+                baseUrl = "https://lyrics.kugou.com",
+                url = "/search",
+                params = mapOf(
+                    "ver" to 1,
+                    "man" to "yes",
+                    "client" to "pc",
+                    "keyword" to keyword,
+                    "duration" to durationMs,
+                    "hash" to hash.trim()
+                ),
+                encryptType = KugouEncryptType.ANDROID,
+                clearDefaultParams = true,
+                notSignature = true
+            )
+        )
+        ensureBizSuccess(response, "搜索酷狗歌词失败")
+        return parseLyricCandidates(response.bodyJson)
+    }
+
+    private fun parseLyricCandidates(body: JsonObject?): List<KugouLyricCandidateDto> {
+        val candidates = body?.get("candidates")?.jsonArrayOrNull() ?: emptyList()
+        return candidates.mapNotNull { elem ->
             val obj = elem.jsonObjectOrNull() ?: return@mapNotNull null
             val id = obj.string("id")
             val accessKey = obj.string("accesskey")

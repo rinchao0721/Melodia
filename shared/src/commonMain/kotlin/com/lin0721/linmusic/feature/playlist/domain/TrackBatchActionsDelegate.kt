@@ -233,9 +233,9 @@ class TrackBatchActionsDelegate(
         var succeeded = 0
         var firstError: Throwable? = null
         for (track in targets) {
-            val u = unifiedTracks[track.id]
-            val result = if (u != null && u.platform == MusicPlatform.KUGOU) {
-                songLikeRepository.likeTrack(u.id, true, u.name, u.kugouMeta, track.id).first()
+            val u = unifiedTracks[track.id] ?: if (track.id > 0L) track.toUnified() else null
+            val result = if (u != null) {
+                songLikeRepository.likeTrack(u.id, true, u.name, u.kugouMeta, track.id, track = u).first()
             } else {
                 songLikeRepository.likeSong(track.id, true).first()
             }

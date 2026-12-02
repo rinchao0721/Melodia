@@ -1014,7 +1014,8 @@ class PlaylistViewModel(
                 val latest = _uiState.value as? PlaylistUiState.Success
                 onReady(
                     mergeExternalTracks(
-                        result, latest?.playlist?.trackIds.orEmpty(), externalEntries.value,
+                        result, latest?.playlist?.trackIds.orEmpty(),
+                        mergeExternalEntries(externalEntries.value, unifiedExternalEntries.value),
                         fullyLoaded = latest?.hasMoreTracks == false
                     )
                 )
@@ -1076,8 +1077,13 @@ class PlaylistViewModel(
         val state = _uiState.value as? PlaylistUiState.Success ?: return
         val playlist = state.playlist
         val pendingIds = state.pendingTrackIds
-        val entries = externalEntries.value
-        val loaded = mergeExternalTracks(playlist.tracks, playlist.trackIds, entries, fullyLoaded = pendingIds.isEmpty())
+        // 显示列表混入了两类外部条目，起播队列须一致，否则点中的歌不在队列里会回退播第一首
+        val entries = mergeExternalEntries(externalEntries.value, unifiedExternalEntries.value)
+        val loaded = if (state.platform == MusicPlatform.KUGOU) {
+            (uiState.value as? PlaylistUiState.Success)?.playlist?.tracks ?: playlist.tracks
+        } else {
+            mergeExternalTracks(playlist.tracks, playlist.trackIds, entries, fullyLoaded = pendingIds.isEmpty())
+        }
         val ordered = if (shuffle) loaded.shuffled() else loaded
         val source = currentPlaySource()
         queueFillJob?.cancel()
@@ -1148,12 +1154,20 @@ class PlaylistViewModel(
         viewModelScope.launch { _toastEvent.emit("已添加 ${queueItems.size} 首歌曲至播放队列") }
     }
 
+    private fun resolveTrackForCollect(songId: Long): UnifiedTrack? {
+        unifiedTracks.value[songId]?.let { return it }
+        val success = _uiState.value as? PlaylistUiState.Success
+        val track = success?.playlist?.tracks?.firstOrNull { it.id == songId && it.id > 0L }
+            ?: allRecommendedTracks.firstOrNull { it.id == songId && it.id > 0L }
+        return track?.toUnified()
+    }
+
     // 一键收藏到“已点赞的歌曲”
     fun quickLike(songId: Long) {
-        val unified = unifiedTracks.value[songId]
+        val unified = resolveTrackForCollect(songId)
         viewModelScope.launch {
-            if (unified != null && unified.platform != MusicPlatform.NETEASE) {
-                songCollectDelegate.quickLikeUnified(unified) { _toastEvent.emit(it) }
+            if (unified != null) {
+                songCollectDelegate.quickLikeUnified(unified, legacySongId = songId) { _toastEvent.emit(it) }
             } else {
                 songCollectDelegate.quickLike(songId) { _toastEvent.emit(it) }
             }
@@ -1172,7 +1186,7 @@ class PlaylistViewModel(
     }
 
     fun savePlaylistCollection(songId: Long, items: List<PlaylistCollectItem>, silent: Boolean = false) {
-        val unified = unifiedTracks.value[songId]
+        val unified = resolveTrackForCollect(songId)
         viewModelScope.launch {
             val useUnified = unified != null && (
                 unified.platform != MusicPlatform.NETEASE ||
@@ -1211,7 +1225,7 @@ class PlaylistViewModel(
     }
 
     fun createPlaylistAndAddSong(name: String, songId: Long) {
-        val unified = unifiedTracks.value[songId]
+        val unified = resolveTrackForCollect(songId)
         viewModelScope.launch {
             if (unified != null && unified.platform != MusicPlatform.NETEASE) {
                 songCollectDelegate.createAndAddUnified(
@@ -1227,7 +1241,7 @@ class PlaylistViewModel(
     }
 
     fun createPlaylistAndAddSongForPlatform(platform: MusicPlatform, name: String, songId: Long) {
-        val unified = unifiedTracks.value[songId] ?: return createPlaylistAndAddSong(name, songId)
+        val unified = resolveTrackForCollect(songId) ?: return createPlaylistAndAddSong(name, songId)
         viewModelScope.launch {
             songCollectDelegate.createAndAddUnified(
                 name = name,
@@ -1851,8 +1865,21 @@ class PlaylistViewModel(
     }
 
     fun toggleLikeSong(songId: Long, isLike: Boolean) {
+        val unified = resolveTrackForCollect(songId)
         viewModelScope.launch {
-            songLikeRepository.likeSong(songId, isLike).collect { result ->
+            val flow = if (unified != null) {
+                songLikeRepository.likeTrack(
+                    trackId = unified.id,
+                    like = isLike,
+                    title = unified.name,
+                    kugouMeta = unified.kugouMeta,
+                    legacyExternalId = songId,
+                    track = unified
+                )
+            } else {
+                songLikeRepository.likeSong(songId, isLike)
+            }
+            flow.collect { result ->
                 result.fold(
                     onSuccess = {
                         _toastEvent.emit(if (isLike) "已添加到我喜欢的音乐" else "已从我喜欢的音乐中移除")

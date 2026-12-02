@@ -5,6 +5,9 @@ import com.lin0721.linmusic.core.download.DownloadTrackInfo
 import com.lin0721.linmusic.core.download.SongDownloader
 import com.lin0721.linmusic.core.model.PlaylistDetail
 import com.lin0721.linmusic.core.model.Track
+import com.lin0721.linmusic.core.platform.KugouTrackMeta
+import com.lin0721.linmusic.core.platform.TrackId
+import com.lin0721.linmusic.core.platform.UnifiedTrack
 import com.lin0721.linmusic.core.songlike.SongLikeRepository
 import com.lin0721.linmusic.core.userplaylist.UserPlaylist
 import com.lin0721.linmusic.core.userplaylist.UserPlaylistRepository
@@ -65,17 +68,27 @@ class FakeSongDownloader : SongDownloader {
 // 可指定哪些歌曲喜欢失败；成功的会并入 likedSongIds
 class FakeSongLikeRepository(initialLiked: Set<Long> = emptySet()) : SongLikeRepository {
 
+    data class LikeTrackCall(
+        val trackId: TrackId,
+        val like: Boolean,
+        val title: String,
+        val kugouMeta: KugouTrackMeta?,
+        val legacyExternalId: Long?,
+        val track: UnifiedTrack?
+    )
+
     private val liked = MutableStateFlow(initialLiked)
-    private val likedTracks = MutableStateFlow<Set<com.lin0721.linmusic.core.platform.TrackId>>(
+    private val likedTracks = MutableStateFlow<Set<TrackId>>(
         initialLiked.filter { it >= 0L }.mapTo(LinkedHashSet()) {
-            com.lin0721.linmusic.core.platform.TrackId.netease(it)
+            TrackId.netease(it)
         }
     )
     val failingIds = mutableSetOf<Long>()
     val likeCalls = mutableListOf<Long>()
+    val likeTrackCalls = mutableListOf<LikeTrackCall>()
 
     override val likedSongIds: StateFlow<Set<Long>> = liked
-    override val likedTrackIds: StateFlow<Set<com.lin0721.linmusic.core.platform.TrackId>> = likedTracks
+    override val likedTrackIds: StateFlow<Set<TrackId>> = likedTracks
 
     override fun getLikedSongIds(uid: Long): Flow<Result<List<Long>>> = flowOf(Result.success(liked.value.toList()))
 
@@ -84,16 +97,35 @@ class FakeSongLikeRepository(initialLiked: Set<Long> = emptySet()) : SongLikeRep
         if (songId in failingIds) return flowOf(Result.failure(IllegalStateException("喜欢失败")))
         liked.value = if (like) liked.value + songId else liked.value - songId
         if (songId >= 0L) {
-            val tid = com.lin0721.linmusic.core.platform.TrackId.netease(songId)
+            val tid = TrackId.netease(songId)
             likedTracks.value = if (like) likedTracks.value + tid else likedTracks.value - tid
         }
+        return flowOf(Result.success(Unit))
+    }
+
+    override fun likeTrack(
+        trackId: TrackId,
+        like: Boolean,
+        title: String,
+        kugouMeta: KugouTrackMeta?,
+        legacyExternalId: Long?,
+        track: UnifiedTrack?
+    ): Flow<Result<Unit>> {
+        likeTrackCalls += LikeTrackCall(trackId, like, title, kugouMeta, legacyExternalId, track)
+        val recordedId = trackId.neteaseIdOrNull() ?: legacyExternalId
+        if (recordedId != null) {
+            likeCalls += recordedId
+            if (recordedId in failingIds) return flowOf(Result.failure(IllegalStateException("喜欢失败")))
+            liked.value = if (like) liked.value + recordedId else liked.value - recordedId
+        }
+        likedTracks.value = if (like) likedTracks.value + trackId else likedTracks.value - trackId
         return flowOf(Result.success(Unit))
     }
 
     override fun syncLikedSongIds(ids: Set<Long>) {
         liked.value = ids
         likedTracks.value = ids.filter { it >= 0L }.mapTo(LinkedHashSet()) {
-            com.lin0721.linmusic.core.platform.TrackId.netease(it)
+            TrackId.netease(it)
         }
     }
 }

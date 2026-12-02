@@ -256,7 +256,7 @@ class Phase4BViewModelsTest {
         settings.saveKugouPlatformEnabled(false)
         delegate.quickLikeUnified(track) { toasts += it }
         assertEquals(1, likeRepo.likeTrackCalls.size)
-        assertTrue(toasts.any { it.contains("登录") })
+        assertTrue(toasts.any { it.contains("已关闭") })
     }
 
     @Test
@@ -962,7 +962,8 @@ private class RecordingSongLikeRepository : SongLikeRepository {
         like: Boolean,
         title: String,
         kugouMeta: KugouTrackMeta?,
-        legacyExternalId: Long?
+        legacyExternalId: Long?,
+        track: UnifiedTrack?
     ): Flow<Result<Unit>> {
         likeTrackCalls += LikeTrackCall(trackId, like, title, kugouMeta)
         likedTracks.value = if (like) likedTracks.value + trackId else likedTracks.value - trackId

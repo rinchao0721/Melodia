@@ -16,13 +16,12 @@ import com.lin0721.linmusic.core.platform.toUnified
 import com.lin0721.linmusic.core.player.QueueItem
 import com.lin0721.linmusic.core.playlistexternal.ExternalSongLikes
 import com.lin0721.linmusic.core.playlistexternal.PlaylistExternalTrackStore
-import com.lin0721.linmusic.core.playlistexternal.likedExternalKey
 import com.lin0721.linmusic.core.playlistmutation.PlaylistMutationBus
 import com.lin0721.linmusic.core.playlistmutation.PlaylistMutationEvent
 import com.lin0721.linmusic.core.preferences.SettingsPreferences
+import com.lin0721.linmusic.core.songlike.SongLikeRepository
 import com.lin0721.linmusic.core.source.ExternalTrack
 import com.lin0721.linmusic.core.source.MusicPlatform
-import com.lin0721.linmusic.core.songlike.SongLikeRepository
 import com.lin0721.linmusic.core.ui.components.CollectPromptEvent
 import com.lin0721.linmusic.core.ui.components.PlaylistCollectItem
 import com.lin0721.linmusic.core.ui.components.PlaylistCollectState
@@ -103,24 +102,52 @@ class SongCollectDelegate(
     private fun kugouUiPlaylistId(playlistId: PlaylistId): Long =
         -1L - playlistId.canonical.hashCode().toLong().absoluteValue
 
-    // 一键收藏到“已点赞的歌曲”（复用现有喜欢接口），成功后发出 CollectPromptEvent
+    private suspend fun requirePrimaryLogin(onToast: suspend (String) -> Unit): MusicPlatform? {
+        val currentPlatform = userPreferences.currentPlatform.first()
+        return when (currentPlatform) {
+            MusicPlatform.KUGOU -> {
+                val enabled = settingsPreferences?.kugouPlatformEnabled?.first() ?: true
+                if (!enabled) {
+                    onToast("酷狗音乐平台已关闭")
+                    null
+                } else if (userPreferences.activeAccountOf(MusicPlatform.KUGOU).first() == null) {
+                    onToast("请先登录酷狗账号")
+                    null
+                } else {
+                    MusicPlatform.KUGOU
+                }
+            }
+
+            MusicPlatform.NETEASE -> {
+                if (userPreferences.userProfile.first() == null) {
+                    onToast("请先登录账号")
+                    null
+                } else {
+                    MusicPlatform.NETEASE
+                }
+            }
+
+            else -> {
+                onToast("请先登录账号")
+                null
+            }
+        }
+    }
+
+    // 一键收藏到“已点赞的歌曲”（按当前主平台存储），成功后发出 CollectPromptEvent
     suspend fun quickLike(songId: Long, onToast: suspend (String) -> Unit) {
         if (songId == -1L) return
         if (songId < 0L) {
-            withExternal(songId, onToast) { track ->
-                if (track.platform == MusicPlatform.KUGOU && isKugouActive()) {
-                    quickLikeUnified(track.toUnified(), onToast)
-                } else {
-                    quickLikeExternal(track, onToast)
-                }
+            val track = externalSongLikes.find(songId)?.toUnified()
+                ?: externalSongLikes.findUnified(legacySongId = songId)
+            if (track == null) {
+                onToast("找不到该歌曲信息")
+                return
             }
+            quickLikeUnified(track, legacySongId = songId, onToast = onToast)
             return
         }
-        val profile = userPreferences.userProfile.first()
-        if (profile == null) {
-            onToast("请先登录账号")
-            return
-        }
+        requirePrimaryLogin(onToast) ?: return
         songLikeRepository.likeSong(songId, like = true).firstOrNull()
             ?.onSuccess {
                 _collectPromptEvent.emit(CollectPromptEvent(songId))
@@ -128,48 +155,42 @@ class SongCollectDelegate(
             ?.onFailure { onToast(it.toUserMessage(resourceProvider)) }
     }
 
-    // 统一曲目一键喜欢：酷狗启用且已登录时走酷狗云端红心，否则按平台或外部存储回退
-    suspend fun quickLikeUnified(track: UnifiedTrack, onToast: suspend (String) -> Unit) {
-        if (track.platform == MusicPlatform.NETEASE) {
-            val id = track.id.neteaseIdOrNull() ?: return
-            quickLike(id, onToast)
-            return
-        }
-        val legacySongId = QueueItem.fromUnified(track).songId
-        if (track.platform == MusicPlatform.KUGOU && isKugouActive()) {
-            songLikeRepository.likeTrack(
-                trackId = track.id,
-                like = true,
-                title = track.name,
-                kugouMeta = track.kugouMeta,
-                legacyExternalId = legacySongId
-            ).firstOrNull()
-                ?.onSuccess {
-                    _collectPromptEvent.emit(CollectPromptEvent(legacySongId))
-                }
-                ?.onFailure { onToast(it.toUserMessage(resourceProvider)) }
-            return
-        }
-        track.toLegacyExternalTrackOrNull()?.let { quickLikeExternal(it, onToast) }
-            ?: onToast("暂不支持收藏该歌曲")
+    // 统一曲目一键喜欢：按当前主平台分流写入云端或本机存储
+    suspend fun quickLikeUnified(
+        track: UnifiedTrack,
+        legacySongId: Long? = null,
+        onToast: suspend (String) -> Unit
+    ) {
+        requirePrimaryLogin(onToast) ?: return
+        val promptSongId = legacySongId ?: QueueItem.fromUnified(track).songId
+        songLikeRepository.likeTrack(
+            trackId = track.id,
+            like = true,
+            title = track.name,
+            kugouMeta = track.kugouMeta,
+            legacyExternalId = promptSongId,
+            track = track
+        ).firstOrNull()
+            ?.onSuccess {
+                _collectPromptEvent.emit(CollectPromptEvent(promptSongId))
+            }
+            ?.onFailure { onToast(it.toUserMessage(resourceProvider)) }
     }
 
-    // 外部平台搜索结果的快速收藏：直接写入本机“我喜欢的音乐”外部条目
     suspend fun quickLikeExternal(track: ExternalTrack, onToast: suspend (String) -> Unit) {
-        val profile = userPreferences.userProfile.first()
-        if (profile == null) {
-            onToast("请先登录账号")
-            return
-        }
-        externalStore.add(likedExternalKey(profile.uid), listOf(track))
-        songLikeRepository.syncLikedSongIds(songLikeRepository.likedSongIds.value + track.queueSongId)
-        _collectPromptEvent.emit(CollectPromptEvent(track.queueSongId))
+        quickLikeUnified(track.toUnified(), legacySongId = track.queueSongId, onToast = onToast)
     }
 
     // 拉取当前的歌单并逐个判定是否已包含该歌曲；未缓存歌单异步补齐
     suspend fun prepare(songId: Long, likedSongIds: Set<Long>, onToast: suspend (String) -> Unit) {
         if (songId < 0L) {
-            withExternal(songId, onToast) { prepareExternal(it, onToast) }
+            val track = externalSongLikes.find(songId)?.toUnified()
+                ?: externalSongLikes.findUnified(legacySongId = songId)
+            if (track == null) {
+                onToast("找不到该歌曲信息")
+                return
+            }
+            prepareUnified(track, likedSongIds, displaySongIdOverride = songId, onToast = onToast)
             return
         }
         val currentPlatform = userPreferences.currentPlatform.first()
@@ -193,10 +214,15 @@ class SongCollectDelegate(
         }
         if (neteasePlaylists.isEmpty() && kugouPlaylists.isEmpty() && profile == null) return
 
+        val trackId = TrackId.netease(songId)
+        val likedTracks = songLikeRepository.likedTrackIds.value
+        val isTrackLiked = trackId in likedTracks || songId in likedSongIds
+
         val neteaseItems = if (profile != null) {
             neteasePlaylists.map { playlist ->
-                val contains = if (isLikedSongsPlaylist(playlist.name, playlist.id, profile.uid)) {
-                    likedSongIds.contains(songId)
+                val isLikedPl = isLikedSongsPlaylist(playlist.name, playlist.id, profile.uid)
+                val contains = if (isLikedPl) {
+                    isTrackLiked
                 } else {
                     playlistTrackIdsCache[playlist.id]?.contains(songId) ?: false
                 }
@@ -209,19 +235,22 @@ class SongCollectDelegate(
                     trackCount = playlist.trackCount,
                     entityId = PlaylistId.netease(playlist.id),
                     platform = MusicPlatform.NETEASE,
-                    isLikedPlaylist = isLikedSongsPlaylist(playlist.name, playlist.id, profile.uid)
+                    isLikedPlaylist = isLikedPl
                 )
             }
         } else {
             emptyList()
         }
 
-        val trackId = TrackId.netease(songId)
         val unifiedEntries = if (kugouPlaylists.isNotEmpty()) externalStore.allUnified.first() else emptyMap()
         val kugouItems = kugouPlaylists.map { playlist ->
             val key = kugouAccount?.let { kugouTrackCacheKey(it.accountId, playlist.id) }
-            val contains = (key != null && kugouPlaylistTrackKeysCache[key]?.contains(trackId.canonical) == true) ||
-                unifiedEntries[playlist.id].orEmpty().any { it.track.id == trackId }
+            val contains = if (playlist.isLikedPlaylist) {
+                isTrackLiked
+            } else {
+                (key != null && kugouPlaylistTrackKeysCache[key]?.contains(trackId.canonical) == true) ||
+                    unifiedEntries[playlist.id].orEmpty().any { it.track.id == trackId }
+            }
             PlaylistCollectItem(
                 playlistId = kugouUiPlaylistId(playlist.id),
                 playlistName = playlist.name,
@@ -284,28 +313,37 @@ class SongCollectDelegate(
         }
     }
 
-    // 统一曲目收藏弹窗准备：同时展示网易云与酷狗自建歌单，支持同平台及跨平台混排加歌
-    suspend fun prepareUnified(track: UnifiedTrack, likedSongIds: Set<Long>, onToast: suspend (String) -> Unit) {
-        if (track.platform == MusicPlatform.NETEASE) {
+    // 统一曲目收藏弹窗准备：按当前主平台加载自建歌单，喜欢状态与对勾同源
+    suspend fun prepareUnified(
+        track: UnifiedTrack,
+        likedSongIds: Set<Long>,
+        displaySongIdOverride: Long? = null,
+        onToast: suspend (String) -> Unit
+    ) {
+        val currentPlatform = userPreferences.currentPlatform.first()
+        if (currentPlatform == MusicPlatform.NETEASE && track.platform == MusicPlatform.NETEASE) {
             val id = track.id.neteaseIdOrNull()
             if (id != null) {
                 prepare(id, likedSongIds, onToast)
                 return
             }
         }
-        val currentPlatform = userPreferences.currentPlatform.first()
         val profile = if (currentPlatform == MusicPlatform.NETEASE) userPreferences.userProfile.first() else null
-        val kugouAccount = if (currentPlatform == MusicPlatform.KUGOU && isKugouActive()) {
-            userPreferences.activeAccountOf(MusicPlatform.KUGOU).first()
+        val kugouAccount = if (currentPlatform == MusicPlatform.KUGOU) {
+            if (!(settingsPreferences?.kugouPlatformEnabled?.first() ?: true)) {
+                onToast("酷狗音乐平台已关闭")
+                return
+            }
+            if (isKugouActive()) userPreferences.activeAccountOf(MusicPlatform.KUGOU).first() else null
         } else {
             null
         }
         if (profile == null && kugouAccount == null) {
-            onToast("请先登录账号")
+            onToast(if (currentPlatform == MusicPlatform.KUGOU) "请先登录酷狗账号" else "请先登录账号")
             return
         }
 
-        val displaySongId = QueueItem.fromUnified(track).songId
+        val displaySongId = displaySongIdOverride ?: QueueItem.fromUnified(track).songId
         val neteasePlaylists = if (profile != null) {
             ownPlaylists(profile.uid, displaySongId, onToast) ?: emptyList()
         } else {
@@ -320,15 +358,20 @@ class SongCollectDelegate(
         val unifiedEntries = externalStore.allUnified.first()
         val legacyEntries = externalStore.all.first()
         val legacyTrack = track.toLegacyExternalTrackOrNull()
+        val likedTracks = songLikeRepository.likedTrackIds.value
+        val isTrackLiked = track.id in likedTracks || displaySongId in likedSongIds
 
         val neteaseItems = if (profile != null) {
             neteasePlaylists.map { playlist ->
                 val likedPl = isLikedSongsPlaylist(playlist.name, playlist.id, profile.uid)
-                val targetKey = if (likedPl) likedExternalKey(profile.uid) else playlist.id
-                val inLegacy = legacyTrack != null &&
-                    legacyEntries[targetKey].orEmpty().any { it.track.resolveKey == legacyTrack.resolveKey }
-                val inUnified = unifiedEntries[PlaylistId.netease(playlist.id)].orEmpty().any { it.track.id == track.id }
-                val contains = inLegacy || inUnified
+                val contains = if (likedPl) {
+                    isTrackLiked
+                } else {
+                    val inLegacy = legacyTrack != null &&
+                        legacyEntries[playlist.id].orEmpty().any { it.track.resolveKey == legacyTrack.resolveKey }
+                    val inUnified = unifiedEntries[PlaylistId.netease(playlist.id)].orEmpty().any { it.track.id == track.id }
+                    inLegacy || inUnified
+                }
                 PlaylistCollectItem(
                     playlistId = playlist.id,
                     playlistName = playlist.name,
@@ -345,13 +388,13 @@ class SongCollectDelegate(
             emptyList()
         }
 
-        val likedTracks = songLikeRepository.likedTrackIds.value
         val kugouAccountId = kugouAccount?.accountId
         val kugouItems = kugouPlaylists.map { playlist ->
             val key = kugouAccountId?.let { kugouTrackCacheKey(it, playlist.id) }
-            val contains = when {
-                playlist.isLikedPlaylist && track.platform == MusicPlatform.KUGOU -> track.id in likedTracks
-                else -> (key != null && kugouPlaylistTrackKeysCache[key]?.contains(track.id.canonical) == true) ||
+            val contains = if (playlist.isLikedPlaylist) {
+                isTrackLiked
+            } else {
+                (key != null && kugouPlaylistTrackKeysCache[key]?.contains(track.id.canonical) == true) ||
                     unifiedEntries[playlist.id].orEmpty().any { it.track.id == track.id }
             }
             PlaylistCollectItem(
@@ -438,46 +481,13 @@ class SongCollectDelegate(
         return fetched
     }
 
-    // 负数 id 是外部平台歌曲，从播放队列或本机歌单里找回歌曲信息
-    private suspend fun withExternal(songId: Long, onToast: suspend (String) -> Unit, block: suspend (ExternalTrack) -> Unit) {
-        val track = externalSongLikes.find(songId)
-        if (track == null) {
-            onToast("找不到该歌曲信息")
-            return
-        }
-        block(track)
-    }
-
-    // 外部歌曲只写本机，「我喜欢的音乐」存在账号派生的 key 下
-    private fun externalKeyOf(playlist: PlaylistCollectItem, uid: Long): Long =
-        if (isLikedSongsPlaylist(playlist.playlistName, playlist.playlistId, uid)) likedExternalKey(uid) else playlist.playlistId
-
     suspend fun prepareExternal(track: ExternalTrack, onToast: suspend (String) -> Unit) {
-        if (track.platform == MusicPlatform.KUGOU && isKugouActive()) {
-            prepareUnified(track.toUnified(), songLikeRepository.likedSongIds.value, onToast)
-            return
-        }
-        val profile = userPreferences.userProfile.first()
-        if (profile == null) {
-            onToast("请先登录账号")
-            return
-        }
-        val songId = track.queueSongId
-        val playlists = ownPlaylists(profile.uid, songId, onToast) ?: return
-        val entries = externalStore.all.first()
-        val items = playlists.map { playlist ->
-            val item = PlaylistCollectItem(
-                playlistId = playlist.id,
-                playlistName = playlist.name,
-                coverUrl = playlist.coverImgUrl,
-                isInitiallyContains = false,
-                isContains = false,
-                trackCount = playlist.trackCount
-            )
-            val contains = entries[externalKeyOf(item, profile.uid)].orEmpty().any { it.track.resolveKey == track.resolveKey }
-            item.copy(isInitiallyContains = contains, isContains = contains)
-        }
-        _state.update { it.copy(songId = songId, isLoading = false, collectItems = items) }
+        prepareUnified(
+            track = track.toUnified(),
+            likedSongIds = songLikeRepository.likedSongIds.value,
+            displaySongIdOverride = track.queueSongId,
+            onToast = onToast
+        )
     }
 
     // silent 为 true 时不提示成功（Android 弹窗逐项即时保存），失败照常提示
@@ -487,7 +497,11 @@ class SongCollectDelegate(
         silent: Boolean = false,
         onToast: suspend (String) -> Unit
     ) {
-        if (items.any { it.platform == MusicPlatform.KUGOU } || (track.platform == MusicPlatform.KUGOU && isKugouActive())) {
+        val currentPlatform = userPreferences.currentPlatform.first()
+        if (currentPlatform == MusicPlatform.KUGOU ||
+            items.any { it.platform == MusicPlatform.KUGOU } ||
+            (track.platform == MusicPlatform.KUGOU && isKugouActive())
+        ) {
             saveUnified(track.toUnified(), items, songLikeRepository.likedSongIds.value, onToast, {}, silent)
             return
         }
@@ -496,15 +510,40 @@ class SongCollectDelegate(
             onToast("请先登录账号")
             return
         }
+        val unified = track.toUnified()
         items.forEach { item ->
             if (item.isContains == item.isInitiallyContains) return@forEach
-            val key = externalKeyOf(item, profile.uid)
-            if (item.isContains) externalStore.add(key, listOf(track)) else externalStore.remove(key, setOf(track.queueSongId))
+            val isLikedPl = item.isLikedPlaylist || isLikedSongsPlaylist(item.playlistName, item.playlistId, profile.uid)
+            if (isLikedPl) {
+                songLikeRepository.likeTrack(
+                    trackId = unified.id,
+                    like = item.isContains,
+                    title = track.name,
+                    kugouMeta = unified.kugouMeta,
+                    legacyExternalId = track.queueSongId,
+                    track = unified
+                ).firstOrNull()?.onFailure { onToast(it.toUserMessage(resourceProvider)) }
+            } else {
+                val key = item.playlistId
+                if (item.isContains) externalStore.add(key, listOf(track))
+                else externalStore.remove(key, setOf(track.queueSongId))
+            }
         }
         if (!silent) onToast("歌单收藏更新成功")
     }
 
     suspend fun createAndAddExternal(name: String, track: ExternalTrack, onToast: suspend (String) -> Unit) {
+        val currentPlatform = userPreferences.currentPlatform.first()
+        if (currentPlatform == MusicPlatform.KUGOU && isKugouActive() && platformPlaylistRouter != null) {
+            createAndAddUnified(
+                name = name,
+                track = track.toUnified(),
+                targetPlatform = MusicPlatform.KUGOU,
+                likedSongIds = songLikeRepository.likedSongIds.value,
+                onToast = onToast
+            )
+            return
+        }
         createPlaylistAndAddSongUseCase(name, emptyList()).firstOrNull()
             ?.onSuccess { playlist ->
                 externalStore.add(playlist.id, listOf(track))
@@ -523,7 +562,11 @@ class SongCollectDelegate(
         onLikedChanged: (Set<Long>) -> Unit,
         silent: Boolean = false
     ) {
-        if (track.platform == MusicPlatform.NETEASE && items.all { it.platform == MusicPlatform.NETEASE }) {
+        val currentPlatform = userPreferences.currentPlatform.first()
+        if (currentPlatform == MusicPlatform.NETEASE &&
+            track.platform == MusicPlatform.NETEASE &&
+            items.all { it.platform == MusicPlatform.NETEASE }
+        ) {
             val id = track.id.neteaseIdOrNull()
             if (id != null) {
                 save(id, items, likedSongIds, onToast, onLikedChanged, silent)
@@ -533,19 +576,21 @@ class SongCollectDelegate(
         val profile = userPreferences.userProfile.first()
         val kugouAccountId = userPreferences.activeAccountOf(MusicPlatform.KUGOU).first()?.accountId
         val router = platformPlaylistRouter
+        val legacySongId = QueueItem.fromUnified(track).songId
         var liked = likedSongIds
 
         items.forEach { item ->
             if (item.isContains == item.isInitiallyContains) return@forEach
             if (item.platform == MusicPlatform.KUGOU) {
                 val targetPlaylistId = item.entityId ?: return@forEach
-                if (item.isLikedPlaylist && track.platform == MusicPlatform.KUGOU) {
+                if (currentPlatform == MusicPlatform.KUGOU && item.isLikedPlaylist) {
                     songLikeRepository.likeTrack(
                         trackId = track.id,
                         like = item.isContains,
                         title = track.name,
                         kugouMeta = track.kugouMeta,
-                        legacyExternalId = QueueItem.fromUnified(track).songId
+                        legacyExternalId = legacySongId,
+                        track = track
                     ).firstOrNull()?.onFailure { onToast(it.toUserMessage(resourceProvider)) }
                 } else if (router != null) {
                     val res = if (item.isContains) {
@@ -564,29 +609,42 @@ class SongCollectDelegate(
             }
 
             // 网易目标歌单
-            val isLikedPl = profile != null && isLikedSongsPlaylist(item.playlistName, item.playlistId, profile.uid)
-            if (track.platform == MusicPlatform.NETEASE) {
-                val songId = track.id.neteaseIdOrNull() ?: return@forEach
-                if (isLikedPl) {
-                    songLikeRepository.likeSong(songId, item.isContains).firstOrNull()
-                        ?.onSuccess {
-                            liked = if (item.isContains) liked + songId else liked - songId
-                            onLikedChanged(liked)
-                        }
-                        ?.onFailure { onToast(it.toUserMessage(resourceProvider)) }
-                } else {
-                    val op = if (item.isContains) "add" else "del"
-                    playlistRepository.manipulatePlaylistTracks(op, item.playlistId, listOf(songId)).firstOrNull()
-                        ?.onSuccess {
-                            val cachedIds = playlistTrackIdsCache[item.playlistId]
-                            if (cachedIds != null) {
-                                if (item.isContains) cachedIds.add(songId) else cachedIds.remove(songId)
+            val isLikedPl = item.isLikedPlaylist ||
+                (profile != null && isLikedSongsPlaylist(item.playlistName, item.playlistId, profile.uid))
+            if (currentPlatform == MusicPlatform.NETEASE && isLikedPl) {
+                songLikeRepository.likeTrack(
+                    trackId = track.id,
+                    like = item.isContains,
+                    title = track.name,
+                    kugouMeta = track.kugouMeta,
+                    legacyExternalId = legacySongId,
+                    track = track
+                ).firstOrNull()
+                    ?.onSuccess {
+                        if (track.platform == MusicPlatform.NETEASE) {
+                            val songId = track.id.neteaseIdOrNull()
+                            if (songId != null) {
+                                liked = if (item.isContains) liked + songId else liked - songId
+                                onLikedChanged(liked)
                             }
+                        } else if (!item.isContains) {
+                            externalStore.remove(PlaylistId.netease(item.playlistId), setOf(track.id))
                         }
-                        ?.onFailure { onToast(it.toUserMessage(resourceProvider)) }
-                }
+                    }
+                    ?.onFailure { onToast(it.toUserMessage(resourceProvider)) }
+            } else if (track.platform == MusicPlatform.NETEASE) {
+                val songId = track.id.neteaseIdOrNull() ?: return@forEach
+                val op = if (item.isContains) "add" else "del"
+                playlistRepository.manipulatePlaylistTracks(op, item.playlistId, listOf(songId)).firstOrNull()
+                    ?.onSuccess {
+                        val cachedIds = playlistTrackIdsCache[item.playlistId]
+                        if (cachedIds != null) {
+                            if (item.isContains) cachedIds.add(songId) else cachedIds.remove(songId)
+                        }
+                    }
+                    ?.onFailure { onToast(it.toUserMessage(resourceProvider)) }
             } else {
-                // 统一条目按真实歌单 id 存，与歌单页读取一致；likedExternalKey 为负数，只用于旧版外部条目
+                // 统一条目按真实歌单 id 存，与歌单页读取一致；likedExternalKey 为负数，只用于网易外部红心
                 val targetId = PlaylistId.netease(item.playlistId)
                 if (router != null && !isLikedPl) {
                     val res = if (item.isContains) {
@@ -614,12 +672,26 @@ class SongCollectDelegate(
         silent: Boolean = false
     ) {
         if (songId < 0L) {
-            withExternal(songId, onToast) { saveExternal(it, items, silent, onToast) }
+            val ext = externalSongLikes.find(songId)
+            if (ext != null) {
+                saveExternal(ext, items, silent, onToast)
+                return
+            }
+            val unified = externalSongLikes.findUnified(legacySongId = songId)
+            if (unified != null) {
+                saveUnified(unified, items, likedSongIds, onToast, onLikedChanged, silent)
+                return
+            }
+            onToast("找不到该歌曲信息")
             return
         }
-        if (items.any { it.platform == MusicPlatform.KUGOU } && platformPlaylistRouter != null) {
+        if (items.any { it.platform == MusicPlatform.KUGOU } ||
+            userPreferences.currentPlatform.first() == MusicPlatform.KUGOU
+        ) {
+            val trackId = TrackId.netease(songId)
+            val resolved = externalSongLikes.findUnified(trackId, songId) ?: UnifiedTrack(id = trackId, name = "")
             saveUnified(
-                track = UnifiedTrack(id = TrackId.netease(songId), name = ""),
+                track = resolved,
                 items = items,
                 likedSongIds = likedSongIds,
                 onToast = onToast,
@@ -664,7 +736,35 @@ class SongCollectDelegate(
         onToast: suspend (String) -> Unit
     ) {
         if (songId < 0L) {
-            withExternal(songId, onToast) { createAndAddExternal(name, it, onToast) }
+            val ext = externalSongLikes.find(songId)
+            if (ext != null) {
+                createAndAddExternal(name, ext, onToast)
+                return
+            }
+            val unified = externalSongLikes.findUnified(legacySongId = songId)
+            if (unified != null) {
+                createAndAddUnified(
+                    name = name,
+                    track = unified,
+                    targetPlatform = userPreferences.currentPlatform.first().takeIf { it == MusicPlatform.KUGOU } ?: MusicPlatform.NETEASE,
+                    likedSongIds = likedSongIds,
+                    onToast = onToast
+                )
+                return
+            }
+            onToast("找不到该歌曲信息")
+            return
+        }
+        if (userPreferences.currentPlatform.first() == MusicPlatform.KUGOU && isKugouActive() && platformPlaylistRouter != null) {
+            val trackId = TrackId.netease(songId)
+            val resolved = externalSongLikes.findUnified(trackId, songId) ?: UnifiedTrack(id = trackId, name = "")
+            createAndAddUnified(
+                name = name,
+                track = resolved,
+                targetPlatform = MusicPlatform.KUGOU,
+                likedSongIds = likedSongIds,
+                onToast = onToast
+            )
             return
         }
         createPlaylistAndAddSongUseCase(name, listOf(songId)).firstOrNull()
@@ -696,7 +796,7 @@ class SongCollectDelegate(
                         kugouPlaylistsCache.remove(it.accountId.canonical)
                     }
                     onToast("创建并加入歌单成功")
-                    prepareUnified(track, likedSongIds, onToast)
+                    prepareUnified(track, likedSongIds, onToast = onToast)
                 }
                 ?.onFailure { onToast(it.toUserMessage(resourceProvider)) }
             return
@@ -718,7 +818,7 @@ class SongCollectDelegate(
                 }
                 onToast("创建并加入歌单成功")
                 userPreferences.userProfile.first()?.let { userPlaylistsCache.remove(it.uid) }
-                prepareUnified(track, likedSongIds, onToast)
+                prepareUnified(track, likedSongIds, onToast = onToast)
             }
             ?.onFailure { onToast(it.toUserMessage(resourceProvider)) }
     }

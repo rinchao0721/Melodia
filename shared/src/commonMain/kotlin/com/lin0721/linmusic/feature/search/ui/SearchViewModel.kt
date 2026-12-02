@@ -29,6 +29,7 @@ import com.lin0721.linmusic.core.platform.repository.UnifiedSearchType
 import com.lin0721.linmusic.core.platform.toDeterministicLegacyId
 import com.lin0721.linmusic.core.platform.toDisplayPlaylistDetail
 import com.lin0721.linmusic.core.platform.toDisplayTrack
+import com.lin0721.linmusic.core.platform.toUnified
 import com.lin0721.linmusic.core.player.PlaybackController
 import com.lin0721.linmusic.core.player.QueueItem
 import com.lin0721.linmusic.core.preferences.SettingsPreferences
@@ -317,13 +318,29 @@ class SearchViewModel(
         viewModelScope.launch { _toastEvent.emit("已添加至下一首播放") }
     }
 
+    private fun resolveTrackForCollect(songId: Long): UnifiedTrack? {
+        _unifiedTracks.value[songId]?.let { return it }
+        searchedExternal(songId)?.let { return it.toUnified() }
+        if (songId <= 0L) return null
+        val songFromResults = (_resultsByType[SearchType.SONG]?.value as? SearchResultsUiState.Success)
+            ?.items
+            ?.asSequence()
+            ?.filterIsInstance<SearchResultItem.SongItem>()
+            ?.firstOrNull { it.track.id == songId }
+            ?.track
+            ?: _inputState.value.songHits.firstOrNull { it.id == songId }
+            ?: _featuredTrack.value?.takeIf { it.id == songId }
+        return songFromResults?.toUnified()
+    }
+
     // 一键收藏到“已点赞的歌曲”，原生酷狗与外部搜索结果按平台分流
     fun quickLike(songId: Long) {
-        _unifiedTracks.value[songId]?.let { unified ->
-            viewModelScope.launch { songCollectDelegate.quickLikeUnified(unified) { _toastEvent.emit(it) } }
+        resolveTrackForCollect(songId)?.let { unified ->
+            viewModelScope.launch {
+                songCollectDelegate.quickLikeUnified(unified, legacySongId = songId) { _toastEvent.emit(it) }
+            }
             return
         }
-        searchedExternal(songId)?.let { return quickLikeExternal(it) }
         viewModelScope.launch {
             songCollectDelegate.quickLike(songId) { _toastEvent.emit(it) }
         }
@@ -343,8 +360,9 @@ class SearchViewModel(
     }
 
     fun savePlaylistCollection(songId: Long, items: List<PlaylistCollectItem>, silent: Boolean = false) {
-        val unified = _unifiedTracks.value[songId]
-        if (unified != null) {
+        searchedExternal(songId)?.let { return saveExternalCollection(it, items, silent) }
+        val unified = resolveTrackForCollect(songId)
+        if (unified != null && (unified.platform != MusicPlatform.NETEASE || items.any { it.platform == MusicPlatform.KUGOU })) {
             viewModelScope.launch {
                 songCollectDelegate.saveUnified(
                     track = unified,
@@ -357,7 +375,6 @@ class SearchViewModel(
             }
             return
         }
-        searchedExternal(songId)?.let { return saveExternalCollection(it, items, silent) }
         viewModelScope.launch {
             songCollectDelegate.save(
                 songId = songId,
@@ -387,8 +404,8 @@ class SearchViewModel(
 
     fun createPlaylistAndAddSongForPlatform(platform: MusicPlatform, name: String, songId: Long) {
         viewModelScope.launch {
-            val unified = _unifiedTracks.value[songId]
-            if (unified != null || platform == MusicPlatform.KUGOU) {
+            val unified = resolveTrackForCollect(songId)
+            if ((unified != null && unified.platform != MusicPlatform.NETEASE) || platform == MusicPlatform.KUGOU) {
                 val targetUnified = unified ?: UnifiedTrack(id = TrackId.netease(songId), name = "")
                 songCollectDelegate.createAndAddUnified(
                     name = name,
@@ -405,24 +422,20 @@ class SearchViewModel(
     // 歌曲"喜欢"开关，供「更多操作」菜单调用（与红心图标的收藏弹层入口独立）
     fun toggleLikeSong(songId: Long, like: Boolean) {
         viewModelScope.launch {
-            val unified = _unifiedTracks.value[songId]
-            if (unified != null && unified.platform == MusicPlatform.KUGOU) {
+            val unified = resolveTrackForCollect(songId)
+            val flow = if (unified != null) {
                 songLikeRepository.likeTrack(
                     trackId = unified.id,
                     like = like,
                     title = unified.name,
                     kugouMeta = unified.kugouMeta,
-                    legacyExternalId = songId
-                ).collect { result ->
-                    result.onSuccess {
-                        _toastEvent.emit(if (like) "已添加到我喜欢的音乐" else "已从我喜欢的音乐中移除")
-                    }.onFailure { e ->
-                        _toastEvent.emit(e.toUserMessage(resourceProvider))
-                    }
-                }
-                return@launch
+                    legacyExternalId = songId,
+                    track = unified
+                )
+            } else {
+                songLikeRepository.likeSong(songId, like)
             }
-            songLikeRepository.likeSong(songId, like).collect { result ->
+            flow.collect { result ->
                 result.onSuccess {
                     _toastEvent.emit(if (like) "已添加到我喜欢的音乐" else "已从我喜欢的音乐中移除")
                 }.onFailure { e ->

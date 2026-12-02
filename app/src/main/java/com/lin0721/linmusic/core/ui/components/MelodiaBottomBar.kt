@@ -22,7 +22,6 @@ import com.lin0721.linmusic.core.ui.theme.MelodiaOrientationClass
 import com.lin0721.linmusic.core.ui.theme.rememberMelodiaOrientationClass
 import android.media.AudioDeviceInfo
 import androidx.compose.foundation.background
-import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -704,7 +703,7 @@ private fun MiniPlayerContentRow(
                     platformStyle = PlatformTextStyle(includeFontPadding = false),
                     lineHeight = 16.sp
                 ),
-                modifier = Modifier.basicMarquee()
+                modifier = Modifier.fadingMarquee()
             )
             if (activeDeviceLabel != null && activeDeviceIcon != null) {
                 Spacer(modifier = Modifier.height(1.dp))

@@ -4,7 +4,9 @@ import com.lin0721.linmusic.core.auth.NeteaseAuthProvider
 import com.lin0721.linmusic.core.auth.PlatformSessionRegistry
 import com.lin0721.linmusic.core.auth.UserPreferences
 import com.lin0721.linmusic.core.kugou.KugouAlbumService
+import com.lin0721.linmusic.core.log.AppLogger
 import com.lin0721.linmusic.core.kugou.KugouArtistService
+import com.lin0721.linmusic.core.kugou.KugouAudioMeta
 import com.lin0721.linmusic.core.kugou.KugouAuthProvider
 import com.lin0721.linmusic.core.kugou.KugouAuthService
 import com.lin0721.linmusic.core.kugou.KugouCloudService
@@ -13,6 +15,7 @@ import com.lin0721.linmusic.core.kugou.KugouConfig
 import com.lin0721.linmusic.core.kugou.KugouDeviceStore
 import com.lin0721.linmusic.core.kugou.KugouDiscoverService
 import com.lin0721.linmusic.core.kugou.KugouGatewayClient
+import com.lin0721.linmusic.core.kugou.KugouHashLookup
 import com.lin0721.linmusic.core.kugou.KugouLikeService
 import com.lin0721.linmusic.core.kugou.KugouPlaybackService
 import com.lin0721.linmusic.core.kugou.KugouArtistLink
@@ -98,10 +101,25 @@ val kugouModule = module {
         val album = get<KugouAlbumService>()
         KugouTrackLinkResolver(
             // /v1/audio/audio 不返回专辑信息（实测），专辑 id 取 privilege/lite
-            albumIdOfHash = { hash -> playback.getPrivilegeLite(listOf(hash)).getOrNull()?.firstOrNull()?.albumId },
+            lookupHash = { hash ->
+                val result = playback.getPrivilegeLite(listOf(hash))
+                val item = result.getOrNull()?.firstOrNull()
+                AppLogger.d(
+                    "KugouTrackLink",
+                    "privilege hash=$hash album=${item?.albumId} mix=${item?.mixSongId} albumAudio=${item?.albumAudioId} 失败=${result.exceptionOrNull()?.message}"
+                )
+                item?.let {
+                    KugouHashLookup(albumId = it.albumId, mixSongId = it.mixSongId.takeIf { id -> id > 0L } ?: it.albumAudioId)
+                }
+            },
             authorsOfAlbum = { albumId ->
                 album.getAlbumDetail(albumId).getOrNull()?.authors.orEmpty()
                     .map { KugouArtistLink(id = it.id, name = it.name) }
+            },
+            audioMetaOfMix = { mixSongId ->
+                album.getAudioMeta(mixSongId).getOrNull()?.let { meta ->
+                    KugouAudioMeta(albumId = meta.albumId, authors = meta.authors.map { KugouArtistLink(id = it.id, name = it.name) })
+                }
             }
         )
     }

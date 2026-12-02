@@ -32,7 +32,6 @@ class EmptyBodyInterceptor : Interceptor {
         return response
     }
 
-    // 失败响应体都很小，超长或含 code:200 的直接跳过，避免对大列表整包解析
     private fun logBizFailure(path: String, httpCode: Int, body: String) {
         if (body.length > BIZ_LOG_BODY_PARSE_LIMIT || body.contains("\"code\":200")) return
         if (BIZ_LOG_SKIP_PATH_KEYWORDS.any { path.contains(it) }) return
