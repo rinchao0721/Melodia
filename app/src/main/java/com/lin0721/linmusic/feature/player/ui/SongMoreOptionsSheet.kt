@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -117,7 +118,8 @@ fun SongMoreOptionsSheet(
         sheetState = sheetState,
         containerColor = MelodiaColors.Background,
         shape = BottomSheetShape,
-        dragHandle = { MelodiaDragHandle() }
+        dragHandle = { MelodiaDragHandle() },
+        contentWindowInsets = { WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom) }
     ) {
         val nestedScrollConnection = remember(sheetState) {
             object : NestedScrollConnection {
@@ -132,9 +134,11 @@ fun SongMoreOptionsSheet(
             }
         }
 
+        val maxSheetContentHeight = (LocalConfiguration.current.screenHeightDp * 0.85f).dp
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .heightIn(max = maxSheetContentHeight)
                 .nestedScroll(nestedScrollConnection)
                 .verticalScroll(rememberScrollState())
                 .navigationBarsPadding()
