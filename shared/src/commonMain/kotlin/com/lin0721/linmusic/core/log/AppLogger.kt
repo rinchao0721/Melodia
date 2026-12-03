@@ -5,6 +5,7 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
 import java.io.File
 import java.io.FileWriter
+import java.io.OutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -22,6 +23,7 @@ object AppLogger {
 
     private val logScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val logChannel = Channel<String>(capacity = 1000)
+    private val fileLock = Any()
 
     private var logDir: File? = null
     private val dateFormat = SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.getDefault())
@@ -83,27 +85,29 @@ object AppLogger {
 
     private fun writeLogToFile(text: String) {
         val dir = logDir ?: return
-        val logFile = File(dir, "app_log_0.txt")
+        synchronized(fileLock) {
+            val logFile = File(dir, "app_log_0.txt")
 
-        // 循环重命名的滚动机制，限制最大日志大小
-        if (logFile.exists() && logFile.length() > MAX_FILE_SIZE) {
-            val backupFile = File(dir, "app_log_1.txt")
-            if (backupFile.exists()) backupFile.delete()
-            logFile.renameTo(backupFile)
-        }
-
-        try {
-            FileWriter(logFile, true).use { writer ->
-                writer.write(text)
+            // 循环重命名的滚动机制，限制最大日志大小
+            if (logFile.exists() && logFile.length() > MAX_FILE_SIZE) {
+                val backupFile = File(dir, "app_log_1.txt")
+                if (backupFile.exists()) backupFile.delete()
+                logFile.renameTo(backupFile)
             }
-        } catch (e: Exception) {
-            platformLog(LogLevel.ERROR, TAG, "Failed to write log file", e)
+
+            try {
+                FileWriter(logFile, true).use { writer ->
+                    writer.write(text)
+                }
+            } catch (e: Exception) {
+                platformLog(LogLevel.ERROR, TAG, "Failed to write log file", e)
+            }
         }
     }
 
     fun getLogFiles(): List<File> {
         val dir = logDir ?: return emptyList()
-        return existingLogFiles(dir)
+        return synchronized(fileLock) { existingLogFiles(dir) }
     }
 
     // 供储存空间页展示日志占用大小
@@ -112,7 +116,53 @@ object AppLogger {
     // 清空本地已落盘的日志文件，供设置页手动清理使用
     fun clearLogs(): Boolean {
         val dir = logDir ?: return false
-        return existingLogFiles(dir).fold(true) { allDeleted, file -> file.delete() && allDeleted }
+        return synchronized(fileLock) {
+            val snapshots = dir.listFiles { file ->
+                file.name.startsWith("melodia_logs_") && file.name.endsWith(".txt")
+            }?.toList().orEmpty()
+            (existingLogFiles(dir) + snapshots).fold(true) { allDeleted, file -> file.delete() && allDeleted }
+        }
+    }
+
+    // 按时间顺序合并备份与当前日志到输出流，避免直接分享正在写入的日志文件
+    fun writeMergedLogsTo(output: OutputStream): Boolean {
+        val dir = logDir ?: return false
+        return synchronized(fileLock) {
+            val orderedFiles = listOf(File(dir, "app_log_1.txt"), File(dir, "app_log_0.txt"))
+                .filter { it.exists() && it.length() > 0L }
+            if (orderedFiles.isEmpty()) return@synchronized false
+            orderedFiles.forEach { file ->
+                file.inputStream().use { input -> input.copyTo(output) }
+            }
+            output.flush()
+            true
+        }
+    }
+
+    // 生成静态日志快照文件，供分享面板读取
+    fun exportMergedLogFile(): File? {
+        val dir = logDir ?: return null
+        return synchronized(fileLock) {
+            // 仅清理较早的导出快照，避免连续分享时误删上一个仍被接收方读取的文件
+            val expireBefore = System.currentTimeMillis() - 10 * 60_000L
+            dir.listFiles { file ->
+                file.name.startsWith("melodia_logs_") && file.name.endsWith(".txt") && file.lastModified() < expireBefore
+            }?.forEach { it.delete() }
+
+            val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault()).format(Date())
+            val snapshot = File(dir, "melodia_logs_$stamp.txt")
+            val written = runCatching {
+                snapshot.outputStream().use { writeMergedLogsTo(it) }
+            }.onFailure {
+                platformLog(LogLevel.ERROR, TAG, "Failed to export merged log snapshot", it)
+                snapshot.delete()
+            }.getOrDefault(false)
+            if (!written || snapshot.length() <= 0L) {
+                snapshot.delete()
+                return@synchronized null
+            }
+            snapshot
+        }
     }
 
     private fun existingLogFiles(dir: File) =

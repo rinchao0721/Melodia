@@ -16,9 +16,18 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.platform.LocalContext
@@ -160,6 +169,24 @@ fun AboutSettingsView(viewModel: SettingsViewModel) {
                 val currentLogLevel = runCatching { AppLogger.LogLevel.valueOf(logLevelStr) }
                     .getOrDefault(AppLogger.LogLevel.WARN)
                 var showLogLevelSheet by remember { mutableStateOf(false) }
+                val coroutineScope = rememberCoroutineScope()
+                val saveLogsLauncher = rememberLauncherForActivityResult(
+                    ActivityResultContracts.CreateDocument("text/plain")
+                ) { uri: Uri? ->
+                    if (uri == null) return@rememberLauncherForActivityResult
+                    coroutineScope.launch {
+                        val saved = withContext(Dispatchers.IO) {
+                            runCatching {
+                                context.contentResolver.openOutputStream(uri)?.use { output ->
+                                    AppLogger.writeMergedLogsTo(output)
+                                } ?: false
+                            }.onFailure {
+                                AppLogger.e(TAG, "保存日志到本地失败", it)
+                            }.getOrDefault(false)
+                        }
+                        ToastManager.showToast(if (saved) "日志已保存到本地" else "保存日志失败或日志为空")
+                    }
+                }
 
                 SettingsRow(
                     title = "日志级别",
@@ -171,7 +198,25 @@ fun AboutSettingsView(viewModel: SettingsViewModel) {
                     title = "导出并分享日志",
                     subtitle = "当应用发生故障时，可将本地运行日志导出",
                     onClick = {
-                        exportAndShareLogs(context)
+                        coroutineScope.launch {
+                            exportAndShareLogs(context)
+                        }
+                    }
+                )
+                HorizontalDivider(color = MelodiaColors.Divider)
+                SettingsRow(
+                    title = "保存日志到本地",
+                    subtitle = "通过系统文件选择器直接保存，避免部分系统分享保存为空",
+                    onClick = {
+                        coroutineScope.launch {
+                            val hasLogs = withContext(Dispatchers.IO) { AppLogger.getLogsSize() > 0L }
+                            if (!hasLogs) {
+                                ToastManager.showToast("暂未产生诊断日志哦！")
+                            } else {
+                                val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault()).format(Date())
+                                saveLogsLauncher.launch("melodia_logs_$stamp.txt")
+                            }
+                        }
                     }
                 )
                 HorizontalDivider(color = MelodiaColors.Divider)
@@ -179,10 +224,9 @@ fun AboutSettingsView(viewModel: SettingsViewModel) {
                     title = "清空日志文件",
                     subtitle = "清除本地保存的运行日志，清空后将无法再导出",
                     onClick = {
-                        if (AppLogger.clearLogs()) {
-                            ToastManager.showToast("日志已清空")
-                        } else {
-                            ToastManager.showToast("清空日志失败")
+                        coroutineScope.launch {
+                            val cleared = withContext(Dispatchers.IO) { AppLogger.clearLogs() }
+                            ToastManager.showToast(if (cleared) "日志已清空" else "清空日志失败")
                         }
                     }
                 )
@@ -282,23 +326,19 @@ private fun logLevelLabel(level: AppLogger.LogLevel): String = when (level) {
     AppLogger.LogLevel.ERROR -> "仅错误"
 }
 
-fun exportAndShareLogs(context: Context) {
-    val logFiles = AppLogger.getLogFiles()
-    if (logFiles.isEmpty()) {
-        ToastManager.showToast("暂未产生诊断日志哦！")
-        return
-    }
+suspend fun exportAndShareLogs(context: Context) {
     try {
+        val snapshotFile = withContext(Dispatchers.IO) { AppLogger.exportMergedLogFile() }
+        if (snapshotFile == null) {
+            ToastManager.showToast("暂未产生诊断日志哦！")
+            return
+        }
         val authority = "${context.packageName}.fileprovider"
-        val fileUris = ArrayList(logFiles.map { FileProvider.getUriForFile(context, authority, it) })
-        val action = if (fileUris.size == 1) Intent.ACTION_SEND else Intent.ACTION_SEND_MULTIPLE
-        val shareIntent = Intent(action).apply {
+        val fileUri = FileProvider.getUriForFile(context, authority, snapshotFile)
+        val shareIntent = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
-            if (fileUris.size == 1) {
-                putExtra(Intent.EXTRA_STREAM, fileUris[0])
-            } else {
-                putParcelableArrayListExtra(Intent.EXTRA_STREAM, fileUris)
-            }
+            putExtra(Intent.EXTRA_STREAM, fileUri)
+            clipData = ClipData.newRawUri(null, fileUri)
             putExtra(Intent.EXTRA_SUBJECT, "Melodia 诊断日志反馈")
             putExtra(Intent.EXTRA_TEXT, "这是来自用户的 Melodia 诊断日志文件。")
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) // 授权目标 App 读取该 URI

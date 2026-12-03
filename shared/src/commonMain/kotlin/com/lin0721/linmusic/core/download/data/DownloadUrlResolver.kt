@@ -78,7 +78,7 @@ class DownloadUrlResolver(
         val url = item?.url
         var officialDowngrade: ResolvedDownload? = null
         val reason = when {
-            !response.isSuccess || item == null || url.isNullOrBlank() -> NO_URL
+            !response.isSuccess || item == null || url.isNullOrBlank() -> resolveNoUrlReason(response)
             item.isTrialAudio(query.durationMs) -> TRIAL_ONLY
             else -> {
                 val encodeType = (item.type ?: item.encodeType)?.lowercase()
@@ -127,8 +127,23 @@ class DownloadUrlResolver(
             return DownloadUrlOutcome.Ready(directBest)
         }
 
-        AppLogger.w(TAG, "官方下载链接不可用 songId=$songId level=$level code=${response.code}: $reason")
+        AppLogger.w(
+            TAG,
+            "官方下载链接不可用 songId=$songId level=$level code=${response.code} itemCode=${item?.code} fee=${item?.fee} cannotListen=${item?.freeTrialPrivilege?.cannotListenReason} msg=${item?.message}: $reason"
+        )
         return resolveFromPlugins(reason, level, query, logKey = "songId=$songId")
+    }
+
+    private fun resolveNoUrlReason(response: SongDownloadUrlResponse): String {
+        if (!response.isSuccess) return NO_URL
+        val item = response.data ?: return NO_URL
+        return when {
+            item.code == -105 -> NEED_VIP
+            item.code == -110 -> NO_COPYRIGHT_OR_RESTRICTED
+            (item.fee == 1 || item.fee == 4) && item.payed == 0 -> NEED_VIP
+            (item.freeTrialPrivilege?.cannotListenReason ?: 0) != 0 -> NO_COPYRIGHT_OR_RESTRICTED
+            else -> NO_URL
+        }
     }
 
     private suspend fun resolveFromPlayerFallback(
@@ -296,6 +311,8 @@ class DownloadUrlResolver(
 
     private companion object {
         const val NO_URL = "获取下载链接失败"
+        const val NEED_VIP = "需要 VIP 或购买后才能下载该歌曲"
+        const val NO_COPYRIGHT_OR_RESTRICTED = "暂无版权或当前网络/地区受限，无法下载"
         const val TRIAL_ONLY = "该音质仅支持试听，需要 VIP/购买后才能完整下载"
         const val NEED_HIGHER_PLAN = "需要更高会员等级才能下载该音质"
         const val PLATFORM_DISABLED = "该平台总开关已关闭"

@@ -1,6 +1,7 @@
 package com.lin0721.linmusic.core.download.data
 
 import com.lin0721.linmusic.core.player.data.FreeTrialInfo
+import com.lin0721.linmusic.core.player.data.FreeTrialPrivilege
 import com.lin0721.linmusic.core.player.data.isNeteaseTrialAudio
 import kotlinx.serialization.Serializable
 import retrofit2.http.Body
@@ -42,14 +43,19 @@ data class SongDownloadUrlItem(
     val type: String? = null,
     // 试听限制信息
     val freeTrialInfo: FreeTrialInfo? = null,
+    val freeTrialPrivilege: FreeTrialPrivilege? = null,
     val time: Long = 0,
+    val code: Int = 0,
+    val fee: Int = 0,
+    val payed: Int = 0,
+    val message: String? = null,
 )
 
 // 判断下载音频是否属于试听片段或口播提示音
 fun SongDownloadUrlItem.isTrialAudio(expectedDurationMs: Long = 0L): Boolean = isNeteaseTrialAudio(
     url = url,
     hasFreeTrialInfo = freeTrialInfo != null,
-    cannotListenReason = 0,
+    cannotListenReason = freeTrialPrivilege?.cannotListenReason ?: 0,
     returnedDurationMs = time,
     expectedDurationMs = expectedDurationMs
 )
