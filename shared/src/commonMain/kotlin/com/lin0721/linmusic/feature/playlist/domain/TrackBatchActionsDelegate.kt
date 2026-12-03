@@ -178,6 +178,21 @@ class TrackBatchActionsDelegate(
                 return false
             }
             val addRes = router.addTracksToPlaylist(created.id, tracks.map { it.resolveUnified(externals, unifiedTracks) }).first()
+            val kugouAcc = userPreferences.activeAccountOf(MusicPlatform.KUGOU).first()
+            if (kugouAcc != null && libraryListStore != null) {
+                libraryListStore.onPlaylistCreated(
+                    kugouAcc.accountId,
+                    UnifiedUserPlaylist(
+                        id = created.id,
+                        name = created.name,
+                        coverUrl = created.coverUrl,
+                        playCount = created.playCount,
+                        trackCount = if (addRes.isSuccess) maxOf(created.trackCount, tracks.size) else created.trackCount,
+                        ownerId = kugouAcc.accountId,
+                        isPrivate = privacy != 0
+                    )
+                )
+            }
             playlistMutationBus?.emit(PlaylistMutationEvent.Created(0L, entityId = created.id))
             return addRes.fold(
                 onSuccess = {

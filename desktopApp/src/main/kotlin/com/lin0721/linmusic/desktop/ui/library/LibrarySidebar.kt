@@ -195,7 +195,7 @@ fun LibrarySidebar(
                         hint = "收起音乐库",
                         showTitle = true,
                         iconRevealed = paneHovered,
-                        onTitleClick = { if (localViewModel != null) localViewModel.rescan() else viewModel.loadLibraryData() }
+                        onTitleClick = { if (localViewModel != null) localViewModel.rescan() else viewModel.loadLibraryData(force = true) }
                     ) { onModeChange(LibraryMode.RAIL) }
                     if (localViewModel == null) {
                         LibraryShortcutRow(shortcutsState, Modifier.weight(1f))
@@ -265,7 +265,7 @@ fun LibraryExpanded(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(8.dp))
                                 .pointerHoverIcon(PointerIcon.Hand)
-                                .clickable { if (localViewModel != null) localViewModel.rescan() else viewModel.loadLibraryData() }
+                                .clickable { if (localViewModel != null) localViewModel.rescan() else viewModel.loadLibraryData(force = true) }
                                 .padding(horizontal = 4.dp, vertical = 2.dp)
                         )
                     }

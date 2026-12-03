@@ -10,6 +10,8 @@ import com.lin0721.linmusic.core.network.ResourceProvider
 import com.lin0721.linmusic.core.network.toUserMessage
 import com.lin0721.linmusic.core.platform.AccountId
 import com.lin0721.linmusic.core.platform.AlbumId
+import com.lin0721.linmusic.core.platform.UnifiedArtist
+import com.lin0721.linmusic.core.platform.repository.UnifiedCollectedAlbum
 import com.lin0721.linmusic.core.player.PlaybackController
 import com.lin0721.linmusic.core.player.QueueItem
 import com.lin0721.linmusic.core.songlike.SongLikeRepository
@@ -252,11 +254,25 @@ class NewWorksViewModel(
             val inLibrary = currentStatus().isInLibrary(release)
             if (release.isAlbum) {
                 val uid = userPreferences.userProfile.firstOrNull()?.uid
+                val optimisticAlbum = if (!inLibrary) {
+                    UnifiedCollectedAlbum(
+                        id = AlbumId.netease(release.id),
+                        name = release.title,
+                        coverUrl = release.coverUrl,
+                        artists = release.artistName.takeIf { it.isNotBlank() }
+                            ?.let { listOf(UnifiedArtist(id = null, name = it)) }
+                            .orEmpty(),
+                        size = release.trackCount
+                    )
+                } else {
+                    null
+                }
                 val result = if (uid != null && libraryListStore != null) {
                     libraryListStore.setAlbumSubscribed(
-                        AccountId.netease(uid),
-                        AlbumId.netease(release.id),
-                        subscribe = !inLibrary
+                        accountId = AccountId.netease(uid),
+                        albumId = AlbumId.netease(release.id),
+                        subscribe = !inLibrary,
+                        optimisticItem = optimisticAlbum
                     ) { playlistRepository.subscribeAlbum(release.id, subscribe = !inLibrary).first() }
                 } else {
                     playlistRepository.subscribeAlbum(release.id, subscribe = !inLibrary).first()

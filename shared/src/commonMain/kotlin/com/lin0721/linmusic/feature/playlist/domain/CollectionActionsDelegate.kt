@@ -14,6 +14,7 @@ import com.lin0721.linmusic.core.platform.PlaylistId
 import com.lin0721.linmusic.core.platform.UnifiedTrack
 import com.lin0721.linmusic.core.platform.repository.PlatformAlbumRouter
 import com.lin0721.linmusic.core.platform.repository.PlatformPlaylistRouter
+import com.lin0721.linmusic.core.platform.repository.UnifiedUserPlaylist
 import com.lin0721.linmusic.core.player.PlaySource
 import com.lin0721.linmusic.core.player.PlaybackController
 import com.lin0721.linmusic.core.player.QueueItem
@@ -173,13 +174,18 @@ class CollectionActionsDelegate(
     }
 
     // 成功返回 true，由调用方同步各自的已收藏状态
-    suspend fun subscribePlaylist(playlistId: Long, onToast: suspend (String) -> Unit): Boolean {
+    suspend fun subscribePlaylist(
+        playlistId: Long,
+        optimisticItem: UnifiedUserPlaylist? = null,
+        onToast: suspend (String) -> Unit
+    ): Boolean {
         val uid = userPreferences?.userProfile?.firstOrNull()?.uid
         val result = if (uid != null && libraryListStore != null) {
             libraryListStore.setPlaylistSubscribed(
-                AccountId.netease(uid),
-                PlaylistId.netease(playlistId),
-                subscribe = true
+                accountId = AccountId.netease(uid),
+                playlistId = PlaylistId.netease(playlistId),
+                subscribe = true,
+                optimisticItem = optimisticItem
             ) { playlistRepository.subscribePlaylist(playlistId, subscribe = true).first() }
         } else {
             playlistRepository.subscribePlaylist(playlistId, subscribe = true).first()
@@ -197,13 +203,22 @@ class CollectionActionsDelegate(
         )
     }
 
-    suspend fun subscribeEntity(entityId: String, onToast: suspend (String) -> Unit): Boolean {
+    suspend fun subscribeEntity(
+        entityId: String,
+        optimisticItem: UnifiedUserPlaylist? = null,
+        onToast: suspend (String) -> Unit
+    ): Boolean {
         val pid = PlaylistId.parseOrNull(entityId) ?: return false
-        pid.neteaseIdOrNull()?.let { return subscribePlaylist(it, onToast) }
+        pid.neteaseIdOrNull()?.let { return subscribePlaylist(it, optimisticItem, onToast) }
         val router = platformPlaylistRouter ?: return false
         val kugouAcc = userPreferences?.activeAccountOf(MusicPlatform.KUGOU)?.firstOrNull()
         val result = if (kugouAcc != null && libraryListStore != null) {
-            libraryListStore.setPlaylistSubscribed(kugouAcc.accountId, pid, subscribe = true) {
+            libraryListStore.setPlaylistSubscribed(
+                accountId = kugouAcc.accountId,
+                playlistId = pid,
+                subscribe = true,
+                optimisticItem = optimisticItem
+            ) {
                 router.subscribePlaylist(pid, subscribe = true).first()
             }
         } else {

@@ -675,13 +675,15 @@ class HomeViewModel(
     }
 
     private val collectionActions = CollectionActionsDelegate(
-        playlistRepository,
-        playerManager,
-        songDownloadManager,
-        playlistMutationBus,
-        resourceProvider,
-        platformPlaylistRouter,
-        platformAlbumRouter
+        playlistRepository = playlistRepository,
+        playerManager = playerManager,
+        songDownloadManager = songDownloadManager,
+        playlistMutationBus = playlistMutationBus,
+        resourceProvider = resourceProvider,
+        platformPlaylistRouter = platformPlaylistRouter,
+        platformAlbumRouter = platformAlbumRouter,
+        libraryListStore = libraryListStore,
+        userPreferences = userPreferences
     )
 
     // 卡片上直接播放歌单/专辑：先拉详情，歌单还要补全被服务端截断的曲目，再整列起播
@@ -711,17 +713,71 @@ class HomeViewModel(
 
     // 收藏歌单
     fun subscribePlaylist(playlistId: Long) {
+        val optimistic = findHomeNeteasePlaylist(playlistId)
         viewModelScope.launch {
-            if (collectionActions.subscribePlaylist(playlistId) { _toastEvent.emit(it) }) {
+            if (collectionActions.subscribePlaylist(playlistId, optimisticItem = optimistic) { _toastEvent.emit(it) }) {
                 _subscribedPlaylistIds.value = _subscribedPlaylistIds.value + playlistId
             }
         }
     }
 
     fun subscribePlaylistEntity(entityId: String) {
+        val optimistic = findHomeEntityPlaylist(entityId)
         viewModelScope.launch {
-            collectionActions.subscribeEntity(entityId) { _toastEvent.emit(it) }
+            collectionActions.subscribeEntity(entityId, optimisticItem = optimistic) { _toastEvent.emit(it) }
         }
+    }
+
+    private fun findHomeNeteasePlaylist(playlistId: Long): UnifiedUserPlaylist? {
+        val feed = (_uiState.value as? HomeUiState.Success)?.data ?: return null
+        val pid = PlaylistId.netease(playlistId)
+        feed.recommendPlaylists.firstOrNull { it.id == playlistId }?.let {
+            return UnifiedUserPlaylist(
+                id = pid,
+                name = it.name,
+                coverUrl = it.picUrl,
+                isCollected = true
+            )
+        }
+        feed.shelves.asSequence()
+            .flatMap { it.cards.asSequence() }
+            .filterIsInstance<HomeCard.Playlist>()
+            .firstOrNull { it.id == playlistId }
+            ?.let {
+                return UnifiedUserPlaylist(
+                    id = pid,
+                    name = it.title,
+                    coverUrl = it.coverUrl,
+                    isCollected = true
+                )
+            }
+        feed.toplistItems.firstOrNull { it.id == playlistId }?.let {
+            return UnifiedUserPlaylist(
+                id = pid,
+                name = it.name,
+                coverUrl = it.coverUrl,
+                isCollected = true
+            )
+        }
+        return null
+    }
+
+    private fun findHomeEntityPlaylist(entityId: String): UnifiedUserPlaylist? {
+        val pid = PlaylistId.parseOrNull(entityId) ?: return null
+        pid.neteaseIdOrNull()?.let { return findHomeNeteasePlaylist(it) }
+        val feed = (_uiState.value as? HomeUiState.Success)?.data ?: return null
+        feed.kugouPlaylists.firstOrNull { it.id == pid }?.let {
+            return UnifiedUserPlaylist(
+                id = pid,
+                name = it.name,
+                coverUrl = it.coverUrl,
+                playCount = it.playCount,
+                trackCount = it.trackCount,
+                creator = it.creator,
+                isCollected = true
+            )
+        }
+        return null
     }
 
     // 播放货架里的单曲，队列取同一货架内的全部歌曲卡片，播完能自动接续下一首

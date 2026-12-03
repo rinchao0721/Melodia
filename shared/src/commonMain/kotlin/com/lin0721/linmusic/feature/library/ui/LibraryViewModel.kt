@@ -271,16 +271,24 @@ class LibraryViewModel(
                     }
                     is PlaylistMutationEvent.Created -> {
                         val accId = activeAccountId()
-                        if (accId != null) {
-                            listStore.markPlaylistsDirty(accId)
-                            listStore.markSubcountDirty(accId)
+                        val targetId = event.resolvedPlaylistId
+                        if (accId != null && targetId.platform == accId.platform &&
+                            !listStore.containsCachedPlaylist(accId, targetId)
+                        ) {
+                            listStore.markPlaylistsDirtyIfClean(accId)
+                            listStore.markSubcountDirtyIfClean(accId)
                         }
                     }
                     is PlaylistMutationEvent.Subscribed -> {
                         val accId = activeAccountId()
-                        if (accId != null && event.isSubscribed) {
-                            listStore.markPlaylistsDirty(accId)
-                            listStore.markSubcountDirty(accId)
+                        val targetId = event.resolvedPlaylistId
+                        if (accId != null && targetId.platform == accId.platform) {
+                            val present = listStore.containsCachedPlaylist(accId, targetId)
+                            val needsRefresh = if (event.isSubscribed) !present else present
+                            if (needsRefresh) {
+                                listStore.markPlaylistsDirtyIfClean(accId)
+                                listStore.markSubcountDirtyIfClean(accId)
+                            }
                         }
                     }
                 }

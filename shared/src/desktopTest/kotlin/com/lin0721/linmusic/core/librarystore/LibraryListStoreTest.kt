@@ -14,6 +14,8 @@ import com.lin0721.linmusic.core.platform.AccountId
 import com.lin0721.linmusic.core.platform.AlbumId
 import com.lin0721.linmusic.core.platform.ArtistId
 import com.lin0721.linmusic.core.platform.PlaylistId
+import com.lin0721.linmusic.core.platform.UnifiedArtist
+import com.lin0721.linmusic.core.platform.repository.UnifiedCollectedAlbum
 import com.lin0721.linmusic.core.platform.repository.UnifiedUserPlaylist
 import com.lin0721.linmusic.core.preferences.PreferencesStores
 import com.lin0721.linmusic.core.source.MusicPlatform
@@ -314,5 +316,191 @@ class LibraryListStoreTest {
         assertEquals(2, updatedPlaylist.trackCount)
         assertEquals("https://new.jpg", updatedPlaylist.coverUrl)
         assertFalse(listFlow.value.isRefreshing)
+    }
+
+    @Test
+    fun `收藏专辑歌单与关注歌手传入乐观条目时立即插入缓存，失败时回滚`() = runBlocking {
+        val playlistsRepo = FakeUserPlaylistsRepo {
+            Result.success(
+                listOf(
+                    UserPlaylist(id = 1L, name = "我喜欢的音乐", userId = 100L, specialType = UserPlaylist.SPECIAL_TYPE_LIKED),
+                    UserPlaylist(id = 2L, name = "旧收藏歌单", userId = 999L)
+                )
+            )
+        }
+        val artistsRepo = FakeUserArtistsRepo {
+            Result.success(listOf(ArtistInfo(id = 20L, name = "旧歌手", avatarUrl = "")))
+        }
+        val libRepo = FakeLibRepo(
+            albumsHandler = { Result.success(listOf(AlbumSubItem(id = 30L, name = "旧专辑", subTime = 1_000L))) },
+            subcountHandler = { Result.success(UserSubcountResponse(artistCount = 1, createdPlaylistCount = 1, subPlaylistCount = 1)) }
+        )
+        val store = LibraryListStore(
+            userPlaylistRepository = playlistsRepo,
+            userArtistRepository = artistsRepo,
+            libraryRepository = libRepo,
+            metadataCache = testMetadataCache(dir) { uid },
+            onlineState = FakeOnlineState(true),
+            ttlMs = 60_000L,
+            diskWriteDebounceMs = 0L,
+            nowMs = { nowMs },
+            scope = storeScope
+        )
+        val accountId = AccountId.netease(100L)
+        val pFlow = store.observeUserPlaylists(accountId)
+        val aFlow = store.observeCollectedAlbums(accountId)
+        val arFlow = store.observeFavoriteArtists(accountId)
+        val subFlow = store.observeUserSubcount(accountId)
+        waitUntil { pFlow.value.data?.takeIf { it.size == 2 } }
+        waitUntil { aFlow.value.data?.takeIf { it.size == 1 } }
+        waitUntil { arFlow.value.data?.takeIf { it.size == 1 } }
+        waitUntil { subFlow.value.data }
+
+        // 收藏专辑：立即插到队首并补全 subTimeMs
+        val newAlbum = UnifiedCollectedAlbum(id = AlbumId.netease(31L), name = "新专辑")
+        val albumOk = store.setAlbumSubscribed(accountId, AlbumId.netease(31L), subscribe = true, optimisticItem = newAlbum) {
+            assertEquals(listOf(AlbumId.netease(31L), AlbumId.netease(30L)), aFlow.value.data?.map { it.id })
+            assertEquals(nowMs, aFlow.value.data?.first()?.subTimeMs)
+            Result.success(Unit)
+        }
+        assertTrue(albumOk.isSuccess)
+        assertEquals(listOf(AlbumId.netease(31L), AlbumId.netease(30L)), aFlow.value.data?.map { it.id })
+
+        // 收藏专辑失败回滚
+        val failAlbum = UnifiedCollectedAlbum(id = AlbumId.netease(32L), name = "失败专辑")
+        val albumFail = store.setAlbumSubscribed(accountId, AlbumId.netease(32L), subscribe = true, optimisticItem = failAlbum) {
+            assertEquals(3, aFlow.value.data?.size)
+            Result.failure(RuntimeException("fail"))
+        }
+        assertTrue(albumFail.isFailure)
+        assertEquals(listOf(AlbumId.netease(31L), AlbumId.netease(30L)), aFlow.value.data?.map { it.id })
+
+        // 收藏歌单：插在收藏歌单区最前，不打乱「我喜欢的音乐」顺序，且 subPlaylistCount + 1
+        val newPlaylist = UnifiedUserPlaylist(id = PlaylistId.netease(3L), name = "新收藏歌单", isCollected = true)
+        val playlistOk = store.setPlaylistSubscribed(accountId, PlaylistId.netease(3L), subscribe = true, optimisticItem = newPlaylist) {
+            assertEquals(
+                listOf(PlaylistId.netease(1L), PlaylistId.netease(3L), PlaylistId.netease(2L)),
+                pFlow.value.data?.map { it.id }
+            )
+            Result.success(Unit)
+        }
+        assertTrue(playlistOk.isSuccess)
+        assertEquals(2, subFlow.value.data?.subPlaylistCount)
+
+        // 关注歌手：立即插到队首，且 artistCount + 1
+        val newArtist = UnifiedArtist(id = ArtistId.netease(21L), name = "新歌手")
+        val artistOk = store.setArtistFollowed(accountId, ArtistId.netease(21L), follow = true, optimisticItem = newArtist) {
+            assertEquals(listOf(ArtistId.netease(21L), ArtistId.netease(20L)), arFlow.value.data?.map { it.id })
+            Result.success(Unit)
+        }
+        assertTrue(artistOk.isSuccess)
+        assertEquals(2, subFlow.value.data?.artistCount)
+
+        // 幂等校验：重复收藏/空取消不应重复增减 subcount
+        store.setPlaylistSubscribed(accountId, PlaylistId.netease(3L), subscribe = true, optimisticItem = newPlaylist) {
+            Result.success(Unit)
+        }
+        assertEquals(2, subFlow.value.data?.subPlaylistCount)
+        store.setPlaylistSubscribed(accountId, PlaylistId.netease(9999L), subscribe = false) {
+            Result.success(Unit)
+        }
+        assertEquals(2, subFlow.value.data?.subPlaylistCount)
+        store.setArtistFollowed(accountId, ArtistId.netease(21L), follow = true, optimisticItem = newArtist) {
+            Result.success(Unit)
+        }
+        assertEquals(2, subFlow.value.data?.artistCount)
+
+        // onPlaylistCreated 补全 updateTimeMs 且重复调用不重复递增 createdPlaylistCount
+        val created = UnifiedUserPlaylist(id = PlaylistId.netease(4L), name = "新建歌单")
+        store.onPlaylistCreated(accountId, created)
+        assertEquals(nowMs, pFlow.value.data?.first { it.id == PlaylistId.netease(4L) }?.updateTimeMs)
+        assertEquals(2, subFlow.value.data?.createdPlaylistCount)
+        store.onPlaylistCreated(accountId, created)
+        assertEquals(2, subFlow.value.data?.createdPlaylistCount)
+    }
+
+    @Test
+    fun `酷狗公开歌单 collection_gid 取消收藏能匹配库缓存的 listId 条目`() = runBlocking {
+        val kugouAcc = AccountId.kugou("u1")
+        val cachedPlaylist = UnifiedUserPlaylist(
+            id = PlaylistId.kugou("12345"),
+            name = "酷狗收藏歌单",
+            isCollected = true,
+            globalCollectionId = "collection_3_100_2_0"
+        )
+        val fakeKugouRepo = object : com.lin0721.linmusic.core.platform.repository.PlatformLibraryRepository {
+            override fun getUserPlaylists(accountId: AccountId, limit: Int) = flowOf(Result.success(listOf(cachedPlaylist)))
+            override fun getFavoriteArtists(platform: MusicPlatform) = flowOf(Result.success(emptyList<UnifiedArtist>()))
+            override fun getCollectedAlbums(platform: MusicPlatform, limit: Int) = flowOf(Result.success(emptyList<UnifiedCollectedAlbum>()))
+            override fun getUserSubcount(platform: MusicPlatform) = flowOf(Result.success(com.lin0721.linmusic.core.platform.repository.UnifiedUserSubcount()))
+            override fun getUserRecord(accountId: AccountId, type: Int) = flowOf(Result.success(emptyList<com.lin0721.linmusic.core.platform.repository.UnifiedUserRecordTrack>()))
+            override fun updatePlaylistOrder(platform: MusicPlatform, playlistIds: List<PlaylistId>) = flowOf(Result.success(Unit))
+            override fun setPlaylistTop(playlistId: PlaylistId, top: Boolean) = flowOf(Result.success(Unit))
+        }
+        val router = com.lin0721.linmusic.core.platform.repository.PlatformLibraryRouter(
+            netease = fakeKugouRepo,
+            kugou = fakeKugouRepo
+        )
+        val store = LibraryListStore(
+            userPlaylistRepository = FakeUserPlaylistsRepo { Result.success(emptyList()) },
+            userArtistRepository = FakeUserArtistsRepo(),
+            libraryRepository = FakeLibRepo(),
+            platformLibraryRouter = router,
+            metadataCache = testMetadataCache(dir) { uid },
+            onlineState = FakeOnlineState(true),
+            ttlMs = 60_000L,
+            diskWriteDebounceMs = 0L,
+            nowMs = { nowMs },
+            scope = storeScope
+        )
+        val pFlow = store.observeUserPlaylists(kugouAcc)
+        waitUntil { pFlow.value.data?.takeIf { it.size == 1 } }
+
+        val publicPid = PlaylistId.kugou("collection_3_100_2_0")
+        val colonPid = PlaylistId.kugou("collection:collection_3_100_2_0")
+        assertTrue(store.containsCachedPlaylist(kugouAcc, publicPid))
+        assertTrue(store.containsCachedPlaylist(kugouAcc, colonPid))
+        val res = store.setPlaylistSubscribed(kugouAcc, publicPid, subscribe = false) { Result.success(Unit) }
+        assertTrue(res.isSuccess)
+        assertTrue(pFlow.value.data.orEmpty().isEmpty())
+    }
+
+    @Test
+    fun `subcount 未入内存时收藏歌单会标脏 subcount 以便后续拉取最新统计`() = runBlocking {
+        var subcountFetchCalls = 0
+        val playlistsRepo = FakeUserPlaylistsRepo {
+            Result.success(listOf(UserPlaylist(id = 1L, name = "我喜欢的音乐", userId = 100L, specialType = UserPlaylist.SPECIAL_TYPE_LIKED)))
+        }
+        val libRepo = FakeLibRepo(
+            subcountHandler = {
+                subcountFetchCalls++
+                Result.success(UserSubcountResponse(createdPlaylistCount = 1, subPlaylistCount = subcountFetchCalls))
+            }
+        )
+        val store = LibraryListStore(
+            userPlaylistRepository = playlistsRepo,
+            userArtistRepository = FakeUserArtistsRepo(),
+            libraryRepository = libRepo,
+            metadataCache = testMetadataCache(dir) { uid },
+            onlineState = FakeOnlineState(true),
+            ttlMs = 60_000L,
+            diskWriteDebounceMs = 0L,
+            nowMs = { nowMs },
+            scope = storeScope
+        )
+        val accountId = AccountId.netease(100L)
+        val pFlow = store.observeUserPlaylists(accountId)
+        waitUntil { pFlow.value.data?.takeIf { it.size == 1 } }
+
+        // 此时 subcountStore 尚未 observe（不在内存）
+        val newPlaylist = UnifiedUserPlaylist(id = PlaylistId.netease(9L), name = "新收藏", isCollected = true)
+        val res = store.setPlaylistSubscribed(accountId, PlaylistId.netease(9L), subscribe = true, optimisticItem = newPlaylist) {
+            Result.success(Unit)
+        }
+        assertTrue(res.isSuccess)
+        // 之后 observe subcountStore 应触发拉取（而非命中旧缓存）
+        val subFlow = store.observeUserSubcount(accountId)
+        waitUntil { subFlow.value.data }
+        assertEquals(1, subcountFetchCalls)
     }
 }

@@ -284,6 +284,20 @@ class KeyedStore<K : Any, V : Any>(
         }
     }
 
+    // 仅在尚未标脏且无进行中刷新时标脏，供事件总线兜底通知避免与 Store 自身标脏叠加触发二次刷新
+    fun markDirtyIfClean(key: K) {
+        val shouldRefreshNow = synchronized(stateLock) {
+            if (key in dirtyKeys || inFlightRefreshes[key]?.isActive == true) return
+            dirtyKeys[key] = 1L
+            val entry = entries[key]
+            val observed = entry != null && entry.state.subscriptionCount.value > 0
+            observed && isOnline()
+        }
+        if (shouldRefreshNow) {
+            scope.launch { refresh(key, force = true) }
+        }
+    }
+
     suspend fun mutate(
         key: K,
         transform: (V) -> V,

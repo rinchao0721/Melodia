@@ -19,6 +19,7 @@ import com.lin0721.linmusic.core.platform.AccountId
 import com.lin0721.linmusic.core.platform.ArtistId
 import com.lin0721.linmusic.core.platform.PlaylistId
 import com.lin0721.linmusic.core.platform.TrackId
+import com.lin0721.linmusic.core.platform.UnifiedArtist
 import com.lin0721.linmusic.core.platform.UnifiedTrack
 import com.lin0721.linmusic.core.platform.repository.PlatformArtistRouter
 import com.lin0721.linmusic.core.platform.toDeterministicLegacyId
@@ -522,6 +523,16 @@ class ArtistViewModel(
         val currentState = _uiState.value as? ArtistUiState.Success ?: return
         val targetSubscribe = !currentState.isFollowed
         val entityId = currentEntityId
+        fun buildOptimisticArtist(id: ArtistId): UnifiedArtist? = if (targetSubscribe) {
+            UnifiedArtist(
+                id = id,
+                name = currentState.artist.name,
+                avatarUrl = currentState.artist.avatar.ifBlank { currentState.artist.cover },
+                picUrl = currentState.artist.cover.ifBlank { currentState.artist.avatar }
+            )
+        } else {
+            null
+        }
         if (entityId != null && entityId.platform == MusicPlatform.KUGOU && platformArtistRouter != null) {
             viewModelScope.launch {
                 val kugouAcc = userPreferences.activeAccountOf(MusicPlatform.KUGOU).first()
@@ -530,7 +541,12 @@ class ArtistViewModel(
                     return@launch
                 }
                 val result = if (libraryListStore != null) {
-                    libraryListStore.setArtistFollowed(kugouAcc.accountId, entityId, targetSubscribe) {
+                    libraryListStore.setArtistFollowed(
+                        accountId = kugouAcc.accountId,
+                        artistId = entityId,
+                        follow = targetSubscribe,
+                        optimisticItem = buildOptimisticArtist(entityId)
+                    ) {
                         platformArtistRouter.subscribeArtist(entityId, targetSubscribe).first()
                     }
                 } else {
@@ -548,11 +564,13 @@ class ArtistViewModel(
         }
         viewModelScope.launch {
             val uid = userPreferences.userProfile.firstOrNull()?.uid
+            val neteaseArtistId = ArtistId.netease(artistId)
             val result = if (uid != null && libraryListStore != null) {
                 libraryListStore.setArtistFollowed(
-                    AccountId.netease(uid),
-                    ArtistId.netease(artistId),
-                    targetSubscribe
+                    accountId = AccountId.netease(uid),
+                    artistId = neteaseArtistId,
+                    follow = targetSubscribe,
+                    optimisticItem = buildOptimisticArtist(neteaseArtistId)
                 ) { artistRepository.subscribeArtist(artistId, targetSubscribe).first() }
             } else {
                 artistRepository.subscribeArtist(artistId, targetSubscribe).first()

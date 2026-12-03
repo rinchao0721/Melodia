@@ -56,7 +56,8 @@ fun pluginModule(directory: Scope.() -> File): Module = module {
             userPlaylists = { scope.get() },
             likes = { scope.get() },
             create = { scope.get() },
-            mutations = { scope.get() }
+            mutations = { scope.get() },
+            libraryListStore = { scope.getOrNull() }
         )
         PluginNeteaseApi(backend, get(), get())
     }

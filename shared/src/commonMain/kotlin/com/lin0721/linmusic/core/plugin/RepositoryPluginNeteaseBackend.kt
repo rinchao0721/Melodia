@@ -1,9 +1,15 @@
 package com.lin0721.linmusic.core.plugin
 
 import com.lin0721.linmusic.core.auth.UserPreferences
+import com.lin0721.linmusic.core.librarystore.LibraryListStore
 import com.lin0721.linmusic.core.model.ArtistDetailInfo
 import com.lin0721.linmusic.core.model.PlaylistDetail
 import com.lin0721.linmusic.core.model.Track
+import com.lin0721.linmusic.core.platform.AccountId
+import com.lin0721.linmusic.core.platform.AlbumId
+import com.lin0721.linmusic.core.platform.ArtistId
+import com.lin0721.linmusic.core.platform.PlaylistId
+import com.lin0721.linmusic.core.platform.repository.UnifiedUserPlaylist
 import com.lin0721.linmusic.core.player.data.PlaybackRepository
 import com.lin0721.linmusic.core.player.domain.LyricLine
 import com.lin0721.linmusic.core.playlistmutation.PlaylistMutationBus
@@ -34,7 +40,8 @@ class RepositoryPluginNeteaseBackend(
     private val userPlaylists: () -> UserPlaylistRepository,
     private val likes: () -> SongLikeRepository,
     private val create: () -> CreateRepository,
-    private val mutations: () -> PlaylistMutationBus
+    private val mutations: () -> PlaylistMutationBus,
+    private val libraryListStore: () -> LibraryListStore? = { null }
 ) : PluginNeteaseBackend {
 
     override suspend fun uid(): Long? = user().userProfile.first()?.uid?.takeIf { it > 0 }
@@ -62,7 +69,26 @@ class RepositoryPluginNeteaseBackend(
 
     // 歌单写入要通知音乐库等页面，否则界面停留在旧数据
     override suspend fun createPlaylist(name: String, privacy: Int): Result<PlaylistDetail> =
-        create().createPlaylist(name, privacy).first().onSuccess { mutations().emit(PlaylistMutationEvent.Created(it.id)) }
+        create().createPlaylist(name, privacy).first().onSuccess { playlist ->
+            val currentUid = uid()
+            val store = libraryListStore()
+            if (currentUid != null && store != null) {
+                val acc = AccountId.netease(currentUid)
+                store.onPlaylistCreated(
+                    acc,
+                    UnifiedUserPlaylist(
+                        id = PlaylistId.netease(playlist.id),
+                        name = playlist.name,
+                        coverUrl = playlist.coverImgUrl,
+                        playCount = playlist.playCount,
+                        trackCount = playlist.trackCount,
+                        ownerId = acc,
+                        isPrivate = privacy != 0
+                    )
+                )
+            }
+            mutations().emit(PlaylistMutationEvent.Created(playlist.id))
+        }
 
     override suspend fun addTracks(playlistId: Long, trackIds: List<Long>): Result<Unit> =
         playlists().manipulatePlaylistTracks(OP_ADD, playlistId, trackIds).first()
@@ -70,15 +96,53 @@ class RepositoryPluginNeteaseBackend(
     override suspend fun removeTracks(playlistId: Long, trackIds: List<Long>): Result<Unit> =
         playlists().manipulatePlaylistTracks(OP_REMOVE, playlistId, trackIds).first()
 
-    override suspend fun subscribePlaylist(id: Long, subscribe: Boolean): Result<Unit> =
-        playlists().subscribePlaylist(id, subscribe).first().onSuccess { mutations().emit(PlaylistMutationEvent.Subscribed(id, subscribe)) }
+    override suspend fun subscribePlaylist(id: Long, subscribe: Boolean): Result<Unit> {
+        val currentUid = uid()
+        val store = libraryListStore()
+        val result = if (currentUid != null && store != null) {
+            store.setPlaylistSubscribed(AccountId.netease(currentUid), PlaylistId.netease(id), subscribe) {
+                playlists().subscribePlaylist(id, subscribe).first()
+            }
+        } else {
+            playlists().subscribePlaylist(id, subscribe).first()
+        }
+        return result.onSuccess { mutations().emit(PlaylistMutationEvent.Subscribed(id, subscribe)) }
+    }
 
-    override suspend fun subscribeAlbum(id: Long, subscribe: Boolean): Result<Unit> =
-        playlists().subscribeAlbum(id, subscribe).first()
+    override suspend fun subscribeAlbum(id: Long, subscribe: Boolean): Result<Unit> {
+        val currentUid = uid()
+        val store = libraryListStore()
+        return if (currentUid != null && store != null) {
+            store.setAlbumSubscribed(AccountId.netease(currentUid), AlbumId.netease(id), subscribe) {
+                playlists().subscribeAlbum(id, subscribe).first()
+            }
+        } else {
+            playlists().subscribeAlbum(id, subscribe).first()
+        }
+    }
 
-    override suspend fun followArtist(id: Long, follow: Boolean): Result<Unit> =
-        artists().subscribeArtist(id, follow).first()
+    override suspend fun followArtist(id: Long, follow: Boolean): Result<Unit> {
+        val currentUid = uid()
+        val store = libraryListStore()
+        return if (currentUid != null && store != null) {
+            store.setArtistFollowed(AccountId.netease(currentUid), ArtistId.netease(id), follow) {
+                artists().subscribeArtist(id, follow).first()
+            }
+        } else {
+            artists().subscribeArtist(id, follow).first()
+        }
+    }
 
-    override suspend fun deletePlaylist(id: Long): Result<Unit> =
-        playlists().deletePlaylist(id).first().onSuccess { mutations().emit(PlaylistMutationEvent.Deleted(id)) }
+    override suspend fun deletePlaylist(id: Long): Result<Unit> {
+        val currentUid = uid()
+        val store = libraryListStore()
+        val result = if (currentUid != null && store != null) {
+            store.deletePlaylist(AccountId.netease(currentUid), PlaylistId.netease(id)) {
+                playlists().deletePlaylist(id).first()
+            }
+        } else {
+            playlists().deletePlaylist(id).first()
+        }
+        return result.onSuccess { mutations().emit(PlaylistMutationEvent.Deleted(id)) }
+    }
 }

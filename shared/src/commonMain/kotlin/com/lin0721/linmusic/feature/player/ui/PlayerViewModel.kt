@@ -17,6 +17,7 @@ import com.lin0721.linmusic.core.kugou.KugouTrackLinks
 import com.lin0721.linmusic.core.librarystore.LibraryListStore
 import com.lin0721.linmusic.core.platform.AccountId
 import com.lin0721.linmusic.core.platform.ArtistId
+import com.lin0721.linmusic.core.platform.UnifiedArtist
 import com.lin0721.linmusic.core.download.DownloadTrackInfo
 import com.lin0721.linmusic.core.download.SongDownloader
 import com.lin0721.linmusic.core.model.getQualityDisplayName
@@ -869,12 +870,30 @@ class PlayerViewModel(
 
         val targetItem = state.artists.find { it.artistId == artistId } ?: state.currentArtistItem ?: return
         val targetFollow = !targetItem.isFollowed
+        fun buildOptimisticArtist(id: ArtistId): UnifiedArtist? = if (targetFollow) {
+            val avatar = targetItem.artistDetail?.avatar.orEmpty()
+            val cover = targetItem.artistDetail?.cover.orEmpty()
+            UnifiedArtist(
+                id = id,
+                name = targetItem.artistName,
+                avatarUrl = avatar.ifBlank { cover },
+                picUrl = cover.ifBlank { avatar }
+            )
+        } else {
+            null
+        }
         viewModelScope.launch {
             if (isKugou && kugouArtistService != null) {
                 val singerId = currentItem?.kugouSingerId?.takeIf { it.isNotBlank() } ?: artistId.toString()
                 val kugouAcc = userPreferences.activeAccountOf(MusicPlatform.KUGOU).firstOrNull()
+                val kugouArtistId = ArtistId.kugou(singerId)
                 val res = if (kugouAcc != null && libraryListStore != null) {
-                    libraryListStore.setArtistFollowed(kugouAcc.accountId, ArtistId.kugou(singerId), targetFollow) {
+                    libraryListStore.setArtistFollowed(
+                        accountId = kugouAcc.accountId,
+                        artistId = kugouArtistId,
+                        follow = targetFollow,
+                        optimisticItem = buildOptimisticArtist(kugouArtistId)
+                    ) {
                         if (targetFollow) kugouArtistService.followArtist(singerId)
                         else kugouArtistService.unfollowArtist(singerId)
                     }
@@ -893,11 +912,13 @@ class PlayerViewModel(
                 return@launch
             }
             val uid = userPreferences.userProfile.firstOrNull()?.uid
+            val neteaseArtistId = ArtistId.netease(artistId)
             val result = if (uid != null && libraryListStore != null) {
                 libraryListStore.setArtistFollowed(
-                    AccountId.netease(uid),
-                    ArtistId.netease(artistId),
-                    targetFollow
+                    accountId = AccountId.netease(uid),
+                    artistId = neteaseArtistId,
+                    follow = targetFollow,
+                    optimisticItem = buildOptimisticArtist(neteaseArtistId)
                 ) { artistRepository.subscribeArtist(artistId, targetFollow).first() }
             } else {
                 artistRepository.subscribeArtist(artistId, targetFollow).first()

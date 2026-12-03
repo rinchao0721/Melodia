@@ -147,32 +147,86 @@ class LibraryListStore(
 
     fun markPlaylistsDirty(accountId: AccountId) = playlistsStore.markDirty(accountId)
 
+    fun markPlaylistsDirtyIfClean(accountId: AccountId) = playlistsStore.markDirtyIfClean(accountId)
+
     fun markAlbumsDirty(accountId: AccountId) = albumsStore.markDirty(accountId)
 
     fun markArtistsDirty(accountId: AccountId) = artistsStore.markDirty(accountId)
 
     fun markSubcountDirty(accountId: AccountId) = subcountStore.markDirty(accountId)
 
+    fun markSubcountDirtyIfClean(accountId: AccountId) = subcountStore.markDirtyIfClean(accountId)
+
     fun getCachedPlaylists(accountId: AccountId): List<UnifiedUserPlaylist>? = playlistsStore.getCached(accountId)
+
+    fun containsCachedPlaylist(accountId: AccountId, playlistId: PlaylistId): Boolean =
+        playlistsStore.getCached(accountId)?.any { matchesPlaylistId(it, playlistId) } == true
+
+    private fun updateSubcountOrMarkDirty(
+        accountId: AccountId,
+        transform: (UnifiedUserSubcount) -> UnifiedUserSubcount
+    ) {
+        if (subcountStore.getCached(accountId) != null) {
+            subcountStore.updateIfPresent(accountId, transform)
+        } else {
+            subcountStore.markDirty(accountId)
+        }
+    }
+
+    private fun kugouCollectionToken(raw: String?): String? {
+        val trimmed = raw?.trim().orEmpty()
+        if (trimmed.isEmpty()) return null
+        return trimmed.removePrefix("collection:").removePrefix("collection_").takeIf { it.isNotEmpty() }
+    }
+
+    // 酷狗公开歌单使用 collection_3_<uid>_<listid>_0 或 collection:<gid>，库列表缓存的主键为 listId、gid 存在 globalCollectionId
+    private fun matchesPlaylistId(item: UnifiedUserPlaylist, target: PlaylistId): Boolean {
+        if (item.id == target) return true
+        if (item.id.platform != MusicPlatform.KUGOU || target.platform != MusicPlatform.KUGOU) return false
+        val targetRaw = target.rawId
+        val itemGid = item.globalCollectionId
+        if (!itemGid.isNullOrBlank() && itemGid == targetRaw) return true
+        val targetIsCollection = targetRaw.startsWith("collection_") || targetRaw.startsWith("collection:")
+        val itemIsCollection = !itemGid.isNullOrBlank() ||
+            item.id.rawId.startsWith("collection_") ||
+            item.id.rawId.startsWith("collection:")
+        if (!targetIsCollection || !itemIsCollection) return false
+        val targetToken = kugouCollectionToken(targetRaw) ?: return false
+        val itemToken = kugouCollectionToken(itemGid) ?: kugouCollectionToken(item.id.rawId) ?: return false
+        return targetToken == itemToken
+    }
 
     suspend fun deletePlaylist(
         accountId: AccountId,
         playlistId: PlaylistId,
         remoteCall: suspend () -> Result<Unit>
     ): Result<Unit> {
-        val removedItem = playlistsStore.getCached(accountId)?.firstOrNull { it.id == playlistId }
+        var removedItem: UnifiedUserPlaylist? = null
         val result = playlistsStore.mutateOrMarkDirty(
             key = accountId,
-            transform = { list -> list.filterNot { it.id == playlistId } },
+            transform = { list ->
+                val target = list.firstOrNull { matchesPlaylistId(it, playlistId) }
+                removedItem = target
+                if (target != null) {
+                    list.filterNot { matchesPlaylistId(it, playlistId) }
+                } else {
+                    list
+                }
+            },
             remoteCall = remoteCall
         )
-        if (result.isSuccess && removedItem != null) {
-            subcountStore.updateIfPresent(accountId) { count ->
-                if (removedItem.isCollected) {
-                    count.copy(subPlaylistCount = (count.subPlaylistCount - 1).coerceAtLeast(0))
-                } else {
-                    count.copy(createdPlaylistCount = (count.createdPlaylistCount - 1).coerceAtLeast(0))
+        if (result.isSuccess) {
+            val removed = removedItem
+            if (removed != null) {
+                updateSubcountOrMarkDirty(accountId) { count ->
+                    if (removed.isCollected) {
+                        count.copy(subPlaylistCount = (count.subPlaylistCount - 1).coerceAtLeast(0))
+                    } else {
+                        count.copy(createdPlaylistCount = (count.createdPlaylistCount - 1).coerceAtLeast(0))
+                    }
                 }
+            } else if (playlistsStore.getCached(accountId) == null) {
+                subcountStore.markDirty(accountId)
             }
         }
         return result
@@ -182,17 +236,60 @@ class LibraryListStore(
         accountId: AccountId,
         playlistId: PlaylistId,
         subscribe: Boolean,
+        optimisticItem: UnifiedUserPlaylist? = null,
         remoteCall: suspend () -> Result<Unit>
     ): Result<Unit> {
         if (!subscribe) {
+            var removed = false
             val result = playlistsStore.mutateOrMarkDirty(
                 key = accountId,
-                transform = { list -> list.filterNot { it.id == playlistId } },
+                transform = { list ->
+                    val next = list.filterNot { matchesPlaylistId(it, playlistId) }
+                    removed = next.size != list.size
+                    next
+                },
                 remoteCall = remoteCall
             )
             if (result.isSuccess) {
-                subcountStore.updateIfPresent(accountId) { count ->
-                    count.copy(subPlaylistCount = (count.subPlaylistCount - 1).coerceAtLeast(0))
+                if (removed) {
+                    updateSubcountOrMarkDirty(accountId) { count ->
+                        count.copy(subPlaylistCount = (count.subPlaylistCount - 1).coerceAtLeast(0))
+                    }
+                } else if (playlistsStore.getCached(accountId) == null) {
+                    subcountStore.markDirty(accountId)
+                }
+            }
+            return result
+        }
+        if (optimisticItem != null) {
+            val itemToInsert = if (optimisticItem.updateTimeMs > 0L) {
+                optimisticItem
+            } else {
+                optimisticItem.copy(updateTimeMs = nowMs())
+            }
+            var inserted = false
+            val result = playlistsStore.mutateOrMarkDirty(
+                key = accountId,
+                transform = { list ->
+                    if (list.any { matchesPlaylistId(it, playlistId) }) {
+                        inserted = false
+                        list
+                    } else {
+                        inserted = true
+                        val firstCollectedIndex = list.indexOfFirst { it.isCollected }
+                        val insertIndex = if (firstCollectedIndex >= 0) firstCollectedIndex else list.size
+                        list.toMutableList().apply { add(insertIndex, itemToInsert) }
+                    }
+                },
+                remoteCall = remoteCall
+            )
+            if (result.isSuccess) {
+                if (inserted) {
+                    updateSubcountOrMarkDirty(accountId) { count ->
+                        count.copy(subPlaylistCount = count.subPlaylistCount + 1)
+                    }
+                } else if (playlistsStore.getCached(accountId) == null) {
+                    subcountStore.markDirty(accountId)
                 }
             }
             return result
@@ -209,12 +306,27 @@ class LibraryListStore(
         accountId: AccountId,
         albumId: AlbumId,
         subscribe: Boolean,
+        optimisticItem: UnifiedCollectedAlbum? = null,
         remoteCall: suspend () -> Result<Unit>
     ): Result<Unit> {
         if (!subscribe) {
             return albumsStore.mutateOrMarkDirty(
                 key = accountId,
                 transform = { list -> list.filterNot { it.id == albumId } },
+                remoteCall = remoteCall
+            )
+        }
+        if (optimisticItem != null) {
+            val itemToInsert = if (optimisticItem.subTimeMs > 0L) {
+                optimisticItem
+            } else {
+                optimisticItem.copy(subTimeMs = nowMs())
+            }
+            return albumsStore.mutateOrMarkDirty(
+                key = accountId,
+                transform = { list ->
+                    if (list.any { it.id == albumId }) list else listOf(itemToInsert) + list
+                },
                 remoteCall = remoteCall
             )
         }
@@ -229,17 +341,53 @@ class LibraryListStore(
         accountId: AccountId,
         artistId: ArtistId,
         follow: Boolean,
+        optimisticItem: UnifiedArtist? = null,
         remoteCall: suspend () -> Result<Unit>
     ): Result<Unit> {
         if (!follow) {
+            var removed = false
             val result = artistsStore.mutateOrMarkDirty(
                 key = accountId,
-                transform = { list -> list.filterNot { it.id == artistId } },
+                transform = { list ->
+                    val next = list.filterNot { it.id == artistId }
+                    removed = next.size != list.size
+                    next
+                },
                 remoteCall = remoteCall
             )
             if (result.isSuccess) {
-                subcountStore.updateIfPresent(accountId) { count ->
-                    count.copy(artistCount = (count.artistCount - 1).coerceAtLeast(0))
+                if (removed) {
+                    updateSubcountOrMarkDirty(accountId) { count ->
+                        count.copy(artistCount = (count.artistCount - 1).coerceAtLeast(0))
+                    }
+                } else if (artistsStore.getCached(accountId) == null) {
+                    subcountStore.markDirty(accountId)
+                }
+            }
+            return result
+        }
+        if (optimisticItem != null) {
+            var inserted = false
+            val result = artistsStore.mutateOrMarkDirty(
+                key = accountId,
+                transform = { list ->
+                    if (list.any { it.id == artistId }) {
+                        inserted = false
+                        list
+                    } else {
+                        inserted = true
+                        listOf(optimisticItem) + list
+                    }
+                },
+                remoteCall = remoteCall
+            )
+            if (result.isSuccess) {
+                if (inserted) {
+                    updateSubcountOrMarkDirty(accountId) { count ->
+                        count.copy(artistCount = count.artistCount + 1)
+                    }
+                } else if (artistsStore.getCached(accountId) == null) {
+                    subcountStore.markDirty(accountId)
                 }
             }
             return result
@@ -260,7 +408,7 @@ class LibraryListStore(
     ): Result<Unit> = playlistsStore.mutateOrMarkDirty(
         key = accountId,
         transform = { list ->
-            list.map { item -> if (item.id == playlistId) item.copy(isTop = top) else item }
+            list.map { item -> if (matchesPlaylistId(item, playlistId)) item.copy(isTop = top) else item }
         },
         remoteCall = remoteCall
     )
@@ -283,20 +431,29 @@ class LibraryListStore(
     fun onPlaylistCreated(accountId: AccountId, playlist: UnifiedUserPlaylist) {
         val cached = playlistsStore.getCached(accountId)
         if (cached != null) {
+            val itemToInsert = if (playlist.updateTimeMs > 0L) {
+                playlist
+            } else {
+                playlist.copy(updateTimeMs = nowMs())
+            }
+            var inserted = false
             playlistsStore.updateIfPresent(accountId) { list ->
-                if (list.any { it.id == playlist.id }) {
+                if (list.any { matchesPlaylistId(it, itemToInsert.id) }) {
                     list
                 } else {
+                    inserted = true
                     val likedIndex = list.indexOfFirst { it.isLikedPlaylist }
                     if (likedIndex >= 0) {
-                        list.toMutableList().apply { add(likedIndex + 1, playlist) }
+                        list.toMutableList().apply { add(likedIndex + 1, itemToInsert) }
                     } else {
-                        listOf(playlist) + list
+                        listOf(itemToInsert) + list
                     }
                 }
             }
-            subcountStore.updateIfPresent(accountId) { count ->
-                count.copy(createdPlaylistCount = count.createdPlaylistCount + 1)
+            if (inserted) {
+                updateSubcountOrMarkDirty(accountId) { count ->
+                    count.copy(createdPlaylistCount = count.createdPlaylistCount + 1)
+                }
             }
         } else {
             playlistsStore.markDirty(accountId)
@@ -310,11 +467,11 @@ class LibraryListStore(
         coverUrl: String? = null,
         hasCustomCover: Boolean? = null
     ) {
-        val keys = playlistsStore.findCachedKeys { _, list -> list.any { it.id == playlistId } }
+        val keys = playlistsStore.findCachedKeys { _, list -> list.any { matchesPlaylistId(it, playlistId) } }
         for (key in keys) {
             playlistsStore.updateIfPresent(key) { list ->
                 list.map { item ->
-                    if (item.id == playlistId) {
+                    if (matchesPlaylistId(item, playlistId)) {
                         item.copy(
                             name = name ?: item.name,
                             coverUrl = coverUrl ?: item.coverUrl,
@@ -335,13 +492,13 @@ class LibraryListStore(
         trackCountDelta: Int? = null,
         topCoverUrl: String? = null
     ) {
-        val keys = playlistsStore.findCachedKeys { _, list -> list.any { it.id == playlistId } }
+        val keys = playlistsStore.findCachedKeys { _, list -> list.any { matchesPlaylistId(it, playlistId) } }
         if (keys.isEmpty()) return
         val now = nowMs()
         for (key in keys) {
             playlistsStore.updateIfPresent(key) { list ->
                 list.map { item ->
-                    if (item.id == playlistId) {
+                    if (matchesPlaylistId(item, playlistId)) {
                         val nextCount = exactTrackCount
                             ?: (item.trackCount + (trackCountDelta ?: 0)).coerceAtLeast(0)
                         val nextCover = if (!item.hasCustomCover && !topCoverUrl.isNullOrBlank()) {
@@ -364,8 +521,11 @@ class LibraryListStore(
     }
 
     fun onPlaylistMarkedDirty(playlistId: PlaylistId) {
-        val keys = playlistsStore.findCachedKeys { _, list -> list.any { it.id == playlistId } }
-        keys.forEach { playlistsStore.markDirty(it) }
+        val keys = playlistsStore.findCachedKeys { _, list -> list.any { matchesPlaylistId(it, playlistId) } }
+        keys.forEach { key ->
+            playlistsStore.markDirty(key)
+            subcountStore.markDirty(key)
+        }
     }
 
     // 红心变更时同步「我喜欢的音乐」歌曲数与封面

@@ -21,13 +21,16 @@ import com.lin0721.linmusic.core.network.ResourceProvider
 import com.lin0721.linmusic.core.network.toUserMessage
 import com.lin0721.linmusic.core.platform.AccountId
 import com.lin0721.linmusic.core.platform.ArtistId
+import com.lin0721.linmusic.core.platform.PlaylistId
 import com.lin0721.linmusic.core.platform.TrackId
+import com.lin0721.linmusic.core.platform.UnifiedArtist
 import com.lin0721.linmusic.core.platform.UnifiedTrack
 import com.lin0721.linmusic.core.platform.repository.PlatformArtistRouter
 import com.lin0721.linmusic.core.platform.repository.PlatformSearchRouter
 import com.lin0721.linmusic.core.platform.repository.UnifiedSearchResultItem
 import com.lin0721.linmusic.core.platform.repository.UnifiedSearchSuggestion
 import com.lin0721.linmusic.core.platform.repository.UnifiedSearchType
+import com.lin0721.linmusic.core.platform.repository.UnifiedUserPlaylist
 import com.lin0721.linmusic.core.platform.toDeterministicLegacyId
 import com.lin0721.linmusic.core.platform.toDisplayPlaylistDetail
 import com.lin0721.linmusic.core.platform.toDisplayTrack
@@ -1089,12 +1092,14 @@ class SearchViewModel(
 
     fun subscribePlaylist(playlistId: Long) {
         val actions = collectionActions ?: return
-        viewModelScope.launch { actions.subscribePlaylist(playlistId) { _toastEvent.emit(it) } }
+        val optimistic = findSearchNeteasePlaylist(playlistId)
+        viewModelScope.launch { actions.subscribePlaylist(playlistId, optimisticItem = optimistic) { _toastEvent.emit(it) } }
     }
 
     fun subscribePlaylistEntity(entityId: String) {
         val actions = collectionActions ?: return
-        viewModelScope.launch { actions.subscribeEntity(entityId) { _toastEvent.emit(it) } }
+        val optimistic = findSearchEntityPlaylist(entityId)
+        viewModelScope.launch { actions.subscribeEntity(entityId, optimisticItem = optimistic) { _toastEvent.emit(it) } }
     }
 
     // 菜单展开时查询关注状态，查询失败返回 null，菜单按未关注处理
@@ -1110,10 +1115,16 @@ class SearchViewModel(
         val parsed = entityId?.let(ArtistId::parseOrNull)
         if (parsed != null && parsed.platform == MusicPlatform.KUGOU) {
             val router = platformArtistRouter ?: return
+            val optimistic = if (follow) findSearchArtist(artistId, parsed) else null
             viewModelScope.launch {
                 val kugouAcc = userPreferences.activeAccountOf(MusicPlatform.KUGOU).firstOrNull()
                 val result = if (kugouAcc != null && libraryListStore != null) {
-                    libraryListStore.setArtistFollowed(kugouAcc.accountId, parsed, follow) {
+                    libraryListStore.setArtistFollowed(
+                        accountId = kugouAcc.accountId,
+                        artistId = parsed,
+                        follow = follow,
+                        optimisticItem = optimistic
+                    ) {
                         router.subscribeArtist(parsed, follow).first()
                     }
                 } else {
@@ -1127,13 +1138,16 @@ class SearchViewModel(
             return
         }
         val repo = artistRepository ?: return
+        val neteaseArtistId = ArtistId.netease(artistId)
+        val optimistic = if (follow) findSearchArtist(artistId, neteaseArtistId) else null
         viewModelScope.launch {
             val uid = userPreferences.userProfile.firstOrNull()?.uid
             val result = if (uid != null && libraryListStore != null) {
                 libraryListStore.setArtistFollowed(
-                    AccountId.netease(uid),
-                    ArtistId.netease(artistId),
-                    follow
+                    accountId = AccountId.netease(uid),
+                    artistId = neteaseArtistId,
+                    follow = follow,
+                    optimisticItem = optimistic
                 ) { repo.subscribeArtist(artistId, follow).first() }
             } else {
                 repo.subscribeArtist(artistId, follow).firstOrNull()
@@ -1143,6 +1157,72 @@ class SearchViewModel(
                 onFailure = { _toastEvent.emit(it.toUserMessage(resourceProvider)) }
             )
         }
+    }
+
+    private fun findSearchNeteasePlaylist(playlistId: Long): UnifiedUserPlaylist? {
+        val playlist = _resultsByType.values.asSequence()
+            .mapNotNull { it.value as? SearchResultsUiState.Success }
+            .flatMap { it.items.asSequence() }
+            .filterIsInstance<SearchResultItem.PlaylistItem>()
+            .firstOrNull { it.playlist.id == playlistId }
+            ?.playlist ?: return null
+        return UnifiedUserPlaylist(
+            id = PlaylistId.netease(playlist.id),
+            name = playlist.name,
+            coverUrl = playlist.coverImgUrl,
+            playCount = playlist.playCount,
+            trackCount = playlist.trackCount,
+            ownerId = playlist.creator?.userId?.takeIf { it > 0L }?.let { AccountId.netease(it) },
+            creator = playlist.creator?.toUnified(MusicPlatform.NETEASE),
+            isCollected = true
+        )
+    }
+
+    private fun findSearchEntityPlaylist(entityId: String): UnifiedUserPlaylist? {
+        val pid = PlaylistId.parseOrNull(entityId) ?: return null
+        pid.neteaseIdOrNull()?.let { return findSearchNeteasePlaylist(it) }
+        for (flow in _kugouResultsByType.values) {
+            val success = flow.value as? SearchResultsUiState.Success ?: continue
+            val matched = success.items.asSequence()
+                .filterIsInstance<SearchResultItem.PlaylistItem>()
+                .firstOrNull { success.entityIds[it.stableKey] == entityId }
+                ?.playlist
+            if (matched != null) {
+                return UnifiedUserPlaylist(
+                    id = pid,
+                    name = matched.name,
+                    coverUrl = matched.coverImgUrl,
+                    playCount = matched.playCount,
+                    trackCount = matched.trackCount,
+                    creator = matched.creator?.toUnified(pid.platform),
+                    isCollected = true
+                )
+            }
+        }
+        return null
+    }
+
+    private fun findSearchArtist(artistId: Long, targetId: ArtistId): UnifiedArtist? {
+        val flows = if (targetId.platform == MusicPlatform.KUGOU) _kugouResultsByType.values else _resultsByType.values
+        for (flow in flows) {
+            val success = flow.value as? SearchResultsUiState.Success ?: continue
+            val artistItems = success.items.asSequence().filterIsInstance<SearchResultItem.ArtistItem>()
+            val matched = if (targetId.platform == MusicPlatform.KUGOU) {
+                artistItems.firstOrNull { success.entityIds[it.stableKey] == targetId.canonical }
+                    ?: artistId.takeIf { it > 0L }?.let { id -> artistItems.firstOrNull { it.artist.id == id } }
+            } else {
+                artistItems.firstOrNull { it.artist.id == artistId }
+            }?.artist
+            if (matched != null) {
+                return UnifiedArtist(
+                    id = targetId,
+                    name = matched.name,
+                    avatarUrl = matched.picUrl,
+                    picUrl = matched.picUrl
+                )
+            }
+        }
+        return null
     }
 
     suspend fun isRadioSubscribed(radioId: Long): Boolean? =

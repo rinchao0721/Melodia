@@ -44,9 +44,11 @@ import com.lin0721.linmusic.core.platform.repository.PlatformDiscoverRouter
 import com.lin0721.linmusic.core.platform.repository.PlatformLibraryRouter
 import com.lin0721.linmusic.core.platform.repository.PlatformPlaylistRouter
 import com.lin0721.linmusic.core.platform.repository.PlatformSearchRouter
+import com.lin0721.linmusic.core.platform.repository.UnifiedCollectedAlbum
 import com.lin0721.linmusic.core.platform.repository.UnifiedRank
 import com.lin0721.linmusic.core.platform.repository.UnifiedSearchResultItem
 import com.lin0721.linmusic.core.platform.repository.UnifiedSearchType
+import com.lin0721.linmusic.core.platform.repository.UnifiedUserPlaylist
 import com.lin0721.linmusic.core.platform.toDeterministicLegacyId
 import com.lin0721.linmusic.core.platform.toDisplayPlaylistDetail
 import com.lin0721.linmusic.core.platform.toDisplayTrack
@@ -1824,8 +1826,27 @@ class PlaylistViewModel(
             val router = platformPlaylistRouter ?: return
             viewModelScope.launch {
                 val kugouAcc = userPreferences.activeAccountOf(MusicPlatform.KUGOU).firstOrNull()
+                val optimisticPlaylist = if (targetSubscribe) {
+                    val p = successState.playlist
+                    UnifiedUserPlaylist(
+                        id = pid,
+                        name = p.name,
+                        coverUrl = p.coverImgUrl,
+                        playCount = p.playCount,
+                        trackCount = maxOf(p.trackCount, p.tracks.size),
+                        creator = p.creator?.toUnified(MusicPlatform.KUGOU),
+                        isCollected = true
+                    )
+                } else {
+                    null
+                }
                 val result = if (kugouAcc != null && libraryListStore != null) {
-                    libraryListStore.setPlaylistSubscribed(kugouAcc.accountId, pid, targetSubscribe) {
+                    libraryListStore.setPlaylistSubscribed(
+                        accountId = kugouAcc.accountId,
+                        playlistId = pid,
+                        subscribe = targetSubscribe,
+                        optimisticItem = optimisticPlaylist
+                    ) {
                         router.subscribePlaylist(pid, targetSubscribe).first()
                     }
                 } else {
@@ -1848,12 +1869,48 @@ class PlaylistViewModel(
             val uid = userPreferences.userProfile.firstOrNull()?.uid
             val result = if (uid != null && libraryListStore != null) {
                 val acc = AccountId.netease(uid)
+                val p = successState.playlist
                 if (isAlbumMode) {
-                    libraryListStore.setAlbumSubscribed(acc, AlbumId.netease(id), targetSubscribe) {
+                    val optimisticAlbum = if (targetSubscribe) {
+                        UnifiedCollectedAlbum(
+                            id = AlbumId.netease(id),
+                            name = p.name,
+                            coverUrl = p.coverImgUrl,
+                            artists = p.artists.map { it.toUnified(MusicPlatform.NETEASE) },
+                            size = maxOf(p.trackCount, p.tracks.size)
+                        )
+                    } else {
+                        null
+                    }
+                    libraryListStore.setAlbumSubscribed(
+                        accountId = acc,
+                        albumId = AlbumId.netease(id),
+                        subscribe = targetSubscribe,
+                        optimisticItem = optimisticAlbum
+                    ) {
                         playlistRepository.subscribeAlbum(id, targetSubscribe).first()
                     }
                 } else {
-                    libraryListStore.setPlaylistSubscribed(acc, PlaylistId.netease(id), targetSubscribe) {
+                    val optimisticPlaylist = if (targetSubscribe) {
+                        UnifiedUserPlaylist(
+                            id = PlaylistId.netease(id),
+                            name = p.name,
+                            coverUrl = p.coverImgUrl,
+                            playCount = p.playCount,
+                            trackCount = maxOf(p.trackCount, p.trackIds.size, p.tracks.size),
+                            ownerId = p.creator?.userId?.takeIf { it > 0L }?.let { AccountId.netease(it) },
+                            creator = p.creator?.toUnified(MusicPlatform.NETEASE),
+                            isCollected = true
+                        )
+                    } else {
+                        null
+                    }
+                    libraryListStore.setPlaylistSubscribed(
+                        accountId = acc,
+                        playlistId = PlaylistId.netease(id),
+                        subscribe = targetSubscribe,
+                        optimisticItem = optimisticPlaylist
+                    ) {
                         playlistRepository.subscribePlaylist(id, targetSubscribe).first()
                     }
                 }
@@ -2259,19 +2316,25 @@ class PlaylistViewModel(
     // 删除歌单
     fun deletePlaylist(id: Long, onSuccess: () -> Unit) {
         viewModelScope.launch {
-            playlistRepository.deletePlaylist(id).collect { result ->
-                result.fold(
-                    onSuccess = {
-                        externalStore.clearPlaylist(id)
-                        playlistMutationBus.emit(PlaylistMutationEvent.Deleted(id))
-                        _toastEvent.emit("歌单已删除")
-                        onSuccess()
-                    },
-                    onFailure = { error ->
-                        _toastEvent.emit(error.toUserMessage(resourceProvider))
-                    }
-                )
+            val uid = userPreferences.userProfile.firstOrNull()?.uid
+            val result = if (uid != null && libraryListStore != null) {
+                libraryListStore.deletePlaylist(AccountId.netease(uid), PlaylistId.netease(id)) {
+                    playlistRepository.deletePlaylist(id).first()
+                }
+            } else {
+                playlistRepository.deletePlaylist(id).first()
             }
+            result.fold(
+                onSuccess = {
+                    externalStore.clearPlaylist(id)
+                    playlistMutationBus.emit(PlaylistMutationEvent.Deleted(id))
+                    _toastEvent.emit("歌单已删除")
+                    onSuccess()
+                },
+                onFailure = { error ->
+                    _toastEvent.emit(error.toUserMessage(resourceProvider))
+                }
+            )
         }
     }
 
@@ -2284,7 +2347,15 @@ class PlaylistViewModel(
         val pid = PlaylistId.parseOrNull(entityId) ?: return
         val router = platformPlaylistRouter ?: return
         viewModelScope.launch {
-            router.deletePlaylist(pid).first().fold(
+            val kugouAcc = userPreferences.activeAccountOf(MusicPlatform.KUGOU).firstOrNull()
+            val result = if (kugouAcc != null && libraryListStore != null) {
+                libraryListStore.deletePlaylist(kugouAcc.accountId, pid) {
+                    router.deletePlaylist(pid).first()
+                }
+            } else {
+                router.deletePlaylist(pid).first()
+            }
+            result.fold(
                 onSuccess = {
                     externalStore.clearPlaylist(pid)
                     playlistMutationBus.emit(PlaylistMutationEvent.Deleted(0L, entityId = pid))

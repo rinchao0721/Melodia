@@ -923,12 +923,30 @@ class SongCollectDelegate(
         if (targetPlatform == MusicPlatform.KUGOU && isKugouActive() && router != null) {
             router.createPlaylist(MusicPlatform.KUGOU, name, isPrivate = false).firstOrNull()
                 ?.onSuccess { created ->
-                    router.addTracksToPlaylist(created.id, listOf(track)).firstOrNull()
-                    playlistMutationBus?.emit(PlaylistMutationEvent.Created(0L, entityId = created.id))
-                    userPreferences.activeAccountOf(MusicPlatform.KUGOU).first()?.let {
-                        kugouPlaylistsCache.remove(it.accountId.canonical)
+                    val addRes = router.addTracksToPlaylist(created.id, listOf(track)).firstOrNull()
+                    val addedOk = addRes?.isSuccess == true
+                    val kugouAcc = userPreferences.activeAccountOf(MusicPlatform.KUGOU).first()
+                    if (kugouAcc != null) {
+                        kugouPlaylistsCache.remove(kugouAcc.accountId.canonical)
+                        libraryListStore?.onPlaylistCreated(
+                            kugouAcc.accountId,
+                            UnifiedUserPlaylist(
+                                id = created.id,
+                                name = created.name,
+                                coverUrl = if (addedOk) created.coverUrl.ifBlank { track.coverUrl } else created.coverUrl,
+                                playCount = created.playCount,
+                                trackCount = if (addedOk) maxOf(created.trackCount, 1) else created.trackCount,
+                                ownerId = kugouAcc.accountId
+                            )
+                        )
                     }
-                    onToast("创建并加入歌单成功")
+                    playlistMutationBus?.emit(PlaylistMutationEvent.Created(0L, entityId = created.id))
+                    val addError = addRes?.exceptionOrNull()
+                    if (addError != null) {
+                        onToast(addError.toUserMessage(resourceProvider))
+                    } else {
+                        onToast("创建并加入歌单成功")
+                    }
                     prepareUnified(track, likedSongIds, onToast = onToast)
                 }
                 ?.onFailure { onToast(it.toUserMessage(resourceProvider)) }
