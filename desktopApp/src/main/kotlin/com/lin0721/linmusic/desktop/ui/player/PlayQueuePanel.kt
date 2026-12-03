@@ -62,6 +62,7 @@ import com.lin0721.linmusic.core.player.PlayMode
 import com.lin0721.linmusic.core.player.PlaybackController
 import com.lin0721.linmusic.core.player.QueueItem
 import com.lin0721.linmusic.core.player.SimilarRoamingController
+import com.lin0721.linmusic.core.share.SongShareLink
 import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.core.ui.theme.themedShadow
 import com.lin0721.linmusic.desktop.ui.track.PlatformBadge
@@ -87,7 +88,6 @@ import com.lin0721.linmusic.desktop.ui.track.TrackActions
 import com.lin0721.linmusic.desktop.ui.track.rememberTrackActions
 import com.lin0721.linmusic.feature.player.ui.PlayerViewModel
 import kotlinx.coroutines.launch
-import com.lin0721.linmusic.desktop.ui.components.songLink
 import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
 import com.lin0721.linmusic.core.ui.icons.Queue
 import com.lin0721.linmusic.core.ui.icons.Close
@@ -400,8 +400,6 @@ private fun SectionLabel(text: String) {
     Text(text, color = DesktopColors.TextGray, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp))
 }
 
-private fun copySongLink(songId: Long): Boolean = copyTextToClipboard(songLink(songId))
-
 // 双击跳播；悬停时显示拖动把手与移除按钮，拖动中保持显示
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
@@ -568,8 +566,10 @@ private fun QueueItemMenu(
                 })
             }
         }
-        // 外部平台歌曲的负数 id 没有对应的网易云链接
-        if (item.songId > 0L) {
+        // 外部平台歌曲与网易云曲目通过 SongShareLink 统一生成网页链接与二维码链接
+        val shareLink = SongShareLink.from(item)
+        val shareQrUrl = SongShareLink.qrShareUrl(item)
+        if (shareLink != null || item.songId > 0L) {
             MenuItem("分享", icon = MelodiaIcons.Share, onClick = {
                 onDismiss()
                 navigator.openSongShareCard(
@@ -577,13 +577,18 @@ private fun QueueItemMenu(
                         songId = item.songId,
                         title = item.title,
                         artist = item.artist,
-                        coverUrl = item.coverUrl
+                        coverUrl = item.coverUrl,
+                        durationMs = item.durationMs,
+                        songLink = shareLink,
+                        qrUrl = shareQrUrl
                     )
                 )
             })
+        }
+        if (shareLink != null) {
             MenuItem("复制歌曲链接", icon = MelodiaIcons.Link, onClick = {
                 onDismiss()
-                val ok = copySongLink(item.songId)
+                val ok = copyTextToClipboard(shareLink)
                 navigator.showMessage(if (ok) "已复制链接" else "复制失败")
             })
         }

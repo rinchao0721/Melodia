@@ -5,10 +5,11 @@ import { REPO, RELEASES, withBase } from "../lib/site.js";
 interface Props {
   title: string;
   description: string;
-  page: "home" | "docs";
+  page: "home" | "docs" | "share";
 }
 
 const { title, description, page } = Astro.props;
+const stickySolid = page !== "home";
 const ogImage = new URL(withBase("screens/desktop-home-dark.jpg"), Astro.site).href;
 const home = (hash = "") => withBase(hash ? `#${hash}` : "");
 ---
@@ -38,7 +39,7 @@ const home = (hash = "") => withBase(hash ? `#${hash}` : "");
   </head>
   <body>
     <slot name="backdrop" />
-    <header class:list={["topbar", { solid: page === "docs" }]} data-sticky-solid={page === "docs" ? "" : undefined}>
+    <header class:list={["topbar", { solid: stickySolid }]} data-sticky-solid={stickySolid ? "" : undefined}>
       <div class="wrap">
         <a class="brand" href={home()}><img src={withBase("app_icon.png")} alt="" width="30" height="30" />Melodia</a>
         <nav class="nav-links" aria-label="网站导航">

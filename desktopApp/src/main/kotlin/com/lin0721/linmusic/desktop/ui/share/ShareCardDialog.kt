@@ -61,12 +61,14 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.lin0721.linmusic.core.deeplink.SongLinkRequests
 import com.lin0721.linmusic.core.log.AppLogger
 import com.lin0721.linmusic.core.model.Track
 import com.lin0721.linmusic.core.player.LyricsResolver
 import com.lin0721.linmusic.core.player.PlaybackController
 import com.lin0721.linmusic.core.player.domain.LyricLine
 import com.lin0721.linmusic.core.player.domain.lyricLineKey
+import com.lin0721.linmusic.core.preferences.SettingsPreferences
 import com.lin0721.linmusic.core.share.LyricPick
 import com.lin0721.linmusic.core.share.LyricShareSelection
 import com.lin0721.linmusic.core.share.ShareCardBackground
@@ -74,6 +76,7 @@ import com.lin0721.linmusic.core.share.ShareCardKind
 import com.lin0721.linmusic.core.share.ShareCardMessageCodec
 import com.lin0721.linmusic.core.share.ShareCardRatio
 import com.lin0721.linmusic.core.share.ShareCardStyle
+import com.lin0721.linmusic.core.share.SongShareLink
 import com.lin0721.linmusic.core.share.ui.ShareCard
 import com.lin0721.linmusic.core.share.ui.ShareCardArt
 import com.lin0721.linmusic.core.share.ui.ShareCardExportSurface
@@ -93,7 +96,6 @@ import com.lin0721.linmusic.desktop.ui.components.awaitCapsuleTimeout
 import com.lin0721.linmusic.desktop.ui.components.buildSuccessBannerMessage
 import com.lin0721.linmusic.desktop.ui.components.copyTextToClipboard
 import com.lin0721.linmusic.desktop.ui.components.recipientDisplayName
-import com.lin0721.linmusic.desktop.ui.components.songLink
 import com.lin0721.linmusic.desktop.ui.home.OutlineChip
 import com.lin0721.linmusic.desktop.ui.message.ShareToFriendDialog
 import com.lin0721.linmusic.desktop.ui.palette.FallbackBase
@@ -134,6 +136,8 @@ fun ShareCardDialog(
     playerViewModel: PlayerViewModel,
     lyricsResolver: LyricsResolver,
     pageViewModels: PageViewModelFactory,
+    settingsPreferences: SettingsPreferences,
+    songLinkRequests: SongLinkRequests? = null,
     onDismiss: () -> Unit
 ) {
     val navigator = LocalDesktopNavigator.current
@@ -150,6 +154,7 @@ fun ShareCardDialog(
     var nextBannerId by remember { mutableLongStateOf(0L) }
     val scope = rememberCoroutineScope()
     val nowPlaying by controller.nowPlaying.collectAsState()
+    val currentQueueItem by controller.currentQueueItem.collectAsState()
     val detail by playerViewModel.songDetailState.collectAsState()
     val primaryIndex by playerViewModel.primaryLyricIndex.collectAsState()
     val playbackDuration by controller.duration.collectAsState()
@@ -228,6 +233,43 @@ fun ShareCardDialog(
     } else {
         songId?.takeIf { it > 0 }
     }
+    val matchedQueueItem = if (isUsingNowPlaying) {
+        currentQueueItem?.takeIf { it.songId.toString() == nowPlaying?.mediaId }
+    } else {
+        null
+    }
+    val isCurrentPodcast = isUsingNowPlaying && if (matchedQueueItem != null) {
+        matchedQueueItem.radioId > 0L || (currentQueueItem?.songId == matchedQueueItem.songId && podcast.isPodcast)
+    } else {
+        podcast.isPodcast
+    }
+    val shareSongLink = if (isUsingNowPlaying) {
+        if (isCurrentPodcast) {
+            null
+        } else {
+            matchedQueueItem?.let(SongShareLink::from)
+                ?: cloudSongId?.let(SongShareLink::netease)
+        }
+    } else {
+        targetSong?.songLink?.takeIf { it.isNotBlank() }
+            ?: cloudSongId?.let(SongShareLink::netease)
+    }
+    val shareQrUrl = if (isUsingNowPlaying) {
+        if (isCurrentPodcast) {
+            null
+        } else {
+            matchedQueueItem?.let(SongShareLink::qrShareUrl)
+                ?: cloudSongId?.let { SongShareLink.qrShareUrl(it, songTitle, songArtist) }
+        }
+    } else {
+        targetSong?.qrUrl?.takeIf { it.isNotBlank() }
+            ?: SongShareLink.qrShareUrlFromLink(shareSongLink, songTitle, songArtist)
+    }
+    val persistedQrEnabled by settingsPreferences.shareImageWithLink.collectAsState(initial = false)
+    // 本地乐观状态，防止快速切换开关或立即导出时读到尚未落盘的旧值
+    var qrEnabled by remember { mutableStateOf(persistedQrEnabled) }
+    LaunchedEffect(persistedQrEnabled) { qrEnabled = persistedQrEnabled }
+    val activeQrUrl = shareQrUrl?.takeIf { qrEnabled }
     val capture = rememberShareCardCapture()
     // 首帧就按会显示好友条预留高度，避免数据回来后整页跳动
     var friendBarVisible by remember { mutableStateOf(cloudSongId != null && navigator.isLoggedIn) }
@@ -282,9 +324,14 @@ fun ShareCardDialog(
             notice?.let {
                 Text(it, color = DesktopColors.TextGray, fontSize = 13.sp, modifier = Modifier.weight(1f))
             }
-            cloudSongId?.let { id ->
+            shareSongLink?.let { link ->
                 DialogButton("复制链接", {
-                    notice = if (copyTextToClipboard(songLink(id))) "已复制链接" else "复制失败"
+                    val ok = copyTextToClipboard(link)
+                    if (ok) {
+                        songLinkRequests?.markSelfHandled(link)
+                        scope.launch { settingsPreferences.setLastHandledClipboardLink(link) }
+                    }
+                    notice = if (ok) "已复制链接" else "复制失败"
                 })
             }
             DialogButton("取消", onDismiss)
@@ -293,7 +340,7 @@ fun ShareCardDialog(
         }
     ) {
         Box {
-            ShareCardExportSurface(capture, content, style, background, ratio, art, typography)
+            ShareCardExportSurface(capture, content, style, background, ratio, art, typography, qrUrl = activeQrUrl)
             Column(Modifier.fillMaxWidth()) {
                 if (cloudSongId != null && navigator.isLoggedIn) {
                     ShareFriendBarHost(
@@ -351,7 +398,8 @@ fun ShareCardDialog(
                                 ratio = ratio,
                                 art = art,
                                 modifier = Modifier.aspectRatio(ratio.aspect).clip(PreviewShape),
-                                typography = typography
+                                typography = typography,
+                                qrUrl = activeQrUrl
                             )
                         } else {
                             Text("在左侧选择要分享的歌词", color = DesktopColors.TextGray, fontSize = 13.sp)
@@ -379,6 +427,15 @@ fun ShareCardDialog(
                         Section("比例") {
                             ShareCardRatio.entries.forEach { option ->
                                 OutlineChip(option.label, option == ratio) { ratio = option }
+                            }
+                        }
+                        if (shareQrUrl != null) {
+                            Section("二维码") {
+                                OutlineChip("二维码", qrEnabled) {
+                                    val next = !qrEnabled
+                                    qrEnabled = next
+                                    scope.launch { settingsPreferences.saveShareImageWithLink(next) }
+                                }
                             }
                         }
                         if (kind == ShareCardKind.LYRIC) {

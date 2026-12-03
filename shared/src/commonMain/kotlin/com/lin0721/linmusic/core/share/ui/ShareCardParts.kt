@@ -56,7 +56,8 @@ internal class CardScope(
     val content: ShareCardContent,
     val background: ShareCardBackground,
     val ratio: ShareCardRatio,
-    val art: ShareCardArt
+    val art: ShareCardArt,
+    val qrUrl: String? = null
 ) {
     fun paletteColor(index: Int): Color = art.palette.getOrNull(index) ?: FallbackPalette[index % FallbackPalette.size]
 

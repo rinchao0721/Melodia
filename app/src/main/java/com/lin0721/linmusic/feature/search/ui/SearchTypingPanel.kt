@@ -40,8 +40,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.SubcomposeAsyncImage
 import com.lin0721.linmusic.LocalBottomOverlayInset
+import com.lin0721.linmusic.core.deeplink.LinkPreview
 import com.lin0721.linmusic.core.deeplink.LinkPreviewState
 import com.lin0721.linmusic.core.deeplink.SongLinkTarget
+import com.lin0721.linmusic.core.deeplink.isSongTarget
 import com.lin0721.linmusic.core.deeplink.typeLabel
 import com.lin0721.linmusic.core.model.Track
 import com.lin0721.linmusic.core.ui.components.EmptyState
@@ -77,8 +79,8 @@ internal fun SearchTypingPanel(
     onSubmitKeyword: (String) -> Unit,
     onFillQuery: (String) -> Unit,
     onPlaySongHit: (Track) -> Unit,
-    onOpenLinkTarget: (SongLinkTarget, Track?) -> Unit,
-    onEnqueueLinkNext: (Long, Track?) -> Unit,
+    onOpenLinkTarget: (SongLinkTarget, LinkPreview?) -> Unit,
+    onEnqueueLinkNext: (SongLinkTarget, LinkPreview?) -> Unit,
     onArtistClick: (Long) -> Unit,
     onAlbumClick: (Long) -> Unit,
     onRemoveHistory: (String) -> Unit,
@@ -142,14 +144,11 @@ internal fun SearchTypingPanel(
     LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = contentPadding) {
         if (linkHit != null) {
             item(key = "link_hit_${linkHit.query}") {
-                val cachedTrack = (linkHit.previewState as? LinkPreviewState.Ready)?.preview?.track
+                val cachedPreview = (linkHit.previewState as? LinkPreviewState.Ready)?.preview
                 SearchLinkHitCard(
                     hit = linkHit,
-                    onPrimaryAction = { onOpenLinkTarget(linkHit.target, cachedTrack) },
-                    onEnqueueNext = {
-                        val songId = (linkHit.target as? SongLinkTarget.Song)?.id ?: return@SearchLinkHitCard
-                        onEnqueueLinkNext(songId, cachedTrack)
-                    }
+                    onPrimaryAction = { onOpenLinkTarget(linkHit.target, cachedPreview) },
+                    onEnqueueNext = { onEnqueueLinkNext(linkHit.target, cachedPreview) }
                 )
             }
         }
@@ -239,21 +238,28 @@ private fun SearchLinkHitCard(
 ) {
     val preview = (hit.previewState as? LinkPreviewState.Ready)?.preview
     val target = hit.target
-    val isSong = target is SongLinkTarget.Song
+    val isSong = target.isSongTarget
     val isCircle = preview?.isCircleCover ?: (target is SongLinkTarget.Artist)
     val fallbackIcon = when (target) {
-        is SongLinkTarget.Song -> MelodiaIcons.MusicNote
+        is SongLinkTarget.Song,
+        is SongLinkTarget.ExternalSong -> MelodiaIcons.MusicNote
         is SongLinkTarget.Playlist -> if (target.isAlbum) MelodiaIcons.Album else MelodiaIcons.Queue
         is SongLinkTarget.Artist -> MelodiaIcons.Person
     }
+    val externalTarget = target as? SongLinkTarget.ExternalSong
     val titleText = when {
         preview != null -> preview.title
-        hit.previewState is LinkPreviewState.Loading -> "正在读取${target.typeLabel}信息…"
+        hit.previewState is LinkPreviewState.Loading ->
+            externalTarget?.title?.takeIf { it.isNotBlank() } ?: "正在读取${target.typeLabel}信息…"
+        externalTarget != null ->
+            externalTarget.title?.takeIf { it.isNotBlank() } ?: platformScopedLabel(externalTarget.platform, target.typeLabel)
         else -> platformScopedLabel(MusicPlatform.NETEASE, target.typeLabel)
     }
     val subtitleText = when {
         preview != null && preview.subtitle.isNotBlank() -> preview.subtitle
-        hit.previewState is LinkPreviewState.Loading -> "正在解析…"
+        hit.previewState is LinkPreviewState.Loading ->
+            externalTarget?.artist?.takeIf { it.isNotBlank() } ?: "正在解析…"
+        externalTarget != null && !externalTarget.artist.isNullOrBlank() -> externalTarget.artist!!
         else -> if (isSong) "点击插播" else "点击打开${target.typeLabel}"
     }
     val cardShape = RoundedCornerShape(InfoCardRadius)

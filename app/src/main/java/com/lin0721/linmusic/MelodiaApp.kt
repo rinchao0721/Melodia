@@ -99,8 +99,11 @@ import com.lin0721.linmusic.core.deeplink.LinkPreviewResolver
 import com.lin0721.linmusic.core.deeplink.LinkPreviewState
 import com.lin0721.linmusic.core.deeplink.SongLinkRequests
 import com.lin0721.linmusic.core.deeplink.SongLinkTarget
+import com.lin0721.linmusic.core.deeplink.enqueueLinkQueueItemNext
 import com.lin0721.linmusic.core.deeplink.enqueueLinkTrackNext
+import com.lin0721.linmusic.core.deeplink.playLinkQueueItem
 import com.lin0721.linmusic.core.deeplink.playLinkTrack
+import com.lin0721.linmusic.core.deeplink.toFallbackQueueItem
 import com.lin0721.linmusic.core.kugou.KugouClientMode
 import com.lin0721.linmusic.core.kugou.KugouConfig
 import com.lin0721.linmusic.core.player.data.PlaybackRepository
@@ -688,6 +691,19 @@ fun MelodiaApp() {
                         return@collect
                     }
                     viewModel.playerManager.playLinkTrack(track, "链接")
+                    if (currentUsePanel) {
+                        openPanel()
+                    } else {
+                        playerSheet.animateTo(true, 0f)
+                    }
+                }
+                is SongLinkTarget.ExternalSong -> {
+                    val item = linkPreviewResolver.resolve(target)?.queueItem ?: target.toFallbackQueueItem()
+                    if (item == null) {
+                        ToastManager.showToast("暂不支持该链接或链接已失效")
+                        return@collect
+                    }
+                    viewModel.playerManager.playLinkQueueItem(item, "链接")
                     if (currentUsePanel) {
                         openPanel()
                     } else {
@@ -1470,41 +1486,75 @@ fun MelodiaApp() {
 
         }
 
-        // 4.5 剪贴板识别到的网易云链接轻量浮动条
+        // 4.5 剪贴板识别到的多平台歌曲与网易云链接轻量浮动条
         ClipboardLinkFloatingCard(
             link = clipboardLink,
             previewState = clipboardPreviewState,
             onPrimaryAction = {
                 val current = songLinkRequests.takeClipboard() ?: return@ClipboardLinkFloatingCard
-                val readyTrack = (clipboardPreviewState as? LinkPreviewState.Ready)?.preview?.track
-                if (current.target is SongLinkTarget.Song && readyTrack != null) {
-                    viewModel.playerManager.playLinkTrack(readyTrack, "链接")
-                    if (currentUsePanel) {
-                        openPanel()
-                    } else {
-                        playerSheet.animateTo(true, 0f)
+                val readyPreview = (clipboardPreviewState as? LinkPreviewState.Ready)?.preview
+                when (val target = current.target) {
+                    is SongLinkTarget.Song -> {
+                        val readyTrack = readyPreview?.track
+                        if (readyTrack != null) {
+                            viewModel.playerManager.playLinkTrack(readyTrack, "链接")
+                            if (currentUsePanel) openPanel() else playerSheet.animateTo(true, 0f)
+                        } else {
+                            songLinkRequests.request(target)
+                        }
                     }
-                } else {
-                    songLinkRequests.request(current.target)
+                    is SongLinkTarget.ExternalSong -> {
+                        val item = readyPreview?.queueItem
+                            ?: if (clipboardPreviewState is LinkPreviewState.Loading) null else target.toFallbackQueueItem()
+                        if (item != null) {
+                            viewModel.playerManager.playLinkQueueItem(item, "链接")
+                            if (currentUsePanel) openPanel() else playerSheet.animateTo(true, 0f)
+                        } else {
+                            songLinkRequests.request(target)
+                        }
+                    }
+                    else -> songLinkRequests.request(target)
                 }
             },
             onEnqueueNext = {
                 val current = songLinkRequests.takeClipboard() ?: return@ClipboardLinkFloatingCard
-                val songTarget = current.target as? SongLinkTarget.Song ?: return@ClipboardLinkFloatingCard
-                val readyTrack = (clipboardPreviewState as? LinkPreviewState.Ready)?.preview?.track
-                if (readyTrack != null) {
-                    viewModel.playerManager.enqueueLinkTrackNext(readyTrack)
-                    ToastManager.showToast("已添加至下一首播放")
-                } else {
-                    scope.launch {
-                        val track = playbackRepository.getSongDetail(songTarget.id).first().getOrNull()
-                        if (track != null) {
-                            viewModel.playerManager.enqueueLinkTrackNext(track)
+                val readyPreview = (clipboardPreviewState as? LinkPreviewState.Ready)?.preview
+                when (val target = current.target) {
+                    is SongLinkTarget.Song -> {
+                        val readyTrack = readyPreview?.track
+                        if (readyTrack != null) {
+                            viewModel.playerManager.enqueueLinkTrackNext(readyTrack)
                             ToastManager.showToast("已添加至下一首播放")
                         } else {
-                            ToastManager.showToast("这首歌打不开，可能已下架")
+                            scope.launch {
+                                val track = playbackRepository.getSongDetail(target.id).first().getOrNull()
+                                if (track != null) {
+                                    viewModel.playerManager.enqueueLinkTrackNext(track)
+                                    ToastManager.showToast("已添加至下一首播放")
+                                } else {
+                                    ToastManager.showToast("这首歌打不开，可能已下架")
+                                }
+                            }
                         }
                     }
+                    is SongLinkTarget.ExternalSong -> {
+                        val readyItem = readyPreview?.queueItem
+                        if (readyItem != null) {
+                            viewModel.playerManager.enqueueLinkQueueItemNext(readyItem)
+                            ToastManager.showToast("已添加至下一首播放")
+                        } else {
+                            scope.launch {
+                                val item = linkPreviewResolver.resolve(target)?.queueItem ?: target.toFallbackQueueItem()
+                                if (item != null) {
+                                    viewModel.playerManager.enqueueLinkQueueItemNext(item)
+                                    ToastManager.showToast("已添加至下一首播放")
+                                } else {
+                                    ToastManager.showToast("这首歌打不开，可能已下架")
+                                }
+                            }
+                        }
+                    }
+                    else -> Unit
                 }
             },
             onDismiss = { songLinkRequests.dismissClipboard() },

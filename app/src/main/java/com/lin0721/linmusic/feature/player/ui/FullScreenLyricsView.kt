@@ -85,6 +85,7 @@ fun FullScreenLyricsView(
     artist: String,
     coverUrl: String = "",
     songLink: String? = null,
+    qrUrl: String? = null,
     songId: Long? = null,
     base: Color,
     highlightColor: Color,
@@ -542,6 +543,7 @@ fun FullScreenLyricsView(
                 coverUrl = coverUrl,
                 durationMs = duration,
                 songLink = songLink,
+                qrUrl = qrUrl,
                 songId = songId,
                 onDismiss = { showShareSheet = false },
                 onNavigateToPrivateChat = onNavigateToPrivateChat

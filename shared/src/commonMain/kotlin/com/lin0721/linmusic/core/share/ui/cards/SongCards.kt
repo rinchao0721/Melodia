@@ -34,6 +34,7 @@ import com.lin0721.linmusic.core.share.ui.CardScope
 import com.lin0721.linmusic.core.share.ui.CardText
 import com.lin0721.linmusic.core.share.ui.CoverArt
 import com.lin0721.linmusic.core.share.ui.NeteaseRed
+import com.lin0721.linmusic.core.share.ui.ShareCardQrCode
 import com.lin0721.linmusic.core.share.ui.Watermark
 
 // 大封面 + 歌名歌手
@@ -47,11 +48,19 @@ internal fun CoverCard(s: CardScope) {
                 CoverArt(s.art, Modifier.aspectRatio(1f), RoundedCornerShape(18.dp))
             }
             Spacer(Modifier.height(20.dp))
-            CardText(s.content.title, on, 26.sp, weight = FontWeight.ExtraBold, maxLines = 2)
-            Spacer(Modifier.height(4.dp))
-            CardText(s.content.artist, on.copy(alpha = 0.7f), 16.sp)
-            Spacer(Modifier.height(20.dp))
-            Watermark(s.art, on.copy(alpha = 0.9f))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+                Column(Modifier.weight(1f)) {
+                    CardText(s.content.title, on, 26.sp, weight = FontWeight.ExtraBold, maxLines = 2)
+                    Spacer(Modifier.height(4.dp))
+                    CardText(s.content.artist, on.copy(alpha = 0.7f), 16.sp)
+                    Spacer(Modifier.height(20.dp))
+                    Watermark(s.art, on.copy(alpha = 0.9f))
+                }
+                s.qrUrl?.let { url ->
+                    Spacer(Modifier.width(14.dp))
+                    ShareCardQrCode(url, on, Modifier.size(56.dp))
+                }
+            }
         }
     }
 }
@@ -82,11 +91,19 @@ internal fun VinylCard(s: CardScope) {
                 CoverArt(s.art, Modifier.align(Alignment.CenterStart).size(sleeve), RoundedCornerShape(4.dp))
             }
             Spacer(Modifier.height(22.dp))
-            CardText(s.content.title, on, 30.sp, weight = FontWeight.Black, maxLines = 2)
-            Spacer(Modifier.height(4.dp))
-            CardText(s.content.artist, on.copy(alpha = 0.65f), 16.sp)
-            Spacer(Modifier.height(20.dp))
-            Watermark(s.art, on.copy(alpha = 0.9f))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+                Column(Modifier.weight(1f)) {
+                    CardText(s.content.title, on, 30.sp, weight = FontWeight.Black, maxLines = 2)
+                    Spacer(Modifier.height(4.dp))
+                    CardText(s.content.artist, on.copy(alpha = 0.65f), 16.sp)
+                    Spacer(Modifier.height(20.dp))
+                    Watermark(s.art, on.copy(alpha = 0.9f))
+                }
+                s.qrUrl?.let { url ->
+                    Spacer(Modifier.width(14.dp))
+                    ShareCardQrCode(url, on, Modifier.size(56.dp))
+                }
+            }
         }
     }
 }

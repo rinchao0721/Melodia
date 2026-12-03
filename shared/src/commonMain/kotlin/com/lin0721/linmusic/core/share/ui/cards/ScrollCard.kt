@@ -31,6 +31,7 @@ import com.lin0721.linmusic.core.share.ui.CardScope
 import com.lin0721.linmusic.core.share.ui.LocalShareTypography
 import com.lin0721.linmusic.core.share.ui.NeteaseRed
 import com.lin0721.linmusic.core.share.ui.Paper
+import com.lin0721.linmusic.core.share.ui.ShareCardQrCode
 import com.lin0721.linmusic.core.share.ui.Watermark
 import kotlin.math.abs
 
@@ -46,20 +47,30 @@ internal fun ScrollCard(s: CardScope) {
     val seal = if (abs(fill.tone.red - NeteaseRed.red) + abs(fill.tone.green - NeteaseRed.green) < 0.3f) on else NeteaseRed
     CardRoot(fill, s.art) {
         Box(Modifier.matchParentSize().padding(14.dp).border(1.dp, on.copy(alpha = 0.18f)))
-        Row(Modifier.fillMaxSize().padding(horizontal = 34.dp, vertical = s.verticalPadding + 6.dp)) {
-            Column(Modifier.fillMaxHeight()) {
-                Watermark(s.art, on.copy(alpha = 0.75f))
-                Spacer(Modifier.weight(1f))
-                Row(verticalAlignment = Alignment.Bottom) {
-                    Box(Modifier.border(1.5.dp, seal).padding(horizontal = 4.dp, vertical = 6.dp)) {
-                        VerticalString(s.content.title.take(8), seal, 13f, FontWeight.Bold)
+        Box(Modifier.fillMaxSize().padding(horizontal = 34.dp, vertical = s.verticalPadding + 6.dp)) {
+            Row(Modifier.fillMaxSize()) {
+                Column(Modifier.fillMaxHeight()) {
+                    Watermark(s.art, on.copy(alpha = 0.75f))
+                    Spacer(Modifier.weight(1f))
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        Box(Modifier.border(1.5.dp, seal).padding(horizontal = 4.dp, vertical = 6.dp)) {
+                            VerticalString(s.content.title.take(8), seal, 13f, FontWeight.Bold)
+                        }
+                        Spacer(Modifier.width(6.dp))
+                        VerticalString(s.content.artist.take(12), on.copy(alpha = 0.6f), 11f, FontWeight.Normal)
                     }
-                    Spacer(Modifier.width(6.dp))
-                    VerticalString(s.content.artist.take(12), on.copy(alpha = 0.6f), 11f, FontWeight.Normal)
                 }
+                Spacer(Modifier.width(18.dp))
+                // 预留右下角二维码安全高度，避免竖排歌词落到底部重叠
+                VerticalLyrics(
+                    s.content.lines,
+                    on,
+                    Modifier.weight(1f).fillMaxHeight().padding(bottom = if (s.qrUrl != null) 66.dp else 0.dp)
+                )
             }
-            Spacer(Modifier.width(18.dp))
-            VerticalLyrics(s.content.lines, on, Modifier.weight(1f).fillMaxHeight())
+            s.qrUrl?.let { url ->
+                ShareCardQrCode(url, on, Modifier.align(Alignment.BottomEnd).size(54.dp))
+            }
         }
     }
 }

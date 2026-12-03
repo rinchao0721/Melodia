@@ -105,6 +105,58 @@
                 <data android:host="artist" />
             </intent-filter>
 
+            <!-- Melodia 自定义协议：二维码中转页直达单曲 -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data
+                    android:scheme="melodia"
+                    android:host="song" />
+            </intent-filter>
+
+            <!-- Melodia 分享中转页 App Links -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data
+                    android:scheme="https"
+                    android:host="rinchao0721.github.io"
+                    android:pathPrefix="/Melodia/share" />
+            </intent-filter>
+
+            <!-- QQ 音乐单曲链接 -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data android:scheme="https" />
+                <data android:scheme="http" />
+                <data android:host="y.qq.com" />
+                <data android:pathPrefix="/n/ryqq/songDetail" />
+            </intent-filter>
+
+            <!-- 酷狗音乐单曲链接 -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data android:scheme="https" />
+                <data android:scheme="http" />
+                <data android:host="www.kugou.com" />
+                <data android:path="/song" />
+                <data android:path="/song/" />
+            </intent-filter>
+
             <!-- 别的应用把分享链接发过来 -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />

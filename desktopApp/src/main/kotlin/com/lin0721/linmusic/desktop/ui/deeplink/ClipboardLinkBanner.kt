@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.sp
 import com.lin0721.linmusic.core.deeplink.ClipboardLink
 import com.lin0721.linmusic.core.deeplink.LinkPreviewState
 import com.lin0721.linmusic.core.deeplink.SongLinkTarget
+import com.lin0721.linmusic.core.deeplink.isSongTarget
 import com.lin0721.linmusic.core.deeplink.typeLabel
 import com.lin0721.linmusic.core.ui.theme.floatingOutline
 import com.lin0721.linmusic.core.ui.theme.themedShadow
@@ -84,17 +85,23 @@ internal fun ClipboardLinkBanner(
             }
             val preview = (previewState as? LinkPreviewState.Ready)?.preview
             val target = link.target
-            val isSong = target is SongLinkTarget.Song
+            val isSong = target.isSongTarget
             val isCircle = preview?.isCircleCover ?: (target is SongLinkTarget.Artist)
             val cardShape = RoundedCornerShape(10.dp)
+            val externalTarget = target as? SongLinkTarget.ExternalSong
             val titleText = when {
                 preview != null -> preview.title
-                previewState is LinkPreviewState.Loading -> "正在读取${target.typeLabel}信息…"
+                previewState is LinkPreviewState.Loading ->
+                    externalTarget?.title?.takeIf { it.isNotBlank() } ?: "正在读取${target.typeLabel}信息…"
+                externalTarget != null ->
+                    externalTarget.title?.takeIf { it.isNotBlank() } ?: platformScopedLabel(externalTarget.platform, target.typeLabel)
                 else -> platformScopedLabel(MusicPlatform.NETEASE, target.typeLabel)
             }
             val subtitleText = when {
                 preview != null && preview.subtitle.isNotBlank() -> preview.subtitle
-                previewState is LinkPreviewState.Loading -> "正在解析…"
+                previewState is LinkPreviewState.Loading ->
+                    externalTarget?.artist?.takeIf { it.isNotBlank() } ?: "正在解析…"
+                externalTarget != null && !externalTarget.artist.isNullOrBlank() -> externalTarget.artist!!
                 else -> "点击${if (isSong) "插播" else "打开"}"
             }
 

@@ -1,0 +1,449 @@
+---
+import Base from "../../layouts/Base.astro";
+import { withBase } from "../../lib/site.js";
+
+const homeUrl = withBase("");
+const iconUrl = withBase("app_icon.png");
+---
+<Base
+  title="歌曲分享 · Melodia"
+  description="在 Melodia 中打开分享的曲目，或前往原平台网页听歌。"
+  page="share"
+>
+  <Fragment slot="backdrop">
+    <div class="share-backdrop" aria-hidden="true"></div>
+  </Fragment>
+
+  <main class="share-main wrap">
+    <section class="share-card" aria-live="polite">
+      <div id="share-valid" hidden>
+        <div class="share-head">
+          <div class="share-icon">
+            <img src={iconUrl} alt="Melodia" width="44" height="44" />
+          </div>
+          <div class="share-badges">
+            <span class="label">SONG SHARE</span>
+            <span class="share-platform" id="share-platform">音乐平台</span>
+          </div>
+        </div>
+
+        <div class="share-song">
+          <h1 class="share-title" id="share-title">分享的歌曲</h1>
+          <p class="share-artist" id="share-artist" hidden></p>
+        </div>
+
+        <div class="share-tip" id="share-inapp-tip" role="note" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2zm1 15h-2v-6h2zm0-8h-2V7h2z" />
+          </svg>
+          <span>如在微信或 QQ 内无法直接拉起应用，请点击右上角选择「在浏览器中打开」</span>
+        </div>
+
+        <div class="share-actions">
+          <a class="btn btn-primary share-btn" id="open-app">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M8 5v14l11-7z" />
+            </svg>
+            <span>在 Melodia 中打开</span>
+          </a>
+          <a
+            class="btn btn-ghost share-btn"
+            id="open-origin"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M14 3h7v7h-2V6.4l-9.3 9.3-1.4-1.4L17.6 5H14V3zM5 5h6v2H7v10h10v-4h2v6H5V5z" />
+            </svg>
+            <span id="open-origin-text">去原平台听歌</span>
+          </a>
+        </div>
+
+        <div class="share-foot">
+          <a class="share-home-link" href={homeUrl}>了解 / 下载 Melodia</a>
+        </div>
+      </div>
+
+      <div id="share-invalid" hidden>
+        <div class="share-head">
+          <div class="share-icon share-icon-muted">
+            <img src={iconUrl} alt="Melodia" width="44" height="44" />
+          </div>
+          <div class="share-badges">
+            <span class="label">INVALID LINK</span>
+            <span class="share-platform">无效的分享链接</span>
+          </div>
+        </div>
+
+        <div class="share-song">
+          <h1 class="share-title">无法打开这首歌曲</h1>
+          <p class="share-invalid-desc" id="share-invalid-reason">
+            分享链接缺少必要参数或包含不受支持的字符，请确认链接完整后再试。
+          </p>
+        </div>
+
+        <div class="share-actions">
+          <a class="btn btn-primary share-btn" href={homeUrl}>返回首页</a>
+        </div>
+      </div>
+
+      <noscript>
+        <div class="share-noscript">
+          <div class="share-head">
+            <div class="share-icon">
+              <img src={iconUrl} alt="Melodia" width="44" height="44" />
+            </div>
+            <div class="share-badges">
+              <span class="label">SONG SHARE</span>
+              <span class="share-platform">需要启用脚本</span>
+            </div>
+          </div>
+          <div class="share-song">
+            <h1 class="share-title">请启用 JavaScript</h1>
+            <p class="share-invalid-desc">歌曲分享页需要在浏览器中解析链接参数后才能拉起应用或跳转原平台。</p>
+          </div>
+          <div class="share-actions">
+            <a class="btn btn-primary share-btn" href={homeUrl}>了解 / 下载 Melodia</a>
+          </div>
+        </div>
+      </noscript>
+    </section>
+  </main>
+
+  <script is:inline>
+    (function () {
+      var validBox = document.getElementById("share-valid");
+      var invalidBox = document.getElementById("share-invalid");
+      var platformEl = document.getElementById("share-platform");
+      var titleEl = document.getElementById("share-title");
+      var artistEl = document.getElementById("share-artist");
+      var tipEl = document.getElementById("share-inapp-tip");
+      var openAppEl = document.getElementById("open-app");
+      var openOriginEl = document.getElementById("open-origin");
+      var openOriginTextEl = document.getElementById("open-origin-text");
+      var invalidReasonEl = document.getElementById("share-invalid-reason");
+
+      if (!validBox || !invalidBox) return;
+
+      var SAFE_TOKEN_RE = /^[A-Za-z0-9_-]{1,64}$/;
+      var NETEASE_ID_RE = /^[1-9]\d{0,19}$/;
+      var CONTROL_CHAR_RE = /[\u0000-\u001F\u007F]/g;
+
+      var PLATFORMS = {
+        netease: {
+          label: "网易云音乐",
+          actionText: "去网易云音乐听歌",
+          validateId: function (id) {
+            return NETEASE_ID_RE.test(id);
+          },
+          buildWebUrl: function (id) {
+            return "https://music.163.com/song?id=" + encodeURIComponent(id);
+          }
+        },
+        qq: {
+          label: "QQ 音乐",
+          actionText: "去 QQ 音乐听歌",
+          validateId: function (id) {
+            return SAFE_TOKEN_RE.test(id);
+          },
+          buildWebUrl: function (id) {
+            return "https://y.qq.com/n/ryqq/songDetail/" + encodeURIComponent(id);
+          }
+        },
+        kugou: {
+          label: "酷狗音乐",
+          actionText: "去酷狗音乐听歌",
+          validateId: function (id) {
+            return SAFE_TOKEN_RE.test(id);
+          },
+          buildWebUrl: function (id, albumId) {
+            var base = "https://www.kugou.com/song/#hash=" + encodeURIComponent(id);
+            return albumId ? base + "&album_id=" + encodeURIComponent(albumId) : base;
+          }
+        }
+      };
+
+      function sanitizeText(raw, maxLen) {
+        if (typeof raw !== "string") return "";
+        return raw.replace(CONTROL_CHAR_RE, "").trim().slice(0, maxLen);
+      }
+
+      function showInvalid(reason) {
+        validBox.hidden = true;
+        if (openAppEl) openAppEl.removeAttribute("href");
+        if (openOriginEl) openOriginEl.removeAttribute("href");
+        if (invalidReasonEl && reason) invalidReasonEl.textContent = reason;
+        invalidBox.hidden = false;
+      }
+
+      try {
+        var params = new URLSearchParams(window.location.search);
+        var platformKey = sanitizeText(params.get("p") || "", 16).toLowerCase();
+        var songId = sanitizeText(params.get("id") || "", 128);
+
+        if (!platformKey || !songId) {
+          showInvalid("链接缺少必要参数（平台或曲目标识），请确认分享链接是否完整。");
+          return;
+        }
+
+        if (!Object.prototype.hasOwnProperty.call(PLATFORMS, platformKey)) {
+          showInvalid("链接中的来源平台不受支持，当前仅支持网易云音乐、QQ 音乐与酷狗音乐。");
+          return;
+        }
+
+        var platform = PLATFORMS[platformKey];
+        if (!platform.validateId(songId)) {
+          showInvalid("链接中的曲目标识格式无效，无法安全构造跳转地址。");
+          return;
+        }
+
+        var albumId = "";
+        if (platformKey === "kugou") {
+          var rawAlbumId = sanitizeText(params.get("a") || "", 128);
+          if (rawAlbumId && rawAlbumId !== "0") {
+            if (!SAFE_TOKEN_RE.test(rawAlbumId)) {
+              showInvalid("链接中的专辑参数格式无效，无法安全构造跳转地址。");
+              return;
+            }
+            albumId = rawAlbumId;
+          }
+        }
+
+        var songTitle = sanitizeText(params.get("t") || "", 120);
+        var artistName = sanitizeText(params.get("ar") || "", 120);
+
+        var deepParams = new URLSearchParams();
+        deepParams.set("p", platformKey);
+        deepParams.set("id", songId);
+        if (albumId) deepParams.set("a", albumId);
+        if (songTitle) deepParams.set("t", songTitle);
+        if (artistName) deepParams.set("ar", artistName);
+
+        var melodiaUrl = "melodia://song?" + deepParams.toString().replace(/\+/g, "%20");
+        var webUrl = platform.buildWebUrl(songId, albumId);
+        var parsedWebUrl = new URL(webUrl);
+
+        if (melodiaUrl.indexOf("melodia://song?") !== 0 || parsedWebUrl.protocol !== "https:") {
+          showInvalid("无法生成安全的跳转链接，请检查参数格式。");
+          return;
+        }
+
+        var displayTitle = songTitle || "分享的歌曲";
+        if (platformEl) platformEl.textContent = platform.label;
+        if (titleEl) titleEl.textContent = displayTitle;
+        if (artistEl) {
+          if (artistName) {
+            artistEl.textContent = artistName;
+            artistEl.hidden = false;
+          } else {
+            artistEl.textContent = "";
+            artistEl.hidden = true;
+          }
+        }
+
+        if (openAppEl) openAppEl.setAttribute("href", melodiaUrl);
+        if (openOriginEl) openOriginEl.setAttribute("href", parsedWebUrl.href);
+        if (openOriginTextEl) openOriginTextEl.textContent = platform.actionText;
+
+        document.title = displayTitle + " · Melodia 分享";
+
+        var ua = navigator.userAgent || "";
+        if (tipEl && /MicroMessenger|QQ\//i.test(ua)) {
+          tipEl.hidden = false;
+        }
+
+        invalidBox.hidden = true;
+        validBox.hidden = false;
+      } catch (err) {
+        showInvalid("解析分享链接时发生异常，请确认链接完整后再试。");
+      }
+    })();
+  </script>
+</Base>
+
+<style>
+  .share-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    background:
+      radial-gradient(640px 420px at 50% 18%, color-mix(in srgb, var(--accent) 18%, transparent), transparent 72%),
+      radial-gradient(480px 360px at 80% 80%, color-mix(in srgb, var(--accent) 10%, transparent), transparent 75%);
+  }
+
+  .share-main {
+    position: relative;
+    z-index: 1;
+    min-height: calc(100svh - 64px - 96px);
+    display: grid;
+    place-items: center;
+    padding-block: 40px 56px;
+  }
+
+  .share-card {
+    width: min(100%, 480px);
+    padding: 32px;
+    border-radius: 22px;
+    background: var(--glass);
+    box-shadow: inset 0 0 0 1px var(--line), var(--shadow);
+    backdrop-filter: blur(24px) saturate(1.4);
+    -webkit-backdrop-filter: blur(24px) saturate(1.4);
+  }
+
+  .share-head {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+
+  .share-icon {
+    width: 64px;
+    height: 64px;
+    border-radius: 16px;
+    background: var(--accent);
+    display: grid;
+    place-items: center;
+    flex: none;
+    box-shadow: 0 14px 30px -12px color-mix(in srgb, var(--accent) 70%, transparent);
+  }
+
+  .share-icon-muted {
+    background: var(--pane);
+    box-shadow: inset 0 0 0 1px var(--line);
+  }
+
+  .share-icon img {
+    width: 40px;
+    height: 40px;
+    border-radius: 10px;
+  }
+
+  .share-badges {
+    display: grid;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .share-platform {
+    display: inline-flex;
+    align-items: center;
+    width: fit-content;
+    padding: 6px 12px;
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--fg);
+    background: var(--pane);
+    box-shadow: inset 0 0 0 1px var(--line);
+  }
+
+  .share-song {
+    margin-top: 26px;
+  }
+
+  .share-title {
+    margin: 0;
+    font-size: clamp(24px, 5vw, 32px);
+    font-weight: 900;
+    line-height: 1.25;
+    letter-spacing: -.015em;
+    color: var(--fg);
+    overflow-wrap: anywhere;
+  }
+
+  .share-artist {
+    margin: 10px 0 0;
+    font-size: 16px;
+    line-height: 1.5;
+    color: var(--fg2);
+    overflow-wrap: anywhere;
+  }
+
+  .share-invalid-desc {
+    margin: 12px 0 0;
+    font-size: 15px;
+    line-height: 1.7;
+    color: var(--fg2);
+  }
+
+  .share-tip {
+    margin-top: 22px;
+    padding: 12px 14px;
+    border-radius: 14px;
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    font-size: 13px;
+    line-height: 1.6;
+    color: var(--fg2);
+    background: var(--pane);
+    box-shadow: inset 0 0 0 1px var(--line);
+  }
+
+  .share-tip svg {
+    width: 18px;
+    height: 18px;
+    margin-top: 2px;
+    flex: none;
+    fill: var(--accent-text);
+  }
+
+  .share-tip[hidden],
+  #share-valid[hidden],
+  #share-invalid[hidden],
+  .share-artist[hidden] {
+    display: none;
+  }
+
+  .share-actions {
+    margin-top: 28px;
+    display: grid;
+    gap: 12px;
+  }
+
+  .share-btn {
+    width: 100%;
+  }
+
+  .share-foot {
+    margin-top: 22px;
+    padding-top: 18px;
+    border-top: 1px solid var(--line);
+    display: flex;
+    justify-content: center;
+  }
+
+  .share-home-link {
+    font-size: 14px;
+    color: var(--fg2);
+    text-decoration: none;
+    transition: color .2s ease;
+  }
+
+  .share-home-link:hover {
+    color: var(--fg);
+  }
+
+  @media (max-width: 540px) {
+    .share-main {
+      padding-block: 24px 40px;
+    }
+
+    .share-card {
+      padding: 24px 20px;
+      border-radius: 20px;
+    }
+
+    .share-icon {
+      width: 56px;
+      height: 56px;
+      border-radius: 14px;
+    }
+
+    .share-icon img {
+      width: 36px;
+      height: 36px;
+    }
+  }
+</style>

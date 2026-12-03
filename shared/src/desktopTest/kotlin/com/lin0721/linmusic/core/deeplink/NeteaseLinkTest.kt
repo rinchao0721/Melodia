@@ -1,7 +1,10 @@
 package com.lin0721.linmusic.core.deeplink
 
+import com.lin0721.linmusic.core.share.SongShareLink
+import com.lin0721.linmusic.core.source.MusicPlatform
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class NeteaseLinkTest {
@@ -63,5 +66,83 @@ class NeteaseLinkTest {
         assertNull(NeteaseLink.target("ftp://music.163.com/song?id=123"))
         assertNull(NeteaseLink.target("https://music.163.com/playlist?userid=999"))
         assertNull(NeteaseLink.target("普通搜索词"))
+    }
+
+    @Test
+    fun `parses melodia bridge share urls and melodia scheme with utf8 decoding`() {
+        val neteaseBridge = SongShareLink.qrShareUrl(2023954033L, title = "晴天", artist = "周杰伦")!!
+        assertEquals(SongLinkTarget.Song(2023954033L), NeteaseLink.target(neteaseBridge))
+
+        val qqBridge = SongShareLink.qrShareUrl(
+            platform = MusicPlatform.QQ,
+            id = "0039MnYb0qxYhV",
+            title = "A & B?",
+            artist = "周杰伦 / 费玉清"
+        )!!
+        assertEquals(
+            SongLinkTarget.ExternalSong(
+                platform = MusicPlatform.QQ,
+                id = "0039MnYb0qxYhV",
+                albumId = null,
+                title = "A & B?",
+                artist = "周杰伦 / 费玉清"
+            ),
+            NeteaseLink.target(qqBridge)
+        )
+
+        val kugouMelodia = SongShareLink.melodiaSongUrl(
+            platform = MusicPlatform.KUGOU,
+            id = "b5e3ca48fc0d01f01db0b6bba570480f",
+            albumId = "215644565",
+            title = "以我",
+            artist = "张赫煊"
+        )!!
+        assertEquals(
+            SongLinkTarget.ExternalSong(
+                platform = MusicPlatform.KUGOU,
+                id = "b5e3ca48fc0d01f01db0b6bba570480f",
+                albumId = "215644565",
+                title = "以我",
+                artist = "张赫煊"
+            ),
+            NeteaseLink.target(kugouMelodia)
+        )
+
+        assertEquals(
+            SongLinkTarget.Song(411314657L),
+            NeteaseLink.target("melodia://song?p=netease&id=411314657")
+        )
+        assertTrue(NeteaseLink.containsRecognizableLink(qqBridge))
+        assertTrue(NeteaseLink.containsRecognizableLink(kugouMelodia))
+
+        // 无效平台或缺失 id 返回 null
+        assertNull(NeteaseLink.target("https://rinchao0721.github.io/Melodia/share/?p=migu&id=123"))
+        assertNull(NeteaseLink.target("https://rinchao0721.github.io/Melodia/share/?p=netease&id=abc"))
+        assertNull(NeteaseLink.target("melodia://song?p=qq"))
+    }
+
+    @Test
+    fun `parses qq and kugou single song urls`() {
+        assertEquals(
+            SongLinkTarget.ExternalSong(MusicPlatform.QQ, "0039MnYb0qxYhV"),
+            NeteaseLink.target("https://y.qq.com/n/ryqq/songDetail/0039MnYb0qxYhV")
+        )
+        assertEquals(
+            SongLinkTarget.ExternalSong(MusicPlatform.QQ, "0039MnYb0qxYhV"),
+            NeteaseLink.target("分享周杰伦的单曲《晴天》 https://y.qq.com/n/ryqq/songDetail/0039MnYb0qxYhV?ADTAG=share")
+        )
+
+        assertEquals(
+            SongLinkTarget.ExternalSong(MusicPlatform.KUGOU, "b5e3ca48fc0d01f01db0b6bba570480f", "98765"),
+            NeteaseLink.target("https://www.kugou.com/song/#hash=b5e3ca48fc0d01f01db0b6bba570480f&album_id=98765")
+        )
+        assertEquals(
+            SongLinkTarget.ExternalSong(MusicPlatform.KUGOU, "abc123", "555"),
+            NeteaseLink.target("https://www.kugou.com/song/#album_id=555&hash=abc123")
+        )
+        assertEquals(
+            SongLinkTarget.ExternalSong(MusicPlatform.KUGOU, "abc123", null),
+            NeteaseLink.target("https://www.kugou.com/song/#hash=abc123&album_id=0")
+        )
     }
 }

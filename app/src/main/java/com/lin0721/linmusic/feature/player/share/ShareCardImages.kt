@@ -88,13 +88,10 @@ object ShareCardImages {
         }
     }
 
-    fun launchShare(context: Context, uri: Uri, extraText: String? = null) {
+    fun launchShare(context: Context, uri: Uri) {
         val intent = Intent(Intent.ACTION_SEND).apply {
             type = "image/png"
             putExtra(Intent.EXTRA_STREAM, uri)
-            if (!extraText.isNullOrBlank()) {
-                putExtra(Intent.EXTRA_TEXT, extraText)
-            }
             clipData = ClipData.newRawUri(null, uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }

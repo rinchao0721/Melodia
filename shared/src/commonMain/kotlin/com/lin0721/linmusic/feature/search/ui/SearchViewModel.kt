@@ -7,12 +7,16 @@ import com.lin0721.linmusic.core.auth.StoredAccount
 import com.lin0721.linmusic.core.auth.SyncProfileAfterLoginUseCase
 import com.lin0721.linmusic.core.auth.UserPreferences
 import com.lin0721.linmusic.core.auth.UserProfile
+import com.lin0721.linmusic.core.deeplink.LinkPreview
 import com.lin0721.linmusic.core.deeplink.LinkPreviewResolver
 import com.lin0721.linmusic.core.deeplink.LinkPreviewState
 import com.lin0721.linmusic.core.deeplink.NeteaseLink
 import com.lin0721.linmusic.core.deeplink.SongLinkTarget
+import com.lin0721.linmusic.core.deeplink.enqueueLinkQueueItemNext
 import com.lin0721.linmusic.core.deeplink.enqueueLinkTrackNext
+import com.lin0721.linmusic.core.deeplink.playLinkQueueItem
 import com.lin0721.linmusic.core.deeplink.playLinkTrack
+import com.lin0721.linmusic.core.deeplink.toFallbackQueueItem
 import com.lin0721.linmusic.core.librarystore.LibraryListStore
 import com.lin0721.linmusic.core.model.Album
 import com.lin0721.linmusic.core.model.Artist
@@ -824,6 +828,34 @@ class SearchViewModel(
         }
     }
 
+    fun playLinkTarget(target: SongLinkTarget, cachedPreview: LinkPreview? = null, onOpened: (() -> Unit)? = null) {
+        viewModelScope.launch {
+            when (target) {
+                is SongLinkTarget.Song -> {
+                    val track = cachedPreview?.track
+                        ?: linkPreviewResolver?.resolve(target)?.track
+                    if (track == null) {
+                        _toastEvent.emit("这首歌打不开，可能已下架")
+                        return@launch
+                    }
+                    playerManager.playLinkTrack(track, "链接")
+                }
+                is SongLinkTarget.ExternalSong -> {
+                    val item = cachedPreview?.queueItem
+                        ?: linkPreviewResolver?.resolve(target)?.queueItem
+                        ?: target.toFallbackQueueItem()
+                    if (item == null) {
+                        _toastEvent.emit("暂不支持该链接或链接已失效")
+                        return@launch
+                    }
+                    playerManager.playLinkQueueItem(item, "链接")
+                }
+                is SongLinkTarget.Playlist, is SongLinkTarget.Artist -> return@launch
+            }
+            onOpened?.invoke()
+        }
+    }
+
     fun enqueueLinkSongNext(songId: Long, cachedTrack: Track? = null) {
         viewModelScope.launch {
             val track = cachedTrack
@@ -834,6 +866,35 @@ class SearchViewModel(
             }
             playerManager.enqueueLinkTrackNext(track)
             _toastEvent.emit("已添加至下一首播放")
+        }
+    }
+
+    fun enqueueLinkTargetNext(target: SongLinkTarget, cachedPreview: LinkPreview? = null) {
+        viewModelScope.launch {
+            when (target) {
+                is SongLinkTarget.Song -> {
+                    val track = cachedPreview?.track
+                        ?: linkPreviewResolver?.resolve(target)?.track
+                    if (track == null) {
+                        _toastEvent.emit("这首歌打不开，可能已下架")
+                        return@launch
+                    }
+                    playerManager.enqueueLinkTrackNext(track)
+                    _toastEvent.emit("已添加至下一首播放")
+                }
+                is SongLinkTarget.ExternalSong -> {
+                    val item = cachedPreview?.queueItem
+                        ?: linkPreviewResolver?.resolve(target)?.queueItem
+                        ?: target.toFallbackQueueItem()
+                    if (item == null) {
+                        _toastEvent.emit("暂不支持该链接或链接已失效")
+                        return@launch
+                    }
+                    playerManager.enqueueLinkQueueItemNext(item)
+                    _toastEvent.emit("已添加至下一首播放")
+                }
+                is SongLinkTarget.Playlist, is SongLinkTarget.Artist -> Unit
+            }
         }
     }
 

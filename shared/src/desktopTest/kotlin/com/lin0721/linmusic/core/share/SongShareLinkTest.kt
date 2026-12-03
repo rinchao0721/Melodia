@@ -1,15 +1,20 @@
 package com.lin0721.linmusic.core.share
 
+import com.lin0721.linmusic.core.model.Album
+import com.lin0721.linmusic.core.model.Artist
+import com.lin0721.linmusic.core.model.Track
 import com.lin0721.linmusic.core.platform.AlbumId
 import com.lin0721.linmusic.core.platform.KugouTrackMeta
 import com.lin0721.linmusic.core.platform.TrackId
 import com.lin0721.linmusic.core.platform.UnifiedAlbum
+import com.lin0721.linmusic.core.platform.UnifiedArtist
 import com.lin0721.linmusic.core.platform.UnifiedTrack
 import com.lin0721.linmusic.core.player.QueueItem
 import com.lin0721.linmusic.core.source.ExternalTrack
 import com.lin0721.linmusic.core.source.MusicPlatform
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SongShareLinkTest {
@@ -220,5 +225,103 @@ class SongShareLinkTest {
 
         val invalidNegative = QueueItem(songId = -1L, title = "bad", artist = "a", coverUrl = "")
         assertNull(SongShareLink.from(invalidNegative))
+    }
+
+    @Test
+    fun buildsQrBridgeAndMelodiaUrlsWithUtf8EncodingAndTruncation() {
+        assertEquals(
+            "https://rinchao0721.github.io/Melodia/share/?p=netease&id=2023954033&t=%E6%99%B4%E5%A4%A9&ar=%E5%91%A8%E6%9D%B0%E4%BC%A6",
+            SongShareLink.qrShareUrl(2023954033L, title = " 晴天 ", artist = " 周杰伦 ")
+        )
+        assertEquals(
+            "melodia://song?p=netease&id=2023954033&t=%E6%99%B4%E5%A4%A9&ar=%E5%91%A8%E6%9D%B0%E4%BC%A6",
+            SongShareLink.melodiaSongUrl(2023954033L, title = " 晴天 ", artist = " 周杰伦 ")
+        )
+
+        // 空格编码为 %20，特殊字符 &, ?, # 编码后不破坏查询结构
+        val encoded = SongShareLink.qrShareUrl(
+            platform = MusicPlatform.QQ,
+            id = "0039MnYb0qxYhV",
+            title = "A & B? #1",
+            artist = "Jay / Chou"
+        )!!
+        assertTrue(encoded.contains("t=A%20%26%20B%3F%20%231"))
+        assertTrue(encoded.contains("ar=Jay%20%2F%20Chou"))
+
+        // 超过 18 字符自动截断
+        val longTitle = "1234567890".repeat(3)
+        val longArtist = "abcdefghij".repeat(3)
+        val truncatedUrl = SongShareLink.qrShareUrl(12345L, title = longTitle, artist = longArtist)!!
+        assertTrue(truncatedUrl.contains("t=${longTitle.take(18)}&"))
+        assertTrue(truncatedUrl.endsWith("ar=${longArtist.take(18)}"))
+
+        // 18 字符边界处遇到代理对不拆断
+        val prefix17 = "a".repeat(17)
+        val surrogateBoundary = SongShareLink.qrShareUrl(12345L, title = "$prefix17\uD83C\uDFB5")!!
+        assertTrue(surrogateBoundary.endsWith("t=$prefix17"))
+
+        // 酷狗包含有效 albumId，过滤 "0"
+        assertEquals(
+            "https://rinchao0721.github.io/Melodia/share/?p=kugou&id=abc123&a=98765&t=Song",
+            SongShareLink.qrShareUrl(MusicPlatform.KUGOU, "abc123", "98765", "Song", "  ")
+        )
+        assertEquals(
+            "https://rinchao0721.github.io/Melodia/share/?p=kugou&id=abc123",
+            SongShareLink.qrShareUrl(MusicPlatform.KUGOU, "abc123", "0", null, null)
+        )
+        assertNull(SongShareLink.qrShareUrl(0L, "Song", "Artist"))
+        assertNull(SongShareLink.qrShareUrl(MusicPlatform.LOCAL, "1", null, "Song", "Artist"))
+    }
+
+    @Test
+    fun buildsQrUrlsFromModelsAndFiltersInvalidEntries() {
+        val qqExternal = ExternalTrack(
+            id = "0039MnYb0qxYhV",
+            name = "晴天",
+            artists = "周杰伦",
+            platform = MusicPlatform.QQ
+        )
+        assertEquals(
+            "https://rinchao0721.github.io/Melodia/share/?p=qq&id=0039MnYb0qxYhV&t=%E6%99%B4%E5%A4%A9&ar=%E5%91%A8%E6%9D%B0%E4%BC%A6",
+            SongShareLink.qrShareUrl(qqExternal)
+        )
+
+        val kugouUnified = UnifiedTrack(
+            id = TrackId.kugou("ABC123"),
+            name = "以我",
+            artists = listOf(UnifiedArtist(name = "张赫煊")),
+            album = UnifiedAlbum(id = AlbumId.kugou("444"), name = "alb"),
+            kugouMeta = KugouTrackMeta(hash = "DEF456", albumId = "0")
+        )
+        assertEquals(
+            "https://rinchao0721.github.io/Melodia/share/?p=kugou&id=DEF456&a=444&t=%E4%BB%A5%E6%88%91&ar=%E5%BC%A0%E8%B5%AB%E7%85%8A",
+            SongShareLink.qrShareUrl(kugouUnified)
+        )
+
+        val kugouPrivateCloud = UnifiedTrack(
+            id = TrackId.kugou("CLOUD123"),
+            name = "cloud",
+            kugouMeta = KugouTrackMeta(hash = "CLOUD123", isCloudTrack = true)
+        )
+        assertNull(SongShareLink.qrShareUrl(kugouPrivateCloud))
+        assertNull(SongShareLink.melodiaSongUrl(kugouPrivateCloud))
+
+        val podcast = QueueItem(songId = 2023954033L, title = "pod", artist = "host", coverUrl = "", radioId = 99L)
+        assertNull(SongShareLink.qrShareUrl(podcast))
+
+        val unmatchedLocal = QueueItem(songId = -100L, title = "local", artist = "a", coverUrl = "", localUri = "file:///a.mp3")
+        assertNull(SongShareLink.qrShareUrl(unmatchedLocal))
+
+        val track = Track(id = 411314657L, name = "SongA", ar = listOf(Artist(id = 1L, name = "ArtistA")))
+        assertEquals(
+            "https://rinchao0721.github.io/Melodia/share/?p=netease&id=411314657&t=SongA&ar=ArtistA",
+            SongShareLink.qrShareUrl(track)
+        )
+        assertNull(SongShareLink.qrShareUrl(track, isNetease = false))
+
+        assertEquals(
+            "https://rinchao0721.github.io/Melodia/share/?p=kugou&id=b5e3&a=5566&t=SongA&ar=ArtistA",
+            SongShareLink.qrShareUrlFromLink("https://www.kugou.com/song/#hash=b5e3&album_id=5566", "SongA", "ArtistA")
+        )
     }
 }

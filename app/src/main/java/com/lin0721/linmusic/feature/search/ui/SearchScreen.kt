@@ -214,20 +214,21 @@ fun SearchScreen(
                             focusManager.clearFocus()
                             viewModel.playSongHit(track)
                         },
-                        onOpenLinkTarget = { target, cachedTrack ->
+                        onOpenLinkTarget = { target, cachedPreview ->
                             focusManager.clearFocus()
                             when (target) {
-                                is com.lin0721.linmusic.core.deeplink.SongLinkTarget.Song ->
-                                    viewModel.playLinkSong(target.id, cachedTrack)
+                                is com.lin0721.linmusic.core.deeplink.SongLinkTarget.Song,
+                                is com.lin0721.linmusic.core.deeplink.SongLinkTarget.ExternalSong ->
+                                    viewModel.playLinkTarget(target, cachedPreview)
                                 is com.lin0721.linmusic.core.deeplink.SongLinkTarget.Playlist ->
                                     onPlaylistClick(target.id, target.isAlbum)
                                 is com.lin0721.linmusic.core.deeplink.SongLinkTarget.Artist ->
                                     onArtistClick(target.id)
                             }
                         },
-                        onEnqueueLinkNext = { songId, cachedTrack ->
+                        onEnqueueLinkNext = { target, cachedPreview ->
                             focusManager.clearFocus()
-                            viewModel.enqueueLinkSongNext(songId, cachedTrack)
+                            viewModel.enqueueLinkTargetNext(target, cachedPreview)
                         },
                         onArtistClick = onArtistClick,
                         onAlbumClick = { id -> onPlaylistClick(id, true) },

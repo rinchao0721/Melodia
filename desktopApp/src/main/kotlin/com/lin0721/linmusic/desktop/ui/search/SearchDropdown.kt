@@ -65,6 +65,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lin0721.linmusic.core.deeplink.LinkPreviewState
 import com.lin0721.linmusic.core.deeplink.SongLinkTarget
+import com.lin0721.linmusic.core.deeplink.isSongTarget
 import com.lin0721.linmusic.core.deeplink.typeLabel
 import com.lin0721.linmusic.core.model.Track
 import com.lin0721.linmusic.core.ui.theme.floatingOutline
@@ -260,6 +261,7 @@ fun SearchDropdown(
                 val preview = (entry.hit.previewState as? LinkPreviewState.Ready)?.preview
                 when (val target = entry.hit.target) {
                     is SongLinkTarget.Song -> viewModel.playLinkSong(target.id, preview?.track)
+                    is SongLinkTarget.ExternalSong -> viewModel.playLinkTarget(target, preview)
                     is SongLinkTarget.Playlist -> {
                         val title = preview?.title.orEmpty()
                         if (target.isAlbum) navigator.openAlbum(target.id, title) else navigator.openPlaylist(target.id, title)
@@ -403,16 +405,23 @@ private fun EntryRow(
 private fun RowScope.LinkHitRow(hit: SearchLinkHit) {
     val preview = (hit.previewState as? LinkPreviewState.Ready)?.preview
     val target = hit.target
+    val isSong = target.isSongTarget
     val isCircle = preview?.isCircleCover ?: (target is SongLinkTarget.Artist)
+    val externalTarget = target as? SongLinkTarget.ExternalSong
     val titleText = when {
         preview != null -> preview.title
-        hit.previewState is LinkPreviewState.Loading -> "正在读取${target.typeLabel}信息…"
+        hit.previewState is LinkPreviewState.Loading ->
+            externalTarget?.title?.takeIf { it.isNotBlank() } ?: "正在读取${target.typeLabel}信息…"
+        externalTarget != null ->
+            externalTarget.title?.takeIf { it.isNotBlank() } ?: platformScopedLabel(externalTarget.platform, target.typeLabel)
         else -> platformScopedLabel(MusicPlatform.NETEASE, target.typeLabel)
     }
     val subtitleText = when {
         preview != null && preview.subtitle.isNotBlank() -> preview.subtitle
-        hit.previewState is LinkPreviewState.Loading -> "解析链接中…"
-        else -> if (target is SongLinkTarget.Song) "点击插播" else "点击打开${target.typeLabel}"
+        hit.previewState is LinkPreviewState.Loading ->
+            externalTarget?.artist?.takeIf { it.isNotBlank() } ?: "解析链接中…"
+        externalTarget != null && !externalTarget.artist.isNullOrBlank() -> externalTarget.artist!!
+        else -> if (isSong) "点击插播" else "点击打开${target.typeLabel}"
     }
     Cover(preview?.coverUrl.orEmpty(), 40.dp, shape = if (isCircle) CircleShape else RoundedCornerShape(4.dp))
     Column(
@@ -423,7 +432,7 @@ private fun RowScope.LinkHitRow(hit: SearchLinkHit) {
         Text(subtitleText, color = DesktopColors.TextGray, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
     Text(
-        text = if (target is SongLinkTarget.Song) "插播" else "打开",
+        text = if (isSong) "插播" else "打开",
         color = DesktopColors.AccentText,
         fontSize = 12.sp,
         fontWeight = FontWeight.Medium,

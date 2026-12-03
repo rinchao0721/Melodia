@@ -64,7 +64,9 @@ class DesktopAppState(
         val title: String,
         val artist: String,
         val coverUrl: String?,
-        val durationMs: Long = 0L
+        val durationMs: Long = 0L,
+        val songLink: String? = null,
+        val qrUrl: String? = null
     )
 
     // 打开设置页后要滚动到的分区（SettingsCategory.name），滚动完即清空

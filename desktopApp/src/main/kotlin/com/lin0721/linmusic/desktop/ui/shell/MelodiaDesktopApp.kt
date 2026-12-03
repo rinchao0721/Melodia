@@ -62,8 +62,11 @@ import com.lin0721.linmusic.core.deeplink.ClipboardLink
 import com.lin0721.linmusic.core.deeplink.LinkPreviewState
 import com.lin0721.linmusic.core.deeplink.NeteaseLink
 import com.lin0721.linmusic.core.deeplink.SongLinkTarget
+import com.lin0721.linmusic.core.deeplink.enqueueLinkQueueItemNext
 import com.lin0721.linmusic.core.deeplink.enqueueLinkTrackNext
+import com.lin0721.linmusic.core.deeplink.playLinkQueueItem
 import com.lin0721.linmusic.core.deeplink.playLinkTrack
+import com.lin0721.linmusic.core.deeplink.toFallbackQueueItem
 import com.lin0721.linmusic.core.ui.badge.DragBadgeOverlayHost
 import com.lin0721.linmusic.core.ui.theme.LocalCoverColorMemory
 import com.lin0721.linmusic.core.ui.theme.skinBackdropRoot
@@ -344,6 +347,14 @@ fun WindowScope.MelodiaDesktopApp(
                         }
                         controller.playLinkTrack(track, "链接")
                     }
+                    is SongLinkTarget.ExternalSong -> {
+                        val item = deps.linkPreviewResolver.resolve(target)?.queueItem ?: target.toFallbackQueueItem()
+                        if (item == null) {
+                            state.showMessage("暂不支持该链接或链接已失效")
+                            return@collect
+                        }
+                        controller.playLinkQueueItem(item, "链接")
+                    }
                 }
             }
         }
@@ -483,6 +494,15 @@ fun WindowScope.MelodiaDesktopApp(
                                     deps.songLinkRequests.request(target)
                                 }
                             }
+                            is SongLinkTarget.ExternalSong -> {
+                                val item = readyPreview?.queueItem
+                                    ?: if (clipboardPreviewState is LinkPreviewState.Loading) null else target.toFallbackQueueItem()
+                                if (item != null) {
+                                    controller.playLinkQueueItem(item, "链接")
+                                } else {
+                                    deps.songLinkRequests.request(target)
+                                }
+                            }
                             is SongLinkTarget.Playlist -> {
                                 lyricsView.close()
                                 val title = readyPreview?.title.orEmpty()
@@ -496,21 +516,43 @@ fun WindowScope.MelodiaDesktopApp(
                     },
                     onEnqueueNext = {
                         val current = deps.songLinkRequests.takeClipboard() ?: return@ClipboardLinkBanner
-                        val songTarget = current.target as? SongLinkTarget.Song ?: return@ClipboardLinkBanner
-                        val readyTrack = (clipboardPreviewState as? LinkPreviewState.Ready)?.preview?.track
-                        if (readyTrack != null) {
-                            controller.enqueueLinkTrackNext(readyTrack)
-                            state.showMessage("已添加至下一首播放")
-                        } else {
-                            scope.launch {
-                                val track = deps.playbackRepository.getSongDetail(songTarget.id).firstOrNull()?.getOrNull()
-                                if (track != null) {
-                                    controller.enqueueLinkTrackNext(track)
+                        val readyPreview = (clipboardPreviewState as? LinkPreviewState.Ready)?.preview
+                        when (val target = current.target) {
+                            is SongLinkTarget.Song -> {
+                                val readyTrack = readyPreview?.track
+                                if (readyTrack != null) {
+                                    controller.enqueueLinkTrackNext(readyTrack)
                                     state.showMessage("已添加至下一首播放")
                                 } else {
-                                    state.showMessage("这首歌打不开，可能已下架")
+                                    scope.launch {
+                                        val track = deps.playbackRepository.getSongDetail(target.id).firstOrNull()?.getOrNull()
+                                        if (track != null) {
+                                            controller.enqueueLinkTrackNext(track)
+                                            state.showMessage("已添加至下一首播放")
+                                        } else {
+                                            state.showMessage("这首歌打不开，可能已下架")
+                                        }
+                                    }
                                 }
                             }
+                            is SongLinkTarget.ExternalSong -> {
+                                val readyItem = readyPreview?.queueItem
+                                if (readyItem != null) {
+                                    controller.enqueueLinkQueueItemNext(readyItem)
+                                    state.showMessage("已添加至下一首播放")
+                                } else {
+                                    scope.launch {
+                                        val item = deps.linkPreviewResolver.resolve(target)?.queueItem ?: target.toFallbackQueueItem()
+                                        if (item != null) {
+                                            controller.enqueueLinkQueueItemNext(item)
+                                            state.showMessage("已添加至下一首播放")
+                                        } else {
+                                            state.showMessage("这首歌打不开，可能已下架")
+                                        }
+                                    }
+                                }
+                            }
+                            else -> Unit
                         }
                     },
                     onDismiss = { deps.songLinkRequests.dismissClipboard() }
@@ -573,6 +615,8 @@ fun WindowScope.MelodiaDesktopApp(
                 playerViewModel = deps.playerViewModel,
                 lyricsResolver = deps.lyricsResolver,
                 pageViewModels = deps.pageViewModels,
+                settingsPreferences = deps.settingsPreferences,
+                songLinkRequests = deps.songLinkRequests,
                 onDismiss = { state.shareCardTarget = null }
             )
         }

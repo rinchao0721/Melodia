@@ -54,13 +54,15 @@ fun ShareCard(
     ratio: ShareCardRatio,
     art: ShareCardArt,
     modifier: Modifier = Modifier,
-    typography: ShareCardTypography = ShareCardTypography()
+    typography: ShareCardTypography = ShareCardTypography(),
+    qrUrl: String? = null
 ) {
+    val cleanQrUrl = qrUrl?.trim()?.takeIf { it.isNotEmpty() }
     BoxWithConstraints(modifier) {
         val scale = constraints.maxWidth / CARD_BASE_WIDTH_DP
         CompositionLocalProvider(LocalDensity provides Density(scale, 1f), LocalShareTypography provides typography) {
             Box(Modifier.size(CARD_BASE_WIDTH_DP.dp, (CARD_BASE_WIDTH_DP / ratio.aspect).dp)) {
-                val scope = CardScope(content, background, ratio, art)
+                val scope = CardScope(content, background, ratio, art, cleanQrUrl)
                 when (style) {
                     ShareCardStyle.COVER -> CoverCard(scope)
                     ShareCardStyle.VINYL -> VinylCard(scope)
@@ -102,7 +104,8 @@ fun ShareCardExportSurface(
     ratio: ShareCardRatio,
     art: ShareCardArt,
     typography: ShareCardTypography = ShareCardTypography(),
-    widthPx: Int = SHARE_CARD_EXPORT_WIDTH_PX
+    widthPx: Int = SHARE_CARD_EXPORT_WIDTH_PX,
+    qrUrl: String? = null
 ) {
     val heightPx = (widthPx / ratio.aspect).toInt()
     CompositionLocalProvider(LocalDensity provides Density(1f, 1f)) {
@@ -116,7 +119,7 @@ fun ShareCardExportSurface(
                     capture.layer.record { this@drawWithContent.drawContent() }
                 }
         ) {
-            ShareCard(content, style, background, ratio, art, typography = typography)
+            ShareCard(content, style, background, ratio, art, typography = typography, qrUrl = qrUrl)
         }
     }
 }

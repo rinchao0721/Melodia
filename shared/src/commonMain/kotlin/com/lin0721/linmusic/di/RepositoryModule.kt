@@ -403,12 +403,13 @@ val repositoryModule = module {
     // 个人主页数据仓储
     singleOf(::ProfileRepositoryImpl) { bind<ProfileRepository>() }
 
-    // 网易云外链与剪贴板识别、预览元数据解析
+    // 多平台外链与剪贴板识别、预览元数据解析
     single {
         LinkPreviewResolver(
             playbackRepository = getOrNull<PlaybackRepository>() ?: get<PlaybackRepositoryImpl>(),
             playlistRepository = get(),
-            artistRepository = get()
+            artistRepository = get(),
+            kugouPlaybackService = getOrNull()
         )
     }
     single { SongLinkRequests() }

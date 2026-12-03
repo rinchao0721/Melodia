@@ -113,17 +113,23 @@ fun ClipboardLinkFloatingCard(
 
             val preview = (previewState as? LinkPreviewState.Ready)?.preview
             val target = link.target
-            val isSong = target is SongLinkTarget.Song
+            val isSong = target.isSongTarget
             val isCircle = preview?.isCircleCover ?: (target is SongLinkTarget.Artist)
             val cardShape = RoundedCornerShape(InfoCardRadius)
+            val externalTarget = target as? SongLinkTarget.ExternalSong
             val titleText = when {
                 preview != null -> preview.title
-                previewState is LinkPreviewState.Loading -> "正在读取${target.typeLabel}信息…"
+                previewState is LinkPreviewState.Loading ->
+                    externalTarget?.title?.takeIf { it.isNotBlank() } ?: "正在读取${target.typeLabel}信息…"
+                externalTarget != null ->
+                    externalTarget.title?.takeIf { it.isNotBlank() } ?: platformScopedLabel(externalTarget.platform, target.typeLabel)
                 else -> platformScopedLabel(MusicPlatform.NETEASE, target.typeLabel)
             }
             val subtitleText = when {
                 preview != null && preview.subtitle.isNotBlank() -> preview.subtitle
-                previewState is LinkPreviewState.Loading -> "正在解析…"
+                previewState is LinkPreviewState.Loading ->
+                    externalTarget?.artist?.takeIf { it.isNotBlank() } ?: "正在解析…"
+                externalTarget != null && !externalTarget.artist.isNullOrBlank() -> externalTarget.artist!!
                 else -> "点击${if (isSong) "插播" else "打开"}"
             }
 
@@ -248,12 +254,17 @@ private fun FloatingLinkCover(url: String?, target: SongLinkTarget, circle: Bool
     val shape = if (circle) CircleShape else RoundedCornerShape(RadiusCompact)
     val model = remember(url) {
         url?.takeIf { it.isNotBlank() }?.let {
-            val sized = if ("param=" in it) it else "$it?param=120y120"
+            val sized = if ('?' !in it && "param=" !in it && ("126.net" in it || "163.com" in it)) {
+                "$it?param=120y120"
+            } else {
+                it
+            }
             ImageRequest.Builder(context).data(sized).size(120, 120).build()
         }
     }
     val fallbackIcon = when (target) {
-        is SongLinkTarget.Song -> MelodiaIcons.MusicNote
+        is SongLinkTarget.Song,
+        is SongLinkTarget.ExternalSong -> MelodiaIcons.MusicNote
         is SongLinkTarget.Playlist -> if (target.isAlbum) MelodiaIcons.Album else MelodiaIcons.Queue
         is SongLinkTarget.Artist -> MelodiaIcons.Person
     }
