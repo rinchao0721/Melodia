@@ -28,6 +28,8 @@ import com.lin0721.linmusic.core.ui.components.ToastManager
 import com.lin0721.linmusic.core.update.UpdateChecker
 import com.lin0721.linmusic.core.vehicle.LeapmotorMediaClaim
 import com.lin0721.linmusic.core.vehicle.LeapmotorSteeringControl
+import com.lin0721.linmusic.core.widget.WidgetAvailabilityController
+import com.lin0721.linmusic.di.widgetModule
 import com.lin0721.linmusic.di.downloadModule
 import com.lin0721.linmusic.di.kugouModule
 import com.lin0721.linmusic.di.localModule
@@ -73,6 +75,7 @@ class MelodiaApplication : Application() {
     private val remoteCoordinator: LanLinkRemoteCoordinator by inject()
     private val mediaRouteCoordinator: LanLinkMediaRouteCoordinator by inject()
     private val dlnaCastManager: com.lin0721.linmusic.core.dlna.DlnaCastManager by inject()
+    private val widgetAvailabilityController: WidgetAvailabilityController by inject()
 
     override fun onCreate() {
         super.onCreate()
@@ -112,7 +115,7 @@ class MelodiaApplication : Application() {
                 networkModule, localModule, repositoryModule, kugouModule, sourceModule, lxPluginModule, viewModelModule, playerModule,
                 updateModule(BuildConfig.VERSION_CODE), downloadModule, localMusicModule, recognitionModule,
                 pluginModule { File(androidContext().filesDir, "plugins") },
-                listenTogetherModule(Dispatchers.Main)
+                listenTogetherModule(Dispatchers.Main), widgetModule
             )
         }
 
@@ -135,6 +138,9 @@ class MelodiaApplication : Application() {
                 .setWorkerFactory(downloadWorkerFactory)
                 .build()
         )
+
+        // 依赖 WorkManager，须在其初始化之后
+        widgetAvailabilityController.start()
 
         // 零跑车机方向盘：必须进程级注册，任何入口启动都要生效
         val mediaClaim = LeapmotorMediaClaim(this, localPlayerManager, settingsPreferences)

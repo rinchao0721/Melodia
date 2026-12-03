@@ -9,4 +9,7 @@
     <color name="white">#FFFFFFFF</color>
     <!-- 启动页底色，与浅色主题大背景同色；深色见 values-night -->
     <color name="window_background">#FFFFFFFF</color>
+    <!-- 小组件静态预览图 -->
+    <color name="widget_preview_background">#FFF2F2F2</color>
+    <color name="widget_preview_content">#FF121212</color>
 </resources>

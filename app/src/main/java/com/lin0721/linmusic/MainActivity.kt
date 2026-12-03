@@ -60,7 +60,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
+import com.lin0721.linmusic.core.player.ACTION_OPEN_PLAYER_PAGE
 import com.lin0721.linmusic.core.player.ACTION_OPEN_SLEEP_TIMER_FROM_NOTIFICATION
+import com.lin0721.linmusic.core.player.PlayerPageRequests
 import com.lin0721.linmusic.core.player.FloatingLyricService
 import com.lin0721.linmusic.core.player.SleepTimerRequests
 import com.lin0721.linmusic.core.player.floatinglyric.ACTION_OPEN_LYRIC_SETTINGS
@@ -94,6 +96,7 @@ class MainActivity : ComponentActivity() {
     private val playbackRecognitionState: PlaybackRecognitionState by inject()
     private val floatingLyricRequests: FloatingLyricRequests by inject()
     private val sleepTimerRequests: SleepTimerRequests by inject()
+    private val playerPageRequests: PlayerPageRequests by inject()
     private val songLinkRequests: SongLinkRequests by inject()
     private val userPreferences: UserPreferences by inject()
 
@@ -239,12 +242,13 @@ class MainActivity : ComponentActivity() {
         handleLaunchIntent(intent)
     }
 
-    // 识曲结果通知、悬浮歌词设置与通知栏定时关闭按钮拉起：交给界面层打开对应页面
+    // 识曲结果通知、悬浮歌词设置、通知栏定时关闭按钮与桌面小组件拉起：交给界面层打开对应页面
     private fun handleLaunchIntent(intent: Intent?) {
         when (intent?.action) {
             ACTION_OPEN_RECOGNITION_RESULT -> playbackRecognitionState.requestOpenResult()
             ACTION_OPEN_LYRIC_SETTINGS -> floatingLyricRequests.requestOpenSettings()
             ACTION_OPEN_SLEEP_TIMER_FROM_NOTIFICATION -> sleepTimerRequests.requestOpenTimer()
+            ACTION_OPEN_PLAYER_PAGE -> playerPageRequests.requestOpenPlayer()
             Intent.ACTION_VIEW, Intent.ACTION_SEND -> handleSongLink(intent)
         }
     }

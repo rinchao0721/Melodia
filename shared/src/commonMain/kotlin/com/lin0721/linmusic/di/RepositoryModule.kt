@@ -39,6 +39,7 @@ import com.lin0721.linmusic.feature.music.data.MusicRepository
 import com.lin0721.linmusic.feature.music.data.MusicRepositoryImpl
 import com.lin0721.linmusic.feature.home.data.HomeRepository
 import com.lin0721.linmusic.feature.home.data.HomeRepositoryImpl
+import com.lin0721.linmusic.feature.home.domain.StartIntelligenceModeUseCase
 import com.lin0721.linmusic.feature.artist.data.ArtistRepository
 import com.lin0721.linmusic.feature.artist.data.ArtistRepositoryImpl
 import com.lin0721.linmusic.feature.message.data.MessageRepository
@@ -396,6 +397,9 @@ val repositoryModule = module {
 
     // 拉取已红心歌曲 ID（跨 artist/player/playlist 域共用）
     singleOf(::LoadLikedSongIdsUseCase)
+
+    // 开启心动模式（首页与桌面小组件共用，延迟取平台播放器）
+    factory { StartIntelligenceModeUseCase(playbackRepository = get(), playbackController = get()) }
 
     // 跨模块歌单变更事件总线
     singleOf(::PlaylistMutationBus)

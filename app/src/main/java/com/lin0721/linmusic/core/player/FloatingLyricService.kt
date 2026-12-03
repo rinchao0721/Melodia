@@ -48,8 +48,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.koin.android.ext.android.inject
@@ -87,13 +85,7 @@ class FloatingLyricService : Service() {
         FloatingLyricSession(
             controller = playerManager,
             lyricsResolver = lyricsResolver,
-            reloadSignal = combine(
-                settingsPreferences.amllLyricsEnabled,
-                settingsPreferences.qqLyricsEnabled,
-                settingsPreferences.neteaseLyricsEnabled
-            ) { amll, qq, netease ->
-                Triple(amll, qq, netease)
-            }.distinctUntilChanged()
+            reloadSignal = settingsPreferences.lyricSourceChanges()
         )
     }
 

@@ -8,12 +8,16 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
+// 桌面小组件只能按 Dp 设圆角，与梯度共用取值
+val CornerSmall = 8.dp
+val CornerLarge = 24.dp
+
 // MaterialTheme 的圆角梯度
 val MelodiaShapes = Shapes(
     extraSmall = RoundedCornerShape(4.dp),
-    small = RoundedCornerShape(8.dp),
+    small = RoundedCornerShape(CornerSmall),
     medium = RoundedCornerShape(16.dp),
-    large = RoundedCornerShape(24.dp),
+    large = RoundedCornerShape(CornerLarge),
     extraLarge = RoundedCornerShape(32.dp)
 )
 

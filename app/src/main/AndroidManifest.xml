@@ -247,6 +247,45 @@
             </intent-filter>
         </receiver>
 
+        <!-- 桌面小组件 -->
+        <receiver
+            android:name=".core.widget.PlaybackWidgetReceiver"
+            android:exported="false"
+            android:label="@string/widget_playback_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_playback_info" />
+        </receiver>
+
+        <receiver
+            android:name=".core.widget.LyricWidgetReceiver"
+            android:exported="false"
+            android:label="@string/widget_lyric_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_lyric_info" />
+        </receiver>
+
+        <!-- 登录网易云后才启用 -->
+        <receiver
+            android:name=".core.widget.DailyWidgetReceiver"
+            android:enabled="false"
+            android:exported="false"
+            android:label="@string/widget_daily_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_daily_info" />
+        </receiver>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

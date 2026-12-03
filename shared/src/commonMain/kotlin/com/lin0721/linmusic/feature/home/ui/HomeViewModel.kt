@@ -17,6 +17,9 @@ import com.lin0721.linmusic.feature.home.data.HomeRepository
 import com.lin0721.linmusic.feature.recent.data.RecentRepository
 import com.lin0721.linmusic.feature.home.data.PersonalizedData
 import com.lin0721.linmusic.feature.home.domain.HomeCard
+import com.lin0721.linmusic.feature.home.domain.IntelligenceStartResult
+import com.lin0721.linmusic.feature.home.domain.StartIntelligenceModeUseCase
+import com.lin0721.linmusic.feature.home.domain.toIntelligenceSeed
 import com.lin0721.linmusic.core.player.data.PlaybackRepository
 import com.lin0721.linmusic.feature.home.domain.ToplistInfo
 import com.lin0721.linmusic.feature.home.domain.pickHotlist
@@ -129,7 +132,9 @@ class HomeViewModel(
     private val platformLibraryRepository: PlatformLibraryRepository? = null,
     private val externalStore: PlaylistExternalTrackStore? = null,
     private val recentStore: RecentStore? = null,
-    private val libraryListStore: LibraryListStore? = null
+    private val libraryListStore: LibraryListStore? = null,
+    private val startIntelligenceModeUseCase: StartIntelligenceModeUseCase =
+        StartIntelligenceModeUseCase(playbackRepository, playerManager)
 ) : ViewModel() {
 
     private var loadHomeJob: Job? = null
@@ -892,51 +897,33 @@ class HomeViewModel(
         val current = playerManager.nowPlaying.value
         if (current != null) {
             val songId = current.songId ?: return
+            val seed = QueueItem(songId, current.title, current.artist, current.artworkUri.orEmpty())
             viewModelScope.launch {
-                playbackRepository.getIntelligenceSongs(songId, 0).collect { result ->
-                    result.onSuccess { tracks ->
-                        if (tracks.isNotEmpty()) {
-                            val currentItem = QueueItem(
-                                songId,
-                                current.title,
-                                current.artist,
-                                current.artworkUri.orEmpty()
-                            )
-                            val items = listOf(currentItem) + tracks.map { track ->
-                                QueueItem(track.id, track.name, track.ar.joinToString("/") { it.name }, track.al.picUrl)
-                            }
-                            playerManager.setIntelligencePreferred(true)
-                            playerManager.playQueue(items, 0, playContext = PlaybackController.CONTEXT_INTELLIGENCE)
-                            _toastEvent.emit("已开启心动模式")
-                        } else {
-                            _toastEvent.emit("获取心动推荐失败")
+                startIntelligenceModeUseCase(seed, requireRecommendations = true).collect { result ->
+                    _toastEvent.emit(
+                        when (result) {
+                            IntelligenceStartResult.Started -> "已开启心动模式"
+                            IntelligenceStartResult.NoRecommendation -> "获取心动推荐失败"
+                            is IntelligenceStartResult.Failed -> result.error.toUserMessage(resourceProvider)
                         }
-                    }.onFailure {
-                        _toastEvent.emit(it.toUserMessage(resourceProvider))
-                    }
+                    )
                 }
             }
         } else {
-                                    val state = uiState.value
-                                        if (state is HomeUiState.Success && state.data.dailySongs.isNotEmpty()) {
-                                            val firstSong = state.data.dailySongs.first()
-                                            viewModelScope.launch {
-                                                playbackRepository.getIntelligenceSongs(firstSong.id, 0).collect { result ->
-                                                    result.onSuccess { tracks ->
-                                                        val currentItem = QueueItem(firstSong.id, firstSong.name, firstSong.ar.joinToString("/") { it.name }, firstSong.al.picUrl)
-                                                        val items = listOf(currentItem) + tracks.map { track ->
-                                                            QueueItem(track.id, track.name, track.ar.joinToString("/") { it.name }, track.al.picUrl)
-                            }
-                            playerManager.setIntelligencePreferred(true)
-                            playerManager.playQueue(items, 0, playContext = PlaybackController.CONTEXT_INTELLIGENCE)
-                            _toastEvent.emit("已从《${firstSong.name}》开启心动模式")
-                        }.onFailure {
-                            _toastEvent.emit(it.toUserMessage(resourceProvider))
-                        }
-                    }
-                }
-            } else {
+            val firstSong = (uiState.value as? HomeUiState.Success)?.data?.dailySongs?.firstOrNull()
+            if (firstSong == null) {
                 viewModelScope.launch { _toastEvent.emit("请先播放一首歌曲") }
+                return
+            }
+            viewModelScope.launch {
+                startIntelligenceModeUseCase(firstSong.toIntelligenceSeed()).collect { result ->
+                    _toastEvent.emit(
+                        when (result) {
+                            is IntelligenceStartResult.Failed -> result.error.toUserMessage(resourceProvider)
+                            else -> "已从《${firstSong.name}》开启心动模式"
+                        }
+                    )
+                }
             }
         }
     }

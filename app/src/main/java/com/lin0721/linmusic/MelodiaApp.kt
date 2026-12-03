@@ -151,6 +151,7 @@ import com.lin0721.linmusic.core.lanlink.PlaybackTarget
 import com.lin0721.linmusic.core.lanlink.LanLinkAndroidClient
 import com.lin0721.linmusic.core.lanlink.RoutingPlaybackController
 import com.lin0721.linmusic.core.player.PlayerManager
+import com.lin0721.linmusic.core.player.PlayerPageRequests
 import com.lin0721.linmusic.core.player.SleepTimerRequests
 import com.lin0721.linmusic.feature.player.ui.OutputDeviceSheet
 import com.lin0721.linmusic.core.ui.theme.LocalMelodiaWindowSizeClass
@@ -651,6 +652,21 @@ fun MelodiaApp() {
     val pendingSleepTimer by sleepTimerRequests.pendingOpenTimer.collectAsStateWithLifecycle()
     LaunchedEffect(pendingSleepTimer, currentTrack) {
         if (pendingSleepTimer && currentTrack != null) {
+            if (sidebar.isOpen) sidebar.close()
+            showRecognition = false
+            if (currentUsePanel) {
+                openPanel()
+            } else {
+                playerSheet.animateTo(true, 0f)
+            }
+        }
+    }
+
+    // 桌面小组件入口：等曲目恢复后展开播放页
+    val playerPageRequests: PlayerPageRequests = koinInject()
+    val pendingPlayerPage by playerPageRequests.pendingOpenPlayer.collectAsStateWithLifecycle()
+    LaunchedEffect(pendingPlayerPage, currentTrack) {
+        if (pendingPlayerPage && currentTrack != null && playerPageRequests.consumeOpenPlayer()) {
             if (sidebar.isOpen) sidebar.close()
             showRecognition = false
             if (currentUsePanel) {

@@ -15,6 +15,7 @@ koin = "4.0.0"
 coil = "3.3.0"
 # 与 Compose BOM 2026.02.01（Compose 1.10）同代，且兼容 Kotlin 2.2.x
 composeMultiplatform = "1.10.3"
+glance = "1.2.0"
 media3 = "1.11.1"
 media = "1.7.0"
 haze = "0.6.2"
@@ -81,6 +82,8 @@ androidx-compose-ui-tooling-preview = { group = "androidx.compose.ui", name = "u
 androidx-compose-ui-test-manifest = { group = "androidx.compose.ui", name = "ui-test-manifest" }
 androidx-compose-ui-test-junit4 = { group = "androidx.compose.ui", name = "ui-test-junit4" }
 androidx-compose-material3 = { group = "androidx.compose.material3", name = "material3" }
+androidx-glance-appwidget = { group = "androidx.glance", name = "glance-appwidget", version.ref = "glance" }
+androidx-glance-material3 = { group = "androidx.glance", name = "glance-material3", version.ref = "glance" }
 androidx-datastore-preferences = { group = "androidx.datastore", name = "datastore-preferences", version.ref = "datastore" }
 androidx-datastore-preferences-core = { group = "androidx.datastore", name = "datastore-preferences-core", version.ref = "datastore" }
 
