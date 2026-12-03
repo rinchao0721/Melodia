@@ -383,12 +383,7 @@ fun MelodiaApp() {
 
     // 听歌识曲全屏覆盖层，盖住底栏与迷你播放条
     var showRecognition by remember { mutableStateOf(false) }
-    // 点了后台内录的结果通知
     val playbackRecognitionState: PlaybackRecognitionState = koinInject()
-    val pendingRecognitionResult by playbackRecognitionState.pendingOpenResult.collectAsStateWithLifecycle()
-    LaunchedEffect(pendingRecognitionResult) {
-        if (pendingRecognitionResult) showRecognition = true
-    }
     // 悬浮歌词的设置按钮：先进设置页，由设置页消费请求并展开歌词子菜单
     val floatingLyricRequests: FloatingLyricRequests = koinInject()
     val pendingLyricSettings by floatingLyricRequests.pendingOpenSettings.collectAsStateWithLifecycle()
@@ -659,6 +654,30 @@ fun MelodiaApp() {
             } else {
                 playerSheet.animateTo(true, 0f)
             }
+        }
+    }
+
+    // 点了后台内录的结果通知或长按快捷设置识曲磁贴：收起上层浮层再打开识曲页
+    val pendingRecognitionResult by playbackRecognitionState.pendingOpenResult.collectAsStateWithLifecycle()
+    LaunchedEffect(pendingRecognitionResult) {
+        if (pendingRecognitionResult) {
+            if (sidebar.isOpen) sidebar.close()
+            if (playerSheet.isOpen) {
+                navigation.resetPlayerNavigation()
+                playerSheet.animateTo(false, 0f)
+            }
+            showRecognition = true
+        }
+    }
+    val pendingRecognitionPage by playbackRecognitionState.pendingOpenPage.collectAsStateWithLifecycle()
+    LaunchedEffect(pendingRecognitionPage) {
+        if (pendingRecognitionPage && playbackRecognitionState.consumeOpenPage()) {
+            if (sidebar.isOpen) sidebar.close()
+            if (playerSheet.isOpen) {
+                navigation.resetPlayerNavigation()
+                playerSheet.animateTo(false, 0f)
+            }
+            showRecognition = true
         }
     }
 

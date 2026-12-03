@@ -15,10 +15,12 @@ import com.lin0721.linmusic.core.plugin.PluginRepository
 import com.lin0721.linmusic.core.plugin.LocalPlayerLayouts
 import android.Manifest
 import android.app.UiModeManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.drawable.ColorDrawable
+import android.service.quicksettings.TileService
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalUriHandler
@@ -34,6 +36,7 @@ import com.lin0721.linmusic.core.ui.theme.LocalMelodiaPalette
 import com.lin0721.linmusic.core.ui.theme.ThemeRevealHost
 import com.lin0721.linmusic.feature.recognition.service.ACTION_OPEN_RECOGNITION_RESULT
 import com.lin0721.linmusic.feature.recognition.service.PlaybackRecognitionState
+import com.lin0721.linmusic.feature.recognition.service.RecognitionTileService
 import com.lin0721.linmusic.core.deeplink.NeteaseLink
 import com.lin0721.linmusic.core.deeplink.ClipboardLink
 import com.lin0721.linmusic.core.deeplink.SongLinkRequests
@@ -242,14 +245,29 @@ class MainActivity : ComponentActivity() {
         handleLaunchIntent(intent)
     }
 
-    // 识曲结果通知、悬浮歌词设置、通知栏定时关闭按钮与桌面小组件拉起：交给界面层打开对应页面
+    // 识曲结果通知、快捷设置磁贴长按、悬浮歌词设置、通知栏定时关闭按钮与桌面小组件拉起：交给界面层打开对应页面
     private fun handleLaunchIntent(intent: Intent?) {
         when (intent?.action) {
             ACTION_OPEN_RECOGNITION_RESULT -> playbackRecognitionState.requestOpenResult()
+            TileService.ACTION_QS_TILE_PREFERENCES -> handleTilePreferencesIntent(intent)
             ACTION_OPEN_LYRIC_SETTINGS -> floatingLyricRequests.requestOpenSettings()
             ACTION_OPEN_SLEEP_TIMER_FROM_NOTIFICATION -> sleepTimerRequests.requestOpenTimer()
             ACTION_OPEN_PLAYER_PAGE -> playerPageRequests.requestOpenPlayer()
             Intent.ACTION_VIEW, Intent.ACTION_SEND -> handleSongLink(intent)
+        }
+    }
+
+    private fun handleTilePreferencesIntent(intent: Intent) {
+        val component = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            intent.getParcelableExtra(Intent.EXTRA_COMPONENT_NAME, ComponentName::class.java)
+        } else {
+            @Suppress("DEPRECATION")
+            intent.getParcelableExtra(Intent.EXTRA_COMPONENT_NAME)
+        }
+        val matchesTile = component == null ||
+            (component.packageName == packageName && component.className == RecognitionTileService::class.java.name)
+        if (matchesTile) {
+            playbackRecognitionState.requestOpenPage()
         }
     }
 

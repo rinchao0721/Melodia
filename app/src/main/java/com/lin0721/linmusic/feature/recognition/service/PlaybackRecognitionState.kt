@@ -17,6 +17,9 @@ class PlaybackRecognitionState {
     private val _pendingOpenResult = MutableStateFlow(false)
     val pendingOpenResult: StateFlow<Boolean> = _pendingOpenResult.asStateFlow()
 
+    private val _pendingOpenPage = MutableStateFlow(false)
+    val pendingOpenPage: StateFlow<Boolean> = _pendingOpenPage.asStateFlow()
+
     internal fun update(state: RecognitionUiState) {
         _state.value = state
     }
@@ -27,4 +30,10 @@ class PlaybackRecognitionState {
 
     // 只允许消费一次，避免识别页重复打开同一结果
     fun consumeOpenResult(): Boolean = _pendingOpenResult.getAndUpdate { false }
+
+    fun requestOpenPage() {
+        _pendingOpenPage.value = true
+    }
+
+    fun consumeOpenPage(): Boolean = _pendingOpenPage.getAndUpdate { false }
 }

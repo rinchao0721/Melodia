@@ -78,6 +78,13 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
+            <!-- 快捷设置识曲磁贴长按进入听歌识曲界面 -->
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE_PREFERENCES" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+
             <!-- 网易云单曲链接：站内点击、浏览器打开都落到应用里 -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
