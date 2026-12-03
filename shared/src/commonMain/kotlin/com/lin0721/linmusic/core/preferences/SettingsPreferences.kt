@@ -190,6 +190,8 @@ class SettingsPreferences(
         private val KEY_FULL_SCREEN_LYRIC_SECONDARY_MODE = stringPreferencesKey("full_screen_lyric_secondary_mode")
         // 逐字歌词流光动效，默认 true
         private val KEY_FULL_SCREEN_KARAOKE_ADVANCED_EFFECT = booleanPreferencesKey("full_screen_karaoke_advanced_effect")
+        // 全屏歌词弹簧滚动效果，默认 false
+        private val FULL_SCREEN_LYRIC_SPRING_SCROLL = booleanPreferencesKey("full_screen_lyric_spring_scroll")
         private val KEY_AMLL_LYRICS_ENABLED = booleanPreferencesKey("amll_lyrics_enabled")
         private val KEY_QQ_LYRICS_ENABLED = booleanPreferencesKey("qq_lyrics_enabled")
         private val KEY_NETEASE_LYRICS_ENABLED = booleanPreferencesKey("netease_lyrics_enabled")
@@ -1141,6 +1143,17 @@ class SettingsPreferences(
     suspend fun saveFullScreenKaraokeAdvancedEffect(enabled: Boolean) {
         dataStore.edit { prefs ->
             prefs[KEY_FULL_SCREEN_KARAOKE_ADVANCED_EFFECT] = enabled
+        }
+    }
+
+    // 全屏歌词弹簧滚动效果 Flow，默认关闭
+    val fullScreenLyricSpringScroll: Flow<Boolean> = dataStore.data.map { prefs ->
+        prefs[FULL_SCREEN_LYRIC_SPRING_SCROLL] ?: false
+    }
+
+    suspend fun saveFullScreenLyricSpringScroll(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[FULL_SCREEN_LYRIC_SPRING_SCROLL] = enabled
         }
     }
 

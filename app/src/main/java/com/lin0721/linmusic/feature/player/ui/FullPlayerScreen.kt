@@ -533,6 +533,7 @@ private fun FullPlayerScreenContent(
     val fullScreenLyricAlignment by settingsPreferences.fullScreenLyricAlignment.collectAsStateWithLifecycle(initialValue = "left")
     val fullScreenLyricSecondaryMode by settingsPreferences.fullScreenLyricSecondaryMode.collectAsStateWithLifecycle(initialValue = "translation")
     val fullScreenKaraokeAdvancedEffect by settingsPreferences.fullScreenKaraokeAdvancedEffect.collectAsStateWithLifecycle(initialValue = true)
+    val fullScreenLyricSpringScroll by settingsPreferences.fullScreenLyricSpringScroll.collectAsStateWithLifecycle(initialValue = false)
     val neteaseLyricsEnabled by settingsPreferences.neteaseLyricsEnabled.collectAsStateWithLifecycle(initialValue = true)
     val qqLyricsEnabled by settingsPreferences.qqLyricsEnabled.collectAsStateWithLifecycle(initialValue = true)
     val amllLyricsEnabled by settingsPreferences.amllLyricsEnabled.collectAsStateWithLifecycle(initialValue = true)
@@ -1694,6 +1695,10 @@ private fun FullPlayerScreenContent(
                 advancedKaraokeEffect = fullScreenKaraokeAdvancedEffect,
                 onAdvancedKaraokeEffectChange = { enabled ->
                     coroutineScope.launch { settingsPreferences.saveFullScreenKaraokeAdvancedEffect(enabled) }
+                },
+                springScroll = fullScreenLyricSpringScroll,
+                onSpringScrollChange = { enabled ->
+                    coroutineScope.launch { settingsPreferences.saveFullScreenLyricSpringScroll(enabled) }
                 },
                 neteaseLyricsEnabled = neteaseLyricsEnabled,
                 onNeteaseLyricsEnabledChange = { enabled ->

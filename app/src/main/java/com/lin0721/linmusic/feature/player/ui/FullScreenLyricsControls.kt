@@ -380,6 +380,8 @@ fun FullScreenLyricsSettingsSheet(
     hasRoma: Boolean,
     advancedKaraokeEffect: Boolean = true,
     onAdvancedKaraokeEffectChange: (Boolean) -> Unit = {},
+    springScroll: Boolean = false,
+    onSpringScrollChange: (Boolean) -> Unit = {},
     neteaseLyricsEnabled: Boolean = true,
     onNeteaseLyricsEnabledChange: (Boolean) -> Unit = {},
     qqLyricsEnabled: Boolean = true,
@@ -631,6 +633,13 @@ fun FullScreenLyricsSettingsSheet(
                                 subtitle = "开启柔和渐变推进边缘",
                                 checked = advancedKaraokeEffect,
                                 onCheckedChange = onAdvancedKaraokeEffectChange
+                            )
+
+                            LyricCompactSwitchRow(
+                                title = "弹簧歌词",
+                                subtitle = "歌词滚动时逐行错峰弹性跟随",
+                                checked = springScroll,
+                                onCheckedChange = onSpringScrollChange
                             )
                         }
                         else -> {

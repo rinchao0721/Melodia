@@ -26,6 +26,7 @@ data class LyricsViewSettings(
     val alignment: String = "left",
     val secondaryMode: String = "translation",
     val advancedEffect: Boolean = true,
+    val springScroll: Boolean = false,
     val neteaseEnabled: Boolean = true,
     val qqEnabled: Boolean = true,
     val amllEnabled: Boolean = true,
@@ -61,6 +62,7 @@ class LyricsViewSettingsActions internal constructor(
     val setAlignment: (String) -> Unit,
     val setSecondaryMode: (String) -> Unit,
     val setAdvancedEffect: (Boolean) -> Unit,
+    val onSpringScroll: (Boolean) -> Unit,
     val setNeteaseEnabled: (Boolean) -> Unit,
     val setQqEnabled: (Boolean) -> Unit,
     val setAmllEnabled: (Boolean) -> Unit,
@@ -79,6 +81,7 @@ fun rememberLyricsViewSettings(
     val alignment by settingsPreferences.fullScreenLyricAlignment.collectAsState(initial = defaults.alignment)
     val secondaryMode by settingsPreferences.fullScreenLyricSecondaryMode.collectAsState(initial = defaults.secondaryMode)
     val advanced by settingsPreferences.fullScreenKaraokeAdvancedEffect.collectAsState(initial = defaults.advancedEffect)
+    val springScroll by settingsPreferences.fullScreenLyricSpringScroll.collectAsState(initial = defaults.springScroll)
     val netease by settingsPreferences.neteaseLyricsEnabled.collectAsState(initial = defaults.neteaseEnabled)
     val qq by settingsPreferences.qqLyricsEnabled.collectAsState(initial = defaults.qqEnabled)
     val amll by settingsPreferences.amllLyricsEnabled.collectAsState(initial = defaults.amllEnabled)
@@ -92,13 +95,14 @@ fun rememberLyricsViewSettings(
             setAlignment = { scope.launch { settingsPreferences.saveFullScreenLyricAlignment(it) } },
             setSecondaryMode = { scope.launch { settingsPreferences.saveFullScreenLyricSecondaryMode(it) } },
             setAdvancedEffect = { scope.launch { settingsPreferences.saveFullScreenKaraokeAdvancedEffect(it) } },
+            onSpringScroll = { scope.launch { settingsPreferences.saveFullScreenLyricSpringScroll(it) } },
             setNeteaseEnabled = { scope.launch { settingsPreferences.saveNeteaseLyricsEnabled(it) } },
             setQqEnabled = { scope.launch { settingsPreferences.saveQqLyricsEnabled(it) } },
             setAmllEnabled = { scope.launch { settingsPreferences.saveAmllLyricsEnabled(it) } },
             setAutoHideControls = { scope.launch { settingsPreferences.saveFullScreenLyricAutoHideControls(it) } }
         )
     }
-    val settings = remember(fontSize, lineSpacing, secondarySpacing, alignment, secondaryMode, advanced, netease, qq, amll, autoHide) {
+    val settings = remember(fontSize, lineSpacing, secondarySpacing, alignment, secondaryMode, advanced, springScroll, netease, qq, amll, autoHide) {
         LyricsViewSettings(
             fontSize = fontSize.coerceIn(LyricsFontSizeRange),
             lineSpacing = lineSpacing.coerceIn(LyricsLineSpacingRange),
@@ -106,6 +110,7 @@ fun rememberLyricsViewSettings(
             alignment = alignment,
             secondaryMode = secondaryMode,
             advancedEffect = advanced,
+            springScroll = springScroll,
             neteaseEnabled = netease,
             qqEnabled = qq,
             amllEnabled = amll,

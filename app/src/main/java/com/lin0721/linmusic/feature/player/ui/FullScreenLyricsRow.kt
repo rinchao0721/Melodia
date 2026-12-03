@@ -2,6 +2,7 @@ package com.lin0721.linmusic.feature.player.ui
 
 import com.lin0721.linmusic.core.ui.font.LocalMelodiaFonts
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.Box
@@ -70,6 +71,7 @@ fun FullScreenLyricsRow(
     translationColor: Color? = null,
     romanizationColor: Color? = null,
     isPlaying: Boolean = true,
+    springOffsetProvider: () -> Float = { 0f },
     // 宽屏按下点命中判定用：上报本行文字实际占据的范围（根坐标），离开组合时上报 Rect.Zero
     onTextBoundsInRoot: ((Rect) -> Unit)? = null,
     onClick: () -> Unit
@@ -136,7 +138,7 @@ fun FullScreenLyricsRow(
         isCurrent -> activeScale ?: 1.12f
         isCenterTarget -> 1.04f
         else -> when (distance) {
-            1 -> 0.98f
+            0, 1 -> 0.98f
             2 -> 0.94f
             else -> 0.90f
         }
@@ -151,7 +153,7 @@ fun FullScreenLyricsRow(
         isCurrent -> 1f
         isCenterTarget -> 0.95f
         else -> when (distance) {
-            1 -> 0.65f
+            0, 1 -> 0.65f
             2 -> 0.45f
             else -> 0.28f
         }
@@ -196,6 +198,7 @@ fun FullScreenLyricsRow(
                 .fillMaxWidth(widthFraction)
                 .padding(start = paddingStart, end = paddingEnd)
                 .graphicsLayer {
+                    translationY = springOffsetProvider()
                     scaleX = animatedScale
                     scaleY = animatedScale
                     alpha = animatedAlpha
@@ -218,11 +221,22 @@ fun FullScreenLyricsRow(
                 // 保留逐字组件和排版缓存，换句只切换高亮层，避免重建时闪烁。
                 // 逐字高亮行拿不到排版结果，命中范围退化为整行
                 textBounds?.mainLayout = null
+                // 当前行压低未唱底字透明度拉开对比，且不二次压暗插件传入的半透明色
+                val targetKaraokeInactiveColor = if (isCurrent) {
+                    highlightColor.copy(alpha = minOf(highlightColor.alpha, 0.45f))
+                } else {
+                    highlightColor
+                }
+                val karaokeInactiveColor by animateColorAsState(
+                    targetValue = targetKaraokeInactiveColor,
+                    animationSpec = spring(dampingRatio = 0.85f, stiffness = 300f),
+                    label = "fs_lyric_karaoke_inactive_$index"
+                )
                 Box(modifier = reportMainBounds) {
                     KaraokeLyricRow(
                         line = line,
                         currentPositionProvider = currentPositionProvider,
-                        inactiveColor = highlightColor,
+                        inactiveColor = karaokeInactiveColor,
                         activeColor = sungColor ?: MelodiaColors.TextPrimary,
                         fontSize = mainFontSize,
                         lineHeight = mainLineHeight,

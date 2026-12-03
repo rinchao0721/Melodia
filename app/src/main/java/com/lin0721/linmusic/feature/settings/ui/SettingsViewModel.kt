@@ -229,6 +229,8 @@ class SettingsViewModel(
 
     val fullScreenKaraokeAdvancedEffect = settingsPreferences.fullScreenKaraokeAdvancedEffect.asState(true)
 
+    val fullScreenLyricSpringScroll = settingsPreferences.fullScreenLyricSpringScroll.asState(false)
+
     val fullScreenLyricKeepScreenOn = settingsPreferences.fullScreenLyricKeepScreenOn.asState(false)
 
     val superLyricEnabled = settingsPreferences.superLyricEnabled.asState(false)
@@ -555,6 +557,8 @@ class SettingsViewModel(
     fun updateFullScreenLyricSecondaryMode(mode: String) = launchSave { settingsPreferences.saveFullScreenLyricSecondaryMode(mode) }
     
     fun updateFullScreenKaraokeAdvancedEffect(enabled: Boolean) = launchSave { settingsPreferences.saveFullScreenKaraokeAdvancedEffect(enabled) }
+
+    fun updateFullScreenLyricSpringScroll(enabled: Boolean) = launchSave { settingsPreferences.saveFullScreenLyricSpringScroll(enabled) }
 
     fun updateFullScreenLyricKeepScreenOn(enabled: Boolean) = launchSave { settingsPreferences.saveFullScreenLyricKeepScreenOn(enabled) }
 

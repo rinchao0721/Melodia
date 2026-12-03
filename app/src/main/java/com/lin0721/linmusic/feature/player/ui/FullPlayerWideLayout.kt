@@ -334,6 +334,7 @@ private fun WideRightColumn(
                             lineSpacing = lyricsSettings.lineSpacing,
                             secondarySpacing = lyricsSettings.secondarySpacing,
                             advancedKaraokeEffect = lyricsSettings.karaokeAdvanced,
+                            springScrollEnabled = lyricsSettings.springScroll,
                             isPlaying = isPlaying,
                             showSeekGuide = true,
                             userScrollEnabled = false,

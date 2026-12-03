@@ -49,6 +49,7 @@ fun LyricsSettingsView(viewModel: SettingsViewModel) {
     val fullScreenLyricTextSize by viewModel.fullScreenLyricTextSize.collectAsStateWithLifecycle()
     val fullScreenLyricAlignment by viewModel.fullScreenLyricAlignment.collectAsStateWithLifecycle()
     val fullScreenKaraokeAdvancedEffect by viewModel.fullScreenKaraokeAdvancedEffect.collectAsStateWithLifecycle()
+    val fullScreenLyricSpringScroll by viewModel.fullScreenLyricSpringScroll.collectAsStateWithLifecycle()
     val fullScreenLyricKeepScreenOn by viewModel.fullScreenLyricKeepScreenOn.collectAsStateWithLifecycle()
     val fluidCloudLyricEnabled by viewModel.fluidCloudLyricEnabled.collectAsStateWithLifecycle()
     val flymeStatusBarLyricEnabled by viewModel.flymeStatusBarLyricEnabled.collectAsStateWithLifecycle()
@@ -122,6 +123,13 @@ fun LyricsSettingsView(viewModel: SettingsViewModel) {
                         subtitle = "开启柔和渐变推进边缘",
                         checked = fullScreenKaraokeAdvancedEffect,
                         onCheckedChange = { viewModel.updateFullScreenKaraokeAdvancedEffect(it) }
+                    )
+                    HorizontalDivider(color = MelodiaColors.Divider)
+                    SettingsSwitchRow(
+                        title = "弹簧歌词",
+                        subtitle = "歌词滚动时逐行错峰弹性跟随",
+                        checked = fullScreenLyricSpringScroll,
+                        onCheckedChange = { viewModel.updateFullScreenLyricSpringScroll(it) }
                     )
                     HorizontalDivider(color = MelodiaColors.Divider)
                     SettingsSwitchRow(

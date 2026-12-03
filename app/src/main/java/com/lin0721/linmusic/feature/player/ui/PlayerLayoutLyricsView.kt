@@ -39,7 +39,8 @@ data class LyricsDisplaySettings(
     val secondaryMode: String,
     val lineSpacing: Int,
     val secondarySpacing: Int,
-    val karaokeAdvanced: Boolean
+    val karaokeAdvanced: Boolean,
+    val springScroll: Boolean = false
 )
 
 @Composable
@@ -49,6 +50,7 @@ fun rememberLyricsDisplaySettings(): LyricsDisplaySettings {
     val alignment by preferences.fullScreenLyricAlignment.collectAsStateWithLifecycle(initialValue = "left")
     val secondaryMode by preferences.fullScreenLyricSecondaryMode.collectAsStateWithLifecycle(initialValue = "translation")
     val karaokeAdvanced by preferences.fullScreenKaraokeAdvancedEffect.collectAsStateWithLifecycle(initialValue = true)
+    val springScroll by preferences.fullScreenLyricSpringScroll.collectAsStateWithLifecycle(initialValue = false)
     val lineSpacing by preferences.fullScreenLyricLineSpacing.collectAsStateWithLifecycle(initialValue = 24)
     val secondarySpacing by preferences.fullScreenLyricSecondarySpacing.collectAsStateWithLifecycle(initialValue = 6)
     return LyricsDisplaySettings(
@@ -57,7 +59,8 @@ fun rememberLyricsDisplaySettings(): LyricsDisplaySettings {
         secondaryMode = secondaryMode,
         lineSpacing = lineSpacing,
         secondarySpacing = secondarySpacing,
-        karaokeAdvanced = karaokeAdvanced
+        karaokeAdvanced = karaokeAdvanced,
+        springScroll = springScroll
     )
 }
 
@@ -125,6 +128,7 @@ fun EmbeddedLyricsView(
         lineSpacing = settings.lineSpacing,
         secondarySpacing = settings.secondarySpacing,
         advancedKaraokeEffect = settings.karaokeAdvanced,
+        springScrollEnabled = settings.springScroll,
         isPlaying = isPlaying,
         onSeek = { timeMs ->
             isUserScrolling = false
