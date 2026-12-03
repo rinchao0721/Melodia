@@ -23,6 +23,7 @@ import com.lin0721.linmusic.core.ui.components.MelodiaTextButton
 import com.lin0721.linmusic.core.ui.components.SelectionAction
 import com.lin0721.linmusic.core.ui.components.TrackSelectionUi
 import com.lin0721.linmusic.core.download.ui.DownloadQualityPickerSheet
+import com.lin0721.linmusic.core.share.SongShareLink
 import com.lin0721.linmusic.core.ui.theme.MelodiaColors
 import com.lin0721.linmusic.core.ui.theme.uiTween
 import com.lin0721.linmusic.feature.playlist.ui.PlaylistImportTargetSheet
@@ -66,6 +67,7 @@ fun ArtistScreen(
     val songSearch by viewModel.songSearch.collectAsStateWithLifecycle()
     val selection by viewModel.selection.collectAsStateWithLifecycle()
     val importState by viewModel.importState.collectAsStateWithLifecycle()
+    val unifiedTracks by viewModel.unifiedTracks.collectAsStateWithLifecycle()
 
     val activeKugou = kugouAccount?.takeIf { isKugouEnabled }
     val hasCloudAccount = userProfile != null || activeKugou != null
@@ -211,7 +213,11 @@ fun ArtistScreen(
                         albumEntityIds = state.albumEntityIds,
                         similarArtistEntityIds = state.similarArtistEntityIds,
                         onArtistEntityClick = onArtistEntityClick,
-                        onAlbumEntityClick = onAlbumEntityClick
+                        onAlbumEntityClick = onAlbumEntityClick,
+                        resolveSongLink = { track ->
+                            unifiedTracks[track.id]?.let(SongShareLink::from)
+                                ?: track.id.takeIf { it > 0L && !isKugou }?.let(SongShareLink::netease)
+                        }
                     )
                 }
             }

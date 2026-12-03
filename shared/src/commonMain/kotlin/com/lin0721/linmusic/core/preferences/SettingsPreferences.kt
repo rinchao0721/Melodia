@@ -264,6 +264,8 @@ class SettingsPreferences(
         // 酷狗音乐平台启用开关（默认开启）与客户端模式（默认概念版 LITE）
         private val KEY_KUGOU_PLATFORM_ENABLED = booleanPreferencesKey("kugou_platform_enabled")
         private val KEY_KUGOU_CLIENT_MODE = stringPreferencesKey("kugou_client_mode")
+        // 分享图片时是否附带歌曲链接，默认 false
+        private val KEY_SHARE_IMAGE_WITH_LINK = booleanPreferencesKey("share_image_with_link")
 
         private fun personalFmModeKeyFor(uid: Long?) =
             stringPreferencesKey(if (uid != null) "personal_fm_mode_$uid" else "personal_fm_mode_anon")
@@ -1524,6 +1526,17 @@ class SettingsPreferences(
                 FontRole.NUMBERS -> KEY_FONT_NUMBERS
             }
             prefs[key] = fontId
+        }
+    }
+
+    // 分享图片时是否附带歌曲链接 Flow（默认关闭）
+    val shareImageWithLink: Flow<Boolean> = dataStore.data.map { prefs ->
+        prefs[KEY_SHARE_IMAGE_WITH_LINK] ?: false
+    }.distinctUntilChanged()
+
+    suspend fun saveShareImageWithLink(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[KEY_SHARE_IMAGE_WITH_LINK] = enabled
         }
     }
 }

@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lin0721.linmusic.core.player.PlayMode
+import com.lin0721.linmusic.core.share.SongShareLink
 import com.lin0721.linmusic.core.ui.back.MelodiaDismissBackHandler
 import com.lin0721.linmusic.core.ui.back.backDismissPreview
 import com.lin0721.linmusic.core.ui.back.rememberBackDismissState
@@ -782,7 +783,12 @@ fun PlaylistScreen(
                         canComment = canComment,
                         canShare = canShare,
                         isKugou = isKugou,
-                        overlayLikedHeart = state.overlayLikedHeart
+                        overlayLikedHeart = state.overlayLikedHeart,
+                        resolveSongLink = { track ->
+                            unifiedTracks[track.id]?.let(SongShareLink::from)
+                                ?: externalTracks[track.id]?.let(SongShareLink::from)
+                                ?: track.id.takeIf { it > 0L && !isKugou && it !in externalPlatforms }?.let(SongShareLink::netease)
+                        }
                     )
                 }
                 }

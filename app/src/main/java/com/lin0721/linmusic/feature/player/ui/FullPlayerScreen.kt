@@ -91,6 +91,7 @@ import com.lin0721.linmusic.core.ui.components.LocalCoverPreview
 import com.lin0721.linmusic.core.ui.components.SwipeQueueTarget
 import com.lin0721.linmusic.core.ui.components.SwipeToSkipCover
 import com.lin0721.linmusic.core.share.ShareCardKind
+import com.lin0721.linmusic.core.share.SongShareLink
 import com.lin0721.linmusic.core.ui.components.ToastManager
 import com.lin0721.linmusic.core.ui.theme.playerBackdrop
 import com.lin0721.linmusic.core.ui.theme.themedCoverBase
@@ -653,10 +654,24 @@ private fun FullPlayerScreenContent(
         null
     }
 
-    // 未匹配云端的本地歌曲只有负数占位 id，没有可复制的链接
-    val songLink = currentTrack.mediaId.toLongOrNull()
-        ?.takeIf { it > 0 && !songDetailState.isLocalOnly && !podcast.isPodcast }
-        ?.let { "https://music.163.com/song?id=$it" }
+    // 未匹配云端的本地歌曲只有负数占位 id，没有可复制的链接；播客同样不生成歌曲链接
+    // 切歌瞬间 currentQueueItem 可能先于 currentTrack 更新，按 mediaId 匹配避免链接错配
+    val currentTrackSongId = currentTrack.mediaId.toLongOrNull()
+    val matchedQueueItem = currentQueueItem?.takeIf { it.songId.toString() == currentTrack.mediaId }
+        ?: currentTrackSongId?.let { id -> queue.firstOrNull { it.songId == id } }
+    val isCurrentPodcast = if (matchedQueueItem != null) {
+        matchedQueueItem.radioId > 0L || (currentQueueItem?.songId == matchedQueueItem.songId && podcast.isPodcast)
+    } else {
+        podcast.isPodcast
+    }
+    val songLink = if (isCurrentPodcast) {
+        null
+    } else {
+        matchedQueueItem?.let(SongShareLink::from)
+            ?: currentTrackSongId
+                ?.takeIf { it > 0 && !songDetailState.isLocalOnly }
+                ?.let(SongShareLink::netease)
+    }
 
     // 分享卡片不依赖云端 id，本地歌曲同样可用
     fun shareCurrentSong() {

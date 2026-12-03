@@ -118,6 +118,8 @@ internal fun ShareCardPreviewPage(
     blurSupported: Boolean,
     exporting: Boolean,
     songLink: String?,
+    shareWithLink: Boolean,
+    onShareWithLinkChange: (Boolean) -> Unit,
     showFriendBar: Boolean,
     friendUiState: ShareToFriendUiState,
     sentNotice: ShareSentNotice?,
@@ -206,13 +208,16 @@ internal fun ShareCardPreviewPage(
                 Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = MelodiaSpacing.md),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                songLink?.let { link ->
+                songLink?.takeIf { it.isNotBlank() }?.let { link ->
                     OptionChip("复制链接", MelodiaIcons.Link, false) {
                         clipboard.setText(AnnotatedString(link))
                         // 自己复制出去的链接不要下次开应用再弹一次
                         songLinkRequests.markSelfHandled(link)
                         scope.launch { settingsPreferences.setLastHandledClipboardLink(link) }
                         ToastManager.showToast("已复制链接")
+                    }
+                    OptionChip("附带链接", MelodiaIcons.Link, shareWithLink) {
+                        onShareWithLinkChange(!shareWithLink)
                     }
                 }
                 ShareCardRatio.entries.forEach { option ->

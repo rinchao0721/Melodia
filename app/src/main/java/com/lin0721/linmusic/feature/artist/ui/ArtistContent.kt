@@ -101,7 +101,8 @@ fun ArtistContent(
     albumEntityIds: Map<Long, String> = emptyMap(),
     similarArtistEntityIds: Map<Long, String> = emptyMap(),
     onArtistEntityClick: ((String) -> Unit)? = null,
-    onAlbumEntityClick: ((String) -> Unit)? = null
+    onAlbumEntityClick: ((String) -> Unit)? = null,
+    resolveSongLink: ((Track) -> String?)? = null
 ) {
     val density = LocalDensity.current
     val listState = rememberLazyListState()
@@ -368,9 +369,11 @@ fun ArtistContent(
         }
 
         shareTarget?.let { target ->
+            val isNetease = target.id > 0L && !isKugou
             com.lin0721.linmusic.feature.player.share.TrackShareCardSheet(
                 track = target,
-                isNetease = target.id > 0L && !isKugou,
+                isNetease = isNetease,
+                songLink = resolveSongLink?.invoke(target),
                 onDismiss = { shareTarget = null },
                 onNavigateToPrivateChat = onNavigateToPrivateChat
             )

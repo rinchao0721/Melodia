@@ -141,4 +141,15 @@ class SettingsPreferencesTest {
         settings.saveLanLinkBackgroundKeepalive(true)
         assertEquals(true, settings.lanLinkBackgroundKeepalive.first())
     }
+
+    @Test
+    fun shareImageWithLinkDefaultsToFalseAndPersists() = runBlocking {
+        assertFalse(settings.shareImageWithLink.first())
+
+        settings.saveShareImageWithLink(true)
+        assertEquals(true, settings.shareImageWithLink.first())
+
+        settings.saveShareImageWithLink(false)
+        assertFalse(settings.shareImageWithLink.first())
+    }
 }

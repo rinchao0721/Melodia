@@ -143,7 +143,8 @@ fun PlaylistContent(
     canComment: Boolean? = null,
     canShare: Boolean? = null,
     isKugou: Boolean = false,
-    overlayLikedHeart: Boolean = false
+    overlayLikedHeart: Boolean = false,
+    resolveSongLink: ((Track) -> String?)? = null
 ) {
     val motion = LocalUiMotion.current
     val density = LocalDensity.current
@@ -603,6 +604,7 @@ fun PlaylistContent(
         com.lin0721.linmusic.feature.player.share.TrackShareCardSheet(
             track = targetTrack,
             isNetease = isNetease,
+            songLink = resolveSongLink?.invoke(targetTrack),
             onDismiss = { shareTarget = null },
             onNavigateToPrivateChat = onNavigateToPrivateChat
         )
