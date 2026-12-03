@@ -2,21 +2,25 @@ package com.lin0721.linmusic.core.widget
 
 import android.content.Context
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.coerceIn
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.min
 import androidx.datastore.preferences.core.Preferences
+import androidx.glance.ButtonDefaults
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
-import androidx.glance.GlanceTheme
+import androidx.glance.Image
 import androidx.glance.ImageProvider
 import androidx.glance.LocalContext
 import androidx.glance.LocalSize
+import androidx.glance.action.Action
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.components.FilledButton
-import androidx.glance.appwidget.components.OutlineButton
 import androidx.glance.appwidget.provideContent
 import androidx.glance.currentState
 import androidx.glance.layout.Alignment
@@ -26,7 +30,9 @@ import androidx.glance.layout.Spacer
 import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.height
+import androidx.glance.layout.size
 import androidx.glance.layout.width
+import androidx.glance.unit.ColorProvider
 import com.lin0721.linmusic.R
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -37,6 +43,14 @@ private val SmallSize = DpSize(110.dp, 110.dp)
 private val MediumSize = DpSize(250.dp, 110.dp)
 private val LargeSize = DpSize(250.dp, 250.dp)
 
+private val CollageRadius = 12.dp
+private val CollageGap = 2.dp
+private val SmallCollageMin = 48.dp
+private val SmallCollageMax = 96.dp
+// 小尺寸里拼图下方两行文字的高度
+private val SmallCaptionHeight = 34.dp
+
+private const val COLLAGE_SONGS = 4
 private const val MEDIUM_ROWS = 3
 internal const val DAILY_WIDGET_SONGS = 6
 
@@ -46,14 +60,20 @@ class DailyWidget : GlanceAppWidget(), KoinComponent {
     private val covers: WidgetCoverStore by inject()
 
     override val sizeMode = SizeMode.Responsive(setOf(SmallSize, MediumSize, LargeSize))
+    override val previewSizeMode = SizeMode.Responsive(setOf(MediumSize))
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        updater.seed(id)
+        val initial = updater.seed(id)
         updater.refreshIfStale()
         provideContent {
-            val snapshot = currentState<Preferences>().snapshot<DailySnapshot>() ?: DailySnapshot()
-            WidgetTheme { DailyContent(snapshot, covers) }
+            // 首次添加组件时 Glance 在 provideGlance 之前已读完空状态，此处用 initial 兜底首帧显示
+            DailyContent(currentState<Preferences>().snapshot<DailySnapshot>() ?: initial, covers)
         }
+    }
+
+    override suspend fun providePreview(context: Context, widgetCategory: Int) {
+        val snapshot = updater.preview()
+        provideContent { DailyContent(snapshot, covers) }
     }
 }
 
@@ -65,8 +85,8 @@ class DailyWidgetReceiver : GlanceAppWidgetReceiver() {
 private fun DailyContent(snapshot: DailySnapshot, covers: WidgetCoverStore) {
     val size = LocalSize.current
     val isSmall = size.width < MediumSize.width
-    val onClick = if (isSmall) playDailyAction() else openAppAction(LocalContext.current, openPlayer = false)
-    WidgetSurface(onClick = onClick) {
+    val onClick: Action = if (isSmall) playDailyAction() else openAppAction(LocalContext.current, openPlayer = false)
+    WidgetSurface(snapshot.tone, onClick) {
         when {
             isSmall -> SmallDaily(snapshot, covers)
             size.height >= LargeSize.height -> LargeDaily(snapshot, covers)
@@ -77,11 +97,14 @@ private fun DailyContent(snapshot: DailySnapshot, covers: WidgetCoverStore) {
 
 @Composable
 private fun SmallDaily(snapshot: DailySnapshot, covers: WidgetCoverStore) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        WidgetCover(covers.bitmap(snapshot.songs.firstOrNull()?.coverPath), 58.dp, R.drawable.ic_calendar)
-        Spacer(GlanceModifier.height(4.dp))
-        PrimaryText("每日推荐", size = 13)
-        SecondaryText(dateLabel(snapshot.day), size = 11)
+    val actual = widgetSize()
+    val collage = (min(actual.width, actual.height - SmallCaptionHeight) - WidgetPadding * 2)
+        .coerceIn(SmallCollageMin, SmallCollageMax)
+    Column(modifier = GlanceModifier.fillMaxSize()) {
+        CoverCollage(snapshot, covers, collage)
+        Spacer(GlanceModifier.defaultWeight())
+        WidgetText("每日推荐", size = 13, bold = true)
+        WidgetText(dateLabel(snapshot.day), size = 11, color = WidgetColors.Secondary)
     }
 }
 
@@ -89,15 +112,15 @@ private fun SmallDaily(snapshot: DailySnapshot, covers: WidgetCoverStore) {
 private fun MediumDaily(snapshot: DailySnapshot, covers: WidgetCoverStore) {
     Column(modifier = GlanceModifier.fillMaxSize()) {
         Row(modifier = GlanceModifier.fillMaxWidth().defaultWeight(), verticalAlignment = Alignment.CenterVertically) {
-            CoverCollage(snapshot, covers)
-            Spacer(GlanceModifier.width(8.dp))
+            CoverCollage(snapshot, covers, 52.dp)
+            Spacer(GlanceModifier.width(10.dp))
             Column(modifier = GlanceModifier.defaultWeight()) {
                 if (snapshot.songs.isEmpty()) {
-                    PrimaryText("每日推荐", size = 13)
-                    SecondaryText("点击下方按钮开始播放")
+                    WidgetText("每日推荐", size = 13, bold = true)
+                    WidgetText("点击下方按钮开始播放", size = 12, color = WidgetColors.Secondary)
                 } else {
                     snapshot.songs.take(MEDIUM_ROWS).forEach { song ->
-                        SecondaryText(songLine(song), GlanceModifier.fillMaxWidth())
+                        WidgetText(songLine(song), GlanceModifier.fillMaxWidth(), size = 12)
                     }
                 }
             }
@@ -110,19 +133,23 @@ private fun MediumDaily(snapshot: DailySnapshot, covers: WidgetCoverStore) {
 private fun LargeDaily(snapshot: DailySnapshot, covers: WidgetCoverStore) {
     Column(modifier = GlanceModifier.fillMaxSize()) {
         Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            PrimaryText("每日推荐", GlanceModifier.defaultWeight())
-            SecondaryText(dateLabel(snapshot.day))
+            CoverCollage(snapshot, covers, 48.dp)
+            Spacer(GlanceModifier.width(10.dp))
+            Column(modifier = GlanceModifier.defaultWeight()) {
+                WidgetText("每日推荐", size = 15, bold = true)
+                WidgetText(dateLabel(snapshot.day), size = 12, color = WidgetColors.Secondary)
+            }
         }
-        Column(modifier = GlanceModifier.fillMaxWidth().defaultWeight()) {
-            if (snapshot.songs.isEmpty()) SecondaryText("点击下方按钮开始播放")
+        Column(modifier = GlanceModifier.fillMaxWidth().defaultWeight(), verticalAlignment = Alignment.CenterVertically) {
+            if (snapshot.songs.isEmpty()) {
+                WidgetText("点击下方按钮开始播放", size = 12, color = WidgetColors.Secondary)
+            }
             snapshot.songs.take(DAILY_WIDGET_SONGS).forEach { song ->
                 Row(
-                    modifier = GlanceModifier.fillMaxWidth().height(28.dp).clickable(playDailyAction(song.id)),
+                    modifier = GlanceModifier.fillMaxWidth().height(24.dp).clickable(playDailyAction(song.id)),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    WidgetCover(covers.bitmap(song.coverPath), 24.dp)
-                    Spacer(GlanceModifier.width(8.dp))
-                    PrimaryText(songLine(song), GlanceModifier.defaultWeight(), size = 13)
+                    WidgetText(songLine(song), GlanceModifier.defaultWeight(), size = 13)
                 }
             }
         }
@@ -131,41 +158,44 @@ private fun LargeDaily(snapshot: DailySnapshot, covers: WidgetCoverStore) {
 }
 
 @Composable
-private fun CoverCollage(snapshot: DailySnapshot, covers: WidgetCoverStore) {
-    Column {
-        repeat(2) { row ->
-            Row {
-                repeat(2) { column ->
-                    WidgetCover(
-                        covers.bitmap(snapshot.songs.getOrNull(row * 2 + column)?.coverPath),
-                        26.dp,
-                        R.drawable.ic_calendar
-                    )
-                    if (column == 0) Spacer(GlanceModifier.width(2.dp))
-                }
-            }
-            if (row == 0) Spacer(GlanceModifier.height(2.dp))
-        }
+private fun CoverCollage(snapshot: DailySnapshot, covers: WidgetCoverStore, size: Dp) {
+    val paths = snapshot.songs.take(COLLAGE_SONGS).map { it.coverPath }
+    val density = LocalContext.current.resources.displayMetrics.density
+    val bitmap = covers.collage(
+        paths = paths,
+        size = (size.value * density).toInt(),
+        radius = CollageRadius.value * density,
+        gap = (CollageGap.value * density).toInt()
+    )
+    if (bitmap != null) {
+        Image(provider = ImageProvider(bitmap), contentDescription = null, modifier = GlanceModifier.size(size))
+    } else {
+        WidgetCover(null, size, R.drawable.ic_calendar)
     }
 }
 
 @Composable
 private fun DailyButtons() {
+    val colors = ButtonDefaults.buttonColors(
+        backgroundColor = ColorProvider(WidgetColors.Chip),
+        contentColor = ColorProvider(WidgetColors.Primary)
+    )
     Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         FilledButton(
             text = "播放日推",
             onClick = playDailyAction(),
             icon = ImageProvider(R.drawable.ic_media_play),
             modifier = GlanceModifier.defaultWeight(),
+            colors = colors,
             maxLines = 1
         )
         Spacer(GlanceModifier.width(8.dp))
-        OutlineButton(
+        FilledButton(
             text = "心动模式",
-            contentColor = GlanceTheme.colors.primary,
             onClick = heartModeAction(),
             icon = ImageProvider(R.drawable.ic_heart_mode),
             modifier = GlanceModifier.defaultWeight(),
+            colors = colors,
             maxLines = 1
         )
     }

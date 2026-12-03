@@ -3,10 +3,6 @@ package com.lin0721.linmusic.core.widget
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.BitmapShader
-import android.graphics.Canvas
-import android.graphics.Paint
-import android.graphics.Shader
 import android.net.Uri
 import android.os.Build
 import android.util.LruCache
@@ -66,6 +62,16 @@ class WidgetCoverStore(context: Context) {
             ?.also { memory.put(path, it) }
     }
 
+    // 全部缺图时返回 null，由组件显示占位图标
+    fun collage(paths: List<String?>, size: Int, radius: Float, gap: Int): Bitmap? {
+        if (size <= gap || paths.all { it == null }) return null
+        val key = "collage_${size}_${paths.joinToString()}"
+        memory.get(key)?.let { return it }
+        val bitmaps = paths.map(::bitmap)
+        if (bitmaps.all { it == null }) return null
+        return WidgetBitmaps.collage(bitmaps, size, radius, gap).also { memory.put(key, it) }
+    }
+
     private suspend fun fetch(url: String, sizePx: Int): String? {
         val isHttp = url.startsWith("http://") || url.startsWith("https://")
         val request = ImageRequest.Builder(appContext)
@@ -78,7 +84,11 @@ class WidgetCoverStore(context: Context) {
         if (side <= 0) return null
         val square = Bitmap.createBitmap(source, (source.width - side) / 2, (source.height - side) / 2, side, side)
         val scaled = Bitmap.createScaledBitmap(square, sizePx, sizePx, true)
-        val result = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) scaled else rounded(scaled)
+        val result = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            scaled
+        } else {
+            WidgetBitmaps.rounded(scaled, sizePx * LEGACY_CORNER_RATIO)
+        }
 
         if (!directory.isDirectory && !directory.mkdirs()) return null
         val target = fileFor(url, sizePx)
@@ -91,16 +101,6 @@ class WidgetCoverStore(context: Context) {
         }
         prune()
         return target.absolutePath
-    }
-
-    private fun rounded(source: Bitmap): Bitmap {
-        val output = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            shader = BitmapShader(source, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
-        }
-        val radius = source.width * LEGACY_CORNER_RATIO
-        Canvas(output).drawRoundRect(0f, 0f, source.width.toFloat(), source.height.toFloat(), radius, radius, paint)
-        return output
     }
 
     private fun fileFor(url: String, sizePx: Int): File {

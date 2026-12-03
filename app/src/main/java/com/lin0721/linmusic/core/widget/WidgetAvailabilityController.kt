@@ -38,6 +38,7 @@ class WidgetAvailabilityController(
             DailyWidgetRefreshWorker.cancel(context)
             dailyUpdater.clear()
         }
+        publishWidgetPreviews(context, includeDaily = loggedIn)
     }
 
     private fun setDailyEnabled(enabled: Boolean) {

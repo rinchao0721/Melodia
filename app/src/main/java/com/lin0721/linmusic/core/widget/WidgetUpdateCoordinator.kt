@@ -15,14 +15,19 @@ import com.lin0721.linmusic.core.preferences.SettingsPreferences
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.distinctUntilChangedBy
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -49,6 +54,8 @@ class WidgetUpdateCoordinator(
     private var runningJob: Job? = null
     private var latestPlayback: PlaybackSnapshot? = null
     private var latestLyric: LyricSnapshot? = null
+    // 新封面取色完成前沿用上一首的颜色
+    private var lastTone: WidgetTone? = null
 
     fun start(parent: CoroutineScope) {
         runningJob?.cancel()
@@ -77,20 +84,55 @@ class WidgetUpdateCoordinator(
     }
 
     // 新会话先按当前状态补齐，服务未运行时回落到上次播放记录
-    suspend fun seedPlayback(context: Context, id: GlanceId) = withContext(Dispatchers.Main.immediate) {
+    suspend fun seedPlayback(context: Context, id: GlanceId): PlaybackSnapshot = withContext(Dispatchers.Main.immediate) {
+        var seeded = PlaybackSnapshot()
         guard("补齐播放状态") {
-            val snapshot = latestPlayback
+            val initialLatest = latestPlayback
+            val snapshot = initialLatest
                 ?: controller.nowPlaying.value?.let(::currentPlayback)
                 ?: restoredPlayback()
-            val path = snapshot.coverPath ?: covers.load(snapshot.coverUrl, PLAYBACK_COVER_PX)
-            writeSnapshot(context, id, snapshot.copy(coverPath = path))
+            val resolved = withArtwork(snapshot)
+            val currentLatest = latestPlayback
+            val currentMediaId = controller.nowPlaying.value?.mediaId
+            // 挂起加载期间若已有新推送或已切歌，避免用旧曲目回写覆盖
+            seeded = when {
+                currentLatest != null && currentLatest !== initialLatest -> currentLatest
+                currentMediaId != null && snapshot.mediaId.isNotEmpty() && currentMediaId != snapshot.mediaId -> {
+                    currentLatest ?: currentPlayback(controller.nowPlaying.value!!)
+                }
+                else -> {
+                    writeSnapshot(context, id, resolved)
+                    resolved
+                }
+            }
         }
+        seeded
     }
 
-    suspend fun seedLyric(context: Context, id: GlanceId) = withContext(Dispatchers.Main.immediate) {
+    suspend fun seedLyric(context: Context, id: GlanceId): LyricSnapshot = withContext(Dispatchers.Main.immediate) {
+        var seeded = LyricSnapshot()
         guard("补齐歌词状态") {
-            writeSnapshot(context, id, latestLyric ?: restoredLyric())
+            val initialLatest = latestLyric
+            val resolved = initialLatest ?: restoredLyric()
+            val currentLatest = latestLyric
+            seeded = if (currentLatest != null && currentLatest !== initialLatest) {
+                currentLatest
+            } else {
+                writeSnapshot(context, id, resolved)
+                resolved
+            }
         }
+        seeded
+    }
+
+    suspend fun previewPlayback(): PlaybackSnapshot = withContext(Dispatchers.Main.immediate) {
+        val snapshot = latestPlayback ?: restoredPlayback()
+        if (snapshot.hasTrack) withArtwork(snapshot) else PlaybackSnapshot(title = "歌曲名称", artist = "歌手")
+    }
+
+    suspend fun previewLyric(): LyricSnapshot = withContext(Dispatchers.Main.immediate) {
+        val snapshot = latestLyric ?: restoredLyric()
+        if (snapshot.hasTrack) snapshot else LyricSnapshot(title = "歌曲名称", artist = "歌手", current = "当前歌词", next = "下一句歌词")
     }
 
     private suspend fun observePlayback() {
@@ -119,17 +161,23 @@ class WidgetUpdateCoordinator(
                 ?.let { currentPlayback(it).copy(liked = isLiked) }
                 ?: restoredPlayback()
             publishPlayback(snapshot)
-            if (snapshot.coverPath == null) {
-                covers.load(snapshot.coverUrl, PLAYBACK_COVER_PX)?.let { publishPlayback(snapshot.copy(coverPath = it)) }
-            }
+            val resolved = withArtwork(snapshot)
+            if (resolved != snapshot) publishPlayback(resolved)
         }
     }
 
     private suspend fun publishPlayback(snapshot: PlaybackSnapshot) {
         latestPlayback = snapshot
+        lastTone = snapshot.tone
         PlaybackWidget().publishSnapshot(context, snapshot)
     }
 
+    private suspend fun withArtwork(snapshot: PlaybackSnapshot): PlaybackSnapshot = snapshot.copy(
+        coverPath = snapshot.coverPath ?: covers.load(snapshot.coverUrl, PLAYBACK_COVER_PX),
+        tone = loadTone(context, snapshot.mediaId, snapshot.coverUrl)
+    )
+
+    @OptIn(ExperimentalCoroutinesApi::class)
     private suspend fun observeLyrics() {
         widgetChanges.map { isWidgetPlaced(context, LyricWidgetReceiver::class.java) }
             .distinctUntilChanged()
@@ -150,9 +198,14 @@ class WidgetUpdateCoordinator(
                     ) { track, isPlaying, lines, index ->
                         track?.let { lyricOf(it, isPlaying, lines, index) }
                     }.distinctUntilChanged()
-                    combine(snapshots, widgetChanges) { snapshot, _ -> snapshot }.collectLatest { snapshot ->
+                    val tones = controller.nowPlaying
+                        .distinctUntilChangedBy { it?.mediaId to it?.artworkUri }
+                        .flatMapLatest(::tonesOf)
+                    combine(snapshots, tones, widgetChanges) { snapshot, tone, _ ->
+                        snapshot to tone
+                    }.collectLatest { (snapshot, tone) ->
                         delay(SETTLE_MS)
-                        val resolved = snapshot ?: restoredLyric()
+                        val resolved = (snapshot ?: restoredLyric()).copy(tone = tone)
                         latestLyric = resolved
                         LyricWidget().publishSnapshot(context, resolved)
                     }
@@ -160,34 +213,56 @@ class WidgetUpdateCoordinator(
             }
     }
 
+    // 先给出可立即使用的颜色，取色完成后再给一次
+    private fun tonesOf(track: NowPlaying?): Flow<WidgetTone> = flow {
+        val last = if (track == null) playerManager.loadLastTrack() else null
+        val mediaId = track?.mediaId ?: last?.songId?.toString().orEmpty()
+        val coverUrl = track?.artworkUri ?: last?.coverUrl.orEmpty()
+        emit(cachedTone(mediaId) ?: lastTone ?: FallbackWidgetTone)
+        val tone = loadTone(context, mediaId, coverUrl)
+        lastTone = tone
+        emit(tone)
+    }
+
     private fun currentPlayback(track: NowPlaying): PlaybackSnapshot {
         val coverUrl = track.artworkUri.orEmpty()
         return PlaybackSnapshot(
+            mediaId = track.mediaId,
             title = track.title,
             artist = track.artist,
             coverUrl = coverUrl,
             coverPath = covers.cachedPath(coverUrl, PLAYBACK_COVER_PX),
             isPlaying = controller.isPlaying.value,
             positionMs = controller.currentPosition.value,
-            durationMs = controller.duration.value
+            durationMs = controller.duration.value,
+            tone = cachedTone(track.mediaId) ?: lastTone ?: FallbackWidgetTone
         )
     }
 
     private suspend fun restoredPlayback(): PlaybackSnapshot {
         val last = playerManager.loadLastTrack() ?: return PlaybackSnapshot()
+        val mediaId = last.songId.toString()
         return PlaybackSnapshot(
+            mediaId = mediaId,
             title = last.title,
             artist = last.artist,
             coverUrl = last.coverUrl,
             coverPath = covers.cachedPath(last.coverUrl, PLAYBACK_COVER_PX),
             positionMs = last.lastPositionMs,
-            durationMs = last.durationMs
+            durationMs = last.durationMs,
+            tone = cachedTone(mediaId) ?: lastTone ?: FallbackWidgetTone
         )
     }
 
     private suspend fun restoredLyric(): LyricSnapshot {
         val last = playerManager.loadLastTrack() ?: return LyricSnapshot()
-        return LyricSnapshot(title = last.title, artist = last.artist, current = last.title, next = last.artist)
+        return LyricSnapshot(
+            title = last.title,
+            artist = last.artist,
+            current = last.title,
+            next = last.artist,
+            tone = loadTone(context, last.songId.toString(), last.coverUrl)
+        )
     }
 
     private fun lyricOf(track: NowPlaying, isPlaying: Boolean, lines: List<LyricLine>, index: Int): LyricSnapshot {

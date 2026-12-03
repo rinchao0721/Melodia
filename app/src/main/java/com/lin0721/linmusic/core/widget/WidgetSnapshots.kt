@@ -17,6 +17,7 @@ private const val TAG = "WidgetSnapshots"
 
 @Serializable
 data class PlaybackSnapshot(
+    val mediaId: String = "",
     val title: String = "",
     val artist: String = "",
     val coverUrl: String = "",
@@ -24,7 +25,8 @@ data class PlaybackSnapshot(
     val isPlaying: Boolean = false,
     val liked: Boolean = false,
     val positionMs: Long = 0L,
-    val durationMs: Long = 0L
+    val durationMs: Long = 0L,
+    val tone: WidgetTone = FallbackWidgetTone
 ) {
     val hasTrack: Boolean get() = title.isNotBlank()
 }
@@ -37,7 +39,8 @@ data class LyricSnapshot(
     val previous: String = "",
     val current: String = "",
     val next: String = "",
-    val afterNext: String = ""
+    val afterNext: String = "",
+    val tone: WidgetTone = FallbackWidgetTone
 ) {
     val hasTrack: Boolean get() = title.isNotBlank()
 }
@@ -55,7 +58,10 @@ data class DailySnapshot(
     val uid: Long = 0L,
     // 推荐日期（yyyy-MM-dd）
     val day: String = "",
-    val songs: List<DailySongItem> = emptyList()
+    val songs: List<DailySongItem> = emptyList(),
+    val tone: WidgetTone = FallbackWidgetTone,
+    // 区分旧版缓存与已完成取色的快照
+    val toneExtracted: Boolean = false
 )
 
 internal val widgetJson = Json { ignoreUnknownKeys = true }

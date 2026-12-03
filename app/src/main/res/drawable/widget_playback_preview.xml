@@ -1,21 +1,41 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="160dp"
-    android:height="80dp"
-    android:viewportWidth="160"
-    android:viewportHeight="80">
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="320dp"
+    android:height="76dp"
+    android:viewportWidth="320"
+    android:viewportHeight="76">
+    <path android:pathData="M24 0h272a24 24 0 0 1 24 24v28a24 24 0 0 1 -24 24h-272a24 24 0 0 1 -24 -24v-28a24 24 0 0 1 24 -24z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endColor="@color/widget_preview_end"
+                android:endX="320"
+                android:endY="76"
+                android:startColor="@color/widget_preview_start"
+                android:startX="0"
+                android:startY="0"
+                android:type="linear" />
+        </aapt:attr>
+    </path>
     <path
-        android:fillColor="@color/widget_preview_background"
-        android:pathData="M24 0h112a24 24 0 0 1 24 24v32a24 24 0 0 1 -24 24H24A24 24 0 0 1 0 56V24A24 24 0 0 1 24 0z" />
-    <group
-        android:translateX="68"
-        android:translateY="28">
-        <path
-            android:fillColor="#00000000"
-            android:pathData="M8 5.5l10.5 6.5L8 18.5z"
-            android:strokeColor="@color/widget_preview_content"
-            android:strokeLineCap="round"
-            android:strokeLineJoin="round"
-            android:strokeWidth="2" />
-    </group>
+        android:fillColor="@color/widget_foreground_chip"
+        android:pathData="M22 14h32a8 8 0 0 1 8 8v32a8 8 0 0 1 -8 8h-32a8 8 0 0 1 -8 -8v-32a8 8 0 0 1 8 -8z" />
+    <path
+        android:fillColor="@color/widget_foreground"
+        android:pathData="M79.0 24h82.0a5.0 5.0 0 0 1 5.0 5.0v0.0a5.0 5.0 0 0 1 -5.0 5.0h-82.0a5.0 5.0 0 0 1 -5.0 -5.0v-0.0a5.0 5.0 0 0 1 5.0 -5.0z" />
+    <path
+        android:fillColor="@color/widget_foreground_secondary"
+        android:pathData="M78.0 44h52.0a4.0 4.0 0 0 1 4.0 4.0v0.0a4.0 4.0 0 0 1 -4.0 4.0h-52.0a4.0 4.0 0 0 1 -4.0 -4.0v-0.0a4.0 4.0 0 0 1 4.0 -4.0z" />
+    <path
+        android:fillColor="@color/widget_foreground"
+        android:pathData="M202 31v14l-10 -7zM189 31h3v14h-3z" />
+    <path
+        android:fillColor="@color/widget_foreground"
+        android:pathData="M220 38a16 16 0 1 0 32 0a16 16 0 1 0 -32 0z" />
+    <path
+        android:fillColor="@color/widget_preview_start"
+        android:pathData="M232 31l11 7l-11 7z" />
+    <path
+        android:fillColor="@color/widget_foreground"
+        android:pathData="M272 31v14l10 -7zM282 31h3v14h-3z" />
 </vector>

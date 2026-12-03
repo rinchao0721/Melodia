@@ -164,7 +164,7 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
     else -> null
 }
 
-internal fun melodiaColorScheme(palette: MelodiaPalette): ColorScheme {
+private fun melodiaColorScheme(palette: MelodiaPalette): ColorScheme {
     val base = if (palette.isDark) darkColorScheme() else lightColorScheme()
     return base.copy(
         primary = palette.accent,

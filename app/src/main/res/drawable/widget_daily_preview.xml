@@ -1,49 +1,53 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="160dp"
-    android:height="80dp"
-    android:viewportWidth="160"
-    android:viewportHeight="80">
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="320dp"
+    android:height="150dp"
+    android:viewportWidth="320"
+    android:viewportHeight="150">
+    <path android:pathData="M24 0h272a24 24 0 0 1 24 24v102a24 24 0 0 1 -24 24h-272a24 24 0 0 1 -24 -24v-102a24 24 0 0 1 24 -24z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endColor="@color/widget_preview_end"
+                android:endX="320"
+                android:endY="150"
+                android:startColor="@color/widget_preview_start"
+                android:startX="0"
+                android:startY="0"
+                android:type="linear" />
+        </aapt:attr>
+    </path>
     <path
-        android:fillColor="@color/widget_preview_background"
-        android:pathData="M24 0h112a24 24 0 0 1 24 24v32a24 24 0 0 1 -24 24H24A24 24 0 0 1 0 56V24A24 24 0 0 1 24 0z" />
-    <group
-        android:translateX="68"
-        android:translateY="28">
-        <path
-            android:fillColor="#00000000"
-            android:pathData="M5.5 5h13a2 2 0 0 1 2 2v11.5a2 2 0 0 1 -2 2h-13a2 2 0 0 1 -2 -2V7a2 2 0 0 1 2 -2z"
-            android:strokeColor="@color/widget_preview_content"
-            android:strokeLineCap="round"
-            android:strokeLineJoin="round"
-            android:strokeWidth="2" />
-        <path
-            android:fillColor="#00000000"
-            android:pathData="M8 3v3.5"
-            android:strokeColor="@color/widget_preview_content"
-            android:strokeLineCap="round"
-            android:strokeLineJoin="round"
-            android:strokeWidth="2" />
-        <path
-            android:fillColor="#00000000"
-            android:pathData="M16 3v3.5"
-            android:strokeColor="@color/widget_preview_content"
-            android:strokeLineCap="round"
-            android:strokeLineJoin="round"
-            android:strokeWidth="2" />
-        <path
-            android:fillColor="#00000000"
-            android:pathData="M3.5 9.5h17"
-            android:strokeColor="@color/widget_preview_content"
-            android:strokeLineCap="round"
-            android:strokeLineJoin="round"
-            android:strokeWidth="2" />
-        <path
-            android:fillColor="#00000000"
-            android:pathData="M7.5 13.2h3.3v3.3H7.5z"
-            android:strokeColor="@color/widget_preview_content"
-            android:strokeLineCap="round"
-            android:strokeLineJoin="round"
-            android:strokeWidth="2" />
-    </group>
+        android:fillColor="@color/widget_foreground_chip"
+        android:pathData="M18 14h22a4 4 0 0 1 4 4v22a4 4 0 0 1 -4 4h-22a4 4 0 0 1 -4 -4v-22a4 4 0 0 1 4 -4z" />
+    <path
+        android:fillColor="@color/widget_foreground_chip"
+        android:pathData="M50 14h22a4 4 0 0 1 4 4v22a4 4 0 0 1 -4 4h-22a4 4 0 0 1 -4 -4v-22a4 4 0 0 1 4 -4z" />
+    <path
+        android:fillColor="@color/widget_foreground_chip"
+        android:pathData="M18 46h22a4 4 0 0 1 4 4v22a4 4 0 0 1 -4 4h-22a4 4 0 0 1 -4 -4v-22a4 4 0 0 1 4 -4z" />
+    <path
+        android:fillColor="@color/widget_foreground_chip"
+        android:pathData="M50 46h22a4 4 0 0 1 4 4v22a4 4 0 0 1 -4 4h-22a4 4 0 0 1 -4 -4v-22a4 4 0 0 1 4 -4z" />
+    <path
+        android:fillColor="@color/widget_foreground"
+        android:pathData="M94.5 18h181.0a4.5 4.5 0 0 1 4.5 4.5v0.0a4.5 4.5 0 0 1 -4.5 4.5h-181.0a4.5 4.5 0 0 1 -4.5 -4.5v-0.0a4.5 4.5 0 0 1 4.5 -4.5z" />
+    <path
+        android:fillColor="@color/widget_foreground"
+        android:pathData="M94.5 40h151.0a4.5 4.5 0 0 1 4.5 4.5v0.0a4.5 4.5 0 0 1 -4.5 4.5h-151.0a4.5 4.5 0 0 1 -4.5 -4.5v-0.0a4.5 4.5 0 0 1 4.5 -4.5z" />
+    <path
+        android:fillColor="@color/widget_foreground"
+        android:pathData="M94.5 62h167.0a4.5 4.5 0 0 1 4.5 4.5v0.0a4.5 4.5 0 0 1 -4.5 4.5h-167.0a4.5 4.5 0 0 1 -4.5 -4.5v-0.0a4.5 4.5 0 0 1 4.5 -4.5z" />
+    <path
+        android:fillColor="@color/widget_foreground_chip"
+        android:pathData="M34 96h102a20 20 0 0 1 20 20v0a20 20 0 0 1 -20 20h-102a20 20 0 0 1 -20 -20v-0a20 20 0 0 1 20 -20z" />
+    <path
+        android:fillColor="@color/widget_foreground_chip"
+        android:pathData="M184 96h102a20 20 0 0 1 20 20v0a20 20 0 0 1 -20 20h-102a20 20 0 0 1 -20 -20v-0a20 20 0 0 1 20 -20z" />
+    <path
+        android:fillColor="@color/widget_foreground"
+        android:pathData="M60.0 112h50.0a4.0 4.0 0 0 1 4.0 4.0v0.0a4.0 4.0 0 0 1 -4.0 4.0h-50.0a4.0 4.0 0 0 1 -4.0 -4.0v-0.0a4.0 4.0 0 0 1 4.0 -4.0z" />
+    <path
+        android:fillColor="@color/widget_foreground"
+        android:pathData="M210.0 112h50.0a4.0 4.0 0 0 1 4.0 4.0v0.0a4.0 4.0 0 0 1 -4.0 4.0h-50.0a4.0 4.0 0 0 1 -4.0 -4.0v-0.0a4.0 4.0 0 0 1 4.0 -4.0z" />
 </vector>
