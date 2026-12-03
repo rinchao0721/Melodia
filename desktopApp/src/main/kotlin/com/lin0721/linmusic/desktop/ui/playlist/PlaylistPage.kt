@@ -85,6 +85,7 @@ import com.lin0721.linmusic.desktop.ui.components.DesktopDialog
 import com.lin0721.linmusic.desktop.ui.components.DesktopMenu
 import com.lin0721.linmusic.desktop.ui.components.DesktopTooltip
 import com.lin0721.linmusic.desktop.ui.components.DialogButton
+import com.lin0721.linmusic.desktop.ui.components.DownloadQualityDropdown
 import com.lin0721.linmusic.desktop.ui.components.HoverScrollbarBox
 import com.lin0721.linmusic.desktop.ui.components.LocalUiMotion
 import com.lin0721.linmusic.desktop.ui.components.MenuDivider
@@ -622,7 +623,7 @@ private fun PlaylistContent(
                         onToggleSubscribe = {
                             if (hasCloudAccount) viewModel.toggleSubscribePlaylist() else navigator.showMessage("请先登录账号")
                         },
-                        onDownload = { viewModel.downloadPlaylist(playlist.id, playlist.name, navigator.downloadLevel) },
+                        onDownload = { level -> viewModel.downloadPlaylist(playlist.id, playlist.name, level) },
                         onPlayNextAll = viewModel::addAllTracksToPlayNext,
                         importState = importState,
                         onPrepareImport = { viewModel.prepareImportTargets(playlist.id, state.entityId) },
@@ -673,7 +674,7 @@ private fun PlaylistContent(
                                 onImportTo = { target -> viewModel.batchAddToPlaylist(target.id) },
                                 onCreateImport = { dialogState.showBatchCreate = true },
                                 onLike = viewModel::batchLike,
-                                onDownload = { viewModel.batchDownload(navigator.downloadLevel) },
+                                onDownload = viewModel::batchDownload,
                                 onRemove = { dialogState.showBatchRemove = true },
                                 onExit = viewModel::exitSelection,
                                 onImportToUnified = { target -> viewModel.batchAddToUnifiedPlaylist(target.id) }
@@ -976,7 +977,7 @@ private fun PlaylistActionBar(
     isShuffleActive: Boolean,
     onToggleShuffle: () -> Unit,
     onToggleSubscribe: () -> Unit,
-    onDownload: () -> Unit,
+    onDownload: (String) -> Unit,
     onPlayNextAll: () -> Unit,
     importState: PlaylistImportState,
     onPrepareImport: () -> Unit,
@@ -1019,7 +1020,17 @@ private fun PlaylistActionBar(
                 onClick = onToggleComments
             )
         }
-        if (canDownload) ActionIcon(MelodiaIcons.Download, "下载$resourceLabel", onClick = onDownload)
+        if (canDownload) {
+            var downloadMenuOpen by remember { mutableStateOf(false) }
+            Box {
+                ActionIcon(MelodiaIcons.Download, "下载$resourceLabel") { downloadMenuOpen = true }
+                DownloadQualityDropdown(
+                    expanded = downloadMenuOpen,
+                    onDismiss = { downloadMenuOpen = false },
+                    onSelectQuality = onDownload
+                )
+            }
+        }
         PlaylistMoreMenu(
             resourceLabel, canDelete, canCopyLink, onPlayNextAll,
             importState, onPrepareImport, onImportTo, onImportToUnified, onCreateImport, onCopyLink, onDelete

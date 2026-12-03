@@ -315,9 +315,9 @@ private fun ArtistContent(
                                     onImportTo = { target -> viewModel.batchAddToPlaylist(target.id) },
                                     onCreateImport = { showBatchCreate = true },
                                     onLike = viewModel::batchLike,
-                                    onDownload = {
+                                    onDownload = { level ->
                                         if (isKugou) navigator.showMessage("酷狗歌曲暂不支持下载")
-                                        else viewModel.batchDownload(navigator.downloadLevel)
+                                        else viewModel.batchDownload(level)
                                     },
                                     onRemove = {},
                                     onExit = viewModel::exitSelection,

@@ -51,7 +51,6 @@ internal fun desktopNavigator(
         },
         downloadLevel = downloadLevel,
         defaultPlaylistPrivate = defaultPlaylistPrivate,
-        downloadTrack = { track -> downloadAt(track, downloadLevel) },
         downloadTrackAt = downloadAt,
         showMessage = state::showMessage,
         goBack = state::popBack,

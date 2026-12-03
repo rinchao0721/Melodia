@@ -177,6 +177,29 @@ class DesktopSongDownloader(
         persistSoon()
     }
 
+    fun pauseAll() {
+        var pausedIds = emptyList<String>()
+        _tasks.update { list ->
+            val ids = mutableListOf<String>()
+            val next = list.map { task ->
+                if (task.isActive) {
+                    ids.add(task.id)
+                    task.copy(status = DownloadTaskStatus.PAUSED)
+                } else {
+                    task
+                }
+            }
+            pausedIds = ids
+            next
+        }
+        if (pausedIds.isEmpty()) return
+        pausedIds.forEach { taskId ->
+            jobs.remove(taskId)?.cancel()
+            queueOrder.remove(taskId)
+        }
+        persistSoon()
+    }
+
     // 继续暂停的任务或重试失败的任务
     fun resume(taskId: String) {
         var resumed = false
@@ -194,6 +217,30 @@ class DesktopSongDownloader(
         start(taskId, batch = null)
     }
 
+    fun resumeAll() = requeueWhere { it.status == DownloadTaskStatus.PAUSED }
+
+    fun retryAllFailed() = requeueWhere { it.status == DownloadTaskStatus.FAILED }
+
+    private fun requeueWhere(predicate: (DownloadTask) -> Boolean) {
+        var requeuedIds = emptyList<String>()
+        _tasks.update { list ->
+            val ids = mutableListOf<String>()
+            val next = list.map { task ->
+                if (predicate(task)) {
+                    ids.add(task.id)
+                    task.copy(status = DownloadTaskStatus.QUEUED, failureReason = null)
+                } else {
+                    task
+                }
+            }
+            requeuedIds = ids
+            next
+        }
+        if (requeuedIds.isEmpty()) return
+        persistSoon()
+        requeuedIds.forEach { start(it, batch = null) }
+    }
+
     // 取消并移除任务，未完成的同时清掉断点文件
     fun cancel(taskId: String) {
         val task = _tasks.value.firstOrNull { it.id == taskId } ?: return
@@ -206,6 +253,36 @@ class DesktopSongDownloader(
         scope.launch {
             job?.cancelAndJoin()
             deletePartials(task.songId)
+        }
+    }
+
+    fun cancelAll() {
+        var cancelled = emptyList<DownloadTask>()
+        _tasks.update { list ->
+            val removed = mutableListOf<DownloadTask>()
+            val kept = list.filter { task ->
+                if (task.isLive) {
+                    removed.add(task)
+                    false
+                } else {
+                    true
+                }
+            }
+            cancelled = removed
+            kept
+        }
+        if (cancelled.isEmpty()) return
+        val cancelledJobs = cancelled.mapNotNull { task ->
+            queueOrder.remove(task.id)
+            batches.remove(task.id)
+            jobs.remove(task.id)
+        }
+        persistSoon()
+        val songIds = cancelled.map { it.songId }.distinct()
+        cancelledJobs.forEach { it.cancel() }
+        scope.launch {
+            cancelledJobs.forEach { it.cancelAndJoin() }
+            songIds.forEach { deletePartials(it) }
         }
     }
 
@@ -255,6 +332,7 @@ class DesktopSongDownloader(
             val task = _tasks.value.firstOrNull { it.id == taskId } ?: return@launch
             try {
                 val outcome = gate.withPermit(taskId) {
+                    if (_tasks.value.none { it.id == taskId && it.isActive }) return@withPermit Outcome.Skipped
                     markDownloading(taskId)
                     runWithRetry(task.toTrackInfo(), task.level, task.batchLabel) { percent -> updateProgress(taskId, percent) }
                 }

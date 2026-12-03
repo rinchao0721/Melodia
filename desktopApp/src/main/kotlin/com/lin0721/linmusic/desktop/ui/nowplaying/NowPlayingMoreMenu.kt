@@ -39,6 +39,7 @@ import com.lin0721.linmusic.core.player.SimilarRoamingController
 import com.lin0721.linmusic.core.player.formatSleepTimerRemaining
 import com.lin0721.linmusic.core.share.ShareCardKind
 import com.lin0721.linmusic.desktop.ui.components.DesktopMenu
+import com.lin0721.linmusic.desktop.ui.components.DownloadQualitySubMenu
 import com.lin0721.linmusic.desktop.ui.components.MenuDivider
 import com.lin0721.linmusic.desktop.ui.components.MenuItem
 import com.lin0721.linmusic.desktop.ui.components.copyTextToClipboard
@@ -65,7 +66,6 @@ import com.lin0721.linmusic.core.ui.icons.Timer
 import com.lin0721.linmusic.core.ui.icons.Check
 import com.lin0721.linmusic.core.ui.icons.Close
 import com.lin0721.linmusic.core.ui.icons.Delete
-import com.lin0721.linmusic.core.ui.icons.Download
 import com.lin0721.linmusic.core.ui.icons.Link
 import com.lin0721.linmusic.core.ui.icons.PlaylistAdd
 import com.lin0721.linmusic.core.ui.icons.Share
@@ -75,7 +75,6 @@ import com.lin0721.linmusic.core.ui.icons.Moon
 import com.lin0721.linmusic.core.ui.icons.Tune
 
 private val SleepTimerOptions = listOf(15, 30, 60, 90)
-private val QualityKeys = listOf("standard", "exhigh", "lossless", "hires", "jymaster")
 private val MoreMenuWidth = 220.dp
 private val CustomInputHeight = 36.dp
 
@@ -270,28 +269,23 @@ internal fun NowPlayingMoreMenu(
             })
             // 账号权限未知时不限制，超出可下载上限的档位置灰
             val maxDownloadRank = qualityRank(detail?.privilege?.dlLevel).takeIf { it >= 0 }
-            SubMenuItem("下载", icon = MelodiaIcons.Download) {
-                DOWNLOAD_QUALITY_LEVELS.forEach { level ->
-                    SimpleMenuItem(
-                        getQualityDisplayName(level),
-                        enabled = maxDownloadRank == null || qualityRank(level) <= maxDownloadRank,
-                        onClick = {
-                            onDismiss()
-                            scope.launch {
-                                val target = playerViewModel.resolveSongDetail(cloudSongId) ?: Track(
-                                    id = cloudSongId,
-                                    name = track.title,
-                                    ar = listOf(Artist(name = track.artist)),
-                                    al = Album(picUrl = track.artworkUri.orEmpty())
-                                )
-                                navigator.downloadTrackAt(target, level)
-                            }
-                        }
-                    )
+            DownloadQualitySubMenu(
+                maxDownloadRank = maxDownloadRank,
+                onDismissParent = onDismiss,
+                onSelectQuality = { level ->
+                    scope.launch {
+                        val target = playerViewModel.resolveSongDetail(cloudSongId) ?: Track(
+                            id = cloudSongId,
+                            name = track.title,
+                            ar = listOf(Artist(name = track.artist)),
+                            al = Album(picUrl = track.artworkUri.orEmpty())
+                        )
+                        navigator.downloadTrackAt(target, level)
+                    }
                 }
-            }
+            )
             SubMenuItem("音质: ${getQualityDisplayName(currentQuality)}", icon = MelodiaIcons.Tune) {
-                QualityKeys.forEach { key ->
+                DOWNLOAD_QUALITY_LEVELS.forEach { key ->
                     val selected = key == currentQuality
                     SimpleMenuItem(
                         getQualityDisplayName(key),

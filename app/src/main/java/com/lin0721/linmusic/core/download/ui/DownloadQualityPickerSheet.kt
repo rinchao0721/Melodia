@@ -43,7 +43,7 @@ import org.koin.compose.koinInject
 
 // VIP 与 SVIP 专属档位
 private val VIP_TIERS = setOf("lossless", "hires")
-private val SVIP_TIERS = setOf("jyeffect", "sky", "jymaster")
+private val SVIP_TIERS = setOf("jyeffect", "sky", "dolby", "jymaster")
 
 private fun requiredPlanLabel(quality: String): String? = when {
     quality in SVIP_TIERS -> "SVIP"
@@ -64,6 +64,7 @@ private fun qualityDescription(quality: String): String = when (quality) {
     "hires" -> "FLAC · 最高 192kHz/24bit"
     "jyeffect" -> "高清环绕声效"
     "sky" -> "沉浸式空间音频"
+    "dolby" -> "杜比全景声效"
     "jymaster" -> "母带级 · 最高 192kHz/24bit"
     else -> ""
 }

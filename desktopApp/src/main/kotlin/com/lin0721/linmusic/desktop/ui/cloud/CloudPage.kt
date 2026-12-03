@@ -436,10 +436,10 @@ private fun KugouCloudSongList(
                             onImportTo = {},
                             onCreateImport = {},
                             onLike = {},
-                            onDownload = {
+                            onDownload = { level ->
                                 if (selectedRows.isNotEmpty()) {
                                     scope.launch {
-                                        actions.batchDownloadKugou(selectedRows.map { it.cloudTrack }, navigator.downloadLevel) {
+                                        actions.batchDownloadKugou(selectedRows.map { it.cloudTrack }, level) {
                                             navigator.showMessage(it)
                                         }
                                         selection = TrackSelection()
@@ -831,10 +831,10 @@ private fun CloudSongList(
                                         }
                                     }
                                 },
-                                onDownload = {
+                                onDownload = { level ->
                                     if (selectedRows.isNotEmpty()) {
                                         scope.launch {
-                                            actions.batchDownloadNetease(selectedRows.map { it.song }, navigator.downloadLevel) {
+                                            actions.batchDownloadNetease(selectedRows.map { it.song }, level) {
                                                 navigator.showMessage(it)
                                             }
                                             selection = TrackSelection()

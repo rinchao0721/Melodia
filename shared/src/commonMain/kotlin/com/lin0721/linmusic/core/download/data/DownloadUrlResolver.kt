@@ -16,7 +16,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 private const val TAG = "DownloadUrlResolver"
 
-private val LOSSLESS_AND_ABOVE = setOf("lossless", "hires", "jyeffect", "sky", "jymaster")
+private val LOSSLESS_AND_ABOVE = setOf("lossless", "hires", "jyeffect", "sky", "dolby", "jymaster")
 private val COMPRESSED_ENCODE_TYPES = setOf("mp3", "aac", "m4a")
 private val FILE_TYPES = setOf("mp3", "flac", "m4a", "aac", "ogg", "wav")
 

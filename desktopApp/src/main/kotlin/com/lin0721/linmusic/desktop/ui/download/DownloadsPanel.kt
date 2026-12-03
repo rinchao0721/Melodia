@@ -3,7 +3,12 @@ package com.lin0721.linmusic.desktop.ui.download
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -12,6 +17,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -27,6 +34,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -74,6 +82,7 @@ private fun List<DownloadTask>.ordered(): List<DownloadTask> = sortedWith(
     }.thenBy { it.createdAt }
 )
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun DownloadsPanel(
     downloader: DesktopSongDownloader,
@@ -85,26 +94,47 @@ fun DownloadsPanel(
     val shown = remember(tasks, filter) { tasks.filter(filter::matches).ordered() }
     val finishedCount = tasks.count { it.status == DownloadTaskStatus.SUCCEEDED }
     val failedCount = tasks.count { it.status == DownloadTaskStatus.FAILED }
+    val hasActive = tasks.any { it.isActive }
+    val hasPaused = tasks.any { it.status == DownloadTaskStatus.PAUSED }
+    val hasLive = hasActive || hasPaused
+    val hasFailed = failedCount > 0
+    val hasFinished = finishedCount > 0
     val listState = rememberLazyListState()
 
     Column(modifier.fillMaxSize().padding(top = 16.dp)) {
-        OverlayPanelHeader("下载管理", "关闭下载管理", onClose, Modifier.padding(horizontal = 16.dp))
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+        OverlayPanelHeader("下载管理", "关闭下载管理", onClose, Modifier.padding(horizontal = 16.dp)) {
             Text(
                 "${finishedCount} / ${tasks.size} 首已完成",
                 color = DesktopColors.TextGray,
                 fontSize = 12.sp,
-                modifier = Modifier.weight(1f)
+                maxLines = 1,
+                modifier = Modifier.padding(end = 6.dp)
             )
-            if (failedCount > 0) {
-                TextButton(onClick = downloader::clearFailed) { Text("清除失败", color = DesktopColors.TextGray, fontSize = 12.sp) }
+        }
+        if (hasLive || hasFailed || hasFinished) {
+            FlowRow(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                if (hasActive) {
+                    BatchActionButton("全部暂停", onClick = downloader::pauseAll)
+                } else if (hasPaused) {
+                    BatchActionButton("全部继续", onClick = downloader::resumeAll)
+                }
+                if (hasLive) {
+                    BatchActionButton("全部取消", color = DesktopColors.Error, onClick = downloader::cancelAll)
+                }
+                if (hasFailed) {
+                    BatchActionButton("全部重试", color = DesktopColors.AccentText, onClick = downloader::retryAllFailed)
+                    BatchActionButton("清除失败", color = DesktopColors.TextGray, onClick = downloader::clearFailed)
+                }
+                if (hasFinished) {
+                    BatchActionButton("清除已完成", color = DesktopColors.TextGray, onClick = downloader::clearFinished)
+                }
             }
-            if (finishedCount > 0) {
-                TextButton(onClick = downloader::clearFinished) { Text("清除已完成", color = DesktopColors.TextGray, fontSize = 12.sp) }
-            }
+        } else {
+            Spacer(Modifier.height(8.dp))
         }
         Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             DownloadFilter.entries.forEach { entry ->
@@ -193,7 +223,27 @@ private fun TaskStatusLine(task: DownloadTask) {
 }
 
 @Composable
-private fun StatusText(text: String, color: androidx.compose.ui.graphics.Color) {
+private fun BatchActionButton(
+    text: String,
+    color: Color = DesktopColors.TextPrimary,
+    onClick: () -> Unit
+) {
+    TextButton(
+        onClick = onClick,
+        shape = RoundedCornerShape(8.dp),
+        colors = ButtonDefaults.textButtonColors(
+            containerColor = DesktopColors.Surface,
+            contentColor = color
+        ),
+        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+        modifier = Modifier.defaultMinSize(minWidth = 1.dp, minHeight = 28.dp)
+    ) {
+        Text(text, fontSize = 12.sp, maxLines = 1, softWrap = false)
+    }
+}
+
+@Composable
+private fun StatusText(text: String, color: Color) {
     Text(text, color = color, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
 }
 

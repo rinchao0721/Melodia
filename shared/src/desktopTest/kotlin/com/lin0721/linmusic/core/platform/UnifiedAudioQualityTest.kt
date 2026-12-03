@@ -1,5 +1,6 @@
 package com.lin0721.linmusic.core.platform
 
+import com.lin0721.linmusic.core.model.DOWNLOAD_QUALITY_LEVELS
 import com.lin0721.linmusic.core.model.QualityBadge
 import com.lin0721.linmusic.core.model.qualityBadgeOf
 import com.lin0721.linmusic.core.model.qualityRank
@@ -65,10 +66,17 @@ class UnifiedAudioQualityTest {
             assertTrue(ordered[i].rank < ordered[i + 1].rank)
         }
 
-        // 与旧版 QualityBadge 对齐
+        // 与旧版 QualityBadge 及 DOWNLOAD_QUALITY_LEVELS 排序对齐
+        assertEquals(
+            listOf("standard", "higher", "exhigh", "lossless", "hires", "jyeffect", "sky", "dolby", "jymaster"),
+            DOWNLOAD_QUALITY_LEVELS
+        )
+        assertTrue(qualityRank("sky") < qualityRank("dolby"))
+        assertTrue(qualityRank("dolby") < qualityRank("jymaster"))
         UnifiedAudioQuality.entries.forEach { quality ->
             val expectedBadge = qualityBadgeOf(quality.neteaseCode)
             assertEquals(expectedBadge, quality.toQualityBadge())
+            assertEquals(quality.rank, quality.toLegacyQualityRank())
             assertEquals(qualityRank(quality.neteaseCode), quality.toLegacyQualityRank())
         }
 

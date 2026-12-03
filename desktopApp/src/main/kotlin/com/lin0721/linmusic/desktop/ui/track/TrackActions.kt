@@ -28,7 +28,7 @@ class TrackActions(
     val onSaveCollect: (Track, List<PlaylistCollectItem>) -> Unit,
     val onCreateAndAdd: (Track, String) -> Unit,
     val onCreateCollect: (Track) -> Unit,
-    val onDownload: (Track) -> Unit,
+    val onDownloadAt: (Track, String) -> Unit,
     // 仅自建歌单传入，菜单才出现“从歌单中删除”
     val onRemove: ((Track) -> Unit)? = null,
     // 仅每日推荐传入，菜单才出现“减少推荐”
@@ -47,6 +47,7 @@ fun rememberTrackActions(
     onPrepareCollect: (songId: Long) -> Unit,
     onSaveCollect: (songId: Long, items: List<PlaylistCollectItem>) -> Unit,
     onCreateAndAdd: (name: String, songId: Long) -> Unit,
+    onDownloadAt: ((Track, String) -> Unit)? = null,
     onRemove: ((Track) -> Unit)? = null,
     onReduceRecommend: ((Track) -> Unit)? = null,
     extraMenuItems: (@Composable MenuScope.(Track, dismiss: () -> Unit) -> Unit)? = null
@@ -80,7 +81,7 @@ fun rememberTrackActions(
         onSaveCollect = { track, items -> onSaveCollect(track.id, items) },
         onCreateAndAdd = { track, name -> onCreateAndAdd(name, track.id) },
         onCreateCollect = { track -> requireLogin { creatingFor = track } },
-        onDownload = navigator.downloadTrack,
+        onDownloadAt = onDownloadAt ?: navigator.downloadTrackAt,
         onRemove = onRemove,
         onReduceRecommend = onReduceRecommend,
         extraMenuItems = extraMenuItems

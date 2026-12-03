@@ -101,6 +101,7 @@ import com.lin0721.linmusic.desktop.ui.components.DesktopDialog
 import com.lin0721.linmusic.desktop.ui.components.DesktopMenu
 import com.lin0721.linmusic.desktop.ui.components.DialogButton
 import com.lin0721.linmusic.desktop.ui.components.DesktopTooltip
+import com.lin0721.linmusic.desktop.ui.components.DownloadQualitySubMenu
 import com.lin0721.linmusic.desktop.ui.components.HoverReveal
 import com.lin0721.linmusic.desktop.ui.components.HoverScrollbarBox
 import com.lin0721.linmusic.desktop.ui.components.LocalUiMotion
@@ -134,7 +135,6 @@ import com.lin0721.linmusic.core.ui.icons.Play
 import com.lin0721.linmusic.core.ui.icons.Queue
 import com.lin0721.linmusic.core.ui.icons.Close
 import com.lin0721.linmusic.core.ui.icons.Delete
-import com.lin0721.linmusic.core.ui.icons.Download
 import com.lin0721.linmusic.core.ui.icons.Edit
 import com.lin0721.linmusic.core.ui.icons.Link
 import com.lin0721.linmusic.core.ui.icons.PushPin
@@ -902,10 +902,10 @@ private fun LibraryItemMenu(
             viewModel.addLibraryItemToPlayNext(item)
         })
         if (item.type != LibraryItemType.ARTIST && isNetease && !isKugouRecent) {
-            MenuItem("下载", icon = MelodiaIcons.Download, onClick = {
-                onDismiss()
-                viewModel.downloadLibraryItem(item, navigator.downloadLevel)
-            })
+            DownloadQualitySubMenu(
+                onDismissParent = onDismiss,
+                onSelectQuality = { level -> viewModel.downloadLibraryItem(item, level) }
+            )
         }
         if (item.isOwnedByMe && !item.isLikedSongs && !isKugouRecent && item.type == LibraryItemType.PLAYLIST) {
             MenuItem("编辑歌单信息", icon = MelodiaIcons.Edit, onClick = {

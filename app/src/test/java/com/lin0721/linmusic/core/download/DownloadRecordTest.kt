@@ -44,8 +44,16 @@ class DownloadRecordTest {
     }
 
     @Test
+    fun `dolby 排在 sky 与 jymaster 之间`() {
+        assertTrue(record("dolby").satisfies("sky"))
+        assertTrue(record("jymaster").satisfies("dolby"))
+        assertFalse(record("sky").satisfies("dolby"))
+        assertFalse(record("dolby").satisfies("jymaster"))
+    }
+
+    @Test
     fun `未知档位只认完全一致`() {
-        assertTrue(record("dolby").satisfies("dolby"))
-        assertFalse(record("jymaster").satisfies("dolby"))
+        assertTrue(record("unknown").satisfies("unknown"))
+        assertFalse(record("jymaster").satisfies("unknown"))
     }
 }

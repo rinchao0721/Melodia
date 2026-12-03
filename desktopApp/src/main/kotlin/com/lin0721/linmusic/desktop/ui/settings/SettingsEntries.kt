@@ -54,6 +54,8 @@ import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lin0721.linmusic.core.log.AppLogger
+import com.lin0721.linmusic.core.model.DOWNLOAD_QUALITY_LEVELS
+import com.lin0721.linmusic.core.model.getQualityDisplayName
 import com.lin0721.linmusic.core.player.CrossfadePolicy
 import com.lin0721.linmusic.core.player.PlaybackController
 import com.lin0721.linmusic.core.player.floatinglyric.FloatingLyricAlign
@@ -174,14 +176,6 @@ private fun rowEntry(
 }
 
 private val CrossfadeDurationOptionsMs = listOf(1_000, 2_000, 3_000, 4_000, 6_000, 8_000, 10_000, 12_000)
-
-private val QualityOptions = listOf(
-    "standard" to "标准音质",
-    "exhigh" to "极高音质",
-    "lossless" to "无损音质 (FLAC)",
-    "hires" to "Hi-Res 无损",
-    "jymaster" to "超清母带"
-)
 
 private val ActionSpacing = Arrangement.spacedBy(8.dp)
 private const val CARD_LAYOUT_EXPAND_MS = 200
@@ -651,9 +645,9 @@ internal fun settingsEntries(
                 keywords = listOf("音质", "码率", "无损", "flac", "hi-res", "母带")
             ) {
                 SettingsDropdown(
-                    options = QualityOptions.map { it.first },
+                    options = DOWNLOAD_QUALITY_LEVELS,
                     current = quality,
-                    label = { key -> QualityOptions.firstOrNull { it.first == key }?.second ?: key },
+                    label = ::getQualityDisplayName,
                     onSelect = common::updateWifiQuality
                 )
             }

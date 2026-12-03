@@ -6,6 +6,7 @@ import androidx.compose.runtime.produceState
 import com.lin0721.linmusic.core.model.Artist
 import com.lin0721.linmusic.core.playlistexternal.toPlaylistTrack
 import com.lin0721.linmusic.core.source.ExternalTrack
+import com.lin0721.linmusic.desktop.ui.components.DownloadQualitySubMenu
 import com.lin0721.linmusic.desktop.ui.components.MenuDivider
 import com.lin0721.linmusic.desktop.ui.components.MenuItem
 import com.lin0721.linmusic.desktop.ui.components.MenuScope
@@ -23,7 +24,6 @@ import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
 import com.lin0721.linmusic.core.ui.icons.Play
 import com.lin0721.linmusic.core.ui.icons.Queue
 import com.lin0721.linmusic.core.ui.icons.Copy
-import com.lin0721.linmusic.core.ui.icons.Download
 import com.lin0721.linmusic.core.ui.icons.Link
 import com.lin0721.linmusic.core.ui.icons.PlaylistAdd
 import com.lin0721.linmusic.core.ui.icons.Mic
@@ -80,10 +80,10 @@ internal fun MenuScope.CollectionMenuItems(
         })
     }
     if (!isKugou && id > 0L) {
-        MenuItem("下载", icon = MelodiaIcons.Download, onClick = {
-            dismiss()
-            viewModel.downloadCollection(id, isAlbum, navigator.downloadLevel)
-        })
+        DownloadQualitySubMenu(
+            onDismissParent = dismiss,
+            onSelectQuality = { level -> viewModel.downloadCollection(id, isAlbum, level) }
+        )
     }
     val artists = albumArtists.filter { it.id > 0L || entityIds.containsKey("artist_${it.id}") }
     if (isAlbum && artists.isNotEmpty()) {

@@ -446,4 +446,19 @@ class DownloadUrlResolverTest {
         assertEquals("获取下载链接失败", rejected(resolver.resolve(1L, "exhigh", query)))
         assertEquals(0, playerCalls)
     }
+
+    @Test
+    fun `dolby 属于无损及以上档位，被静默降级为压缩格式时按权限不足处理，未降级则保留 dolby`() = runBlocking {
+        val downgraded = official("https://music.126.net/a.mp3", encodeType = "mp3", level = "exhigh")
+        assertEquals(
+            "需要更高会员等级才能下载该音质",
+            rejected(Fixture(downgraded, fallback = false).resolver.resolve(1L, "dolby", query))
+        )
+
+        val directDolby = official("https://music.126.net/a.ec3", encodeType = "ec3", level = "dolby")
+        val readyDolby = ready(Fixture(directDolby, fallback = false).resolver.resolve(1L, "dolby", query))
+        assertEquals("dolby", readyDolby.level)
+        assertEquals("ec3", readyDolby.encodeType)
+        assertFalse(readyDolby.fromPlugin)
+    }
 }

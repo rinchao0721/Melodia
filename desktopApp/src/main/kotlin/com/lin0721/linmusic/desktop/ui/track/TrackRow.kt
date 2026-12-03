@@ -80,6 +80,7 @@ import com.lin0721.linmusic.core.ui.theme.densityScaled
 import com.lin0721.linmusic.core.ui.theme.themedShadow
 import com.lin0721.linmusic.desktop.ui.components.Cover
 import com.lin0721.linmusic.desktop.ui.components.DesktopMenu
+import com.lin0721.linmusic.desktop.ui.components.DownloadQualitySubMenu
 import com.lin0721.linmusic.desktop.ui.components.HoverReveal
 import com.lin0721.linmusic.desktop.ui.components.MenuDivider
 import com.lin0721.linmusic.desktop.ui.components.MenuItem
@@ -103,7 +104,6 @@ import com.lin0721.linmusic.core.ui.icons.Play
 import com.lin0721.linmusic.core.ui.icons.Queue
 import com.lin0721.linmusic.core.ui.icons.Copy
 import com.lin0721.linmusic.core.ui.icons.Delete
-import com.lin0721.linmusic.core.ui.icons.Download
 import com.lin0721.linmusic.core.ui.icons.Link
 import com.lin0721.linmusic.core.ui.icons.MoreHoriz
 import com.lin0721.linmusic.core.ui.icons.PlaylistAdd
@@ -490,10 +490,10 @@ internal fun TrackMenu(
         // 外部平台歌曲没有网易云 id，不能下载与分享网易云链接
         val isExternal = track.id < 0L
         if (!isExternal) {
-            MenuItem("下载", icon = MelodiaIcons.Download, onClick = {
-                onDismiss()
-                actions.onDownload(track)
-            })
+            DownloadQualitySubMenu(
+                onDismissParent = onDismiss,
+                onSelectQuality = { level -> actions.onDownloadAt(track, level) }
+            )
         }
         actions.onReduceRecommend?.let { reduce ->
             MenuItem("减少推荐", icon = MelodiaIcons.HeartBroken, onClick = {

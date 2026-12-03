@@ -4,6 +4,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -96,17 +98,7 @@ fun AudioQualitySettingsView(viewModel: SettingsViewModel) {
     // 音质单选选择弹层
     val qualityTarget = qualityDialogTarget
     if (qualityTarget != null) {
-        val qualities = if (qualityTarget == "download") {
-            DOWNLOAD_QUALITY_LEVELS.map { it to getQualityDisplayName(it) }
-        } else {
-            listOf(
-                "standard" to "标准音质",
-                "exhigh" to "极高音质",
-                "lossless" to "无损音质 (FLAC)",
-                "hires" to "Hi-Res 无损",
-                "jymaster" to "超清母带"
-            )
-        }
+        val qualities = DOWNLOAD_QUALITY_LEVELS.map { it to getQualityDisplayName(it) }
         val activeQuality = when (qualityTarget) {
             "wifi" -> wifiQuality
             "download" -> downloadQuality
@@ -129,6 +121,7 @@ fun AudioQualitySettingsView(viewModel: SettingsViewModel) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
                     .navigationBarsPadding()
                     .padding(start = MelodiaSpacing.lg, end = MelodiaSpacing.lg, bottom = MelodiaSpacing.lg)
             ) {

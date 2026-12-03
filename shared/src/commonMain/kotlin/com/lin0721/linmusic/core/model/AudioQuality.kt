@@ -34,7 +34,7 @@ fun getQualityBadgeLabel(quality: String): String? {
 
 // 可选下载音质档位，从低到高排列
 val DOWNLOAD_QUALITY_LEVELS = listOf(
-    "standard", "higher", "exhigh", "lossless", "hires", "jyeffect", "sky", "jymaster"
+    "standard", "higher", "exhigh", "lossless", "hires", "jyeffect", "sky", "dolby", "jymaster"
 )
 
 // 音质档位高低排序，未知档位返回 -1

@@ -301,4 +301,90 @@ class DesktopSongDownloaderTest {
         assertNull(runBlocking { records.findVerifiedRecord(7) })
         assertFalse(runBlocking { records.records.first() }.any { it.songId == 7L })
     }
+
+    @Test
+    fun pauseAllPausesActiveTasksAndResumeAllCompletesThem() {
+        val (downloader, _, folder) = downloader()
+        downloader.await { downloader.enqueueSingle(track(30), "standard") }
+
+        slow = true
+        (31L..34L).forEach { downloader.enqueueSingle(track(it), "standard") }
+        assertTrue(awaitCondition {
+            downloader.tasks.value.any { it.songId in 31L..34L && it.status == DownloadTaskStatus.DOWNLOADING && it.progress > 5 }
+        })
+
+        downloader.pauseAll()
+        val pausedSnapshot = downloader.tasks.value.associateBy { it.songId }
+        assertEquals(DownloadTaskStatus.SUCCEEDED, pausedSnapshot.getValue(30L).status)
+        (31L..34L).forEach { id ->
+            assertEquals(DownloadTaskStatus.PAUSED, pausedSnapshot.getValue(id).status)
+        }
+        Thread.sleep(300)
+        (31L..34L).forEach { id ->
+            assertEquals(DownloadTaskStatus.PAUSED, downloader.tasks.value.first { it.songId == id }.status)
+        }
+
+        slow = false
+        downloader.resumeAll()
+        assertTrue(awaitCondition {
+            (30L..34L).all { id -> downloader.tasks.value.firstOrNull { it.songId == id }?.status == DownloadTaskStatus.SUCCEEDED }
+        })
+        (30L..34L).forEach { id ->
+            assertTrue(File(folder, "歌手 - 歌名$id.mp3").isFile)
+        }
+    }
+
+    @Test
+    fun cancelAllRemovesLiveTasksAndPartialsWithoutAffectingSettled() {
+        val (downloader, _, folder) = downloader()
+        downloader.await { downloader.enqueueSingle(track(40), "standard") }
+        trial = true
+        downloader.await { downloader.enqueueSingle(track(41), "standard") }
+
+        trial = false
+        slow = true
+        val id42 = downloader.enqueueSingle(track(42), "standard").toString()
+        assertTrue(awaitCondition {
+            downloader.tasks.value.firstOrNull { it.id == id42 }?.let { it.status == DownloadTaskStatus.DOWNLOADING && it.progress > 5 } == true
+        })
+        downloader.enqueueSingle(track(43), "standard")
+        downloader.enqueueSingle(track(44), "standard")
+        val id45 = downloader.enqueueSingle(track(45), "standard").toString()
+        downloader.pause(id45)
+        assertEquals(DownloadTaskStatus.PAUSED, downloader.tasks.value.first { it.id == id45 }.status)
+
+        downloader.cancelAll()
+        assertEquals(listOf(40L, 41L), downloader.tasks.value.map { it.songId }.sorted())
+        assertTrue("断点文件应被清理", awaitCondition { File(root, "tmp").listFiles().orEmpty().none { it.name.endsWith(".part") } })
+        Thread.sleep(500)
+        (42L..45L).forEach { id ->
+            assertFalse(File(folder, "歌手 - 歌名$id.mp3").exists())
+        }
+    }
+
+    @Test
+    fun retryAllFailedRetriesOnlyFailedTasks() {
+        val (downloader, _, folder) = downloader()
+        downloader.await { downloader.enqueueSingle(track(50), "standard") }
+
+        trial = true
+        downloader.enqueueSingle(track(51), "standard")
+        downloader.enqueueSingle(track(52), "standard")
+        assertTrue(awaitCondition {
+            listOf(51L, 52L).all { id -> downloader.tasks.value.firstOrNull { it.songId == id }?.status == DownloadTaskStatus.FAILED }
+        })
+        assertNotNull(downloader.tasks.value.first { it.songId == 51L }.failureReason)
+        assertNotNull(downloader.tasks.value.first { it.songId == 52L }.failureReason)
+
+        trial = false
+        downloader.retryAllFailed()
+        assertTrue(awaitCondition {
+            listOf(50L, 51L, 52L).all { id -> downloader.tasks.value.firstOrNull { it.songId == id }?.status == DownloadTaskStatus.SUCCEEDED }
+        })
+        listOf(51L, 52L).forEach { id ->
+            val task = downloader.tasks.value.first { it.songId == id }
+            assertNull(task.failureReason)
+            assertTrue(File(folder, "歌手 - 歌名$id.mp3").isFile)
+        }
+    }
 }

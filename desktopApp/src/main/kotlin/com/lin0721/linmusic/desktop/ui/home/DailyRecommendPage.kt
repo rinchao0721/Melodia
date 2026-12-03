@@ -398,8 +398,8 @@ private fun DailyRecommendReadyContent(
                                                 }
                                             }
                                         },
-                                        onDownload = {
-                                            selectedTracks.forEach(navigator.downloadTrack)
+                                        onDownload = { level ->
+                                            selectedTracks.forEach { track -> navigator.downloadTrackAt(track, level) }
                                             selectionActive = false
                                             selectedIds = emptySet()
                                         },

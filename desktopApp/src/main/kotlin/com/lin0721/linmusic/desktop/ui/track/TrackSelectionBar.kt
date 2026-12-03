@@ -28,6 +28,7 @@ import com.lin0721.linmusic.core.platform.repository.UnifiedUserPlaylist
 import com.lin0721.linmusic.core.userplaylist.UserPlaylist
 import com.lin0721.linmusic.desktop.ui.components.DesktopMenu
 import com.lin0721.linmusic.desktop.ui.components.DesktopTooltip
+import com.lin0721.linmusic.desktop.ui.components.DownloadQualityDropdown
 import com.lin0721.linmusic.desktop.ui.shell.LocalDesktopNavigator
 import com.lin0721.linmusic.desktop.ui.theme.DesktopColors
 import com.lin0721.linmusic.feature.playlist.ui.PlaylistImportState
@@ -52,7 +53,7 @@ fun TrackSelectionBar(
     onImportTo: (UserPlaylist) -> Unit,
     onCreateImport: () -> Unit,
     onLike: () -> Unit,
-    onDownload: () -> Unit,
+    onDownload: (String) -> Unit,
     onRemove: () -> Unit,
     onExit: () -> Unit,
     modifier: Modifier = Modifier,
@@ -63,6 +64,7 @@ fun TrackSelectionBar(
     val navigator = LocalDesktopNavigator.current
     val hasSelection = count > 0
     var importMenuOpen by remember { mutableStateOf(false) }
+    var downloadMenuOpen by remember { mutableStateOf(false) }
 
     Row(
         modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)
@@ -113,7 +115,16 @@ fun TrackSelectionBar(
                 if (navigator.hasCloudAccount) onLike() else navigator.showMessage("请先登录账号")
             }
         }
-        SelectionActionButton(MelodiaIcons.Download, "下载", hasSelection, onClick = onDownload)
+        Box {
+            SelectionActionButton(MelodiaIcons.Download, "下载", hasSelection) {
+                downloadMenuOpen = true
+            }
+            DownloadQualityDropdown(
+                expanded = downloadMenuOpen,
+                onDismiss = { downloadMenuOpen = false },
+                onSelectQuality = onDownload
+            )
+        }
         if (canRemove) {
             SelectionActionButton(MelodiaIcons.Delete, "删除", hasSelection, onClick = onRemove, tint = DangerColor)
         }

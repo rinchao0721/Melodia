@@ -86,6 +86,7 @@ import com.lin0721.linmusic.core.ui.theme.rememberCoverBase
 import com.lin0721.linmusic.core.ui.theme.styledCardRadius
 import com.lin0721.linmusic.desktop.ui.components.Cover
 import com.lin0721.linmusic.desktop.ui.components.DesktopMenu
+import com.lin0721.linmusic.desktop.ui.components.DownloadQualitySubMenu
 import com.lin0721.linmusic.desktop.ui.components.HoverReveal
 import com.lin0721.linmusic.desktop.ui.components.HoverScrollbarBox
 import com.lin0721.linmusic.desktop.ui.components.LocalUiMotion
@@ -130,7 +131,6 @@ import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
 import com.lin0721.linmusic.core.ui.icons.Leaderboard
 import com.lin0721.linmusic.core.ui.icons.Play
 import com.lin0721.linmusic.core.ui.icons.Queue
-import com.lin0721.linmusic.core.ui.icons.Download
 import com.lin0721.linmusic.core.ui.icons.Link
 import com.lin0721.linmusic.core.ui.icons.PlaylistAdd
 import com.lin0721.linmusic.core.ui.icons.Share
@@ -704,10 +704,10 @@ private fun RecentTile(
                             }
                         })
                     }
-                    MenuItem("下载", icon = MelodiaIcons.Download, onClick = {
-                        contextMenuOffset = null
-                        viewModel.downloadCollection(neteaseId, isAlbum = false, level = navigator.downloadLevel)
-                    })
+                    DownloadQualitySubMenu(
+                        onDismissParent = { contextMenuOffset = null },
+                        onSelectQuality = { level -> viewModel.downloadCollection(neteaseId, isAlbum = false, level = level) }
+                    )
                     MenuItem("复制链接", icon = MelodiaIcons.Link, onClick = {
                         contextMenuOffset = null
                         val ok = copyTextToClipboard("https://music.163.com/playlist?id=$neteaseId")
@@ -845,10 +845,10 @@ private fun ServerShelf(
                                 }
                             })
                         }
-                        MenuItem("下载", icon = MelodiaIcons.Download, onClick = {
-                            onDismiss()
-                            viewModel.downloadCollection(neteaseId, isAlbum = false, level = navigator.downloadLevel)
-                        })
+                        DownloadQualitySubMenu(
+                            onDismissParent = onDismiss,
+                            onSelectQuality = { level -> viewModel.downloadCollection(neteaseId, isAlbum = false, level = level) }
+                        )
                         MenuItem("复制链接", icon = MelodiaIcons.Link, onClick = {
                             onDismiss()
                             val ok = copyTextToClipboard("https://music.163.com/playlist?id=$neteaseId")
@@ -856,10 +856,10 @@ private fun ServerShelf(
                         })
                     }
                     HomeCardKind.ALBUM -> {
-                        MenuItem("下载", icon = MelodiaIcons.Download, onClick = {
-                            onDismiss()
-                            viewModel.downloadCollection(neteaseId, isAlbum = true, level = navigator.downloadLevel)
-                        })
+                        DownloadQualitySubMenu(
+                            onDismissParent = onDismiss,
+                            onSelectQuality = { level -> viewModel.downloadCollection(neteaseId, isAlbum = true, level = level) }
+                        )
                         MenuItem("复制链接", icon = MelodiaIcons.Link, onClick = {
                             onDismiss()
                             val ok = copyTextToClipboard("https://music.163.com/album?id=$neteaseId")

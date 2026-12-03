@@ -40,7 +40,9 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.window.Dialog
+import com.lin0721.linmusic.core.model.DOWNLOAD_QUALITY_LEVELS
 import com.lin0721.linmusic.core.model.getQualityDisplayName
+import com.lin0721.linmusic.core.model.qualityRank
 import com.lin0721.linmusic.core.plugin.LocalPluginCommands
 import com.lin0721.linmusic.core.plugin.PluginMenuLocation
 import com.lin0721.linmusic.core.plugin.pluginSongArgs
@@ -408,7 +410,7 @@ fun SongMoreOptionsSheet(
                             modifier = Modifier.weight(1f)
                         )
                         // VIP Tag
-                        if (currentQuality == "lossless" || currentQuality == "hires" || currentQuality == "jymaster") {
+                        if (qualityRank(currentQuality) >= qualityRank("lossless")) {
                             Box(
                                 modifier = Modifier
                                     .border(1.dp, MelodiaColors.Accent, RoundedCornerShape(4.dp))
@@ -426,13 +428,7 @@ fun SongMoreOptionsSheet(
 
                     if (showQualityDialog) {
                         val qualitySheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-                        val qualities = listOf(
-                            "standard" to "标准音质",
-                            "exhigh" to "极高音质",
-                            "lossless" to "无损音质 (FLAC)",
-                            "hires" to "Hi-Res 无损",
-                            "jymaster" to "超清母带"
-                        )
+                        val qualities = DOWNLOAD_QUALITY_LEVELS.map { it to getQualityDisplayName(it) }
                         ModalBottomSheet(
                             onDismissRequest = { showQualityDialog = false },
                             sheetState = qualitySheetState,
@@ -443,6 +439,7 @@ fun SongMoreOptionsSheet(
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .verticalScroll(rememberScrollState())
                                     .navigationBarsPadding()
                                     .padding(start = MelodiaSpacing.lg, end = MelodiaSpacing.lg, bottom = MelodiaSpacing.lg)
                             ) {
