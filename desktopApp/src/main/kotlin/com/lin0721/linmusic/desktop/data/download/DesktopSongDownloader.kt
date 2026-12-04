@@ -692,7 +692,7 @@ class DesktopSongDownloader(
             ?.forEach { it.delete() }
     }
 
-    private fun sanitizeName(name: String): String = name.replace(Regex("[\\\\/:*?\"<>|]"), "_").trim().trimEnd('.')
+    private fun sanitizeName(name: String): String = name.replace(Regex("[\\\\/:*?\"<>|]"), "_").trim().trimEnd('.', ' ')
 
     private fun sanitizeFileName(artist: String, song: String, songId: Long): String =
         sanitizeName("$artist - $song").ifBlank { "song_$songId" }
