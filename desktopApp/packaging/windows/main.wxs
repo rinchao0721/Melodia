@@ -41,7 +41,7 @@
       InstallScope="$(var.JpInstallScope)" Platform="x64"
     />
 
-    <Media Id="1" Cabinet="Data.cab" EmbedCab="yes" />
+    <Media Id="1" Cabinet="Data.cab" EmbedCab="yes" CompressionLevel="high" />
 
     <Upgrade Id="$(var.JpProductUpgradeCode)">
       <UpgradeVersion

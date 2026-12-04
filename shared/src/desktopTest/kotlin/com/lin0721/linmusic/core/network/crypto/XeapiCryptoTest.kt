@@ -156,6 +156,83 @@ class XeapiCryptoTest {
         assert(encrypted.b.isNotEmpty())
     }
 
+    // RFC 7748 Section 6.1：Alice / Bob 密钥协商官方测试向量
+    @Test
+    fun `X25519满足RFC7748_Section6_1_Alice与Bob密钥协商向量`() {
+        val alicePriv = hexDecode("77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a")
+        val aliceExpectedPub = hexDecode("8520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6a")
+        val bobPriv = hexDecode("5dab087e624a8a4b79e17f8b83800ee66f3bb1292618b6fd1c2f8b27ff88e0eb")
+        val bobExpectedPub = hexDecode("de9edb7d7b7dc1b4d35b61c2ece435373f8343c85b78674dadfc7e146f882b4f")
+        val expectedShared = hexDecode("4a5d9d5ba4ce2de1728e3bf480350f25e07e21c947d19e3376f09b3c1e161742")
+
+        val alicePub = X25519.publicFromPrivate(alicePriv)
+        val bobPub = X25519.publicFromPrivate(bobPriv)
+        assertArrayEquals(aliceExpectedPub, alicePub)
+        assertArrayEquals(bobExpectedPub, bobPub)
+
+        val sharedAlice = X25519.scalarMult(alicePriv, bobPub)
+        val sharedBob = X25519.scalarMult(bobPriv, alicePub)
+        assertArrayEquals(expectedShared, sharedAlice)
+        assertArrayEquals(expectedShared, sharedBob)
+    }
+
+    // RFC 7748 Section 5.2：标量乘官方测试向量
+    @Test
+    fun `X25519满足RFC7748_Section5_2标量乘向量`() {
+        val k1 = hexDecode("a546e36bf0527c9d3b16154b82465edd62144c0ac1fc5a18506a2244ba449ac4")
+        val u1 = hexDecode("e6db6867583030db3594c1a424b15f7c726624ec26b3353b10a903a6d0ab1c4c")
+        val expected1 = hexDecode("c3da55379de9c6908e94ea4df28d084f32eccf03491c71f754b4075577a28552")
+        assertArrayEquals(expected1, X25519.scalarMult(k1, u1))
+
+        val k2 = hexDecode("4b66e9d4d1b4673c5ad22691957d6af5c11b6421e0ea01d42ca4169e7918ba0d")
+        val u2 = hexDecode("e5210f12786811d3f4b7959d0538ae2c31dbe7106fc03c3efc4cd549c715a493")
+        val expected2 = hexDecode("95cbde9476e8907d7aade45cb4b873f88b595a68799fa152e6f8f7647aac7957")
+        assertArrayEquals(expected2, X25519.scalarMult(k2, u2))
+    }
+
+    // RFC 7748 Section 6.1：迭代标量乘官方测试向量（1 次与 1000 次）
+    @Test
+    fun `X25519满足RFC7748_Section6_1迭代标量乘向量`() {
+        var k = ByteArray(32).apply { this[0] = 9 }
+        var u = ByteArray(32).apply { this[0] = 9 }
+
+        val after1 = hexDecode("422c8e7a6227d7bca1350b3e2bb7279f7897b87bb6854b783c60e80311ae3079")
+        val after1000 = hexDecode("684cf59ba83309552800ef566f2f4d3c1c3887c49360e3875f2eb94d99532c51")
+
+        for (i in 1..1000) {
+            val next = X25519.scalarMult(k, u)
+            u = k
+            k = next
+            if (i == 1) {
+                assertArrayEquals(after1, k)
+            }
+        }
+        assertArrayEquals(after1000, k)
+    }
+
+    @Test
+    fun `X25519与XeapiCrypto校验密钥长度与编码格式`() {
+        val keyPair = XeapiCrypto.generateEphemeralKeyPair()
+        assertEquals("X25519", keyPair.public.algorithm)
+        assertEquals("X25519", keyPair.private.algorithm)
+        assertEquals("X.509", keyPair.public.format)
+        assertEquals("PKCS#8", keyPair.private.format)
+        assertEquals(44, keyPair.public.encoded.size)
+        assertEquals(48, keyPair.private.encoded.size)
+
+        try {
+            X25519.publicFromPrivate(ByteArray(31))
+            org.junit.Assert.fail("预期抛出 IllegalArgumentException")
+        } catch (_: IllegalArgumentException) {
+        }
+
+        try {
+            X25519.scalarMult(ByteArray(32), ByteArray(33))
+            org.junit.Assert.fail("预期抛出 IllegalArgumentException")
+        } catch (_: IllegalArgumentException) {
+        }
+    }
+
     private fun hexDecode(hex: String): ByteArray =
         ByteArray(hex.length / 2) { i -> ((Character.digit(hex[i * 2], 16) shl 4) + Character.digit(hex[i * 2 + 1], 16)).toByte() }
 }

@@ -1,23 +1,15 @@
 package com.lin0721.linmusic.core.network.crypto
 
 import java.net.URLEncoder
-import org.bouncycastle.jce.provider.BouncyCastleProvider
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
-import java.security.KeyFactory
 import java.security.KeyPair
-import java.security.KeyPairGenerator
-import java.security.MessageDigest
 import java.security.PrivateKey
-import java.security.Provider
 import java.security.PublicKey
 import java.security.SecureRandom
-import java.security.spec.PKCS8EncodedKeySpec
-import java.security.spec.X509EncodedKeySpec
 import java.util.Base64
 import java.util.zip.GZIPInputStream
 import javax.crypto.Cipher
-import javax.crypto.KeyAgreement
 import javax.crypto.Mac
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
@@ -44,40 +36,78 @@ object XeapiCrypto {
     // AES-128-ECB，与现有 NeteaseCrypto 的 EAPI_KEY 同值，用于解密 xeapi 响应体
     private const val EAPI_KEY = "e82ckenh8dichen8"
 
-    // RFC8410 X25519 公钥 DER SPKI 前缀（12 字节）：Android 只暴露 32 字节原始公钥，
-    // 导入 BouncyCastle 的 JCA KeyFactory 需要补全这段固定头部
+    // RFC8410 X25519 公钥 DER SPKI 前缀（12 字节）
     private val X25519_SPKI_PREFIX = hexToBytes("302a300506032b656e032100")
 
-    // RFC8410 X25519 私钥 DER PKCS8 前缀（16 字节），仅测试里导入固定私钥复现向量时使用
+    // RFC8410 X25519 私钥 DER PKCS8 前缀（16 字节）
     private val X25519_PKCS8_PREFIX = hexToBytes("302e020100300506032b656e04220420")
 
-    private val bcProvider: Provider = BouncyCastleProvider()
+    private class X25519PublicKey(private val raw: ByteArray) : PublicKey {
+        override fun getAlgorithm(): String = "X25519"
+        override fun getFormat(): String = "X.509"
+        override fun getEncoded(): ByteArray = X25519_SPKI_PREFIX + raw
+        fun rawBytes(): ByteArray = raw.copyOf()
 
-    fun generateEphemeralKeyPair(): KeyPair =
-        KeyPairGenerator.getInstance("X25519", bcProvider).generateKeyPair()
+        override fun equals(other: Any?): Boolean {
+            if (this === other) return true
+            if (other !is X25519PublicKey) return false
+            return raw.contentEquals(other.raw)
+        }
 
-    fun rawPublicKeyBytes(publicKey: PublicKey): ByteArray {
-        val encoded = publicKey.encoded
-        return encoded.copyOfRange(encoded.size - 32, encoded.size)
+        override fun hashCode(): Int = raw.contentHashCode()
+    }
+
+    private class X25519PrivateKey(private val raw: ByteArray) : PrivateKey {
+        override fun getAlgorithm(): String = "X25519"
+        override fun getFormat(): String = "PKCS#8"
+        override fun getEncoded(): ByteArray = X25519_PKCS8_PREFIX + raw
+        fun rawBytes(): ByteArray = raw.copyOf()
+
+        override fun equals(other: Any?): Boolean {
+            if (this === other) return true
+            if (other !is X25519PrivateKey) return false
+            return raw.contentEquals(other.raw)
+        }
+
+        override fun hashCode(): Int = raw.contentHashCode()
+    }
+
+    fun generateEphemeralKeyPair(): KeyPair {
+        val privRaw = X25519.generatePrivateKey(secureRandom)
+        val pubRaw = X25519.publicFromPrivate(privRaw)
+        return KeyPair(X25519PublicKey(pubRaw), X25519PrivateKey(privRaw))
+    }
+
+    fun rawPublicKeyBytes(publicKey: PublicKey): ByteArray =
+        if (publicKey is X25519PublicKey) publicKey.rawBytes() else extractRawKeyBytes(publicKey.encoded, "公钥")
+
+    private fun rawPrivateKeyBytes(privateKey: PrivateKey): ByteArray =
+        if (privateKey is X25519PrivateKey) privateKey.rawBytes() else extractRawKeyBytes(privateKey.encoded, "私钥")
+
+    private fun extractRawKeyBytes(encoded: ByteArray?, label: String): ByteArray {
+        require(encoded != null && encoded.size >= X25519.KEY_SIZE) {
+            "无效的 X25519 $label 编码"
+        }
+        return encoded.copyOfRange(encoded.size - X25519.KEY_SIZE, encoded.size)
     }
 
     fun importPeerPublicKey(rawBytes: ByteArray): PublicKey {
-        val spki = X25519_SPKI_PREFIX + rawBytes
-        return KeyFactory.getInstance("X25519", bcProvider).generatePublic(X509EncodedKeySpec(spki))
+        require(rawBytes.size == X25519.KEY_SIZE) {
+            "X25519 公钥长度必须为 ${X25519.KEY_SIZE} 字节，实际为 ${rawBytes.size}"
+        }
+        return X25519PublicKey(rawBytes.copyOf())
     }
 
     // 仅供单测复现固定密钥对；生产路径的临时私钥始终来自 generateEphemeralKeyPair()
     internal fun importPrivateKeyForTest(rawBytes: ByteArray): PrivateKey {
-        val pkcs8 = X25519_PKCS8_PREFIX + rawBytes
-        return KeyFactory.getInstance("X25519", bcProvider).generatePrivate(PKCS8EncodedKeySpec(pkcs8))
+        require(rawBytes.size == X25519.KEY_SIZE) {
+            "X25519 私钥长度必须为 ${X25519.KEY_SIZE} 字节，实际为 ${rawBytes.size}"
+        }
+        return X25519PrivateKey(rawBytes.copyOf())
     }
 
-    fun computeSharedSecret(privateKey: PrivateKey, peerPublicKey: PublicKey): ByteArray {
-        val agreement = KeyAgreement.getInstance("X25519", bcProvider)
-        agreement.init(privateKey)
-        agreement.doPhase(peerPublicKey, true)
-        return agreement.generateSecret()
-    }
+    fun computeSharedSecret(privateKey: PrivateKey, peerPublicKey: PublicKey): ByteArray =
+        X25519.scalarMult(rawPrivateKeyBytes(privateKey), rawPublicKeyBytes(peerPublicKey))
 
     // HKDF 风格派生：零盐 HMAC-Extract 得到 prk，再用 (ephemeralPub||0x01) HMAC-Expand 取前 16 字节做 AES-128 密钥
     fun deriveAesKey(sharedSecret: ByteArray, ephemeralPublicRaw: ByteArray): ByteArray {
