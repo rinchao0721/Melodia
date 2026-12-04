@@ -45,11 +45,6 @@ android {
         versionName = (project.findProperty("releaseVersionName") as String?) ?: "1.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-
-        // 仅保留 arm64-v8a 架构
-        ndk {
-            abiFilters += listOf("arm64-v8a")
-        }
     }
 
     // 仅打包中英文资源
@@ -82,6 +77,10 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
+            // 仅 release 过滤架构，保留 debug 的模拟器架构兼容
+            ndk {
+                abiFilters += listOf("arm64-v8a")
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
