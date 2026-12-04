@@ -86,25 +86,25 @@ class PlayerBarControlButtonsTest {
     }
 
     @Test
-    fun `播客隐藏模式类槽位但保留非模式槽位`() {
+    fun `播客控制行固定为对称快退快进 15 秒`() {
         val defaultPodcast = resolveDesktopControlButtons(
             buttons = CONTROL_BUTTONS,
             config = PlayerButtonLayout.DEFAULT,
             isPersonalFm = false,
             isPodcast = true
         )
-        assertEquals(listOf("previous", "playPause", "next"), defaultPodcast)
+        assertEquals(listOf("seekBack", "previous", "playPause", "next", "seekForward"), defaultPodcast)
 
         val mixedPodcast = resolveDesktopControlButtons(
             buttons = CONTROL_BUTTONS,
             config = PlayerButtonLayout.DEFAULT.copy(
                 leftSlot = PlayerButton.HEART_MODE,
-                rightSlot = PlayerButton.SEEK_FORWARD
+                rightSlot = PlayerButton.SLEEP_TIMER
             ),
             isPersonalFm = false,
             isPodcast = true
         )
-        assertEquals(listOf("previous", "playPause", "next", "seekForward"), mixedPodcast)
+        assertEquals(listOf("seekBack", "previous", "playPause", "next", "seekForward"), mixedPodcast)
     }
 
     @Test

@@ -2,7 +2,6 @@ package com.lin0721.linmusic.feature.player.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -12,6 +11,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.lin0721.linmusic.core.player.PodcastSpeedPolicy
 import com.lin0721.linmusic.core.ui.components.PlayPauseIcon
+import com.lin0721.linmusic.core.ui.interaction.pressable
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -75,11 +75,8 @@ fun PlaybackControls(
     onDisableIntelligence: () -> Unit = {},
     isPersonalFm: Boolean = false,
     onTrashFm: () -> Unit = {},
-    // 播客没有随机与循环，隐藏后用等宽占位保持播放键居中；左侧槽位在播客模式下放置倍速入口
+    // 播客固定为对称的快退 15 秒 / 快进 15 秒；倍速入口位于底部操作行
     showModeButtons: Boolean = true,
-    isPodcast: Boolean = false,
-    playbackSpeed: Float = PodcastSpeedPolicy.DEFAULT_SPEED,
-    onSpeedClick: (() -> Unit)? = null,
     playerButtonLayout: PlayerButtonLayoutConfig = PlayerButtonLayout.DEFAULT,
     isLiked: Boolean = false,
     onToggleLike: () -> Unit = {},
@@ -113,13 +110,7 @@ fun PlaybackControls(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        if (isPodcast && onSpeedClick != null) {
-            PodcastSpeedChipButton(
-                speed = playbackSpeed,
-                onClick = onSpeedClick,
-                modifier = Modifier.offset(x = (-6).dp)
-            )
-        } else if (leftKey != null) {
+        if (leftKey != null) {
             if (!isPersonalFm && leftKey == PlayerButton.SHUFFLE.key && (isRoaming || isIntelligence)) {
                 MelodiaIconButton(
                     onClick = {
@@ -497,6 +488,7 @@ fun PlaybackControlRow(
 // 与图标按钮同宽的占位
 private val ModeButtonSlot = 40.dp
 
+// 播客倍速胶囊：置于底部操作行正中，原速保持柔和描边质感，非原速以主题强调色点亮
 @Composable
 fun PodcastSpeedChipButton(
     speed: Float,
@@ -507,23 +499,23 @@ fun PodcastSpeedChipButton(
     val accent = MaterialTheme.colorScheme.primary
     Box(
         modifier = modifier
-            .width(ModeButtonSlot)
+            .defaultMinSize(minWidth = 48.dp)
+            .pressable(MelodiaPress.Pill, shape = CircleShape, onClick = onClick)
             .clip(CircleShape)
-            .background(if (active) accent.copy(alpha = 0.2f) else MelodiaColors.Overlay.copy(alpha = 0.1f))
+            .background(if (active) MelodiaColors.AccentContainer else MelodiaColors.Fill)
             .border(
                 width = 1.dp,
-                color = if (active) accent else MelodiaColors.Overlay.copy(alpha = 0.16f),
+                color = if (active) accent.copy(alpha = 0.72f) else MelodiaColors.Outline,
                 shape = CircleShape
             )
-            .clickable(onClick = onClick)
-            .padding(vertical = 5.dp),
+            .padding(horizontal = 11.dp, vertical = 5.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = PodcastSpeedPolicy.format(speed),
-            color = if (active) accent else MelodiaColors.TextPrimary,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Bold,
+            color = if (active) MelodiaColors.AccentText else MelodiaColors.TextSecondary,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
             maxLines = 1
         )
     }

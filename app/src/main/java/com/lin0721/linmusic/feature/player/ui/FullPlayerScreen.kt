@@ -109,6 +109,7 @@ import com.lin0721.linmusic.core.ui.theme.rememberMelodiaOrientationClass
 import com.lin0721.linmusic.core.ui.theme.LocalMelodiaPlayerPanelAtStart
 import com.lin0721.linmusic.core.player.PlaySource
 import com.lin0721.linmusic.core.player.PlaybackController
+import com.lin0721.linmusic.core.player.PodcastSeekPolicy
 import com.lin0721.linmusic.core.player.PodcastSpeedPolicy
 import com.lin0721.linmusic.core.player.QueueSourceDestination
 import com.lin0721.linmusic.core.player.resolveQueueSourceDestination
@@ -895,7 +896,9 @@ private fun FullPlayerScreenContent(
             isIntelligencePreferred = intelligencePreferred,
             isHeartModeAvailable = isHeartModeAvailable,
             onToggleIntelligence = viewModel.playerManager::toggleIntelligence,
-            onDislikeNotSupported = onDislikeNotSupported
+            onDislikeNotSupported = onDislikeNotSupported,
+            playbackSpeed = playbackSpeed,
+            onSpeedClick = openSpeedPicker
         )
     } else {
         null
@@ -1256,9 +1259,6 @@ private fun FullPlayerScreenContent(
                         isPersonalFm = isPersonalFm,
                         onTrashFm = viewModel::trashCurrentFmSong,
                         showModeButtons = !podcast.isPodcast,
-                        isPodcast = podcast.isPodcast,
-                        playbackSpeed = playbackSpeed,
-                        onSpeedClick = openSpeedPicker,
                         playerButtonLayout = playerButtonLayout,
                         isLiked = effectiveSongDetailState.isLiked,
                         onToggleLike = onCollectButtonClick,
@@ -1266,13 +1266,11 @@ private fun FullPlayerScreenContent(
                         isHeartModeAvailable = isHeartModeAvailable,
                         onToggleIntelligence = viewModel.playerManager::toggleIntelligence,
                         onSeekBack = {
-                            val pos = (currentPositionProvider() - 15_000L).coerceAtLeast(0L)
-                            viewModel.seekToTime(pos)
+                            viewModel.seekToTime(PodcastSeekPolicy.seekBackTarget(currentPositionProvider()))
                         },
                         onSeekForward = {
                             val dur = if (duration > 0L) duration else (songDetail?.dt ?: 0L)
-                            val pos = (currentPositionProvider() + 15_000L).coerceAtMost(dur.coerceAtLeast(0L))
-                            viewModel.seekToTime(pos)
+                            viewModel.seekToTime(PodcastSeekPolicy.seekForwardTarget(currentPositionProvider(), dur))
                         },
                         sleepTimerActive = sleepTimerRemaining > 0L,
                         onSleepTimerClick = { showTimerSheet = true },
@@ -1297,7 +1295,10 @@ private fun FullPlayerScreenContent(
                         onSleepTimerClick = { showTimerSheet = true },
                         sleepTimerActive = sleepTimerRemaining > 0L,
                         onCommentsClick = { showCommentsSheet = true },
-                        onLyricsClick = { isLyricsFullScreen = true }
+                        onLyricsClick = { isLyricsFullScreen = true },
+                        isPodcast = podcast.isPodcast,
+                        playbackSpeed = playbackSpeed,
+                        onSpeedClick = openSpeedPicker
                     )
                 },
                 lyrics = songDetailState.lyrics,

@@ -22,6 +22,7 @@ import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.rememberWindowState
 import com.lin0721.linmusic.core.log.AppLogger
 import com.lin0721.linmusic.core.player.PlaybackController
+import com.lin0721.linmusic.core.player.PodcastSeekPolicy
 import com.lin0721.linmusic.core.ui.font.ResolvedFonts
 import com.lin0721.linmusic.core.ui.skin.Skin
 import com.lin0721.linmusic.core.ui.theme.MelodiaPalette
@@ -169,6 +170,17 @@ fun MiniPlayerWindow(
                     )
                 },
                 onSeek = controller::seekTo,
+                onSeekBack = {
+                    controller.seekTo(PodcastSeekPolicy.seekBackTarget(controller.currentPositionNow()))
+                },
+                onSeekForward = {
+                    controller.seekTo(
+                        PodcastSeekPolicy.seekForwardTarget(
+                            controller.currentPositionNow(),
+                            controller.duration.value
+                        )
+                    )
+                },
                 onSwitchStyle = {
                     scope.launch {
                         try {
