@@ -1312,6 +1312,7 @@ class PlayerManager(
         if (playWhenReady) startupAutoPlayGate.markHandled()
 
         activePlayJob?.cancel()
+        pendingSkipFromIndex = null
         roaming.cancel()
         networkGuard.cancelRecoveryWait()
         _ffmpegInstallPrompt.value = null
