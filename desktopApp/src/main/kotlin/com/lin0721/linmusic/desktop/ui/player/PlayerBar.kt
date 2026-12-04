@@ -113,6 +113,7 @@ import com.lin0721.linmusic.core.plugin.layoutShape
 import com.lin0721.linmusic.core.format.formatDuration
 import com.lin0721.linmusic.core.player.PlayMode
 import com.lin0721.linmusic.core.player.PlaybackController
+import com.lin0721.linmusic.core.player.PodcastSeekPolicy
 import com.lin0721.linmusic.core.ui.theme.outlinedControls
 import com.lin0721.linmusic.core.ui.theme.styledButtonShape
 import com.lin0721.linmusic.desktop.player.AudioDevice
@@ -167,7 +168,6 @@ import com.lin0721.linmusic.core.ui.icons.Tune
 
 internal const val DESKTOP_CONTROL_FM_MODE = "fmMode"
 internal const val DESKTOP_CONTROL_FM_DISLIKE = "fmDislike"
-private const val SLOT_SEEK_STEP_MS = 15_000L
 private const val HEART_MODE_ANIM_MS = 200
 private const val PREVIEW_ICON_ANIM_MS = 180
 private const val PREVIEW_HIGHLIGHT_ANIM_MS = 200
@@ -846,14 +846,14 @@ internal class PlayerBarParts(
                         "快退 15 秒",
                         enabled = hasTrack && duration > 0,
                         size = transportSize,
-                        onClick = { controller.seekTo((position - SLOT_SEEK_STEP_MS).coerceAtLeast(0L)) }
+                        onClick = { controller.seekTo(PodcastSeekPolicy.seekBackTarget(controller.currentPositionNow())) }
                     )
                     PlayerButton.SEEK_FORWARD.key -> BarIconButton(
                         MelodiaIcons.Forward15,
                         "快进 15 秒",
                         enabled = hasTrack && duration > 0,
                         size = transportSize,
-                        onClick = { controller.seekTo((position + SLOT_SEEK_STEP_MS).coerceAtMost(duration.coerceAtLeast(0L))) }
+                        onClick = { controller.seekTo(PodcastSeekPolicy.seekForwardTarget(controller.currentPositionNow(), duration)) }
                     )
                     PlayerButton.SLEEP_TIMER.key -> SleepTimerSlotButton(size = transportSize)
                 }

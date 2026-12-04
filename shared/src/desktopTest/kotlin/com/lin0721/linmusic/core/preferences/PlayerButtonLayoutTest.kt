@@ -81,14 +81,14 @@ class PlayerButtonLayoutTest {
         )
         assertEquals(listOf("dislike", "previous", "playPause", "next"), fm)
 
-        // 播客隐藏模式按钮（heartMode），但保留非模式槽位（seekForward）
+        // 播客固定为对称的快退 15 秒 / 快进 15 秒，不受歌曲模式自定义槽位影响
         val podcast = PlayerButtonLayout.resolveControlButtons(
             buttons = CONTROL_BUTTONS,
             config = config,
             isPersonalFm = false,
             isPodcast = true
         )
-        assertEquals(listOf("previous", "playPause", "next", "seekForward"), podcast)
+        assertEquals(listOf("seekBack", "previous", "playPause", "next", "seekForward"), podcast)
 
         // 插件自定义包含 playMode 的布局
         val pluginButtons = listOf("shuffle", "previous", "playPause", "next", CONTROL_PLAY_MODE)
@@ -99,6 +99,14 @@ class PlayerButtonLayoutTest {
             isPodcast = false
         )
         assertEquals(listOf("heartMode", "previous", "playPause", "next", CONTROL_PLAY_MODE), pluginResolved)
+
+        val pluginPodcastResolved = PlayerButtonLayout.resolveControlButtons(
+            buttons = pluginButtons,
+            config = config,
+            isPersonalFm = false,
+            isPodcast = true
+        )
+        assertEquals(listOf("seekBack", "previous", "playPause", "next", "seekForward"), pluginPodcastResolved)
     }
 
     @Test

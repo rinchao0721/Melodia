@@ -56,13 +56,6 @@ enum class PlayerLayoutEditTarget {
 
 // 播放页按钮布局持久化、归一化与按键名层替换逻辑：`left=shuffle;right=repeat;actions=device:1,quality:1,...`
 object PlayerButtonLayout {
-    private val MODE_ONLY_SLOT_KEYS = setOf(
-        PlayerButton.SHUFFLE.key,
-        PlayerButton.REPEAT.key,
-        CONTROL_PLAY_MODE,
-        PlayerButton.HEART_MODE.key
-    )
-
     val DEFAULT_ACTIONS: List<PlayerActionButtonSetting> = PlayerButton.ACTION_CANDIDATES.map {
         PlayerActionButtonSetting(it, visible = it.defaultActionVisible)
     }
@@ -130,7 +123,7 @@ object PlayerButtonLayout {
         )
     }
 
-    // 按键名层替换播控行：shuffle 槽→左槽位，repeat 槽→右槽位；私人 FM 与播客沿用特殊规则
+    // 按键名层替换播控行：shuffle 槽→左槽位，repeat 槽→右槽位；私人 FM 与播客固定对称规则
     fun resolveControlButtons(
         buttons: List<String>,
         config: PlayerButtonLayoutConfig,
@@ -142,17 +135,17 @@ object PlayerButtonLayout {
             when (key) {
                 PlayerButton.SHUFFLE.key -> when {
                     isPersonalFm -> PlayerButton.DISLIKE.key
-                    isPodcast && normalized.leftSlot.key in MODE_ONLY_SLOT_KEYS -> null
+                    isPodcast -> PlayerButton.SEEK_BACK.key
                     else -> normalized.leftSlot.key
                 }
                 PlayerButton.REPEAT.key -> when {
                     isPersonalFm -> null
-                    isPodcast && normalized.rightSlot.key in MODE_ONLY_SLOT_KEYS -> null
+                    isPodcast -> PlayerButton.SEEK_FORWARD.key
                     else -> normalized.rightSlot.key
                 }
                 CONTROL_PLAY_MODE -> when {
                     isPersonalFm -> PlayerButton.DISLIKE.key
-                    isPodcast -> null
+                    isPodcast -> if (PlayerButton.REPEAT.key in buttons) null else PlayerButton.SEEK_FORWARD.key
                     else -> key
                 }
                 else -> key
