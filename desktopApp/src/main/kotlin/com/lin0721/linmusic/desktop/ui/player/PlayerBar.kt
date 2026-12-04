@@ -853,7 +853,7 @@ internal class PlayerBarParts(
                         "快进 15 秒",
                         enabled = hasTrack && duration > 0,
                         size = transportSize,
-                        onClick = { controller.seekTo(PodcastSeekPolicy.seekForwardTarget(controller.currentPositionNow(), duration)) }
+                        onClick = { controller.seekTo(PodcastSeekPolicy.seekForwardTarget(controller.currentPositionNow(), controller.duration.value)) }
                     )
                     PlayerButton.SLEEP_TIMER.key -> SleepTimerSlotButton(size = transportSize)
                 }
