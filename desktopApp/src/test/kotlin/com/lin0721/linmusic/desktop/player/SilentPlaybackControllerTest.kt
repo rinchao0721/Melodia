@@ -1,7 +1,9 @@
 package com.lin0721.linmusic.desktop.player
 
 import com.lin0721.linmusic.core.player.PlayMode
+import com.lin0721.linmusic.core.player.PlaybackController
 import com.lin0721.linmusic.core.player.QueueItem
+import com.lin0721.linmusic.core.player.SimilarRoamingController
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -150,5 +152,38 @@ class SilentPlaybackControllerTest {
         controller.seekTo(-500)
 
         assertEquals(0L, controller.currentPosition.value)
+    }
+
+    @Test
+    fun reverseQueueReversesOrderKeepsCurrentAndExitsShuffle() {
+        val controller = controllerWith(1, 2, 3, 4, start = 1)
+        controller.toggleShuffle()
+        assertEquals(PlayMode.SHUFFLE, controller.playMode.value)
+
+        controller.reverseQueue()
+
+        assertEquals(listOf(4L, 3L, 2L, 1L), controller.queue.value.map { it.songId })
+        assertEquals(2, controller.currentIndex.value)
+        assertEquals(2L, controller.currentQueueItem.value?.songId)
+        assertEquals(PlayMode.LIST_LOOP, controller.playMode.value)
+    }
+
+    @Test
+    fun reverseQueueSkipsSingleTrackAndSpecialContexts() {
+        val single = controllerWith(1)
+        single.reverseQueue()
+        assertEquals(listOf(1L), single.queue.value.map { it.songId })
+
+        listOf(
+            PlaybackController.CONTEXT_PERSONAL_FM,
+            SimilarRoamingController.CONTEXT_ROAMING,
+            PlaybackController.CONTEXT_INTELLIGENCE
+        ).forEach { ctx ->
+            val special = SilentPlaybackController().apply {
+                playQueue(listOf(item(1), item(2), item(3)), 0, ctx, null)
+            }
+            special.reverseQueue()
+            assertEquals(listOf(1L, 2L, 3L), special.queue.value.map { it.songId })
+        }
     }
 }

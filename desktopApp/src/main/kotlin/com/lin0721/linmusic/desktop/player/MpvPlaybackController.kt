@@ -580,6 +580,22 @@ class MpvPlaybackController(
         if (playbackQueue.move(from, to)) saveQueueState()
     }
 
+    override fun reverseQueue() {
+        val ctx = playbackQueue.playContext.value
+        if (personalFm.isPersonalFm ||
+            ctx == SimilarRoamingController.CONTEXT_ROAMING ||
+            ctx == CONTEXT_INTELLIGENCE
+        ) return
+        val wasShuffle = playbackQueue.playMode.value == PlayMode.SHUFFLE
+        if (!playbackQueue.reverseOrder()) return
+        if (wasShuffle) {
+            stateStore.savePlayMode(PlayMode.LIST_LOOP)
+        }
+        abortCrossfadePlan()
+        saveQueueState()
+        predictQueueLoudness(playbackQueue.items.value, playbackQueue.currentIndex.value)
+    }
+
     // 与 Android 一致：只保留当前曲目并回到开头暂停
     override fun clearQueue() {
         val kept = playbackQueue.keepOnlyCurrent()
