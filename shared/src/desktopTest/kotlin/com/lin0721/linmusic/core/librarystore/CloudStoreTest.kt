@@ -24,6 +24,7 @@ import com.lin0721.linmusic.feature.podcast.ui.InMemoryPreferencesStore
 import com.lin0721.linmusic.feature.podcast.ui.testResourceProvider
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
@@ -242,7 +243,7 @@ class CloudStoreTest {
         )
         val key = CloudStoreKey(MusicPlatform.NETEASE, "netease:1")
         val flow = store.observe(key)
-        val job = storeScope.launch { flow.collect {} }
+        val job = storeScope.launch(start = CoroutineStart.UNDISPATCHED) { flow.collect {} }
         waitUntil { flow.value.data?.takeIf { it.neteaseSongs.size == 1 } }
 
         store.markNeteaseDirty("netease:1")
@@ -275,7 +276,7 @@ class CloudStoreTest {
 
         val key = CloudStoreKey(MusicPlatform.NETEASE, "netease:100")
         val flow = store.observe(key)
-        val collectJob = storeScope.launch { flow.collect {} }
+        val collectJob = storeScope.launch(start = CoroutineStart.UNDISPATCHED) { flow.collect {} }
         waitUntil { flow.value.data?.takeIf { it.neteaseSongs.firstOrNull()?.songId == 1L } }
 
         // 切换账号触发 Coordinator.clearAll()，内存清空并重新拉取

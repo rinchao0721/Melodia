@@ -21,6 +21,7 @@ import com.lin0721.linmusic.feature.recent.ui.RecentPlayUiState
 import com.lin0721.linmusic.feature.recent.ui.RecentPlayViewModel
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
@@ -210,7 +211,7 @@ class RecentStoreTest {
         )
         val key = RecentStoreKey(MusicPlatform.NETEASE, "netease:1")
         val flow = store.observe(key)
-        val job = storeScope.launch { flow.collect {} }
+        val job = storeScope.launch(start = CoroutineStart.UNDISPATCHED) { flow.collect {} }
         waitUntil { flow.value.data?.takeIf { it.playlists.size == 2 && it.songs.size == 1 } }
 
         // 本地播放歌单 20：直接插到最前并去重
@@ -256,7 +257,7 @@ class RecentStoreTest {
 
         val key = RecentStoreKey(MusicPlatform.NETEASE, "netease:1")
         val flow = store.observe(key)
-        val job = storeScope.launch { flow.collect {} }
+        val job = storeScope.launch(start = CoroutineStart.UNDISPATCHED) { flow.collect {} }
         waitUntil { flow.value.data?.takeIf { it.songs.firstOrNull()?.track?.id == 1L } }
 
         prefs.upsertPlatformAccount(
