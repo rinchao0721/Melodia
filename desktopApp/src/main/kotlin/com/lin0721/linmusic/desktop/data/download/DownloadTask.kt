@@ -29,7 +29,9 @@ data class DownloadTask(
     val createdAt: Long,
     val finishedAt: Long = 0,
     val trackId: TrackId? = null,
-    val kugouMeta: KugouTrackMeta? = null
+    val kugouMeta: KugouTrackMeta? = null,
+    val isPodcast: Boolean = false,
+    val radioId: Long = 0L
 ) {
     val isActive: Boolean get() = status == DownloadTaskStatus.QUEUED || status == DownloadTaskStatus.DOWNLOADING
 
@@ -39,5 +41,17 @@ data class DownloadTask(
     val effectiveTrackId: TrackId
         get() = trackId ?: TrackId.netease(songId.coerceAtLeast(0L))
 
-    fun toTrackInfo() = DownloadTrackInfo(songId, songName, artistName, albumName, coverUrl, albumYear, durationMs, trackId, kugouMeta)
+    fun toTrackInfo() = DownloadTrackInfo(
+        songId = songId,
+        songName = songName,
+        artistName = artistName,
+        albumName = albumName,
+        coverUrl = coverUrl,
+        albumYear = albumYear,
+        durationMs = durationMs,
+        trackId = trackId,
+        kugouMeta = kugouMeta,
+        isPodcast = isPodcast,
+        radioId = radioId
+    )
 }

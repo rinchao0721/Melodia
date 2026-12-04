@@ -2,11 +2,13 @@ package com.lin0721.linmusic.desktop.data.download
 
 import com.lin0721.linmusic.core.download.DownloadTrackInfo
 import com.lin0721.linmusic.core.download.data.DownloadApi
+import com.lin0721.linmusic.core.download.data.DownloadUrlResolver
 import com.lin0721.linmusic.core.download.data.SongDownloadUrlItem
 import com.lin0721.linmusic.core.download.data.SongDownloadUrlRequest
 import com.lin0721.linmusic.core.download.data.SongDownloadUrlResponse
 import com.lin0721.linmusic.core.player.data.FreeTrialInfo
 import com.lin0721.linmusic.core.player.data.PlaybackRepository
+import com.lin0721.linmusic.core.player.data.SongUrlItem
 import com.lin0721.linmusic.core.preferences.SettingsPreferences
 import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.CoroutineStart
@@ -386,5 +388,79 @@ class DesktopSongDownloaderTest {
             assertNull(task.failureReason)
             assertTrue(File(folder, "歌手 - 歌名$id.mp3").isFile)
         }
+    }
+
+    @Test
+    fun podcastDownloadUsesPlayerFallbackWritesPodcastDirAndSkipsLyrics() {
+        var lyricsRequested = false
+        val downloadApi = object : DownloadApi {
+            override suspend fun getSongDownloadUrl(body: SongDownloadUrlRequest) = SongDownloadUrlResponse(
+                code = 200,
+                data = SongDownloadUrlItem(id = body.id, url = null)
+            )
+        }
+        val repository = Proxy.newProxyInstance(
+            PlaybackRepository::class.java.classLoader,
+            arrayOf(PlaybackRepository::class.java)
+        ) { _, method, _ ->
+            if (method.name == "getRawLyrics") {
+                lyricsRequested = true
+                flowOf(Result.success("[00:00.00]测试歌词"))
+            } else {
+                throw UnsupportedOperationException(method.name)
+            }
+        } as PlaybackRepository
+        val settings = SettingsPreferences(com.lin0721.linmusic.core.preferences.PreferencesStores.get(File(root, "podcast_settings.preferences_pb")))
+        val records = DesktopDownloadPreferences(com.lin0721.linmusic.core.preferences.PreferencesStores.get(File(root, "podcast_download.preferences_pb")))
+        val folder = File(root, "out_podcast")
+        runBlocking {
+            settings.saveDownloadFolderUri(folder.absolutePath)
+            settings.saveDownloadLyricsEnabled(true)
+        }
+        val resolver = DownloadUrlResolver(
+            official = { id, level -> downloadApi.getSongDownloadUrl(SongDownloadUrlRequest(id = id, level = level)) },
+            playerUrlFallback = { id, level ->
+                SongUrlItem(
+                    id = id,
+                    url = "http://127.0.0.1:${server.address.port}/podcast_$id.mp3",
+                    level = level,
+                    type = "mp3",
+                    size = audio.size.toLong()
+                )
+            },
+            downgradeFallbackEnabled = { settings.downloadFallbackHighestQuality.first() }
+        )
+        val downloader = DesktopSongDownloader(
+            downloadApi = downloadApi,
+            playbackRepository = repository,
+            settingsPreferences = settings,
+            downloadPreferences = records,
+            tempDir = File(root, "tmp"),
+            defaultDir = File(root, "default"),
+            urlResolver = resolver
+        ).also { downloaders += it }
+
+        val podcastTrack = DownloadTrackInfo(
+            songId = 60L,
+            songName = "第1期",
+            artistName = "主播",
+            albumName = "我的/电台",
+            isPodcast = true,
+            radioId = 999L
+        )
+        val message = downloader.await { downloader.enqueueSingle(podcastTrack, "standard") }
+        assertEquals("《第1期》下载完成", message)
+
+        val expectedFile = File(folder, "Podcast/我的_电台/主播 - 第1期.mp3")
+        assertTrue(expectedFile.isFile)
+        assertFalse("播客下载不应请求歌词", lyricsRequested)
+        assertEquals("", AudioFileIO.read(expectedFile).tag.getFirst(FieldKey.LYRICS))
+
+        val record = runBlocking { records.findVerifiedRecord(60L) }
+        assertNotNull(record)
+        assertTrue(record!!.isPodcast)
+        assertEquals(999L, record.radioId)
+        assertTrue(downloader.tasks.value.single().isPodcast)
+        assertEquals(999L, downloader.tasks.value.single().radioId)
     }
 }
