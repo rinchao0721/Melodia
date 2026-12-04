@@ -61,7 +61,6 @@ import com.lin0721.linmusic.core.player.PersonalFmMode
 import com.lin0721.linmusic.core.player.PlayMode
 import com.lin0721.linmusic.core.player.PlaybackController
 import com.lin0721.linmusic.core.player.QueueItem
-import com.lin0721.linmusic.core.player.QueueSourceDestination
 import com.lin0721.linmusic.core.player.SimilarRoamingController
 import com.lin0721.linmusic.core.player.resolveQueueSourceDestination
 import com.lin0721.linmusic.core.share.SongShareLink
@@ -124,18 +123,20 @@ fun PlayQueuePanel(
     val personalFmMode by playerViewModel.personalFmMode.collectAsState()
     val isRoaming = playContext == SimilarRoamingController.CONTEXT_ROAMING
     val isPersonalFm = playContext == PlaybackController.CONTEXT_PERSONAL_FM
+    val isIntelligence = playContext == PlaybackController.CONTEXT_INTELLIGENCE
     val singleTrackContext = isRoaming || isPersonalFm
     var showClearConfirm by remember { mutableStateOf(false) }
 
     val currentItem = queue.getOrNull(currentIndex)
-    val sourceDestination = remember(playSource, playContext, currentItem) {
-        resolveQueueSourceDestination(playSource, playContext, currentItem)
+    val sourceDestination = remember(playSource, playContext, currentItem, singleTrackContext, isIntelligence) {
+        if (singleTrackContext || isIntelligence) {
+            null
+        } else {
+            resolveQueueSourceDestination(playSource, playContext, currentItem)
+        }
     }
     val sourceLabel = sourceDestination?.label ?: playContext?.takeIf {
-        it != PlaybackController.CONTEXT_PODCAST &&
-            it != PlaybackController.CONTEXT_PERSONAL_FM &&
-            it != SimilarRoamingController.CONTEXT_ROAMING &&
-            it != PlaybackController.CONTEXT_INTELLIGENCE
+        !singleTrackContext && !isIntelligence && it != PlaybackController.CONTEXT_PODCAST
     }
 
     val listState = rememberLazyListState()
@@ -259,7 +260,6 @@ fun PlayQueuePanel(
             QueueSourceRow(
                 label = sourceLabel,
                 isShuffle = playMode == PlayMode.SHUFFLE,
-                destination = sourceDestination,
                 onClick = sourceDestination?.let { dest -> { navigator.openQueueSource(dest) } },
                 modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp)
             )
@@ -421,7 +421,6 @@ private fun PersonalFmQueueBanner(
 private fun QueueSourceRow(
     label: String,
     isShuffle: Boolean,
-    destination: QueueSourceDestination?,
     onClick: (() -> Unit)?,
     modifier: Modifier = Modifier
 ) {
@@ -453,7 +452,7 @@ private fun QueueSourceRow(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f)
         )
-        if (destination != null) {
+        if (onClick != null) {
             Icon(
                 MelodiaIcons.ChevronRight,
                 contentDescription = "前往来源页面",

@@ -85,6 +85,7 @@ import com.lin0721.linmusic.core.model.Artist
 import com.lin0721.linmusic.core.player.NowPlaying
 import com.lin0721.linmusic.core.player.PlaybackController
 import com.lin0721.linmusic.core.player.QueueSourceDestination
+import com.lin0721.linmusic.core.player.SimilarRoamingController
 import com.lin0721.linmusic.core.player.resolveQueueSourceDestination
 import com.lin0721.linmusic.core.player.domain.LyricLine
 import com.lin0721.linmusic.core.ui.font.LocalMelodiaFonts
@@ -274,7 +275,10 @@ private fun LyricsViewContent(
     val playContext by controller.playContext.collectAsState()
     val currentQueueItem by controller.currentQueueItem.collectAsState()
     val sourceDestination = remember(playSource, playContext, currentQueueItem) {
-        if (playContext == PlaybackController.CONTEXT_PERSONAL_FM) {
+        if (playContext == PlaybackController.CONTEXT_PERSONAL_FM ||
+            playContext == PlaybackController.CONTEXT_INTELLIGENCE ||
+            playContext == SimilarRoamingController.CONTEXT_ROAMING
+        ) {
             null
         } else {
             resolveQueueSourceDestination(playSource, playContext, currentQueueItem)
