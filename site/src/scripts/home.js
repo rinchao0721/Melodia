@@ -188,6 +188,7 @@ const aurora = (() => {
 })();
 
 /* ---------- 首屏播放器 ---------- */
+let ensureLoop = () => {};
 const hero = (() => {
   const lines = $$(".line");
   const track = $(".lyrics-track");
@@ -200,7 +201,7 @@ const hero = (() => {
   const now = $(".now");
   const tNow = $("#t-now");
   const D = 3.4, T = D * lines.length;
-  let pos = 0, playing = !reduce, idx = -1, song = 0;
+  let pos = 0, playing = true, idx = -1, song = 0;
   const fmt = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
   $("#t-all").textContent = fmt(T);
   const ICON_PAUSE = '<path d="M7 5h4v14H7zM13 5h4v14h-4z"/>';
@@ -210,6 +211,7 @@ const hero = (() => {
     playIcon.innerHTML = v ? ICON_PAUSE : ICON_PLAY;
     playBtn.setAttribute("aria-label", v ? "暂停" : "播放");
     now.classList.toggle("paused", !v);
+    if (v) ensureLoop();
   };
   const place = () => {
     if (idx < 0) return;
@@ -260,6 +262,7 @@ const hero = (() => {
   return {
     tick(dt) { if (playing) { pos = (pos + dt) % T; render(); } },
     place,
+    isPlaying: () => playing,
     palette: () => songs[song].pal,
   };
 })();
@@ -424,13 +427,24 @@ const onScroll = () => {
   highlight();
 };
 let last = performance.now();
+let rafId = 0;
 const frameLoop = (t) => {
+  rafId = 0;
   const dt = Math.min(.1, (t - last) / 1000);
   last = t;
   hero.tick(dt);
-  morph.tick(t);
-  aurora.draw(t, dt);
-  requestAnimationFrame(frameLoop);
+  if (!reduce) {
+    morph.tick(t);
+    aurora.draw(t, dt);
+  }
+  if (!reduce || hero.isPlaying()) {
+    rafId = requestAnimationFrame(frameLoop);
+  }
+};
+ensureLoop = () => {
+  if (rafId) return;
+  last = performance.now();
+  rafId = requestAnimationFrame(frameLoop);
 };
 const redrawStatic = () => aurora.draw(performance.now(), 1);
 
@@ -442,6 +456,7 @@ onScroll();
 if (reduce) {
   redrawStatic();
   ["click", "input"].forEach((ev) => document.addEventListener(ev, () => { onScroll(); redrawStatic(); }));
+  if (hero.isPlaying()) ensureLoop();
 } else {
-  requestAnimationFrame(frameLoop);
+  ensureLoop();
 }
