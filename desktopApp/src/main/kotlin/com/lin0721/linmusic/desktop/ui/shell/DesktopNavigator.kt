@@ -3,6 +3,7 @@ package com.lin0721.linmusic.desktop.ui.shell
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.compositionLocalOf
 import com.lin0721.linmusic.core.model.Track
+import com.lin0721.linmusic.core.player.QueueSourceDestination
 import com.lin0721.linmusic.core.share.ShareCardKind
 import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.core.ui.components.CoverPreviewBounds
@@ -59,4 +60,18 @@ class DesktopNavigator(
 
 val LocalDesktopNavigator = compositionLocalOf<DesktopNavigator> {
     error("DesktopNavigator 未提供")
+}
+
+// 按播放队列来源目标统一跳转回歌单、专辑、排行榜或电台详情页
+fun DesktopNavigator.openQueueSource(destination: QueueSourceDestination) {
+    when (destination) {
+        is QueueSourceDestination.Radio -> openRadio(destination.radioId)
+        is QueueSourceDestination.Playlist -> {
+            if (destination.isAlbum) openAlbum(destination.id, destination.label)
+            else openPlaylist(destination.id, destination.label)
+        }
+        is QueueSourceDestination.PlaylistEntity -> {
+            openPlaylistEntity(destination.entityId, destination.label, destination.isAlbum)
+        }
+    }
 }

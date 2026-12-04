@@ -62,6 +62,7 @@ import com.lin0721.linmusic.core.player.PlayMode
 import com.lin0721.linmusic.core.player.PlaybackController
 import com.lin0721.linmusic.core.player.QueueItem
 import com.lin0721.linmusic.core.player.SimilarRoamingController
+import com.lin0721.linmusic.core.player.resolveQueueSourceDestination
 import com.lin0721.linmusic.core.share.SongShareLink
 import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.core.ui.theme.themedShadow
@@ -82,6 +83,7 @@ import com.lin0721.linmusic.desktop.ui.components.songInfoText
 import com.lin0721.linmusic.desktop.ui.shell.DesktopAppState
 import com.lin0721.linmusic.desktop.ui.shell.LocalDesktopNavigator
 import com.lin0721.linmusic.desktop.ui.shell.SongActionSources
+import com.lin0721.linmusic.desktop.ui.shell.openQueueSource
 import com.lin0721.linmusic.desktop.ui.theme.DesktopColors
 import com.lin0721.linmusic.desktop.ui.track.CollectSubmenuContent
 import com.lin0721.linmusic.desktop.ui.track.TrackActions
@@ -89,6 +91,7 @@ import com.lin0721.linmusic.desktop.ui.track.rememberTrackActions
 import com.lin0721.linmusic.feature.player.ui.PlayerViewModel
 import kotlinx.coroutines.launch
 import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
+import com.lin0721.linmusic.core.ui.icons.ChevronRight
 import com.lin0721.linmusic.core.ui.icons.Queue
 import com.lin0721.linmusic.core.ui.icons.Close
 import com.lin0721.linmusic.core.ui.icons.Copy
@@ -115,12 +118,26 @@ fun PlayQueuePanel(
     val queue by controller.queue.collectAsState()
     val currentIndex by controller.currentIndex.collectAsState()
     val playContext by controller.playContext.collectAsState()
+    val playSource by controller.playSource.collectAsState()
     val playMode by controller.playMode.collectAsState()
     val personalFmMode by playerViewModel.personalFmMode.collectAsState()
     val isRoaming = playContext == SimilarRoamingController.CONTEXT_ROAMING
     val isPersonalFm = playContext == PlaybackController.CONTEXT_PERSONAL_FM
+    val isIntelligence = playContext == PlaybackController.CONTEXT_INTELLIGENCE
     val singleTrackContext = isRoaming || isPersonalFm
     var showClearConfirm by remember { mutableStateOf(false) }
+
+    val currentItem = queue.getOrNull(currentIndex)
+    val sourceDestination = remember(playSource, playContext, currentItem, singleTrackContext, isIntelligence) {
+        if (singleTrackContext || isIntelligence) {
+            null
+        } else {
+            resolveQueueSourceDestination(playSource, playContext, currentItem)
+        }
+    }
+    val sourceLabel = sourceDestination?.label ?: playContext?.takeIf {
+        !singleTrackContext && !isIntelligence && it != PlaybackController.CONTEXT_PODCAST
+    }
 
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
@@ -239,6 +256,13 @@ fun PlayQueuePanel(
                 onExitFm = playerViewModel::disablePersonalFm,
                 modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp)
             )
+        } else if (!singleTrackContext && !sourceLabel.isNullOrBlank()) {
+            QueueSourceRow(
+                label = sourceLabel,
+                isShuffle = playMode == PlayMode.SHUFFLE,
+                onClick = sourceDestination?.let { dest -> { navigator.openQueueSource(dest) } },
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp)
+            )
         }
         HoverScrollbarBox(listState, Modifier.weight(1f).padding(top = 8.dp)) {
             LazyColumn(
@@ -299,9 +323,7 @@ fun PlayQueuePanel(
 
                 if (!singleTrackContext && upcomingStart < queue.size) {
                     item(key = "header_upcoming") {
-                        SectionLabel(
-                            if (playMode == PlayMode.SHUFFLE) "随机播放来源：${playContext.orEmpty()}" else "接下来播放"
-                        )
+                        SectionLabel("接下来播放")
                     }
                     itemsIndexed(
                         items = queue.subList(upcomingStart, queue.size),
@@ -392,6 +414,52 @@ private fun PersonalFmQueueBanner(
                 .clickable(onClick = onExitFm)
                 .padding(horizontal = 6.dp, vertical = 2.dp)
         )
+    }
+}
+
+@Composable
+private fun QueueSourceRow(
+    label: String,
+    isShuffle: Boolean,
+    onClick: (() -> Unit)?,
+    modifier: Modifier = Modifier
+) {
+    val hoverSource = remember { MutableInteractionSource() }
+    val hovered by hoverSource.collectIsHoveredAsState()
+    val prefix = if (isShuffle) "随机播放自 " else "播放自 "
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(6.dp))
+            .background(if (onClick != null && hovered) DesktopColors.Hover else DesktopColors.Fill)
+            .then(
+                if (onClick != null) {
+                    Modifier.hoverable(hoverSource)
+                        .pointerHoverIcon(PointerIcon.Hand)
+                        .clickable(onClick = onClick)
+                } else {
+                    Modifier
+                }
+            )
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = "$prefix$label",
+            color = if (onClick != null && hovered) DesktopColors.TextPrimary else DesktopColors.TextGray,
+            fontSize = 12.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        if (onClick != null) {
+            Icon(
+                MelodiaIcons.ChevronRight,
+                contentDescription = "前往来源页面",
+                tint = if (hovered) DesktopColors.TextPrimary else DesktopColors.TextGray,
+                modifier = Modifier.padding(start = 4.dp).size(16.dp)
+            )
+        }
     }
 }
 

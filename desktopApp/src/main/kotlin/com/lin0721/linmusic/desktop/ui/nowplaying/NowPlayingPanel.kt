@@ -62,9 +62,9 @@ import com.lin0721.linmusic.core.model.Artist
 import com.lin0721.linmusic.core.platform.ArtistId
 import com.lin0721.linmusic.core.platform.toDeterministicLegacyId
 import com.lin0721.linmusic.core.player.NowPlaying
-import com.lin0721.linmusic.core.player.PlaySource
 import com.lin0721.linmusic.core.player.PlaybackController
 import com.lin0721.linmusic.core.player.formatSleepTimerRemaining
+import com.lin0721.linmusic.core.player.resolveQueueSourceDestination
 import com.lin0721.linmusic.core.preferences.FullPlayerCard
 import com.lin0721.linmusic.desktop.ui.components.Cover
 import com.lin0721.linmusic.desktop.ui.components.HoverReveal
@@ -72,6 +72,7 @@ import com.lin0721.linmusic.desktop.ui.components.HoverScrollbarBox
 import com.lin0721.linmusic.desktop.ui.player.PersonalFmModePill
 import com.lin0721.linmusic.desktop.ui.player.PersonalFmModePopup
 import com.lin0721.linmusic.desktop.ui.shell.LocalDesktopNavigator
+import com.lin0721.linmusic.desktop.ui.shell.openQueueSource
 import com.lin0721.linmusic.desktop.ui.theme.DesktopColors
 import com.lin0721.linmusic.desktop.ui.theme.DesktopDimens
 import com.lin0721.linmusic.desktop.ui.track.CollectToPlaylistPopup
@@ -413,9 +414,7 @@ private fun PodcastPanelTitle(radioId: Long, radioName: String, modifier: Modifi
     )
 }
 
-private class TitleTarget(val isAlbum: Boolean, val id: Long, val name: String)
-
-// 优先显示私人FM；其次播放来源的歌单/专辑；来源缺失时退回当前歌曲所属专辑，都没有则只显示“正在播放”
+// 优先显示私人FM；其次播放来源的歌单/专辑/排行榜/电台；来源缺失时退回当前歌曲所属专辑，都没有则只显示“正在播放”
 @Composable
 private fun PanelTitle(track: NowPlaying, controller: PlaybackController, playerViewModel: PlayerViewModel, modifier: Modifier) {
     val playContext by controller.playContext.collectAsState()
@@ -425,29 +424,40 @@ private fun PanelTitle(track: NowPlaying, controller: PlaybackController, player
     }
     val navigator = LocalDesktopNavigator.current
     val source by controller.playSource.collectAsState()
-    // 播客队列中插播的普通歌曲，来源仍是电台
-    source?.radioIdOrNull?.let { radioId ->
-        PodcastPanelTitle(radioId, source?.name.orEmpty(), modifier)
+    val currentItem by controller.currentQueueItem.collectAsState()
+    val destination = remember(source, playContext, currentItem) {
+        resolveQueueSourceDestination(source, playContext, currentItem)
+    }
+    if (destination != null) {
+        Text(
+            destination.label,
+            color = DesktopColors.TextPrimary,
+            fontWeight = FontWeight.Bold,
+            fontSize = 15.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = modifier.clip(RoundedCornerShape(4.dp)).pointerHoverIcon(PointerIcon.Hand).clickable {
+                navigator.openQueueSource(destination)
+            }
+        )
         return
     }
-    val detailState by playerViewModel.songDetailState.collectAsState()
-    val album = detailState.songDetail?.takeIf { it.id == track.songId }?.al
-    val target = source?.let { TitleTarget(it.kind == PlaySource.Kind.ALBUM, it.id, it.name) }
-        ?: album?.takeIf { it.id > 0 && it.name.isNotBlank() }?.let { TitleTarget(true, it.id, it.name) }
 
-    if (target == null) {
+    val detailState by playerViewModel.songDetailState.collectAsState()
+    val album = detailState.songDetail?.takeIf { it.id == track.songId }?.al?.takeIf { it.id > 0 && it.name.isNotBlank() }
+    if (album == null) {
         Text("正在播放", color = DesktopColors.TextPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp, modifier = modifier)
         return
     }
     Text(
-        target.name,
+        album.name,
         color = DesktopColors.TextPrimary,
         fontWeight = FontWeight.Bold,
         fontSize = 15.sp,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
         modifier = modifier.clip(RoundedCornerShape(4.dp)).pointerHoverIcon(PointerIcon.Hand).clickable {
-            if (target.isAlbum) navigator.openAlbum(target.id, target.name) else navigator.openPlaylist(target.id, target.name)
+            navigator.openAlbum(album.id, album.name)
         }
     )
 }
