@@ -18,3 +18,17 @@ internal fun canReuseLoadedTrack(
     return loadedItem.songId.toString() == loadedMediaId &&
         loadedItem.effectiveTrackId == target.effectiveTrackId
 }
+
+// 点击的曲目正是尚在取链的待播曲目，此时再次点击只需暂停，不重新拉取
+internal fun isSamePendingTrack(
+    isPendingSwitch: Boolean,
+    pendingItem: QueueItem?,
+    target: QueueItem?,
+    playContext: String?,
+    startPositionMs: Long
+): Boolean {
+    if (!isPendingSwitch || pendingItem == null || target == null) return false
+    if (playContext == PlaybackController.CONTEXT_PERSONAL_FM) return false
+    if (startPositionMs > 0L) return false
+    return pendingItem.songId == target.songId && pendingItem.effectiveTrackId == target.effectiveTrackId
+}

@@ -672,7 +672,7 @@ class PlayerManager(
         awaitQueueRestored()
         initController()
         if (_currentTrack.value == null) return false
-        if (!_isPlaying.value) togglePlayPause()
+        if (!_isPlaying.value && !_playWhenReady.value) togglePlayPause()
         return true
     }
 
@@ -792,7 +792,7 @@ class PlayerManager(
             return
         }
 
-        // 重复点击正在播放的歌曲：只换队列，不重载、不重置进度
+        // 重复点击正在播放的歌曲：只换队列，不重载、不重置进度，点击即暂停/继续
         if (canReuseLoadedTrack(
                 loadedMediaId = _currentTrack.value?.mediaId,
                 loadedItem = loadedItemBeforeReplace,
@@ -803,7 +803,18 @@ class PlayerManager(
                 startPositionMs = startPositionMs
             )
         ) {
-            if (!_playWhenReady.value) resume()
+            toggleCurrentTrackPlayback()
+            return
+        }
+        if (_playWhenReady.value && isSamePendingTrack(
+                isPendingSwitch = pendingSkipFromIndex != null,
+                pendingItem = loadedItemBeforeReplace,
+                target = targetItem,
+                playContext = playContext,
+                startPositionMs = startPositionMs
+            )
+        ) {
+            pause()
             return
         }
 
@@ -923,20 +934,41 @@ class PlayerManager(
     override fun playAtIndex(index: Int) {
         if (index < 0 || index >= playbackQueue.size) return
         consecutiveErrors = 0
-        if (index == playbackQueue.currentIndex.value && canReuseLoadedTrack(
-                loadedMediaId = _currentTrack.value?.mediaId,
-                loadedItem = playbackQueue.currentItem(),
-                isLoaded = isCurrentTrackLoaded(),
-                isPendingSwitch = pendingSkipFromIndex != null,
-                target = playbackQueue.itemAt(index),
-                playContext = playbackQueue.playContext.value,
-                startPositionMs = 0L
-            )
-        ) {
-            if (!_playWhenReady.value) resume()
-            return
+        if (index == playbackQueue.currentIndex.value) {
+            val currentItem = playbackQueue.currentItem()
+            val targetItem = playbackQueue.itemAt(index)
+            val playContext = playbackQueue.playContext.value
+            if (canReuseLoadedTrack(
+                    loadedMediaId = _currentTrack.value?.mediaId,
+                    loadedItem = currentItem,
+                    isLoaded = isCurrentTrackLoaded(),
+                    isPendingSwitch = pendingSkipFromIndex != null,
+                    target = targetItem,
+                    playContext = playContext,
+                    startPositionMs = 0L
+                )
+            ) {
+                toggleCurrentTrackPlayback()
+                return
+            }
+            if (_playWhenReady.value && isSamePendingTrack(
+                    isPendingSwitch = pendingSkipFromIndex != null,
+                    pendingItem = currentItem,
+                    target = targetItem,
+                    playContext = playContext,
+                    startPositionMs = 0L
+                )
+            ) {
+                pause()
+                return
+            }
         }
         fetchUrlAndPlay(index)
+    }
+
+    // 重复点击当前曲目：播放或缓冲中暂停，已暂停则继续
+    private fun toggleCurrentTrackPlayback() {
+        if (_isPlaying.value || _playWhenReady.value) pause() else resume()
     }
 
     override fun removeFromQueue(index: Int) {
@@ -1066,7 +1098,11 @@ class PlayerManager(
 
     override fun togglePlayPause() {
         val item = _currentTrack.value ?: return
-        if (!_isPlaying.value && !isDlnaCasting && item.localConfiguration == null) {
+        if (_isPlaying.value || _playWhenReady.value) {
+            pause()
+            return
+        }
+        if (!isDlnaCasting && item.localConfiguration == null) {
             // 重启后队列为空，从恢复的 track 元数据重建 1 项队列
             if (playbackQueue.isEmpty) {
                 val songId = item.mediaId.toLongOrNull() ?: return
@@ -1083,7 +1119,7 @@ class PlayerManager(
             fetchUrlAndPlay(indexToPlay, progress.currentPosition.value)
             return
         }
-        if (_isPlaying.value || (isDlnaCasting && _playWhenReady.value)) pause() else resume()
+        resume()
     }
 
     fun saveState() {
@@ -1276,6 +1312,7 @@ class PlayerManager(
         if (playWhenReady) startupAutoPlayGate.markHandled()
 
         activePlayJob?.cancel()
+        pendingSkipFromIndex = null
         roaming.cancel()
         networkGuard.cancelRecoveryWait()
         _ffmpegInstallPrompt.value = null
@@ -1555,6 +1592,7 @@ class PlayerManager(
                 val artworkUri = localMusicApi.coverUriFor(android.net.Uri.parse(localRecord.mediaStoreUri))?.toString()
                     ?: item.coverUrl
                 val mediaItem = item.toMediaItem(localRecord.mediaStoreUri, playbackQueue.playContext.value, artworkUri)
+                pendingSkipFromIndex = null
                 publishPlaybackSource(item, PlaybackSourceKind.LOCAL)
                 playOnActiveOutput(
                     mediaItem = mediaItem,
