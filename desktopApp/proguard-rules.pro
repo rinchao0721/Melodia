@@ -37,10 +37,8 @@
 -keep class * implements coil3.util.FetcherServiceLoaderTarget { *; }
 -keep class * implements coil3.util.DecoderServiceLoaderTarget { *; }
 
-# OkHttp / BouncyCastle 的平台探测与算法提供者
+# OkHttp 平台探测
 -keep class okhttp3.internal.platform.** { *; }
--keep class org.bouncycastle.jcajce.provider.** { *; }
--keep class org.bouncycastle.jce.provider.** { *; }
 
 # DataStore 偏好序列化依赖 protobuf 反射
 -keep class androidx.datastore.preferences.protobuf.** { *; }

@@ -1,4 +1,5 @@
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
+import org.jetbrains.compose.desktop.application.tasks.AbstractJPackageTask
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.net.URI
@@ -299,8 +300,74 @@ compose.desktop {
     }
 }
 
+// Compose 1.10.3 内置的 AbstractJLinkTask 仅支持旧版 --compress 2 且属性为 internal，
+// 这里改用 JDK 21 jlink 的 --compress=zip-6 并清理运行期无用的 lib/jvm.lib
+abstract class CompressedRuntimeImageTask @Inject constructor(
+    private val execOps: ExecOperations
+) : DefaultTask() {
+    @get:Input
+    abstract val javaHome: Property<String>
+
+    @get:Input
+    abstract val modules: ListProperty<String>
+
+    @get:OutputDirectory
+    abstract val destinationDir: DirectoryProperty
+
+    @TaskAction
+    fun create() {
+        val outDir = destinationDir.get().asFile
+        outDir.deleteRecursively()
+        outDir.parentFile?.mkdirs()
+
+        val jlinkName = if (System.getProperty("os.name").startsWith("Windows")) "jlink.exe" else "jlink"
+        val jlink = File(javaHome.get(), "bin/$jlinkName")
+        if (!jlink.isFile) {
+            throw GradleException("未找到 jlink：${jlink.absolutePath}")
+        }
+
+        val args = mutableListOf(jlink.absolutePath)
+        modules.get().forEach { module ->
+            args += listOf("--add-modules", module)
+        }
+        args += listOf(
+            "--strip-debug",
+            "--no-header-files",
+            "--no-man-pages",
+            "--strip-native-commands",
+            "--compress=zip-6",
+            "--output",
+            outDir.absolutePath,
+        )
+
+        val log = ByteArrayOutputStream()
+        val result = execOps.exec {
+            commandLine(args)
+            standardOutput = log
+            errorOutput = log
+            isIgnoreExitValue = true
+        }
+        if (result.exitValue != 0) {
+            throw GradleException("jlink 执行失败（退出码 ${result.exitValue}）：\n$log")
+        }
+
+        // 仅 C 链接期使用，运行期无用
+        File(outDir, "lib/jvm.lib").delete()
+    }
+}
+
+val createCompressedRuntimeImage by tasks.registering(CompressedRuntimeImageTask::class) {
+    dependsOn("checkRuntime")
+    javaHome.set(packagingJavaHome)
+    modules.set(provider { compose.desktop.application.nativeDistributions.modules.distinct() })
+    destinationDir.set(layout.buildDirectory.dir("compose/tmp/compressed-runtime"))
+}
+
 // 运行与所有打包任务都先同步 DLL，避免产物沿用旧版本
 afterEvaluate {
+    // 由 createCompressedRuntimeImage 接管 jlink，避免默认任务重复生成未深度压缩的运行时
+    tasks.matching { it.name == "createRuntimeImage" }.configureEach { enabled = false }
+
     tasks.matching { task ->
         task.name == "run" || task.name == "prepareAppResources" ||
             task.name.startsWith("createDistributable") || task.name.startsWith("createReleaseDistributable") ||
@@ -321,41 +388,43 @@ afterEvaluate {
             }
         }
     }
-tasks.withType<org.jetbrains.compose.desktop.application.tasks.AbstractJPackageTask>().configureEach {
-    if (targetFormat == org.jetbrains.compose.desktop.application.dsl.TargetFormat.Msi) {
-        dependsOn(buildUninstaller)
-        val customWxs = layout.projectDirectory.file("packaging/windows/main.wxs")
-        val uninstallerExe = layout.projectDirectory.file("native/uninstall.exe")
-        val uninstallerIco = layout.projectDirectory.file("icons/uninstall.ico")
-        // 覆盖 jpackage 同名资源，英文系统下也用 936 代码页
-        val englishStrings = layout.projectDirectory.file("packaging/windows/MsiInstallerStrings_en.wxl")
-        val targetDir = layout.buildDirectory.dir("compose/tmp/resources").get()
-        val customProvider = project.provider {
-            // 缺任何一项都会打出不带卸载程序的 MSI，直接失败
-            val missing = listOf(customWxs, uninstallerExe, uninstallerIco, englishStrings).map { it.asFile }.filterNot { it.isFile }
-            if (missing.isNotEmpty()) {
-                throw GradleException("打包 MSI 缺少文件：${missing.joinToString { it.absolutePath }}")
+    tasks.withType<AbstractJPackageTask>().configureEach {
+        dependsOn(createCompressedRuntimeImage)
+        runtimeImage.set(createCompressedRuntimeImage.flatMap { it.destinationDir })
+        if (targetFormat == TargetFormat.Msi) {
+            dependsOn(buildUninstaller)
+            val customWxs = layout.projectDirectory.file("packaging/windows/main.wxs")
+            val uninstallerExe = layout.projectDirectory.file("native/uninstall.exe")
+            val uninstallerIco = layout.projectDirectory.file("icons/uninstall.ico")
+            // 覆盖 jpackage 同名资源，英文系统下也用 936 代码页
+            val englishStrings = layout.projectDirectory.file("packaging/windows/MsiInstallerStrings_en.wxl")
+            val targetDir = layout.buildDirectory.dir("compose/tmp/resources").get()
+            val customProvider = project.provider {
+                // 缺任何一项都会打出不带卸载程序的 MSI，直接失败
+                val missing = listOf(customWxs, uninstallerExe, uninstallerIco, englishStrings).map { it.asFile }.filterNot { it.isFile }
+                if (missing.isNotEmpty()) {
+                    throw GradleException("打包 MSI 缺少文件：${missing.joinToString { it.absolutePath }}")
+                }
+                val dir = targetDir.asFile
+                dir.mkdirs()
+                val content = customWxs.asFile.readText()
+                    .replace("@MELODIA_UNINSTALL_EXE@", uninstallerExe.asFile.absolutePath)
+                    .replace("@MELODIA_UNINSTALL_ICO@", uninstallerIco.asFile.absolutePath)
+                    .replace("@MELODIA_DISPLAY_VERSION@", desktopVersion)
+                File(dir, "main.wxs").writeText(content)
+                englishStrings.asFile.copyTo(File(dir, englishStrings.asFile.name), overwrite = true)
+                targetDir
             }
-            val dir = targetDir.asFile
-            dir.mkdirs()
-            val content = customWxs.asFile.readText()
-                .replace("@MELODIA_UNINSTALL_EXE@", uninstallerExe.asFile.absolutePath)
-                .replace("@MELODIA_UNINSTALL_ICO@", uninstallerIco.asFile.absolutePath)
-                .replace("@MELODIA_DISPLAY_VERSION@", desktopVersion)
-            File(dir, "main.wxs").writeText(content)
-            englishStrings.asFile.copyTo(File(dir, englishStrings.asFile.name), overwrite = true)
-            targetDir
+            val field = AbstractJPackageTask::class.java.getDeclaredField("jpackageResources")
+            field.isAccessible = true
+            field.set(this, customProvider)
         }
-        val field = org.jetbrains.compose.desktop.application.tasks.AbstractJPackageTask::class.java.getDeclaredField("jpackageResources")
-        field.isAccessible = true
-        field.set(this, customProvider)
     }
-}
-    // ProGuard 改写类文件却保留签名清单，BouncyCastle 等签名 jar 加载时摘要校验失败，产物里剔除签名
+    // ProGuard 改写类文件却保留签名清单会导致摘要校验失败，同时剔除非 Windows x64 原生库与冷门 ICU 数据
     tasks.matching { it.name == "proguardReleaseJars" }.configureEach {
         val proguardOutDir = layout.buildDirectory.dir("compose/tmp/main-release/proguard")
         doLast {
-            proguardOutDir.get().asFile.listFiles { f -> f.extension == "jar" }.orEmpty().forEach(::stripJarSignature)
+            proguardOutDir.get().asFile.listFiles { f -> f.extension == "jar" }.orEmpty().forEach(::processReleaseJar)
         }
     }
     // gradle run 视为调试环境
@@ -414,15 +483,84 @@ val packageReleaseSetup by tasks.registering(CmakeBinaryTask::class) {
     outputBinary.set(layout.buildDirectory.file("compose/binaries/main-release/setup/Melodia-v$desktopVersion-windows-x64-setup.exe"))
 }
 
-// 删除 jar 内的签名文件；没有签名文件时 JarVerifier 不再校验清单里的逐条摘要
-fun stripJarSignature(jar: File) {
-    val signatureEntry = Regex("""META-INF/[^/]+\.(SF|RSA|DSA|EC)""", RegexOption.IGNORE_CASE)
-    val signed = ZipFile(jar).use { zip -> zip.entries().asSequence().any { signatureEntry.matches(it.name) } }
-    if (!signed) return
-    val temp = File(jar.parentFile, "${jar.name}.unsigned")
+private val jarSignatureEntry = Regex("""META-INF/[^/]+\.(SF|RSA|DSA|EC)""", RegexOption.IGNORE_CASE)
+private val jnaPlatformDirPrefixes = listOf(
+    "aix-", "sunos-", "linux-", "darwin-", "freebsd-", "openbsd-", "dragonflybsd-", "netbsd-", "kfreebsd-", "win32-"
+)
+private val icuDataPrefix = "org/graalvm/shadowed/com/ibm/icu/impl/data/icudata/"
+private val icuKeepLocaleDirs = setOf("lang", "zone", "curr", "unit", "region", "coll", "rbnf")
+private val icuDroppedBrkitrDicts = setOf("khmerdict.dict", "burmesedict.dict", "laodict.dict", "thaidict.dict")
+private val icuKeepCnvPrefixes = listOf(
+    "utf", "gb", "big5", "euc", "iso-8859-", "windows-125", "shift_jis", "icu-internal-", "ibm-936", "ibm-1386"
+)
+private val icuLocaleResRegex = Regex("""^[a-z]{2,3}(?:_[A-Za-z0-9]+)*\.res$""")
+
+fun isKeepIcuLocaleRes(fileName: String): Boolean =
+    fileName == "root.res" ||
+        fileName == "pool.res" ||
+        fileName == "res_index.res" ||
+        fileName == "en.res" ||
+        fileName.startsWith("en_") ||
+        fileName == "zh.res" ||
+        fileName.startsWith("zh_")
+
+fun shouldDropSqliteEntry(entryName: String): Boolean =
+    entryName.startsWith("natives/") &&
+        entryName != "natives/" &&
+        !entryName.startsWith("natives/windows_x64/")
+
+fun shouldDropJnaEntry(entryName: String): Boolean {
+    if (!entryName.startsWith("com/sun/jna/")) return false
+    val subPath = entryName.removePrefix("com/sun/jna/")
+    val slashIndex = subPath.indexOf('/')
+    if (slashIndex < 0) return false
+    val dir = subPath.substring(0, slashIndex)
+    return dir != "win32-x86-64" && jnaPlatformDirPrefixes.any { dir.startsWith(it) }
+}
+
+fun shouldDropIcuEntry(entryName: String): Boolean {
+    if (!entryName.startsWith(icuDataPrefix)) return false
+    val rel = entryName.removePrefix(icuDataPrefix)
+    if (rel.isEmpty() || rel.endsWith("/")) return false
+
+    val slashIndex = rel.indexOf('/')
+    if (slashIndex < 0) {
+        return when {
+            rel.endsWith(".cnv") -> icuKeepCnvPrefixes.none { rel.startsWith(it) }
+            rel.endsWith(".res") -> icuLocaleResRegex.matches(rel) && !isKeepIcuLocaleRes(rel)
+            else -> false
+        }
+    }
+
+    val subDir = rel.substring(0, slashIndex)
+    val fileName = rel.substring(slashIndex + 1)
+    return when {
+        subDir in icuKeepLocaleDirs -> fileName.endsWith(".res") && !isKeepIcuLocaleRes(fileName)
+        subDir == "brkitr" -> fileName in icuDroppedBrkitrDicts || (fileName.endsWith(".res") && !isKeepIcuLocaleRes(fileName))
+        else -> false
+    }
+}
+
+// 剔除残留签名文件（无签名时 JarVerifier 不再校验逐条摘要），并按 Windows x64 精简目标 JAR 数据
+fun processReleaseJar(jar: File) {
+    val jarName = jar.name
+    val isSqlite = jarName.startsWith("sqlite-bundled-jvm-")
+    val isJna = jarName.startsWith("jna-") && !jarName.startsWith("jna-platform-")
+    val isIcu = jarName.startsWith("icu4j-")
+
+    fun shouldDrop(entryName: String): Boolean =
+        jarSignatureEntry.matches(entryName) ||
+            (isSqlite && shouldDropSqliteEntry(entryName)) ||
+            (isJna && shouldDropJnaEntry(entryName)) ||
+            (isIcu && shouldDropIcuEntry(entryName))
+
+    val needsRewrite = ZipFile(jar).use { zip -> zip.entries().asSequence().any { shouldDrop(it.name) } }
+    if (!needsRewrite) return
+
+    val temp = File(jar.parentFile, "${jar.name}.processed")
     ZipFile(jar).use { zip ->
         ZipOutputStream(temp.outputStream().buffered()).use { out ->
-            zip.entries().asSequence().filterNot { signatureEntry.matches(it.name) }.forEach { entry ->
+            zip.entries().asSequence().filterNot { shouldDrop(it.name) }.forEach { entry ->
                 out.putNextEntry(ZipEntry(entry.name).apply { time = entry.time })
                 if (!entry.isDirectory) zip.getInputStream(entry).use { it.copyTo(out) }
                 out.closeEntry()
@@ -430,6 +568,6 @@ fun stripJarSignature(jar: File) {
         }
     }
     if (!jar.delete() || !temp.renameTo(jar)) {
-        throw GradleException("剔除 jar 签名失败：${jar.absolutePath}")
+        throw GradleException("处理 release jar 失败：${jar.absolutePath}")
     }
 }

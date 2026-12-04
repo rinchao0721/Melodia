@@ -45,14 +45,6 @@
 # ===== 网易云加密 =====
 # NeteaseCrypto 走标准 javax.crypto，无反射，无需 keep；此处仅声明以备查
 
-# XeapiCrypto 用 BouncyCastleProvider 做 X25519 密钥协商，BC 内部通过字符串反射
-# 注册 SPI 实现类，不 keep 会被 R8 当死代码裁掉，导致 release 包
-# getInstance("X25519", bcProvider) 抛 NoSuchAlgorithmException（评论等 xeapi
-# 接口必崩，仅正式混淆包复现，debug 包无法复现）
--keep class org.bouncycastle.** { *; }
--keepclassmembers class org.bouncycastle.** { *; }
--dontwarn org.bouncycastle.**
-
 # ===== WebView JS 桥 =====
 # AfpFingerprintEngine 的回调由 JS 按方法名调用，被混淆后 release 包桥接失效
 -keepclassmembers class * {
