@@ -88,7 +88,6 @@ import com.lin0721.linmusic.core.ui.icons.Check
 import com.lin0721.linmusic.core.ui.icons.CheckCircleFilled
 import com.lin0721.linmusic.core.ui.icons.Checklist
 import com.lin0721.linmusic.core.ui.icons.Download
-import com.lin0721.linmusic.core.ui.icons.Queue
 
 internal val PodcastEdgePadding = 24.dp
 private val ProgressTrack: Color @Composable @ReadOnlyComposable get() = DesktopColors.Overlay.copy(alpha = 0.16f)
@@ -286,7 +285,6 @@ internal fun PodcastProgramRow(
     onToggleSelect: (() -> Unit)? = null,
     onSelectRangeTo: (() -> Unit)? = null,
     onEnterSelection: (() -> Unit)? = null,
-    onPlayNext: (() -> Unit)? = null,
     onDownloadAt: ((level: String) -> Unit)? = null
 ) {
     val interaction = remember { MutableInteractionSource() }
@@ -296,7 +294,7 @@ internal fun PodcastProgramRow(
     var contextMenuOffset by remember { mutableStateOf<DpOffset?>(null) }
     var downloadMenuOpen by remember { mutableStateOf(false) }
     var lastPressShift by remember { mutableStateOf(false) }
-    val hasMenu = !selectionActive && (onPlayNext != null || (program.songId > 0L && onDownloadAt != null) || onEnterSelection != null)
+    val hasMenu = !selectionActive && ((program.songId > 0L && onDownloadAt != null) || onEnterSelection != null)
 
     Box(modifier = modifier.fillMaxWidth().onSizeChanged { rowHeightPx = it.height }) {
         Row(
@@ -324,7 +322,9 @@ internal fun PodcastProgramRow(
                 .then(
                     if (selectionActive) {
                         Modifier.pointerHoverIcon(PointerIcon.Hand).clickable {
-                            if (lastPressShift && onSelectRangeTo != null) {
+                            val shiftDown = lastPressShift
+                            lastPressShift = false
+                            if (shiftDown && onSelectRangeTo != null) {
                                 onSelectRangeTo()
                             } else {
                                 onToggleSelect?.invoke()
@@ -345,7 +345,7 @@ internal fun PodcastProgramRow(
                         colors = CheckboxDefaults.colors(
                             checkedColor = DesktopColors.Accent,
                             uncheckedColor = DesktopColors.TextGray,
-                            checkmarkColor = DesktopColors.TextPrimary
+                            checkmarkColor = DesktopColors.OnAccent
                         )
                     )
                 } else {
@@ -457,12 +457,6 @@ internal fun PodcastProgramRow(
                 onDismiss = { contextMenuOffset = null },
                 offset = contextMenuOffset ?: DpOffset.Zero
             ) {
-                if (onPlayNext != null) {
-                    MenuItem("下一首播放", icon = MelodiaIcons.Queue, onClick = {
-                        contextMenuOffset = null
-                        onPlayNext()
-                    })
-                }
                 if (program.songId > 0L && onDownloadAt != null) {
                     DownloadQualitySubMenu(
                         label = "下载节目",
@@ -471,7 +465,7 @@ internal fun PodcastProgramRow(
                     )
                 }
                 if (onEnterSelection != null) {
-                    if (onPlayNext != null || (program.songId > 0L && onDownloadAt != null)) {
+                    if (program.songId > 0L && onDownloadAt != null) {
                         MenuDivider()
                     }
                     MenuItem("多选节目", icon = MelodiaIcons.Checklist, onClick = {

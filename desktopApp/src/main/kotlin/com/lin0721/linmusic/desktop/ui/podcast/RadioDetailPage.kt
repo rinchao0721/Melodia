@@ -97,10 +97,17 @@ private fun RadioDetailContent(
     val downloadedQualities = downloadedQualitiesState?.value ?: emptyMap()
     var showRangeDialog by remember { mutableStateOf(false) }
 
-    val shouldLoadMore by remember(state.hasMore, state.isLoadingMore, state.isReloadingPrograms, state.loadMoreError) {
+    val shouldLoadMore by remember(
+        state.hasMore,
+        state.isLoadingMore,
+        state.isReloadingPrograms,
+        state.isLoadingRange,
+        state.loadMoreError
+    ) {
         derivedStateOf {
             val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
-            state.hasMore && !state.isLoadingMore && !state.isReloadingPrograms && state.loadMoreError == null &&
+            state.hasMore && !state.isLoadingMore && !state.isReloadingPrograms && !state.isLoadingRange &&
+                state.loadMoreError == null &&
                 lastVisible >= listState.layoutInfo.totalItemsCount - PROGRAM_LOAD_MORE_THRESHOLD
         }
     }
@@ -125,6 +132,7 @@ private fun RadioDetailContent(
             PodcastSelectionBar(
                 count = selection.count,
                 allSelected = loadedIds.isNotEmpty() && selection.selectedIds.containsAll(loadedIds),
+                isLoadingRange = state.isLoadingRange,
                 onToggleAll = viewModel::toggleSelectAll,
                 onOpenRange = { showRangeDialog = true },
                 onPlayNext = viewModel::playSelectedNext,
@@ -330,6 +338,7 @@ private fun RadioActions(
 private fun PodcastSelectionBar(
     count: Int,
     allSelected: Boolean,
+    isLoadingRange: Boolean,
     onToggleAll: () -> Unit,
     onOpenRange: () -> Unit,
     onPlayNext: () -> Unit,
@@ -354,7 +363,7 @@ private fun PodcastSelectionBar(
             Text(if (allSelected) "取消全选" else "全选", color = DesktopColors.TextGray, fontSize = 13.sp)
         }
         Box(Modifier.weight(1f))
-        PodcastSelectionButton(MelodiaIcons.Checklist, "按区间选", enabled = true, onClick = onOpenRange)
+        PodcastSelectionButton(MelodiaIcons.Checklist, "按区间选", enabled = !isLoadingRange, onClick = onOpenRange)
         PodcastSelectionButton(MelodiaIcons.Queue, "下一首播放", enabled = hasSelection, onClick = onPlayNext)
         Box {
             PodcastSelectionButton(MelodiaIcons.Download, "下载", enabled = hasSelection) {
@@ -414,9 +423,9 @@ private fun ProgramRangeDialog(
     val parsedEnd = endText.toIntOrNull()?.takeIf { it >= 1 }
     val valid = parsedStart != null && parsedEnd != null
     val selectedPreview = if (parsedStart != null && parsedEnd != null) {
-        val from = minOf(parsedStart, parsedEnd).coerceAtMost(safeTotal)
+        val from = minOf(parsedStart, parsedEnd)
         val to = maxOf(parsedStart, parsedEnd).coerceAtMost(safeTotal)
-        (to - from + 1).coerceAtLeast(0)
+        if (from > safeTotal) 0 else (to - from + 1)
     } else {
         0
     }
