@@ -317,7 +317,9 @@ class DesktopSongDownloader(
                 status = DownloadTaskStatus.QUEUED,
                 createdAt = System.currentTimeMillis(),
                 trackId = track.trackId,
-                kugouMeta = track.kugouMeta
+                kugouMeta = track.kugouMeta,
+                isPodcast = track.isPodcast,
+                radioId = track.radioId
             )
             _tasks.update { list -> list.filterNot { it.effectiveTrackId == track.effectiveTrackId } + task }
             persistSoon()
@@ -472,7 +474,7 @@ class DesktopSongDownloader(
 
         val query = PluginTrackQuery(effectiveTrackId.rawId, track.songName, track.artistName, track.albumName, track.durationMs, platform)
         val outcome = if (platform == MusicPlatform.NETEASE) {
-            urlResolver.resolve(songId, level, query)
+            urlResolver.resolve(songId, level, query, preferPlayerFallback = track.isPodcast)
         } else {
             urlResolver.resolvePlatform(effectiveTrackId, level, query, track.kugouMeta)
         }
@@ -484,7 +486,7 @@ class DesktopSongDownloader(
         if (source.fromPlugin) AppLogger.i(TAG, "官方下载链接不可用，改用插件下载源 trackId=${effectiveTrackId.canonical}")
         val extension = source.encodeType
 
-        val directory = resolveDirectory(batchLabel)
+        val directory = resolveDirectory(batchLabel, track)
         tempDir.mkdirs()
         val partial = File(tempDir, "dl_${songId}_${level}_${source.size}.part")
         val staged = File(tempDir, "dl_${songId}_${System.currentTimeMillis()}.$extension")
@@ -513,7 +515,9 @@ class DesktopSongDownloader(
                     artistName = track.artistName,
                     // 插件来源以实际音质为准，避免之后选更高音质时被判为已下载
                     requestedLevel = if (source.fromPlugin) source.level else level,
-                    trackId = effectiveTrackId
+                    trackId = effectiveTrackId,
+                    isPodcast = track.isPodcast,
+                    radioId = track.radioId
                 )
             )
             existing?.mediaStoreUri?.takeIf { it != target.absolutePath }?.let { File(it).delete() }
@@ -523,9 +527,18 @@ class DesktopSongDownloader(
         }
     }
 
-    private suspend fun resolveDirectory(batchLabel: String?): File {
+    // 播客节目统一落在 Podcast/<电台名> 下，避免与普通歌曲混放
+    private suspend fun resolveDirectory(batchLabel: String?, track: DownloadTrackInfo): File {
         val root = settingsPreferences.downloadFolderUri.first()?.takeIf { it.isNotBlank() }?.let(::File) ?: defaultDir
-        val directory = if (batchLabel != null) File(root, sanitizeName(batchLabel).ifBlank { "batch" }) else root
+        val directory = when {
+            track.isPodcast -> {
+                val podcastRoot = File(root, "Podcast")
+                val radioFolder = sanitizeName(track.albumName.ifBlank { batchLabel.orEmpty() })
+                if (radioFolder.isNotBlank()) File(podcastRoot, radioFolder) else podcastRoot
+            }
+            batchLabel != null -> File(root, sanitizeName(batchLabel).ifBlank { "batch" })
+            else -> root
+        }
         // 并发任务可能同时创建同一目录，mkdirs 返回 false 不代表失败
         val usable = withContext(Dispatchers.IO) {
             directory.mkdirs()
@@ -605,7 +618,7 @@ class DesktopSongDownloader(
 
     private suspend fun writeTags(file: File, track: DownloadTrackInfo) {
         val router = platformPlaybackRouter
-        val rawLyrics = if (settingsPreferences.downloadLyricsEnabled.first()) {
+        val rawLyrics = if (!track.isPodcast && settingsPreferences.downloadLyricsEnabled.first()) {
             when {
                 track.effectivePlatform == MusicPlatform.KUGOU && router != null -> {
                     val meta = PlaybackTrackMeta(

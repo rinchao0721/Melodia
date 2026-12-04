@@ -1,5 +1,6 @@
 package com.lin0721.linmusic.desktop.ui.download
 
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -184,13 +185,25 @@ private fun DownloadTaskRow(task: DownloadTask, onPause: () -> Unit, onResume: (
         Cover(task.coverUrl, CoverSize)
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
             Text(task.songName, color = DesktopColors.TextPrimary, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(
-                listOfNotNull(task.artistName.takeIf { it.isNotBlank() }, task.batchLabel).joinToString(" · "),
-                color = DesktopColors.TextGray,
-                fontSize = 12.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (task.isPodcast) {
+                    Box(
+                        modifier = Modifier
+                            .padding(end = 6.dp)
+                            .border(1.dp, DesktopColors.Accent, RoundedCornerShape(4.dp))
+                            .padding(horizontal = 4.dp)
+                    ) {
+                        Text(text = "播客", color = DesktopColors.AccentText, fontSize = 10.sp, maxLines = 1)
+                    }
+                }
+                Text(
+                    listOfNotNull(task.artistName.takeIf { it.isNotBlank() }, task.batchLabel).joinToString(" · "),
+                    color = DesktopColors.TextGray,
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
             TaskStatusLine(task)
         }
         when (task.status) {

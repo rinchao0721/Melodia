@@ -1,9 +1,12 @@
 package com.lin0721.linmusic.desktop.ui.podcast
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -21,6 +24,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -32,11 +36,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lin0721.linmusic.core.songquality.LocalDownloadedQualities
 import com.lin0721.linmusic.desktop.ui.components.Cover
+import com.lin0721.linmusic.desktop.ui.components.DesktopDialog
+import com.lin0721.linmusic.desktop.ui.components.DesktopTooltip
+import com.lin0721.linmusic.desktop.ui.components.DialogButton
+import com.lin0721.linmusic.desktop.ui.components.DialogLabel
+import com.lin0721.linmusic.desktop.ui.components.DialogTextField
+import com.lin0721.linmusic.desktop.ui.components.DownloadQualityDropdown
 import com.lin0721.linmusic.desktop.ui.components.HoverScrollbarBox
 import com.lin0721.linmusic.desktop.ui.components.sizedCoverUrl
 import com.lin0721.linmusic.desktop.ui.home.HomeTabError
@@ -46,11 +59,14 @@ import com.lin0721.linmusic.desktop.ui.shell.LocalDesktopNavigator
 import com.lin0721.linmusic.desktop.ui.theme.DesktopColors
 import com.lin0721.linmusic.feature.podcast.domain.PodcastRadioDetail
 import com.lin0721.linmusic.feature.podcast.domain.formatSubCount
-import com.lin0721.linmusic.feature.podcast.ui.PodcastSection
 import com.lin0721.linmusic.feature.podcast.ui.RadioDetailUiState
 import com.lin0721.linmusic.feature.podcast.ui.RadioDetailViewModel
 import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
+import com.lin0721.linmusic.core.ui.icons.Checklist
+import com.lin0721.linmusic.core.ui.icons.Close
+import com.lin0721.linmusic.core.ui.icons.Download
 import com.lin0721.linmusic.core.ui.icons.Play
+import com.lin0721.linmusic.core.ui.icons.Queue
 
 // 距离列表底部还剩几项时加载下一页节目
 private const val PROGRAM_LOAD_MORE_THRESHOLD = 6
@@ -76,6 +92,11 @@ private fun RadioDetailContent(
     modifier: Modifier
 ) {
     val listState = rememberLazyListState()
+    val selection by viewModel.selection.collectAsState()
+    val downloadedQualitiesState = LocalDownloadedQualities.current?.collectAsState()
+    val downloadedQualities = downloadedQualitiesState?.value ?: emptyMap()
+    var showRangeDialog by remember { mutableStateOf(false) }
+
     val shouldLoadMore by remember(state.hasMore, state.isLoadingMore, state.isReloadingPrograms, state.loadMoreError) {
         derivedStateOf {
             val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
@@ -85,51 +106,104 @@ private fun RadioDetailContent(
     }
     LaunchedEffect(shouldLoadMore) { if (shouldLoadMore) viewModel.loadMore() }
 
-    HoverScrollbarBox(listState) {
-        LazyColumn(
-            state = listState,
-            modifier = modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 24.dp, bottom = 24.dp)
-        ) {
-            item(key = "header") { RadioHeader(state.detail) }
-            item(key = "actions") {
-                RadioActions(
-                    state = state,
-                    onPlay = viewModel::playPrimary,
-                    onToggleSubscribe = viewModel::toggleSubscribe
-                )
+    if (showRangeDialog) {
+        ProgramRangeDialog(
+            totalPrograms = maxOf(state.detail.programCount, state.programs.size),
+            loadedCount = state.programs.size,
+            sortAscending = state.sortAscending,
+            onConfirm = { start, end ->
+                showRangeDialog = false
+                viewModel.selectEpisodeRange(start, end)
+            },
+            onDismiss = { showRangeDialog = false }
+        )
+    }
+
+    Column(modifier.fillMaxSize()) {
+        if (selection.active) {
+            val loadedIds = state.programs.map { it.songId }
+            PodcastSelectionBar(
+                count = selection.count,
+                allSelected = loadedIds.isNotEmpty() && selection.selectedIds.containsAll(loadedIds),
+                onToggleAll = viewModel::toggleSelectAll,
+                onOpenRange = { showRangeDialog = true },
+                onPlayNext = viewModel::playSelectedNext,
+                onDownload = viewModel::downloadSelected,
+                onExit = viewModel::exitSelection
+            )
+        }
+        if (state.isLoadingRange) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                CircularProgressIndicator(Modifier.size(16.dp), color = DesktopColors.Accent, strokeWidth = 2.dp)
+                Text("正在拉取指定区间节目…", color = DesktopColors.TextGray, fontSize = 13.sp)
             }
-            item(key = "sort") {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp).padding(bottom = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    OutlineChip("最新优先", !state.sortAscending) { viewModel.setSortAscending(false) }
-                    OutlineChip("最早优先", state.sortAscending) { viewModel.setSortAscending(true) }
-                }
-            }
-            if (state.isReloadingPrograms) {
-                item(key = "reloading") { PodcastInlineLoading() }
-            } else {
-                itemsIndexed(state.programs, key = { index, program -> "${program.id}_$index" }) { index, program ->
-                    PodcastProgramRow(
-                        program = program,
-                        progress = state.progress[program.songId],
-                        onPlay = { viewModel.playAt(index) },
-                        index = program.serialNum.takeIf { it > 0 }
+        }
+        HoverScrollbarBox(listState, Modifier.weight(1f)) {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 24.dp, bottom = 24.dp)
+            ) {
+                item(key = "header") { RadioHeader(state.detail) }
+                item(key = "actions") {
+                    RadioActions(
+                        state = state,
+                        selectionActive = selection.active,
+                        onPlay = viewModel::playPrimary,
+                        onToggleSubscribe = viewModel::toggleSubscribe,
+                        onEnterSelection = { viewModel.enterSelection() }
                     )
                 }
-            }
-            if (state.isLoadingMore) {
-                item(key = "loading_more") {
-                    Box(Modifier.fillMaxWidth().padding(12.dp), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(color = DesktopColors.Accent)
+                item(key = "sort") {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp).padding(bottom = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlineChip("最新优先", !state.sortAscending) { viewModel.setSortAscending(false) }
+                        OutlineChip("最早优先", state.sortAscending) { viewModel.setSortAscending(true) }
                     }
                 }
-            } else if (!state.isReloadingPrograms) {
-                state.loadMoreError?.let { message ->
-                    item(key = "load_more_error") {
-                        PodcastInlineError(message = message, onRetry = viewModel::loadMore)
+                if (state.isReloadingPrograms) {
+                    item(key = "reloading") { PodcastInlineLoading() }
+                } else {
+                    itemsIndexed(state.programs, key = { index, program -> "${program.id}_$index" }) { index, program ->
+                        val isSelected = selection.isSelected(program.songId)
+                        val showRangeToChip = selection.active &&
+                            selection.anchorId != null &&
+                            selection.anchorId != program.songId
+                        PodcastProgramRow(
+                            program = program,
+                            progress = state.progress[program.songId],
+                            onPlay = { viewModel.playAt(index) },
+                            index = program.serialNum.takeIf { it > 0 },
+                            isDownloaded = program.songId > 0L && program.songId in downloadedQualities,
+                            selectionActive = selection.active,
+                            isSelected = isSelected,
+                            showRangeToChip = showRangeToChip,
+                            onToggleSelect = { viewModel.toggleSelected(program.songId) },
+                            onSelectRangeTo = { viewModel.selectRangeTo(program.songId) },
+                            onEnterSelection = { viewModel.enterSelection(program.songId) },
+                            onDownloadAt = { level -> viewModel.downloadProgram(program, level) }
+                        )
+                    }
+                }
+                if (state.isLoadingMore) {
+                    item(key = "loading_more") {
+                        Box(Modifier.fillMaxWidth().padding(12.dp), contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator(color = DesktopColors.Accent)
+                        }
+                    }
+                } else if (!state.isReloadingPrograms) {
+                    state.loadMoreError?.let { message ->
+                        item(key = "load_more_error") {
+                            PodcastInlineError(message = message, onRetry = viewModel::loadMore)
+                        }
                     }
                 }
             }
@@ -203,8 +277,10 @@ private fun RadioHeader(detail: PodcastRadioDetail) {
 @Composable
 private fun RadioActions(
     state: RadioDetailUiState.Success,
+    selectionActive: Boolean,
     onPlay: () -> Unit,
-    onToggleSubscribe: () -> Unit
+    onToggleSubscribe: () -> Unit,
+    onEnterSelection: () -> Unit
 ) {
     val playLabel = when {
         state.resumeProgram != null -> "继续播放"
@@ -236,6 +312,171 @@ private fun RadioActions(
                 CircularProgressIndicator(Modifier.size(16.dp), color = DesktopColors.TextPrimary, strokeWidth = 2.dp)
             } else {
                 Text(if (state.detail.subscribed) "已订阅" else "订阅")
+            }
+        }
+        if (!selectionActive && state.programs.isNotEmpty()) {
+            OutlinedButton(
+                onClick = onEnterSelection,
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = DesktopColors.TextPrimary)
+            ) {
+                Icon(MelodiaIcons.Checklist, contentDescription = null, modifier = Modifier.size(18.dp))
+                Text("批量选择", modifier = Modifier.padding(start = 6.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun PodcastSelectionBar(
+    count: Int,
+    allSelected: Boolean,
+    onToggleAll: () -> Unit,
+    onOpenRange: () -> Unit,
+    onPlayNext: () -> Unit,
+    onDownload: (String) -> Unit,
+    onExit: () -> Unit
+) {
+    val hasSelection = count > 0
+    var downloadMenuOpen by remember { mutableStateOf(false) }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(DesktopColors.CardSurface)
+            .padding(horizontal = 12.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Text("已选 $count 期", color = DesktopColors.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        TextButton(onClick = onToggleAll) {
+            Text(if (allSelected) "取消全选" else "全选", color = DesktopColors.TextGray, fontSize = 13.sp)
+        }
+        Box(Modifier.weight(1f))
+        PodcastSelectionButton(MelodiaIcons.Checklist, "按区间选", enabled = true, onClick = onOpenRange)
+        PodcastSelectionButton(MelodiaIcons.Queue, "下一首播放", enabled = hasSelection, onClick = onPlayNext)
+        Box {
+            PodcastSelectionButton(MelodiaIcons.Download, "下载", enabled = hasSelection) {
+                downloadMenuOpen = true
+            }
+            DownloadQualityDropdown(
+                expanded = downloadMenuOpen,
+                onDismiss = { downloadMenuOpen = false },
+                onSelectQuality = onDownload
+            )
+        }
+        DesktopTooltip("退出多选") {
+            TextButton(onClick = onExit) {
+                Icon(MelodiaIcons.Close, "退出多选", tint = DesktopColors.TextGray, modifier = Modifier.size(18.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun PodcastSelectionButton(
+    icon: ImageVector,
+    label: String,
+    enabled: Boolean,
+    onClick: () -> Unit
+) {
+    val color = if (enabled) DesktopColors.TextPrimary else DesktopColors.TextGray.copy(alpha = 0.4f)
+    TextButton(onClick = onClick, enabled = enabled) {
+        Icon(icon, null, tint = color, modifier = Modifier.size(18.dp))
+        Text(label, color = color, fontSize = 13.sp, modifier = Modifier.padding(start = 6.dp))
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ProgramRangeDialog(
+    totalPrograms: Int,
+    loadedCount: Int,
+    sortAscending: Boolean,
+    onConfirm: (Int, Int) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val safeTotal = totalPrograms.coerceAtLeast(1)
+    var startText by remember { mutableStateOf("1") }
+    var endText by remember { mutableStateOf(minOf(100, safeTotal).toString()) }
+    val presets = remember(safeTotal, loadedCount) {
+        listOfNotNull(
+            10.takeIf { safeTotal >= 10 }?.let { "前 10 期" to (1 to it) },
+            30.takeIf { safeTotal >= 30 }?.let { "前 30 期" to (1 to it) },
+            50.takeIf { safeTotal >= 50 }?.let { "前 50 期" to (1 to it) },
+            100.takeIf { safeTotal >= 100 }?.let { "前 100 期" to (1 to it) },
+            "已加载 ($loadedCount 期)" to (1 to loadedCount.coerceAtLeast(1)),
+            if (safeTotal in (loadedCount + 1)..500) "全部 ($safeTotal 期)" to (1 to safeTotal) else null
+        ).distinctBy { it.second }
+    }
+    val parsedStart = startText.toIntOrNull()?.takeIf { it >= 1 }
+    val parsedEnd = endText.toIntOrNull()?.takeIf { it >= 1 }
+    val valid = parsedStart != null && parsedEnd != null
+    val selectedPreview = if (parsedStart != null && parsedEnd != null) {
+        val from = minOf(parsedStart, parsedEnd).coerceAtMost(safeTotal)
+        val to = maxOf(parsedStart, parsedEnd).coerceAtMost(safeTotal)
+        (to - from + 1).coerceAtLeast(0)
+    } else {
+        0
+    }
+
+    DesktopDialog(
+        title = "按位置区间选择节目",
+        onDismiss = onDismiss,
+        width = 440.dp,
+        actions = {
+            DialogButton("取消", onDismiss)
+            DialogButton(
+                text = if (selectedPreview > 0) "确认选中（$selectedPreview 期）" else "确认选中",
+                primary = true,
+                enabled = valid,
+                onClick = { if (parsedStart != null && parsedEnd != null) onConfirm(parsedStart, parsedEnd) }
+            )
+        }
+    ) {
+        Text(
+            text = "按当前列表排序（${if (sortAscending) "最早优先" else "最新优先"}，共 $safeTotal 期），未加载的期数会自动向后拉取。",
+            color = DesktopColors.TextGray,
+            fontSize = 13.sp,
+            lineHeight = 19.sp
+        )
+        FlowRow(
+            modifier = Modifier.padding(top = 12.dp, bottom = 14.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            presets.forEach { (label, range) ->
+                val selected = parsedStart == range.first && parsedEnd == range.second
+                OutlineChip(label, selected) {
+                    startText = range.first.toString()
+                    endText = range.second.toString()
+                }
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f)) {
+                DialogLabel("起始期数")
+                DialogTextField(
+                    value = startText,
+                    onValueChange = { startText = it.filter(Char::isDigit) },
+                    placeholder = "1",
+                    onEnter = { if (parsedStart != null && parsedEnd != null) onConfirm(parsedStart, parsedEnd) }
+                )
+            }
+            Text("~", color = DesktopColors.TextGray, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 16.dp))
+            Column(Modifier.weight(1f)) {
+                DialogLabel("结束期数")
+                DialogTextField(
+                    value = endText,
+                    onValueChange = { endText = it.filter(Char::isDigit) },
+                    placeholder = safeTotal.toString(),
+                    onEnter = { if (parsedStart != null && parsedEnd != null) onConfirm(parsedStart, parsedEnd) }
+                )
             }
         }
     }
