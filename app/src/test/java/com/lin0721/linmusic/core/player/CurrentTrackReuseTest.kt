@@ -46,6 +46,7 @@ class CurrentTrackReuseTest {
     fun `personal fm and explicit resume position keep the full flow`() {
         assertFalse(reuse(playContext = PlaybackController.CONTEXT_PERSONAL_FM))
         assertFalse(reuse(startPositionMs = 5_000L))
+        assertTrue(reuse(playContext = PlaybackController.CONTEXT_PODCAST, startPositionMs = 5_000L))
     }
 
     @Test
@@ -80,6 +81,7 @@ class CurrentTrackReuseTest {
         assertFalse(samePending(isPendingSwitch = false))
         assertFalse(samePending(playContext = PlaybackController.CONTEXT_PERSONAL_FM))
         assertFalse(samePending(startPositionMs = 5_000L))
+        assertTrue(samePending(playContext = PlaybackController.CONTEXT_PODCAST, startPositionMs = 5_000L))
         assertFalse(samePending(pendingItem = null))
         assertFalse(samePending(target = null))
     }
