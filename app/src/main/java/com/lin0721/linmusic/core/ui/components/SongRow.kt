@@ -111,7 +111,9 @@ data class SongRowData(
     // 接口自带的最高音质等级，有值时不再补查
     val maxBrLevel: String? = null,
     // 本地未匹配歌曲的推断音质等级
-    val localQualityLevel: String? = null
+    val localQualityLevel: String? = null,
+    // 副标题行歌手名后的附加信息（如播客时长与播放进度）
+    val subtitleSuffix: String? = null
 )
 
 // 离线不可播放的歌曲行置灰程度
@@ -562,8 +564,19 @@ fun DraggableSongRow(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 12.sp,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
                 )
+                if (!data.subtitleSuffix.isNullOrBlank()) {
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        data.subtitleSuffix,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
             }
         }
 
