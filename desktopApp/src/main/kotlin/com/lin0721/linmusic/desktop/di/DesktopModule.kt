@@ -157,7 +157,8 @@ private fun createPlaybackController(
     platformPlaybackRouter: PlatformPlaybackRouter? = null,
     userPreferences: UserPreferences? = null,
     platformDiscoverRouter: com.lin0721.linmusic.core.platform.repository.PlatformDiscoverRouter? = null,
-    dlnaCastManager: DlnaCastManager? = null
+    dlnaCastManager: DlnaCastManager? = null,
+    podcastProgressPreferences: PodcastProgressPreferences? = null
 ): DesktopPlaybackController = try {
     MpvPlaybackController(
         repository, settingsPreferences, playbackPreferences, desktopPreferences,
@@ -176,7 +177,8 @@ private fun createPlaybackController(
         platformPlaybackRouter = platformPlaybackRouter,
         userPreferences = userPreferences,
         platformDiscoverRouter = platformDiscoverRouter,
-        dlnaCastManager = dlnaCastManager
+        dlnaCastManager = dlnaCastManager,
+        podcastProgressPreferences = podcastProgressPreferences
     )
 } catch (e: LinkageError) {
     AppLogger.e(TAG, "libmpv 加载失败，播放不可用", e)
@@ -313,7 +315,8 @@ val desktopPlatformModule = module {
     single<DesktopPlaybackController>(named("local")) {
         createPlaybackController(
             get(), get(), get(), get(), get(), get(), get(), get(), get(),
-            getOrNull(), getOrNull(), getOrNull(), getOrNull<DlnaCastManager>()
+            getOrNull(), getOrNull(), getOrNull(), getOrNull<DlnaCastManager>(),
+            getOrNull<PodcastProgressPreferences>()
         )
     }
     single { DesktopVolumeBridge(get(named("local"))) }
