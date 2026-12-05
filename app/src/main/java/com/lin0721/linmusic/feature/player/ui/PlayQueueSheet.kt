@@ -47,6 +47,8 @@ import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.core.songquality.qualitySongId
 import com.lin0721.linmusic.core.player.formatSleepTimerRemaining
 import com.lin0721.linmusic.core.player.rememberQueueItemCoverUrl
+import com.lin0721.linmusic.feature.podcast.domain.PodcastProgressEntry
+import com.lin0721.linmusic.feature.podcast.domain.formatQueuePodcastMeta
 import com.lin0721.linmusic.core.ui.components.DraggableSongRow
 import com.lin0721.linmusic.core.ui.components.SongRowData
 import com.lin0721.linmusic.core.ui.components.MelodiaDragHandle
@@ -86,6 +88,9 @@ fun PlayQueueSheet(
     onSourceClick: (() -> Unit)? = null,
     isPlaying: Boolean,
     sleepTimerRemaining: Long,
+    podcastProgress: Map<Long, PodcastProgressEntry> = emptyMap(),
+    currentPositionMs: Long = 0L,
+    currentDurationMs: Long = 0L,
     onPlayAtIndex: (Int) -> Unit,
     // 按 songId 删，连划时下标会过期；返回 false 则回弹
     onRemoveSong: (Long) -> Boolean,
@@ -106,6 +111,7 @@ fun PlayQueueSheet(
     val scope = rememberCoroutineScope()
     val isRoaming = playContext == "similar_roaming"
     val isPersonalFm = playContext == PlaybackController.CONTEXT_PERSONAL_FM
+    val isPodcastContext = playContext == PlaybackController.CONTEXT_PODCAST
     var reverseRevision by remember { mutableIntStateOf(0) }
     // 翻转队列时重建 LazyListState，配合 key(reverseRevision) 彻底清理旧 animateItem 退场残留层
     val listState = remember(reverseRevision) { LazyListState() }
@@ -397,13 +403,13 @@ fun PlayQueueSheet(
                             enableDismissFromStartToEnd = false
                         ) {
                             DraggableSongRow(
-                                data = SongRowData(
-                                    id = item.songId,
-                                    title = item.title,
-                                    artist = item.artist,
-                                    coverUrl = rememberQueueItemCoverUrl(item.coverUrl, item.songId, item.localUri),
-                                    platform = item.effectivePlatform.takeIf { it != MusicPlatform.NETEASE },
-                                    qualitySongId = item.qualitySongId()
+                                data = rememberQueueSongRowData(
+                                    item = item,
+                                    isCurrent = false,
+                                    isPodcastContext = isPodcastContext,
+                                    podcastProgress = podcastProgress,
+                                    currentPositionMs = currentPositionMs,
+                                    currentDurationMs = currentDurationMs
                                 ),
                                 isCurrent = false,
                                 isPlaying = false,
@@ -428,15 +434,13 @@ fun PlayQueueSheet(
                         if (isRoaming || isPersonalFm) {
                             // 漫游及私人FM模式下禁用侧滑删除
                             DraggableSongRow(
-                                data = SongRowData(
-                                    id = queue[currentIndex].songId,
-                                    title = queue[currentIndex].title,
-                                    artist = queue[currentIndex].artist,
-                                    coverUrl = rememberQueueItemCoverUrl(
-                                        queue[currentIndex].coverUrl, queue[currentIndex].songId, queue[currentIndex].localUri
-                                    ),
-                                    platform = queue[currentIndex].effectivePlatform.takeIf { it != MusicPlatform.NETEASE },
-                                    qualitySongId = queue[currentIndex].qualitySongId()
+                                data = rememberQueueSongRowData(
+                                    item = queue[currentIndex],
+                                    isCurrent = true,
+                                    isPodcastContext = isPodcastContext,
+                                    podcastProgress = podcastProgress,
+                                    currentPositionMs = currentPositionMs,
+                                    currentDurationMs = currentDurationMs
                                 ),
                                 isCurrent = true,
                                 isPlaying = isPlaying,
@@ -462,15 +466,13 @@ fun PlayQueueSheet(
                                 enableDismissFromStartToEnd = false
                             ) {
                                 DraggableSongRow(
-                                    data = SongRowData(
-                                        id = queue[currentIndex].songId,
-                                        title = queue[currentIndex].title,
-                                        artist = queue[currentIndex].artist,
-                                        coverUrl = rememberQueueItemCoverUrl(
-                                            queue[currentIndex].coverUrl, queue[currentIndex].songId, queue[currentIndex].localUri
-                                        ),
-                                        platform = queue[currentIndex].effectivePlatform.takeIf { it != MusicPlatform.NETEASE },
-                                        qualitySongId = queue[currentIndex].qualitySongId()
+                                    data = rememberQueueSongRowData(
+                                        item = queue[currentIndex],
+                                        isCurrent = true,
+                                        isPodcastContext = isPodcastContext,
+                                        podcastProgress = podcastProgress,
+                                        currentPositionMs = currentPositionMs,
+                                        currentDurationMs = currentDurationMs
                                     ),
                                     isCurrent = true,
                                     isPlaying = isPlaying,
@@ -522,13 +524,13 @@ fun PlayQueueSheet(
                                     enableDismissFromEndToStart = !isDraggingActive
                                 ) {
                                     DraggableSongRow(
-                                        data = SongRowData(
-                                            id = item.songId,
-                                            title = item.title,
-                                            artist = item.artist,
-                                            coverUrl = rememberQueueItemCoverUrl(item.coverUrl, item.songId, item.localUri),
-                                            platform = item.effectivePlatform.takeIf { it != MusicPlatform.NETEASE },
-                                            qualitySongId = item.qualitySongId()
+                                        data = rememberQueueSongRowData(
+                                            item = item,
+                                            isCurrent = false,
+                                            isPodcastContext = isPodcastContext,
+                                            podcastProgress = podcastProgress,
+                                            currentPositionMs = currentPositionMs,
+                                            currentDurationMs = currentDurationMs
                                         ),
                                         isCurrent = false,
                                         isPlaying = false,
@@ -847,5 +849,36 @@ private fun BottomActionRow(
             Text(timerText, color = MelodiaColors.TextPrimary, fontSize = 13.sp)
         }
     }
+}
+
+@Composable
+private fun rememberQueueSongRowData(
+    item: QueueItem,
+    isCurrent: Boolean,
+    isPodcastContext: Boolean,
+    podcastProgress: Map<Long, PodcastProgressEntry>,
+    currentPositionMs: Long,
+    currentDurationMs: Long
+): SongRowData {
+    val isPodcastItem = isPodcastContext || item.radioId > 0L
+    val podcastMetaText = if (isPodcastItem) {
+        formatQueuePodcastMeta(
+            itemDurationMs = item.durationMs,
+            progress = podcastProgress[item.songId],
+            livePositionMs = if (isCurrent) currentPositionMs else null,
+            liveDurationMs = if (isCurrent) currentDurationMs else null
+        ).displayText
+    } else {
+        null
+    }
+    return SongRowData(
+        id = item.songId,
+        title = item.title,
+        artist = item.artist,
+        coverUrl = rememberQueueItemCoverUrl(item.coverUrl, item.songId, item.localUri),
+        platform = item.effectivePlatform.takeIf { it != MusicPlatform.NETEASE },
+        qualitySongId = if (isPodcastItem) null else item.qualitySongId(),
+        subtitleSuffix = podcastMetaText
+    )
 }
 

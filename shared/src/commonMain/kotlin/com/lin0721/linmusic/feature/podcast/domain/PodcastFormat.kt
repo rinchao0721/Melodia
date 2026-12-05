@@ -59,3 +59,54 @@ fun formatRemaining(remainingMs: Long): String {
         else -> "剩 $hours 小时 $minutes 分钟"
     }
 }
+
+// 播放队列单行在主播/电台名后附加的时长与进度文案（未播不显示百分比）
+data class QueuePodcastMeta(
+    val durationText: String? = null,
+    val progressText: String? = null,
+    val isFinished: Boolean = false
+) {
+    val displayText: String?
+        get() = listOfNotNull(durationText, progressText)
+            .takeIf { it.isNotEmpty() }
+            ?.joinToString("  ")
+}
+
+fun formatQueuePodcastMeta(
+    itemDurationMs: Long,
+    progress: PodcastProgressEntry?,
+    livePositionMs: Long? = null,
+    liveDurationMs: Long? = null
+): QueuePodcastMeta {
+    val effectiveDurationMs = liveDurationMs?.takeIf { it > 0L }
+        ?: progress?.durationMs?.takeIf { it > 0L }
+        ?: itemDurationMs.takeIf { it > 0L }
+        ?: 0L
+    val durationText = formatProgramDuration(effectiveDurationMs).takeIf { it.isNotBlank() }
+    val effectivePositionMs = if (livePositionMs != null) {
+        if (livePositionMs > 0L) livePositionMs else progress?.positionMs ?: 0L
+    } else {
+        progress?.positionMs ?: 0L
+    }
+    val isFinished = if (livePositionMs != null) {
+        effectiveDurationMs > 0L && (
+            effectivePositionMs >= effectiveDurationMs * PodcastProgressRules.FINISHED_RATIO ||
+                effectiveDurationMs - effectivePositionMs < PodcastProgressRules.FINISHED_REMAINING_MS
+            )
+    } else {
+        progress?.isFinished == true
+    }
+    val progressText = when {
+        isFinished -> "已播完"
+        effectiveDurationMs > 0L && effectivePositionMs > 0L && (livePositionMs != null || progress != null) -> {
+            val percent = ((effectivePositionMs * 100L) / effectiveDurationMs).toInt().coerceIn(1, 99)
+            "已播${percent}%"
+        }
+        else -> null
+    }
+    return QueuePodcastMeta(
+        durationText = durationText,
+        progressText = progressText,
+        isFinished = isFinished
+    )
+}
