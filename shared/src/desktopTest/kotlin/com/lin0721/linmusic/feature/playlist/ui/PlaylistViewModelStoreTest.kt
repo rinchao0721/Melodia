@@ -205,9 +205,9 @@ class PlaylistViewModelStoreTest {
         val dir: File,
         val storeScope: CoroutineScope,
         val nowMsProvider: () -> Long,
-        val vmStores: MutableList<ViewModelStore>
+        val vmStores: MutableList<ViewModelStore>,
+        val prefs: UserPreferences = UserPreferences(InMemoryPreferencesStore())
     ) {
-        val prefs = UserPreferences(InMemoryPreferencesStore())
         val externalStore = PlaylistExternalTrackStore(PreferencesStores.get(File(dir, "ext.preferences_pb")))
         val playlistRepo = FakeStorePlaylistRepo()
         val coordinator = LibraryStoreCoordinator(prefs, storeScope)
@@ -306,7 +306,9 @@ class PlaylistViewModelStoreTest {
         }
     }
 
-    private fun newHarness() = Harness(dir, storeScope, { nowMs }, vmStores)
+    private fun newHarness(
+        prefs: UserPreferences = UserPreferences(InMemoryPreferencesStore())
+    ) = Harness(dir, storeScope, { nowMs }, vmStores, prefs)
 
     @Test
     fun `普通歌单加载与分页、专辑模式`() = runBlocking {
@@ -466,11 +468,13 @@ class PlaylistViewModelStoreTest {
 
     @Test
     fun `我喜欢的音乐取消红心后歌曲立即消失`() = runBlocking {
-        val h = newHarness()
-        h.prefs.upsertPlatformAccount(
+        // 先写入激活账号再构造 Harness，避免 LibraryStoreCoordinator 异步收到账号切换后清空刚加载的歌单缓存
+        val prefs = UserPreferences(InMemoryPreferencesStore())
+        prefs.upsertPlatformAccount(
             StoredAccount(uid = 500L, nickname = "Tester", platform = MusicPlatform.NETEASE),
             activate = true
         )
+        val h = newHarness(prefs)
         h.playlistRepo.playlistDetailHandler = { id ->
             Result.success(
                 PlaylistDetail(
