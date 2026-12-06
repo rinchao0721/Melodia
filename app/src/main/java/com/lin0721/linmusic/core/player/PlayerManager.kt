@@ -58,6 +58,10 @@ import com.lin0721.linmusic.core.player.data.PlaybackRepository
 import com.lin0721.linmusic.core.player.data.SongPlaybackInfo
 import com.lin0721.linmusic.core.player.PodcastSpeedPolicy
 import com.lin0721.linmusic.core.preferences.SettingsPreferences
+import com.lin0721.linmusic.feature.podcast.data.PodcastProgressPreferences
+import com.lin0721.linmusic.feature.podcast.domain.PodcastProgressEntry
+import com.lin0721.linmusic.feature.podcast.domain.buildPodcastFlushEntry
+import com.lin0721.linmusic.feature.podcast.domain.resolvePodcastResumePosition
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -129,7 +133,8 @@ class PlayerManager(
     private val ffmpegComponentManager: FfmpegComponentManager,
     private val platformPlaybackRouter: PlatformPlaybackRouter? = null,
     private val userPreferences: UserPreferences? = null,
-    private val platformDiscoverRouter: PlatformDiscoverRouter? = null
+    private val platformDiscoverRouter: PlatformDiscoverRouter? = null,
+    private val podcastProgressPreferences: PodcastProgressPreferences? = null
 ) : Player.Listener, PlaybackController {
 
     companion object {
@@ -194,6 +199,9 @@ class PlayerManager(
 
     // 同一首只按"音轨均不受支持"处理一次，避免轨道重复回调反复弹窗或连跳
     private var unplayableAudioHandledMediaId: String? = null
+
+    @Volatile
+    private var podcastProgressMap: Map<Long, PodcastProgressEntry> = emptyMap()
 
     fun recordRendererErrorMime(mediaId: String?, mimeType: String?) {
         if (mimeType.isNullOrBlank()) return
@@ -554,6 +562,14 @@ class PlayerManager(
             }
         }
 
+        if (podcastProgressPreferences != null) {
+            scope.launch {
+                podcastProgressPreferences.entries.collect { entries ->
+                    podcastProgressMap = entries.associateBy(PodcastProgressEntry::songId)
+                }
+            }
+        }
+
         progress.start(
             isPlaying = { _isPlaying.value },
             onTick = { positionMs ->
@@ -771,9 +787,34 @@ class PlayerManager(
         }
 
         // 记录替换前正在播放的歌曲 ID（优先取底层已加载的曲目，次选原队列当前曲目）
-        val playingSongId = _currentTrack.value?.mediaId?.toLongOrNull()
+        val loadedMediaIdBeforeReplace = _currentTrack.value?.mediaId
+        val playingSongId = loadedMediaIdBeforeReplace?.toLongOrNull()
             ?: playbackQueue.currentItem()?.songId
         val loadedItemBeforeReplace = playbackQueue.currentItem()
+        val isLoadedBeforeReplace = isCurrentTrackLoaded()
+        val isPendingBeforeReplace = pendingSkipFromIndex != null
+        val targetBeforeReplace = items[startIndex.coerceIn(items.indices)]
+        val willReuseLoaded = canReuseLoadedTrack(
+            loadedMediaId = loadedMediaIdBeforeReplace,
+            loadedItem = loadedItemBeforeReplace,
+            isLoaded = isLoadedBeforeReplace,
+            isPendingSwitch = isPendingBeforeReplace,
+            target = targetBeforeReplace,
+            playContext = playContext,
+            startPositionMs = startPositionMs
+        )
+        val willReusePending = _playWhenReady.value && isSamePendingTrack(
+            isPendingSwitch = isPendingBeforeReplace,
+            pendingItem = loadedItemBeforeReplace,
+            target = targetBeforeReplace,
+            playContext = playContext,
+            startPositionMs = startPositionMs
+        )
+        val isSeedBeforeReplace = (playContext == CONTEXT_INTELLIGENCE || playContext == SimilarRoamingController.CONTEXT_ROAMING) &&
+            targetBeforeReplace.songId == playingSongId
+        if (!willReuseLoaded && !willReusePending && !isSeedBeforeReplace) {
+            flushCurrentPodcastProgress(markFinished = false)
+        }
 
         playbackQueue.setPlayContext(playContext)
         playbackQueue.setPlaySource(source)
@@ -794,10 +835,10 @@ class PlayerManager(
 
         // 重复点击正在播放的歌曲：只换队列，不重载、不重置进度，点击即暂停/继续
         if (canReuseLoadedTrack(
-                loadedMediaId = _currentTrack.value?.mediaId,
+                loadedMediaId = loadedMediaIdBeforeReplace,
                 loadedItem = loadedItemBeforeReplace,
-                isLoaded = isCurrentTrackLoaded(),
-                isPendingSwitch = pendingSkipFromIndex != null,
+                isLoaded = isLoadedBeforeReplace,
+                isPendingSwitch = isPendingBeforeReplace,
                 target = targetItem,
                 playContext = playContext,
                 startPositionMs = startPositionMs
@@ -807,7 +848,7 @@ class PlayerManager(
             return
         }
         if (_playWhenReady.value && isSamePendingTrack(
-                isPendingSwitch = pendingSkipFromIndex != null,
+                isPendingSwitch = isPendingBeforeReplace,
                 pendingItem = loadedItemBeforeReplace,
                 target = targetItem,
                 playContext = playContext,
@@ -818,7 +859,7 @@ class PlayerManager(
             return
         }
 
-        fetchUrlAndPlay(currentIndex, startPositionMs.coerceAtLeast(0L))
+        fetchUrlAndPlay(currentIndex, podcastStartPositionFor(currentIndex, startPositionMs, playContext))
     }
 
     // 单曲播放（向后兼容，创建 1 项队列）
@@ -910,25 +951,34 @@ class PlayerManager(
 
     override fun playNext() {
         if (playbackQueue.isEmpty) return
+        flushCurrentPodcastProgress(markFinished = false)
         consecutiveErrors = 0
-        fetchUrlAndPlay(playbackQueue.nextIndex())
+        val nextIndex = playbackQueue.nextIndex()
+        fetchUrlAndPlay(nextIndex, podcastStartPositionFor(nextIndex))
     }
 
     override fun playPrevious() {
         if (personalFm.isPersonalFm || playbackQueue.isEmpty) return
-        if (previousRestartsTrack && controllerHolder.currentPosition > PREVIOUS_RESTART_THRESHOLD_MS) {
+        if (previousRestartsTrack &&
+            playbackQueue.playContext.value != PlaybackController.CONTEXT_PODCAST &&
+            controllerHolder.currentPosition > PREVIOUS_RESTART_THRESHOLD_MS
+        ) {
             seekTo(0)
             return
         }
+        flushCurrentPodcastProgress(markFinished = false)
         consecutiveErrors = 0
-        fetchUrlAndPlay(playbackQueue.previousIndex())
+        val prevIndex = playbackQueue.previousIndex()
+        fetchUrlAndPlay(prevIndex, podcastStartPositionFor(prevIndex))
     }
 
     // 滑动切歌专用
     override fun skipToPrevious() {
         if (personalFm.isPersonalFm || playbackQueue.isEmpty) return
+        flushCurrentPodcastProgress(markFinished = false)
         consecutiveErrors = 0
-        fetchUrlAndPlay(playbackQueue.previousIndex())
+        val prevIndex = playbackQueue.previousIndex()
+        fetchUrlAndPlay(prevIndex, podcastStartPositionFor(prevIndex))
     }
 
     override fun playAtIndex(index: Int) {
@@ -963,7 +1013,8 @@ class PlayerManager(
                 return
             }
         }
-        fetchUrlAndPlay(index)
+        flushCurrentPodcastProgress(markFinished = false)
+        fetchUrlAndPlay(index, podcastStartPositionFor(index))
     }
 
     // 重复点击当前曲目：播放或缓冲中暂停，已暂停则继续
@@ -973,8 +1024,11 @@ class PlayerManager(
 
     override fun removeFromQueue(index: Int) {
         if (index < 0 || index >= playbackQueue.size || playbackQueue.size <= 1) return
+        if (index == playbackQueue.currentIndex.value) {
+            flushCurrentPodcastProgress(markFinished = false)
+        }
         val replayIndex = playbackQueue.removeAt(index)
-        if (replayIndex >= 0) fetchUrlAndPlay(replayIndex)
+        if (replayIndex >= 0) fetchUrlAndPlay(replayIndex, podcastStartPositionFor(replayIndex))
         saveQueueState()
     }
 
@@ -1049,6 +1103,7 @@ class PlayerManager(
             restorePlaybackQualityOnPendingCancel()
             MelodiaPlaybackService.stopPendingForeground(context)
         }
+        flushCurrentPodcastProgress(markFinished = false)
         _playWhenReady.value = false
         externalInterruptionResumeController.onExplicitUserPause()
         val dlna = activeDlnaSession()
@@ -1116,7 +1171,9 @@ class PlayerManager(
             }
             _playWhenReady.value = true
             val indexToPlay = playbackQueue.currentIndex.value.coerceAtLeast(0)
-            fetchUrlAndPlay(indexToPlay, progress.currentPosition.value)
+            val startPos = progress.currentPosition.value.takeIf { it > 0L }
+                ?: podcastStartPositionFor(indexToPlay)
+            fetchUrlAndPlay(indexToPlay, startPos)
             return
         }
         resume()
@@ -2027,9 +2084,59 @@ class PlayerManager(
         }
     }
 
+    private fun flushCurrentPodcastProgress(markFinished: Boolean = false) {
+        if (playbackQueue.playContext.value != PlaybackController.CONTEXT_PODCAST) return
+        if (!markFinished && !isCurrentTrackLoaded() && !isDlnaCasting) return
+        val currentItem = playbackQueue.currentItem() ?: return
+        val loadedSongId = _currentTrack.value?.mediaId?.toLongOrNull()
+        if (!isDlnaCasting && loadedSongId != null && loadedSongId != currentItem.songId) return
+        val pos = if (isDlnaCasting) {
+            progress.currentPosition.value
+        } else {
+            controllerHolder.currentPositionOrNull ?: progress.currentPosition.value
+        }
+        val dur = (if (isDlnaCasting) {
+            progress.duration.value
+        } else {
+            controllerHolder.duration.takeIf { it > 0L } ?: progress.duration.value
+        }).coerceAtLeast(currentItem.durationMs)
+        val entry = buildPodcastFlushEntry(
+            songId = currentItem.songId,
+            title = currentItem.title,
+            subtitle = currentItem.artist,
+            coverUrl = currentItem.coverUrl,
+            radioId = currentItem.radioId,
+            positionMs = pos,
+            durationMs = dur,
+            nowMs = System.currentTimeMillis(),
+            markFinished = markFinished
+        ) ?: return
+        podcastProgressMap = podcastProgressMap + (entry.songId to entry)
+        val prefs = podcastProgressPreferences ?: return
+        scope.launch {
+            try {
+                prefs.upsert(entry)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                AppLogger.w(TAG, "播客进度立即落盘失败 songId=${entry.songId}", e)
+            }
+        }
+    }
+
+    private fun podcastStartPositionFor(
+        index: Int,
+        explicitStartPositionMs: Long = 0L,
+        playContext: String? = playbackQueue.playContext.value
+    ): Long {
+        val item = playbackQueue.itemAt(index) ?: return 0L
+        return resolvePodcastResumePosition(item.songId, playContext, explicitStartPositionMs, podcastProgressMap)
+    }
+
     // 歌曲自然播完时自动切下一首，优先使用预取缓存实现无缝衔接
     private fun playNextOnEnded() {
         if (playbackQueue.isEmpty) return
+        flushCurrentPodcastProgress(markFinished = true)
         consecutiveErrors = 0
         val nextIndex = playbackQueue.nextIndex()
         val nextItem = playbackQueue.itemAt(nextIndex)
@@ -2037,6 +2144,7 @@ class PlayerManager(
         prefetchedNextUrl = null
         fetchUrlAndPlay(
             nextIndex,
+            startPosition = podcastStartPositionFor(nextIndex),
             prefetchedUrl = cached?.url,
             prefetchedLevel = cached?.level,
             prefetchedSource = cached?.source,

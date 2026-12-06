@@ -1,5 +1,6 @@
 package com.lin0721.linmusic.feature.podcast.domain
 
+import com.lin0721.linmusic.core.player.PlaybackController
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -126,5 +127,42 @@ class PodcastProgressRecorderTest {
 
         val none = PodcastProgressEntry(1, "t", "s", "c", 0, 500, 0)
         assertEquals(0f, none.fraction, 0f)
+    }
+
+    @Test
+    fun `立即冲刷阈值以下返回空，达到阈值与播完正确构造条目`() {
+        assertNull(buildPodcastFlushEntry(1, "t", "s", "c", 9L, positionMs = 4_999L, durationMs = 100_000L, nowMs = 1L))
+
+        val mid = buildPodcastFlushEntry(1, "t", "s", "c", 9L, positionMs = 25_000L, durationMs = 100_000L, nowMs = 2L)
+        assertNotNull(mid)
+        assertEquals(25_000L, mid!!.positionMs)
+        assertEquals(9L, mid.radioId)
+        assertFalse(mid.isFinished)
+
+        val finished = buildPodcastFlushEntry(
+            1, "t", "s", "c", 9L, positionMs = 99_000L, durationMs = 100_000L, nowMs = 3L, markFinished = true
+        )
+        assertNotNull(finished)
+        assertEquals(100_000L, finished!!.positionMs)
+        assertTrue(finished.isFinished)
+
+        assertNull(
+            buildPodcastFlushEntry(
+                1, "t", "s", "c", 9L, positionMs = 10_000L, durationMs = 0L, nowMs = 4L, markFinished = true
+            )
+        )
+    }
+
+    @Test
+    fun `起播进度解析遵循显式起点优先与播客续播规则`() {
+        val map = mapOf(
+            1L to PodcastProgressEntry(1L, "t1", "s", "c", 100_000L, 42_000L, 10L),
+            2L to PodcastProgressEntry(2L, "t2", "s", "c", 100_000L, 98_000L, 10L)
+        )
+        assertEquals(15_000L, resolvePodcastResumePosition(1L, PlaybackController.CONTEXT_PODCAST, 15_000L, map))
+        assertEquals(42_000L, resolvePodcastResumePosition(1L, PlaybackController.CONTEXT_PODCAST, 0L, map))
+        assertEquals(0L, resolvePodcastResumePosition(2L, PlaybackController.CONTEXT_PODCAST, 0L, map))
+        assertEquals(0L, resolvePodcastResumePosition(3L, PlaybackController.CONTEXT_PODCAST, 0L, map))
+        assertEquals(0L, resolvePodcastResumePosition(1L, null, 0L, map))
     }
 }
