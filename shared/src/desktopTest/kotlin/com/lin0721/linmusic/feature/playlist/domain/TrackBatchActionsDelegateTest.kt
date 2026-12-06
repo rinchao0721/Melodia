@@ -5,6 +5,7 @@ import com.lin0721.linmusic.core.auth.UserProfile
 import com.lin0721.linmusic.core.model.Album
 import com.lin0721.linmusic.core.model.Artist
 import com.lin0721.linmusic.core.model.Track
+import com.lin0721.linmusic.core.platform.toDisplayTrack
 import com.lin0721.linmusic.core.playlistexternal.PlaylistExternalTrackStore
 import com.lin0721.linmusic.core.playlistmutation.PlaylistMutationBus
 import com.lin0721.linmusic.core.userplaylist.UserPlaylist
@@ -123,6 +124,33 @@ class TrackBatchActionsDelegateTest {
         assertEquals("lossless", call.level)
         assertEquals("playlist_5", call.batchTag)
         assertEquals("我的歌单", call.batchLabel)
+    }
+
+    @Test
+    fun downloadSupportsKugouUnifiedTracks() = runBlocking {
+        val kugouUnified = com.lin0721.linmusic.core.platform.UnifiedTrack(
+            id = com.lin0721.linmusic.core.platform.TrackId.kugou("HASH_BATCH_1"),
+            name = "七里香",
+            artists = listOf(com.lin0721.linmusic.core.platform.UnifiedArtist(name = "周杰伦")),
+            album = com.lin0721.linmusic.core.platform.UnifiedAlbum(name = "七里香"),
+            kugouMeta = com.lin0721.linmusic.core.platform.KugouTrackMeta(hash = "HASH_BATCH_1", mixSongId = 7788L)
+        )
+        val display = kugouUnified.toDisplayTrack()
+        val ok = delegate.download(
+            tracks = listOf(display),
+            level = "lossless",
+            batchTag = "kugou_pl_1",
+            batchLabel = "酷狗歌单",
+            unifiedTracks = mapOf(display.id to kugouUnified),
+            onToast = onToast
+        )
+
+        assertTrue(ok)
+        val call = downloader.batchCalls.single()
+        assertEquals(1, call.tracks.size)
+        assertEquals(com.lin0721.linmusic.core.platform.TrackId.kugou("HASH_BATCH_1"), call.tracks.single().trackId)
+        assertEquals("HASH_BATCH_1", call.tracks.single().kugouMeta?.hash)
+        assertEquals(7788L, call.tracks.single().kugouMeta?.mixSongId)
     }
 
     @Test

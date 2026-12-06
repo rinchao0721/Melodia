@@ -2,6 +2,7 @@ package com.lin0721.linmusic.feature.playlist.ui
 
 import com.lin0721.linmusic.core.model.PlaylistDetail
 import com.lin0721.linmusic.core.model.Track
+import com.lin0721.linmusic.core.platform.TrackId
 import com.lin0721.linmusic.core.platform.repository.UnifiedUserPlaylist
 import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.core.userplaylist.UserPlaylist
@@ -27,7 +28,8 @@ sealed interface PlaylistUiState {
         val albumEntityIds: Map<Long, String> = emptyMap(),
         val listVer: Long = 0L,
         val isKugouDiscover: Boolean = false,
-        val overlayLikedHeart: Boolean = false
+        val overlayLikedHeart: Boolean = false,
+        val trackIdByLegacyId: Map<Long, TrackId> = emptyMap()
     ) : PlaylistUiState {
         val hasMoreTracks: Boolean get() = pendingTrackIds.isNotEmpty()
         val isReadOnlyKugou: Boolean get() = isKugouDiscover

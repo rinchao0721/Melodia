@@ -3,6 +3,7 @@ package com.lin0721.linmusic.feature.search.ui
 import com.lin0721.linmusic.core.deeplink.LinkPreviewState
 import com.lin0721.linmusic.core.deeplink.SongLinkTarget
 import com.lin0721.linmusic.core.model.Track
+import com.lin0721.linmusic.core.platform.TrackId
 import com.lin0721.linmusic.core.platform.repository.UnifiedSearchType
 import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.feature.search.domain.HotSearch
@@ -16,7 +17,8 @@ enum class KugouSearchType(val unifiedType: UnifiedSearchType, val label: String
     SONG(UnifiedSearchType.SONG, "单曲"),
     PLAYLIST(UnifiedSearchType.PLAYLIST, "歌单"),
     ALBUM(UnifiedSearchType.ALBUM, "专辑"),
-    ARTIST(UnifiedSearchType.ARTIST, "歌手")
+    ARTIST(UnifiedSearchType.ARTIST, "歌手"),
+    LYRIC(UnifiedSearchType.LYRIC, "歌词")
 }
 
 // 发现页（默认词/热搜/精品歌单）状态
@@ -39,7 +41,8 @@ sealed interface SearchResultsUiState {
         val totalCount: Int,
         val hasMore: Boolean,
         val isLoadingMore: Boolean = false,
-        val entityIds: Map<String, String> = emptyMap()
+        val entityIds: Map<String, String> = emptyMap(),
+        val trackIdByLegacyId: Map<Long, TrackId> = emptyMap()
     ) : SearchResultsUiState
     data object Empty : SearchResultsUiState
     data class Error(val message: String) : SearchResultsUiState
@@ -94,7 +97,8 @@ data class SearchInputState(
     val linkHit: SearchLinkHit? = null,
     val platform: MusicPlatform = MusicPlatform.NETEASE,
     val suggestionArtistEntityIds: Map<Long, String> = emptyMap(),
-    val suggestionAlbumEntityIds: Map<Long, String> = emptyMap()
+    val suggestionAlbumEntityIds: Map<Long, String> = emptyMap(),
+    val songHitTrackIds: Map<Long, TrackId> = emptyMap()
 ) {
     val currentSuggestions: List<SearchSuggestion>
         get() = if (suggestionQuery == query) suggestions else emptyList()

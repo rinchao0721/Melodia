@@ -232,15 +232,30 @@ class TrackBatchActionsDelegate(
         batchTag: String,
         batchLabel: String,
         onToast: suspend (String) -> Unit
+    ): Boolean = download(tracks, level, batchTag, batchLabel, emptyMap(), onToast)
+
+    suspend fun download(
+        tracks: List<Track>,
+        level: String,
+        batchTag: String,
+        batchLabel: String,
+        unifiedTracks: Map<Long, UnifiedTrack>,
+        onToast: suspend (String) -> Unit
     ): Boolean {
         if (tracks.isEmpty()) return false
-        // 外部平台歌曲没有网易云 id，下载管线不支持
-        val downloadable = tracks.filter { it.id > 0L }
+        val downloadable = tracks.mapNotNull { track ->
+            val unified = unifiedTracks[track.id]
+            when {
+                unified != null && unified.platform == MusicPlatform.KUGOU -> unified.toDownloadTrackInfo()
+                track.id > 0L -> track.toDownloadTrackInfo()
+                else -> null
+            }
+        }
         if (downloadable.isEmpty()) {
             onToast("外部平台歌曲暂不支持下载")
             return false
         }
-        val result = songDownloadManager.enqueueBatch(downloadable.map { it.toDownloadTrackInfo() }, level, batchTag, batchLabel)
+        val result = songDownloadManager.enqueueBatch(downloadable, level, batchTag, batchLabel)
         onToast(result.toToastMessage())
         return true
     }

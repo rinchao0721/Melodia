@@ -110,6 +110,9 @@ class KugouAlbumService(
         val albumId = albumInfo?.firstNonBlank("album_id", "albumid").orEmpty()
             .ifBlank { base?.firstNonBlank("album_id", "albumid").orEmpty() }
             .ifBlank { audioObj.firstNonBlank("album_id", "albumid") }
+        val albumName = albumInfo?.firstNonBlank("album_name", "albumname").orEmpty()
+            .ifBlank { base?.firstNonBlank("album_name", "albumname").orEmpty() }
+            .ifBlank { audioObj.firstNonBlank("album_name", "albumname") }
         val authors = audioObj["authors"]?.jsonArrayOrNull()?.mapNotNull { elem ->
             val aObj = elem.jsonObjectOrNull() ?: return@mapNotNull null
             val info = aObj["base"]?.jsonObjectOrNull() ?: aObj
@@ -117,7 +120,7 @@ class KugouAlbumService(
             val id = info.firstNonBlank("author_id", "id")
             if (name.isBlank() || id.isBlank()) null else KugouTrackArtistDto(id = id, name = name)
         }.orEmpty()
-        KugouAudioMetaDto(albumId = albumId, authors = authors)
+        KugouAudioMetaDto(albumId = albumId, authors = authors, albumName = albumName)
     }
 
     // module/album_songs.js

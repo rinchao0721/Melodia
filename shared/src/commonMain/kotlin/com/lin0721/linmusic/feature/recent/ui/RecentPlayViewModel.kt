@@ -104,15 +104,20 @@ class RecentPlayViewModel(
                 store.observe(key).collect { snapshot ->
                     val data = snapshot.data
                     if (data != null) {
-                        if (data.platform != MusicPlatform.KUGOU && lastPrefetchedSongs !== data.songs) {
+                        if (lastPrefetchedSongs !== data.songs) {
                             lastPrefetchedSongs = data.songs
-                            songQualityCache?.prefetch(data.songs.map { it.track })
+                            if (data.platform == MusicPlatform.KUGOU) {
+                                songQualityCache?.prefetchTracks(MusicPlatform.KUGOU, data.songs.mapNotNull { it.unified })
+                            } else {
+                                songQualityCache?.prefetch(data.songs.map { it.track })
+                            }
                         }
                         _uiState.value = RecentPlayUiState.Success(
                             songs = data.songs,
                             playlists = data.playlists,
                             albums = data.albums,
-                            platform = data.platform
+                            platform = data.platform,
+                            trackIdByLegacyId = buildTrackIdMap(data.songs)
                         )
                     } else if (snapshot.error != null && !snapshot.isRefreshing) {
                         _uiState.value = RecentPlayUiState.Error(snapshot.error.toUserMessage(resourceProvider))
@@ -179,16 +184,24 @@ class RecentPlayViewModel(
             }
 
             val songList = songs.getOrDefault(emptyList())
-            if (!isKugou) songQualityCache?.prefetch(songList.map { it.track })
+            if (isKugou) {
+                songQualityCache?.prefetchTracks(MusicPlatform.KUGOU, songList.mapNotNull { it.unified })
+            } else {
+                songQualityCache?.prefetch(songList.map { it.track })
+            }
 
             _uiState.value = RecentPlayUiState.Success(
                 songs = songList,
                 playlists = playlists.getOrDefault(emptyList()),
                 albums = albums.getOrDefault(emptyList()),
-                platform = platform
+                platform = platform,
+                trackIdByLegacyId = buildTrackIdMap(songList)
             )
         }
     }
+
+    private fun buildTrackIdMap(songs: List<RecentSong>) =
+        songs.mapNotNull { song -> song.unified?.let { song.track.id to it.id } }.toMap()
 
     private suspend fun currentStoreKey(): RecentStoreKey {
         val platform = currentPlatform()

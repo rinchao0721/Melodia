@@ -261,6 +261,8 @@ class ArtistViewModel(
                     val detail = detailResult.getOrThrow()
                     val topUnified = topSongsResult.getOrDefault(emptyList())
                     val topSongs = registerUnifiedTracks(topUnified, reset = true)
+                    val trackIdMap = topSongs.indices.associate { idx -> topSongs[idx].id to topUnified[idx].id }
+                    songQualityCache?.prefetchTracks(MusicPlatform.KUGOU, topUnified)
                     val albumsPage = albumsResult.getOrNull()
                     val albums = albumsPage?.albums?.map { it.toDisplayArtistAlbum() }.orEmpty()
                     val albumEntityIds = albumsPage?.albums
@@ -285,7 +287,8 @@ class ArtistViewModel(
                         artistEntityId = parsed.canonical,
                         platform = MusicPlatform.KUGOU,
                         albumEntityIds = albumEntityIds,
-                        similarArtistEntityIds = similarIds
+                        similarArtistEntityIds = similarIds,
+                        trackIdByLegacyId = trackIdMap
                     )
                 } else {
                     val err = (detailResult.exceptionOrNull() ?: topSongsResult.exceptionOrNull())
@@ -431,13 +434,16 @@ class ArtistViewModel(
                     .first()
                     .onSuccess { page ->
                         val songs = registerUnifiedTracks(page.songs)
+                        val addedIds = songs.indices.associate { idx -> songs[idx].id to page.songs[idx].id }
+                        songQualityCache?.prefetchTracks(MusicPlatform.KUGOU, page.songs)
                         allSongsOffset = songs.size
                         val latest = _uiState.value as? ArtistUiState.Success ?: return@onSuccess
                         _uiState.value = latest.copy(
                             allSongs = songs,
                             allSongsHasMore = page.hasMore,
                             allSongsLoadingMore = false,
-                            allSongsLoaded = true
+                            allSongsLoaded = true,
+                            trackIdByLegacyId = latest.trackIdByLegacyId + addedIds
                         )
                     }
                     .onFailure { e ->
@@ -482,12 +488,15 @@ class ArtistViewModel(
                     .first()
                     .onSuccess { page ->
                         val songs = registerUnifiedTracks(page.songs)
+                        val addedIds = songs.indices.associate { idx -> songs[idx].id to page.songs[idx].id }
+                        songQualityCache?.prefetchTracks(MusicPlatform.KUGOU, page.songs)
                         allSongsOffset += songs.size
                         val latest = _uiState.value as? ArtistUiState.Success ?: return@onSuccess
                         _uiState.value = latest.copy(
                             allSongs = (latest.allSongs + songs).distinctBy { it.id },
                             allSongsHasMore = page.hasMore,
-                            allSongsLoadingMore = false
+                            allSongsLoadingMore = false,
+                            trackIdByLegacyId = latest.trackIdByLegacyId + addedIds
                         )
                     }
                     .onFailure { e ->
@@ -901,7 +910,13 @@ class ArtistViewModel(
 
     fun batchDownload(level: String) = runBatch { tracks ->
         val artist = (_uiState.value as? ArtistUiState.Success)?.artist ?: return@runBatch false
-        trackBatchActions.download(tracks, level, "artist_${artist.id}", artist.name) { _toastEvent.emit(it) }
+        trackBatchActions.download(
+            tracks = tracks,
+            level = level,
+            batchTag = "artist_${artist.id}",
+            batchLabel = artist.name,
+            unifiedTracks = _unifiedTracks.value
+        ) { _toastEvent.emit(it) }
     }
 
     fun handleLoginSuccess(cookies: String) {
