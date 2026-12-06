@@ -84,6 +84,9 @@ import com.lin0721.linmusic.core.model.Album
 import com.lin0721.linmusic.core.model.Artist
 import com.lin0721.linmusic.core.player.NowPlaying
 import com.lin0721.linmusic.core.player.PlaybackController
+import com.lin0721.linmusic.core.player.QueueSourceDestination
+import com.lin0721.linmusic.core.player.SimilarRoamingController
+import com.lin0721.linmusic.core.player.resolveQueueSourceDestination
 import com.lin0721.linmusic.core.player.domain.LyricLine
 import com.lin0721.linmusic.core.ui.font.LocalMelodiaFonts
 import com.lin0721.linmusic.core.plugin.HostAction
@@ -121,6 +124,7 @@ import com.lin0721.linmusic.desktop.ui.palette.ImmersiveSurface
 import com.lin0721.linmusic.desktop.ui.palette.LocalImmersiveColors
 import com.lin0721.linmusic.desktop.ui.palette.rememberLyricsViewColors
 import com.lin0721.linmusic.desktop.ui.shell.LocalDesktopNavigator
+import com.lin0721.linmusic.desktop.ui.shell.openQueueSource
 import com.lin0721.linmusic.desktop.ui.theme.DesktopColors
 import com.lin0721.linmusic.desktop.ui.theme.DesktopDimens
 import com.lin0721.linmusic.desktop.ui.track.artistLinks
@@ -135,6 +139,7 @@ import kotlinx.coroutines.delay
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
+import com.lin0721.linmusic.core.ui.icons.ChevronRight
 import com.lin0721.linmusic.core.ui.icons.CloseFullscreen
 import com.lin0721.linmusic.core.ui.icons.Fullscreen
 import com.lin0721.linmusic.core.ui.icons.FullscreenExit
@@ -266,6 +271,19 @@ private fun LyricsViewContent(
     val immersive = rememberLyricsViewColors(base)
     val hasTranslation = remember(lines) { hasSecondaryText(lines, "translation") }
     val hasRoma = remember(lines) { hasSecondaryText(lines, "roma") }
+    val playSource by controller.playSource.collectAsState()
+    val playContext by controller.playContext.collectAsState()
+    val currentQueueItem by controller.currentQueueItem.collectAsState()
+    val sourceDestination = remember(playSource, playContext, currentQueueItem) {
+        if (playContext == PlaybackController.CONTEXT_PERSONAL_FM ||
+            playContext == PlaybackController.CONTEXT_INTELLIGENCE ||
+            playContext == SimilarRoamingController.CONTEXT_ROAMING
+        ) {
+            null
+        } else {
+            resolveQueueSourceDestination(playSource, playContext, currentQueueItem)
+        }
+    }
 
     var settingsOpen by remember { mutableStateOf(false) }
     // 右键更多菜单的窗口坐标
@@ -407,6 +425,7 @@ private fun LyricsViewContent(
                                         track = shown.track,
                                         album = if (isCurrentPage) album else null,
                                         artists = if (isCurrentPage) artists else emptyList(),
+                                        sourceDestination = if (isCurrentPage) sourceDestination else null,
                                         onClose = onClose,
                                         modifier = Modifier.drawBehind {
                                             if (headerShadowAlpha <= 0f) return@drawBehind
@@ -497,6 +516,7 @@ private fun HeaderTrackInfo(
     track: NowPlaying,
     album: Album?,
     artists: List<Artist>,
+    sourceDestination: QueueSourceDestination?,
     onClose: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -527,7 +547,48 @@ private fun HeaderTrackInfo(
                     overflow = TextOverflow.Ellipsis
                 )
             }
+            if (sourceDestination != null) {
+                SourceLink(
+                    destination = sourceDestination,
+                    onClick = {
+                        navigator.openQueueSource(sourceDestination)
+                        onClose()
+                    }
+                )
+            }
         }
+    }
+}
+
+@Composable
+private fun SourceLink(destination: QueueSourceDestination, onClick: () -> Unit) {
+    val hoverSource = remember { MutableInteractionSource() }
+    val hovered by hoverSource.collectIsHoveredAsState()
+    val tint = LocalImmersiveColors.current.content.copy(alpha = if (hovered) 0.9f else 0.58f)
+    Row(
+        modifier = Modifier
+            .padding(top = 2.dp)
+            .clip(RoundedCornerShape(4.dp))
+            .hoverable(hoverSource)
+            .pointerHoverIcon(PointerIcon.Hand)
+            .clickable(onClick = onClick),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = "播放自 ${destination.label}",
+            color = tint,
+            fontSize = 12.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textDecoration = if (hovered) TextDecoration.Underline else TextDecoration.None,
+            modifier = Modifier.weight(1f, fill = false)
+        )
+        Icon(
+            MelodiaIcons.ChevronRight,
+            contentDescription = "前往来源页面",
+            tint = tint,
+            modifier = Modifier.padding(start = 2.dp).size(14.dp)
+        )
     }
 }
 
