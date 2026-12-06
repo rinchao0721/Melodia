@@ -54,6 +54,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.lin0721.linmusic.R
+import com.lin0721.linmusic.core.i18n.S
+import com.lin0721.linmusic.core.i18n.strings.SettingsPlaybackDownloadStrings
+import com.lin0721.linmusic.core.i18n.strings.SystemStrings
 import com.lin0721.linmusic.core.preferences.NotificationButton
 import com.lin0721.linmusic.core.preferences.NotificationButtonLayout
 import com.lin0721.linmusic.core.preferences.NotificationButtonSetting
@@ -82,6 +85,8 @@ fun NotificationButtonsSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val haptic = LocalHapticFeedback.current
     val currentOnLayoutChange by rememberUpdatedState(onLayoutChange)
+    val pd = S.settingsDetail.playbackDownload
+    val common = S.common
 
     var items by remember { mutableStateOf(layout) }
     var draggedItem by remember { mutableStateOf<NotificationButton?>(null) }
@@ -159,14 +164,14 @@ fun NotificationButtonsSheet(
                 .padding(bottom = MelodiaSpacing.lg)
         ) {
             Text(
-                text = "通知栏按钮",
+                text = pd.notificationButtonsTitle,
                 color = MaterialTheme.colorScheme.onSurface,
                 fontSize = 20.sp,
                 fontWeight = FontWeight.ExtraBold
             )
 
             Text(
-                text = "长按拖动调整顺序；仅特定场景可用的按钮在其他模式下自动隐藏",
+                text = pd.notificationButtonsSubtitle,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontSize = 13.sp,
                 modifier = Modifier.padding(top = 4.dp, bottom = MelodiaSpacing.sm)
@@ -174,7 +179,7 @@ fun NotificationButtonsSheet(
 
             // 固定置顶的核心播控按钮，仅作示意且不可关闭或拖动
             Text(
-                text = "固定控制按钮",
+                text = pd.fixedControlsGroupLabel,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium,
@@ -182,20 +187,23 @@ fun NotificationButtonsSheet(
             )
             FixedNotificationButtonRow(
                 icon = MelodiaIcons.SkipPrevious,
-                title = "上一首",
-                hint = "私人 FM 自动隐藏"
+                title = pd.controlPrevious,
+                fixedBadge = pd.fixedBadge,
+                hint = pd.tagHiddenInPersonalFm
             )
             FixedNotificationButtonRow(
                 icon = MelodiaIcons.Play,
-                title = "播放 / 暂停"
+                title = pd.controlPlayPause,
+                fixedBadge = pd.fixedBadge
             )
             FixedNotificationButtonRow(
                 icon = MelodiaIcons.SkipNext,
-                title = "下一首"
+                title = pd.controlNext,
+                fixedBadge = pd.fixedBadge
             )
 
             LabeledSectionDivider(
-                label = "系统媒体卡片优先显示（前 ${NotificationButtonLayout.PRIORITY_SLOT_COUNT} 个）"
+                label = pd.notificationPriorityDivider(NotificationButtonLayout.PRIORITY_SLOT_COUNT)
             )
 
             items.forEach { setting ->
@@ -221,7 +229,7 @@ fun NotificationButtonsSheet(
                     )
                 }
                 if (showCutoffDivider && setting.item == priorityCutoffItem) {
-                    LabeledSectionDivider(label = "以下按钮仅展开通知时显示")
+                    LabeledSectionDivider(label = pd.notificationExpandedOnlyDivider)
                 }
             }
 
@@ -235,7 +243,7 @@ fun NotificationButtonsSheet(
                     onClick = { commit(NotificationButtonLayout.DEFAULT) },
                     enabled = draggedItem == null && items != NotificationButtonLayout.DEFAULT
                 ) {
-                    Text("恢复默认")
+                    Text(common.resetToDefault)
                 }
             }
         }
@@ -246,6 +254,7 @@ fun NotificationButtonsSheet(
 private fun FixedNotificationButtonRow(
     icon: ImageVector,
     title: String,
+    fixedBadge: String,
     hint: String? = null
 ) {
     Row(
@@ -276,7 +285,7 @@ private fun FixedNotificationButtonRow(
             )
         }
         Text(
-            text = "固定",
+            text = fixedBadge,
             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
             fontSize = 12.sp
         )
@@ -335,7 +344,9 @@ private fun NotificationButtonEditorRow(
     val currentOnDrag by rememberUpdatedState(onDrag)
     val currentOnDragEnd by rememberUpdatedState(onDragEnd)
     val rowShape = RoundedCornerShape(8.dp)
-    val contextTag = notificationButtonContextTag(setting.item)
+    val pd = S.settingsDetail.playbackDownload
+    val sys = S.system
+    val contextTag = notificationButtonContextTag(setting.item, pd)
 
     Row(
         modifier = Modifier
@@ -382,7 +393,7 @@ private fun NotificationButtonEditorRow(
         Column(modifier = Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = setting.item.title,
+                    text = notificationButtonTitle(setting.item, sys),
                     color = if (setting.visible) MaterialTheme.colorScheme.onSurface
                     else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
                     fontSize = 15.sp
@@ -396,7 +407,7 @@ private fun NotificationButtonEditorRow(
                             .padding(horizontal = 5.dp, vertical = 1.dp)
                     ) {
                         Text(
-                            text = "优先",
+                            text = pd.priorityBadge,
                             color = MaterialTheme.colorScheme.primary,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Medium
@@ -432,11 +443,26 @@ private fun notificationButtonIconRes(item: NotificationButton): Int = when (ite
     NotificationButton.HEART_MODE -> R.drawable.ic_heart_mode
 }
 
-private fun notificationButtonContextTag(item: NotificationButton): String? = when (item) {
-    NotificationButton.DISLIKE -> "仅私人 FM 显示"
-    NotificationButton.PLAY_MODE -> "私人 FM 自动隐藏"
-    NotificationButton.HEART_MODE -> "仅普通歌曲显示"
+internal fun notificationButtonTitle(item: NotificationButton, sys: SystemStrings): String = when (item) {
+    NotificationButton.LIKE -> sys.notificationLike
+    NotificationButton.DISLIKE -> sys.notificationDislike
+    NotificationButton.PLAY_MODE -> sys.notificationPlayMode
+    NotificationButton.DESKTOP_LRC -> sys.notificationDesktopLrc
+    NotificationButton.SLEEP_TIMER -> sys.notificationSleepTimer
+    NotificationButton.CLOSE_APP -> sys.notificationCloseApp
+    NotificationButton.SEEK_BACK -> sys.notificationSeekBack
+    NotificationButton.SEEK_FORWARD -> sys.notificationSeekForward
+    NotificationButton.HEART_MODE -> sys.notificationHeartMode
+}
+
+private fun notificationButtonContextTag(
+    item: NotificationButton,
+    pd: SettingsPlaybackDownloadStrings
+): String? = when (item) {
+    NotificationButton.DISLIKE -> pd.tagOnlyPersonalFm
+    NotificationButton.PLAY_MODE -> pd.tagHiddenInPersonalFm
+    NotificationButton.HEART_MODE -> pd.tagOnlyNormalSong
     NotificationButton.SEEK_BACK,
-    NotificationButton.SEEK_FORWARD -> "仅播客模式显示"
+    NotificationButton.SEEK_FORWARD -> pd.tagOnlyPodcast
     else -> null
 }

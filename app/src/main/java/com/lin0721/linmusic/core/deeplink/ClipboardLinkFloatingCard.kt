@@ -252,7 +252,7 @@ fun ClipboardLinkFloatingCard(
     }
 }
 
-private fun SongLinkTarget.localizedTypeLabel(common: CommonStrings): String = when (this) {
+internal fun SongLinkTarget.localizedTypeLabel(common: CommonStrings): String = when (this) {
     is SongLinkTarget.Song,
     is SongLinkTarget.ExternalSong -> common.linkTypeSong
     is SongLinkTarget.Playlist -> if (isAlbum) common.linkTypeAlbum else common.linkTypePlaylist

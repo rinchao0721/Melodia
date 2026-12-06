@@ -46,6 +46,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.plugin.InstalledPlugin
 import com.lin0721.linmusic.core.plugin.LocalPluginCommands
 import com.lin0721.linmusic.core.plugin.PluginManifest
@@ -99,6 +100,8 @@ fun PluginSettingSection(repository: PluginRepository) {
     var catalogOpen by remember { mutableStateOf(false) }
     val catalog by controller.catalog.collectAsState()
     val updates = pluginUpdates(installed, catalog.entries)
+    val p = S.settingsDetail.plugins
+    val common = S.common
 
     // 插件包扩展名不在系统 MIME 表里，只能放开类型由解包校验
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -122,14 +125,14 @@ fun PluginSettingSection(repository: PluginRepository) {
     }
 
     Column(modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
-        Text("插件（实验性）", color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp)
+        Text(p.sectionTitle, color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp)
         Text(
-            "导入插件包，扩展播放器布局、页面、音源与歌词源",
+            p.sectionSubtitle,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             fontSize = 12.sp
         )
         if (installed.isEmpty()) {
-            Text("还没有安装插件", color = MelodiaColors.TextTertiary, fontSize = 12.sp, modifier = Modifier.padding(top = 12.dp))
+            Text(p.emptyInstalled, color = MelodiaColors.TextTertiary, fontSize = 12.sp, modifier = Modifier.padding(top = 12.dp))
         }
         Column(modifier = Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             installed.forEach { plugin ->
@@ -151,24 +154,24 @@ fun PluginSettingSection(repository: PluginRepository) {
         }
         val entryPages = pages.filter { it.page.placement == PluginPagePlacement.SIDEBAR }
         if (entryPages.isNotEmpty()) {
-            Text("插件页面", color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp, modifier = Modifier.padding(top = 12.dp))
+            Text(p.pluginPagesGroup, color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp, modifier = Modifier.padding(top = 12.dp))
             entryPages.forEach { active ->
                 SettingsRow(title = active.page.title, subtitle = active.manifest.name, onClick = { openPage = active })
             }
         }
         // 手机没有常驻顶栏，工具栏命令放在这里
         if (commandItems.isNotEmpty()) {
-            Text("插件命令", color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp, modifier = Modifier.padding(top = 12.dp))
+            Text(p.pluginCommandsGroup, color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp, modifier = Modifier.padding(top = 12.dp))
             commandItems.forEach { item ->
                 SettingsRow(title = item.title, subtitle = item.pluginName, onClick = { pluginCommands?.run(item) })
             }
         }
         val layoutAreas = layoutAreasWithCandidates(layouts, "android.")
         if (layoutAreas.isNotEmpty()) {
-            Text("播放器布局", color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp, modifier = Modifier.padding(top = 12.dp))
+            Text(p.playerLayoutsGroup, color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp, modifier = Modifier.padding(top = 12.dp))
             layoutAreas.forEach { area ->
                 SettingsRow(
-                    title = "${area.label}：${currentPlayerLayoutOption(area, layouts).label}",
+                    title = p.playerLayoutRowTitle(area.label, currentPlayerLayoutOption(area, layouts).label),
                     subtitle = playerLayoutSummary(area, layouts),
                     onClick = { layoutPickerArea = area }
                 )
@@ -178,14 +181,17 @@ fun PluginSettingSection(repository: PluginRepository) {
             onClick = { catalogOpen = true },
             modifier = Modifier.fillMaxWidth().padding(top = 12.dp)
         ) {
-            Text("插件目录", color = MelodiaColors.TextPrimary)
+            Text(p.catalogTitle, color = MelodiaColors.TextPrimary)
         }
         MelodiaOutlinedButton(
             onClick = { importLauncher.launch(arrayOf("*/*")) },
             enabled = controller.step != PluginImportStep.Working,
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
         ) {
-            Text(if (controller.step == PluginImportStep.Working) "正在读取…" else "导入插件", color = MelodiaColors.TextPrimary)
+            Text(
+                if (controller.step == PluginImportStep.Working) p.importingButton else p.importPluginButton,
+                color = MelodiaColors.TextPrimary
+            )
         }
     }
 
@@ -199,13 +205,13 @@ fun PluginSettingSection(repository: PluginRepository) {
         )
         is PluginImportStep.Failed -> AlertDialog(
             onDismissRequest = controller::dismissFailure,
-            title = { Text("无法导入插件", fontSize = 18.sp, fontWeight = FontWeight.Bold) },
+            title = { Text(p.cannotImportTitle, fontSize = 18.sp, fontWeight = FontWeight.Bold) },
             text = { Text(step.message, color = MaterialTheme.colorScheme.onSurfaceVariant) },
             confirmButton = {
                 MelodiaTextButton(
                     onClick = controller::dismissFailure,
                     colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.primary)
-                ) { Text("知道了", fontWeight = FontWeight.Bold) }
+                ) { Text(common.gotIt, fontWeight = FontWeight.Bold) }
             },
             containerColor = MaterialTheme.colorScheme.surface,
             shape = MaterialTheme.shapes.medium
@@ -233,10 +239,10 @@ fun PluginSettingSection(repository: PluginRepository) {
     rollbackTarget?.let { plugin ->
         AlertDialog(
             onDismissRequest = { rollbackTarget = null },
-            title = { Text("回退插件", fontSize = 18.sp, fontWeight = FontWeight.Bold) },
+            title = { Text(p.rollbackTitle, fontSize = 18.sp, fontWeight = FontWeight.Bold) },
             text = {
                 Text(
-                    "把「${plugin.name}」回退到 v${plugin.previousVersion}？当前版本不会保留，插件数据不变。",
+                    p.rollbackMessage(plugin.name, plugin.previousVersion.orEmpty()),
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             },
@@ -247,10 +253,10 @@ fun PluginSettingSection(repository: PluginRepository) {
                         controller.rollback(plugin)
                     },
                     colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.primary)
-                ) { Text("回退", fontWeight = FontWeight.Bold) }
+                ) { Text(p.rollbackConfirm, fontWeight = FontWeight.Bold) }
             },
             dismissButton = {
-                MelodiaTextButton(onClick = { rollbackTarget = null }) { Text("取消", color = MaterialTheme.colorScheme.onSurface) }
+                MelodiaTextButton(onClick = { rollbackTarget = null }) { Text(common.cancel, color = MaterialTheme.colorScheme.onSurface) }
             },
             containerColor = MaterialTheme.colorScheme.surface,
             shape = MaterialTheme.shapes.medium
@@ -260,9 +266,9 @@ fun PluginSettingSection(repository: PluginRepository) {
     deleteTarget?.let { plugin ->
         AlertDialog(
             onDismissRequest = { deleteTarget = null },
-            title = { Text("删除插件", fontSize = 18.sp, fontWeight = FontWeight.Bold) },
+            title = { Text(p.deletePluginTitle, fontSize = 18.sp, fontWeight = FontWeight.Bold) },
             text = {
-                Text("确定删除「${plugin.name}」吗？插件保存的数据也会一并删除。", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(p.deletePluginMessage(plugin.name), color = MaterialTheme.colorScheme.onSurfaceVariant)
             },
             confirmButton = {
                 MelodiaTextButton(
@@ -271,10 +277,10 @@ fun PluginSettingSection(repository: PluginRepository) {
                         controller.delete(plugin.id)
                     },
                     colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
-                ) { Text("删除", fontWeight = FontWeight.Bold) }
+                ) { Text(common.delete, fontWeight = FontWeight.Bold) }
             },
             dismissButton = {
-                MelodiaTextButton(onClick = { deleteTarget = null }) { Text("取消", color = MaterialTheme.colorScheme.onSurface) }
+                MelodiaTextButton(onClick = { deleteTarget = null }) { Text(common.cancel, color = MaterialTheme.colorScheme.onSurface) }
             },
             containerColor = MaterialTheme.colorScheme.surface,
             shape = MaterialTheme.shapes.medium
@@ -296,6 +302,7 @@ private fun PluginRow(
 ) {
     val manifest = plugin.manifest
     val statusLine = pluginStatusLine(plugin, status)
+    val p = S.settingsDetail.plugins
     Surface(shape = PluginRowShape, color = MelodiaColors.Surface, modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.padding(start = 14.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
@@ -324,26 +331,31 @@ private fun PluginRow(
                     modifier = Modifier.padding(top = 4.dp)
                 )
                 updateVersion?.let {
-                    Text("可更新到 v$it，到插件目录里更新", color = MelodiaColors.AccentText, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
+                    Text(
+                        p.updateAvailableRowSubtitle(it),
+                        color = MelodiaColors.AccentText,
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(top = 2.dp)
+                    )
                 }
             }
             if (plugin.previousVersion != null) {
                 MelodiaIconButton(onClick = onRollback, modifier = Modifier.size(36.dp)) {
-                    Icon(MelodiaIcons.Restore, contentDescription = "回退到上一版本", tint = MelodiaColors.TextSecondary, modifier = Modifier.size(20.dp))
+                    Icon(MelodiaIcons.Restore, contentDescription = p.rollbackActionDesc, tint = MelodiaColors.TextSecondary, modifier = Modifier.size(20.dp))
                 }
             }
             if (hasSettings) {
                 MelodiaIconButton(onClick = onSettings, modifier = Modifier.size(36.dp)) {
-                    Icon(MelodiaIcons.Settings, contentDescription = "插件设置", tint = MelodiaColors.TextSecondary, modifier = Modifier.size(20.dp))
+                    Icon(MelodiaIcons.Settings, contentDescription = p.pluginSettingsDesc, tint = MelodiaColors.TextSecondary, modifier = Modifier.size(20.dp))
                 }
             }
             if (manifest != null) {
                 MelodiaIconButton(onClick = onExport, modifier = Modifier.size(36.dp)) {
-                    Icon(MelodiaIcons.Upload, contentDescription = "导出插件", tint = MelodiaColors.TextSecondary, modifier = Modifier.size(20.dp))
+                    Icon(MelodiaIcons.Upload, contentDescription = p.exportPluginDesc, tint = MelodiaColors.TextSecondary, modifier = Modifier.size(20.dp))
                 }
             }
             MelodiaIconButton(onClick = onDelete, modifier = Modifier.size(36.dp)) {
-                Icon(MelodiaIcons.Delete, contentDescription = "删除插件", tint = MelodiaColors.TextSecondary, modifier = Modifier.size(20.dp))
+                Icon(MelodiaIcons.Delete, contentDescription = p.deletePluginDesc, tint = MelodiaColors.TextSecondary, modifier = Modifier.size(20.dp))
             }
             MelodiaSwitch(
                 checked = plugin.state.enabled,
@@ -363,6 +375,9 @@ private fun PluginPreviewSheet(
 ) {
     val manifest = preview.staged.manifest
     val existing = preview.existing?.manifest
+    val p = S.settingsDetail.plugins
+    val common = S.common
+    val listSeparator = S.settings.listSeparator
     ModalBottomSheet(
         onDismissRequest = onCancel,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -379,41 +394,47 @@ private fun PluginPreviewSheet(
                 .padding(bottom = MelodiaSpacing.md)
         ) {
             Text(manifest.name, color = MelodiaColors.TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-            val version = if (existing != null) "版本 ${existing.version} → ${manifest.version}" else "版本 ${manifest.version}"
+            val version = if (existing != null) {
+                p.versionUpgradeLabel(existing.version, manifest.version)
+            } else {
+                p.versionLabel(manifest.version)
+            }
             Text(listOfNotNull(manifest.author, version).joinToString(" · "), color = MelodiaColors.TextSecondary, fontSize = 13.sp)
             manifest.description?.let {
                 Text(it, color = MelodiaColors.TextSecondary, fontSize = 13.sp, modifier = Modifier.padding(top = 10.dp))
             }
             val features = pluginFeatureSummary(manifest)
             if (features.isNotEmpty()) {
-                Text("提供：$features", color = MelodiaColors.TextSecondary, fontSize = 13.sp, modifier = Modifier.padding(top = 10.dp))
+                Text(p.providesLabel(features), color = MelodiaColors.TextSecondary, fontSize = 13.sp, modifier = Modifier.padding(top = 10.dp))
             }
-            SectionLabel("需要的权限")
-            if (manifest.permissions.isEmpty()) Text("无", color = MelodiaColors.TextSecondary, fontSize = 13.sp)
+            SectionLabel(p.requiredPermissionsLabel)
+            if (manifest.permissions.isEmpty()) Text(p.noPermissions, color = MelodiaColors.TextSecondary, fontSize = 13.sp)
             val newPermissions = preview.newPermissions
             manifest.permissions.forEach { permission ->
                 val isNew = existing != null && permission in newPermissions
                 Text(
-                    if (isNew) "· ${permission.label}（新增）" else "· ${permission.label}",
+                    if (isNew) p.addedPermissionItem(permission.label) else "· ${permission.label}",
                     color = if (isNew) MelodiaColors.AccentText else MelodiaColors.TextPrimary,
                     fontSize = 13.sp
                 )
             }
             if (manifest.networkHosts.isNotEmpty()) {
-                SectionLabel("允许访问的域名")
-                Text(manifest.networkHosts.joinToString("、"), color = MelodiaColors.TextPrimary, fontSize = 13.sp)
+                SectionLabel(p.allowedDomainsLabel)
+                Text(manifest.networkHosts.joinToString(listSeparator), color = MelodiaColors.TextPrimary, fontSize = 13.sp)
             }
             pluginRiskWarning(manifest)?.let {
                 Text(it, color = MelodiaColors.Error, fontSize = 13.sp, modifier = Modifier.padding(top = 14.dp))
             }
             val warnings = preview.staged.warnings
             if (warnings.isNotEmpty()) {
-                SectionLabel("提示")
+                SectionLabel(p.warningNoteLabel)
                 warnings.take(MAX_REPORT_LINES).forEach { Text(it, color = MelodiaColors.TextSecondary, fontSize = 13.sp) }
-                if (warnings.size > MAX_REPORT_LINES) Text("等共 ${warnings.size} 项", color = MelodiaColors.TextTertiary, fontSize = 12.sp)
+                if (warnings.size > MAX_REPORT_LINES) {
+                    Text(p.moreItemsSummary(warnings.size), color = MelodiaColors.TextTertiary, fontSize = 12.sp)
+                }
             }
             Text(
-                "插件脚本在隔离环境中运行，只能使用上面列出的权限",
+                p.sandboxIsolationHint,
                 color = MelodiaColors.TextTertiary,
                 fontSize = 12.sp,
                 modifier = Modifier.padding(top = 14.dp)
@@ -423,14 +444,14 @@ private fun PluginPreviewSheet(
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 MelodiaTextButton(onClick = onCancel, modifier = Modifier.weight(1f)) {
-                    Text("取消", color = MelodiaColors.TextPrimary)
+                    Text(common.cancel, color = MelodiaColors.TextPrimary)
                 }
                 MelodiaButton(
                     onClick = onConfirm,
                     colors = ButtonDefaults.buttonColors(containerColor = MelodiaColors.Accent, contentColor = MelodiaColors.OnAccent),
                     modifier = Modifier.weight(1f)
                 ) {
-                    Text(if (existing != null) "升级" else "安装并启用", fontWeight = FontWeight.Bold)
+                    Text(if (existing != null) p.upgradeButton else p.installAndEnableButton, fontWeight = FontWeight.Bold)
                 }
             }
         }

@@ -16,8 +16,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lin0721.linmusic.LocalBottomOverlayInset
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.model.DOWNLOAD_QUALITY_LEVELS
-import com.lin0721.linmusic.core.model.getQualityDisplayName
 import com.lin0721.linmusic.core.ui.components.MelodiaDragHandle
 import com.lin0721.linmusic.core.ui.theme.BottomSheetShape
 import com.lin0721.linmusic.core.ui.theme.MelodiaColors
@@ -37,32 +37,34 @@ fun AudioQualitySettingsView(viewModel: SettingsViewModel) {
     val showSongMaxQuality by viewModel.showSongMaxQuality.collectAsStateWithLifecycle()
 
     var qualityDialogTarget by remember { mutableStateOf<String?>(null) }
+    val qs = S.settingsDetail.qualitySources
+    val sectionTitles = SettingsSubMenu.QUALITY_SOURCES.localizedSectionTitles()
 
     // 渲染音质的子设置项
     SettingsPageColumn {
         item {
-            SettingsGroupCard(SettingsSubMenu.QUALITY_SOURCES.sectionTitles[0]) {
+            SettingsGroupCard(sectionTitles[0]) {
                 SettingsRow(
-                    title = "Wi-Fi 环境播放音质",
-                    subtitle = getQualityDisplayName(wifiQuality),
+                    title = qs.wifiQualityTitle,
+                    subtitle = qs.qualityDisplayName(wifiQuality),
                     onClick = { qualityDialogTarget = "wifi" }
                 )
                 HorizontalDivider(color = MelodiaColors.Divider)
                 SettingsRow(
-                    title = "移动网络环境播放音质",
-                    subtitle = getQualityDisplayName(mobileQuality),
+                    title = qs.mobileQualityTitle,
+                    subtitle = qs.qualityDisplayName(mobileQuality),
                     onClick = { qualityDialogTarget = "mobile" }
                 )
                 HorizontalDivider(color = MelodiaColors.Divider)
                 SettingsRow(
-                    title = "默认下载音质",
-                    subtitle = getQualityDisplayName(downloadQuality),
+                    title = qs.downloadQualityTitle,
+                    subtitle = qs.qualityDisplayName(downloadQuality),
                     onClick = { qualityDialogTarget = "download" }
                 )
                 HorizontalDivider(color = MelodiaColors.Divider)
                 SettingsSwitchRow(
-                    title = "无目标音质时自动下载最高可用音质",
-                    subtitle = "开启后，若媒体没有所选音质（如无损），自动向下匹配实际可用的最高音质",
+                    title = qs.downloadFallbackTitle,
+                    subtitle = qs.downloadFallbackSubtitle,
                     checked = downloadFallbackHighestQuality,
                     onCheckedChange = { viewModel.updateDownloadFallbackHighestQuality(it) }
                 )
@@ -70,24 +72,24 @@ fun AudioQualitySettingsView(viewModel: SettingsViewModel) {
         }
 
         item {
-            SettingsGroupCard(SettingsSubMenu.QUALITY_SOURCES.sectionTitles[1]) {
+            SettingsGroupCard(sectionTitles[1]) {
                 SettingsSwitchRow(
-                    title = "显示实际音质",
-                    subtitle = "在全屏播放页底部显示当前歌曲接口实际下发的音质",
+                    title = qs.showActualQualityTitle,
+                    subtitle = qs.showActualQualitySubtitle,
                     checked = showPlaybackQuality,
                     onCheckedChange = { viewModel.updateShowPlaybackQuality(it) }
                 )
                 HorizontalDivider(color = MelodiaColors.Divider)
                 SettingsSwitchRow(
-                    title = "显示播放来源",
-                    subtitle = "在全屏播放页底部显示当前歌曲的播放来源，如官方平台或社区音源插件",
+                    title = qs.showPlaybackSourceTitle,
+                    subtitle = qs.showPlaybackSourceSubtitle,
                     checked = showPlaybackSource,
                     onCheckedChange = { viewModel.updateShowPlaybackSource(it) }
                 )
                 HorizontalDivider(color = MelodiaColors.Divider)
                 SettingsSwitchRow(
-                    title = "显示歌曲最高音质",
-                    subtitle = "在歌曲列表的歌手名前标出该歌曲可用的最高音质",
+                    title = qs.showSongMaxQualityTitle,
+                    subtitle = qs.showSongMaxQualitySubtitle,
                     checked = showSongMaxQuality,
                     onCheckedChange = { viewModel.updateShowSongMaxQuality(it) }
                 )
@@ -98,16 +100,16 @@ fun AudioQualitySettingsView(viewModel: SettingsViewModel) {
     // 音质单选选择弹层
     val qualityTarget = qualityDialogTarget
     if (qualityTarget != null) {
-        val qualities = DOWNLOAD_QUALITY_LEVELS.map { it to getQualityDisplayName(it) }
+        val qualities = DOWNLOAD_QUALITY_LEVELS.map { it to qs.qualityDisplayName(it) }
         val activeQuality = when (qualityTarget) {
             "wifi" -> wifiQuality
             "download" -> downloadQuality
             else -> mobileQuality
         }
         val titleText = when (qualityTarget) {
-            "wifi" -> "选择 Wi-Fi 播放音质"
-            "download" -> "选择默认下载音质"
-            else -> "选择移动网络播放音质"
+            "wifi" -> qs.wifiQualityPickerTitle
+            "download" -> qs.downloadQualityPickerTitle
+            else -> qs.mobileQualityPickerTitle
         }
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 

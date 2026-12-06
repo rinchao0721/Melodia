@@ -31,6 +31,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
+import com.lin0721.linmusic.core.i18n.AppI18n
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.ui.components.MelodiaIconButton
 import com.lin0721.linmusic.core.ui.components.MelodiaButton
 import com.lin0721.linmusic.core.ui.components.MelodiaTextButton
@@ -105,6 +107,8 @@ fun LibraryScreen(
     val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
     val isGridView by viewModel.isGridView.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val lib = S.library
+    val common = S.common
 
     var showLoginSheet by remember { mutableStateOf(false) }
     var showWebViewLogin by remember { mutableStateOf(false) }
@@ -136,17 +140,18 @@ fun LibraryScreen(
     }
 
     fun shareItem(item: LibraryItem) {
+        val libStrings = AppI18n.current.library
         val (typeLabel, path) = when (item.type) {
-            LibraryItemType.PLAYLIST -> "歌单" to "playlist"
-            LibraryItemType.ALBUM -> "专辑" to "album"
-            LibraryItemType.ARTIST -> "歌手" to "artist"
+            LibraryItemType.PLAYLIST -> libStrings.typePlaylist to "playlist"
+            LibraryItemType.ALBUM -> libStrings.typeAlbum to "album"
+            LibraryItemType.ARTIST -> libStrings.typeArtist to "artist"
         }
         val shareText = "${item.title} https://music.163.com/$path?id=${item.id}"
         val intent = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
             putExtra(Intent.EXTRA_TEXT, shareText)
         }
-        context.startActivity(Intent.createChooser(intent, "分享$typeLabel"))
+        context.startActivity(Intent.createChooser(intent, libStrings.shareChooserTitle(typeLabel)))
     }
 
     fun openLibraryItem(item: LibraryItem) {
@@ -241,7 +246,7 @@ fun LibraryScreen(
                             isSearchActive = false
                             viewModel.updateSearchQuery("")
                         }) {
-                            Icon(MelodiaIcons.ArrowBack, contentDescription = "返回", tint = MaterialTheme.colorScheme.onSurface)
+                            Icon(MelodiaIcons.ArrowBack, contentDescription = common.back, tint = MaterialTheme.colorScheme.onSurface)
                         }
 
                         Box(
@@ -254,7 +259,7 @@ fun LibraryScreen(
                             contentAlignment = Alignment.CenterStart
                         ) {
                             if (searchQuery.isEmpty()) {
-                                Text("搜索您的收藏内容...", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
+                                Text(lib.searchPlaceholder, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
                             }
                             BasicTextField(
                                 value = searchQuery,
@@ -268,7 +273,7 @@ fun LibraryScreen(
 
                         if (searchQuery.isNotEmpty()) {
                             MelodiaIconButton(onClick = { viewModel.updateSearchQuery("") }) {
-                                Icon(MelodiaIcons.Close, contentDescription = "清除", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Icon(MelodiaIcons.Close, contentDescription = lib.clearDesc, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                     }
@@ -285,7 +290,7 @@ fun LibraryScreen(
                         if (avatarUrl != null) {
                             AsyncImage(
                                 model = if (userProfile != null) "$avatarUrl?param=100y100" else avatarUrl,
-                                contentDescription = "用户头像",
+                                contentDescription = lib.userAvatarDesc,
                                 modifier = Modifier
                                     .size(32.dp)
                                     .pressable(MelodiaPress.Icon) { onAvatarClick() }
@@ -313,7 +318,7 @@ fun LibraryScreen(
                         Spacer(modifier = Modifier.width(12.dp))
 
                         Text(
-                            text = "音乐库",
+                            text = lib.libraryTitle,
                             color = MaterialTheme.colorScheme.onSurface,
                             fontSize = 22.sp,
                             fontWeight = FontWeight.Bold,
@@ -321,18 +326,18 @@ fun LibraryScreen(
                         )
 
                         MelodiaIconButton(onClick = { isSearchActive = true }) {
-                            Icon(MelodiaIcons.Search, contentDescription = "搜索", tint = MaterialTheme.colorScheme.onSurface)
+                            Icon(MelodiaIcons.Search, contentDescription = common.search, tint = MaterialTheme.colorScheme.onSurface)
                         }
 
                         MelodiaIconButton(onClick = {
                             if (hasCloudAccount) {
                                 showCreateDialog = true
                             } else {
-                                com.lin0721.linmusic.core.ui.components.ToastManager.showToast("请先登录以创建歌单！")
+                                com.lin0721.linmusic.core.ui.components.ToastManager.showToast(AppI18n.current.library.loginToCreatePlaylistToast)
                                 showLoginSheet = true
                             }
                         }) {
-                            Icon(MelodiaIcons.Plus, contentDescription = "创建歌单", tint = MaterialTheme.colorScheme.onSurface)
+                            Icon(MelodiaIcons.Plus, contentDescription = lib.createPlaylistDesc, tint = MaterialTheme.colorScheme.onSurface)
                         }
                     }
                 }
@@ -386,7 +391,7 @@ fun LibraryScreen(
                                         onClick = { viewModel.loadLibraryData() },
                                         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
                                     ) {
-                                        Text("重试", color = MaterialTheme.colorScheme.onPrimary)
+                                        Text(common.retry, color = MaterialTheme.colorScheme.onPrimary)
                                     }
                                 }
                             }
@@ -398,7 +403,7 @@ fun LibraryScreen(
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Text(
-                                        text = if (searchQuery.isNotEmpty()) "未找到相关收藏项" else "列表为空，快去添加吧！",
+                                        text = if (searchQuery.isNotEmpty()) lib.emptySearchResult else lib.emptyListPrompt,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         fontSize = 14.sp,
                                         textAlign = TextAlign.Center
@@ -608,7 +613,7 @@ fun LibraryScreen(
                 },
                 onDismiss = { downloadQualityTarget = null },
                 headline = target.title,
-                supportingText = target.trackCount.takeIf { it > 0 }?.let { "共 $it 首" }
+                supportingText = target.trackCount.takeIf { it > 0 }?.let { lib.totalSongsSupportingText(it) }
             )
         }
 
@@ -617,8 +622,8 @@ fun LibraryScreen(
             val target = deletePlaylistTarget!!
             AlertDialog(
                 onDismissRequest = { deletePlaylistTarget = null },
-                title = { Text("删除歌单", fontWeight = FontWeight.Bold) },
-                text = { Text("确定要删除歌单「${target.title}」吗？删除后不可恢复。") },
+                title = { Text(lib.deletePlaylistTitle, fontWeight = FontWeight.Bold) },
+                text = { Text(lib.deletePlaylistConfirmMessage(target.title)) },
                 confirmButton = {
                     MelodiaTextButton(
                         onClick = {
@@ -627,12 +632,12 @@ fun LibraryScreen(
                         },
                         colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
                     ) {
-                        Text("删除", fontWeight = FontWeight.Bold)
+                        Text(common.delete, fontWeight = FontWeight.Bold)
                     }
                 },
                 dismissButton = {
                     MelodiaTextButton(onClick = { deletePlaylistTarget = null }) {
-                        Text("取消", color = MaterialTheme.colorScheme.onSurface)
+                        Text(common.cancel, color = MaterialTheme.colorScheme.onSurface)
                     }
                 },
                 containerColor = MaterialTheme.colorScheme.surface,
@@ -755,6 +760,8 @@ private fun LibraryReorderView(
         }
     }
 
+    val lib = S.library
+    val common = S.common
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -771,12 +778,12 @@ private fun LibraryReorderView(
             MelodiaIconButton(onClick = onCancel) {
                 Icon(
                     imageVector = MelodiaIcons.ArrowBack,
-                    contentDescription = "取消",
+                    contentDescription = common.cancel,
                     tint = MaterialTheme.colorScheme.onSurface
                 )
             }
             Text(
-                text = "调整歌单顺序",
+                text = lib.adjustOrderTitle,
                 color = MaterialTheme.colorScheme.onSurface,
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold,
@@ -791,7 +798,7 @@ private fun LibraryReorderView(
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp)
             ) {
                 Text(
-                    text = "完成",
+                    text = lib.doneAction,
                     color = MaterialTheme.colorScheme.onPrimary,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Bold
@@ -867,6 +874,7 @@ private fun LibrarySortAndFilterBar(
     onToggleGridView: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val lib = S.library
     Row(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -885,9 +893,9 @@ private fun LibrarySortAndFilterBar(
             Spacer(modifier = Modifier.width(6.dp))
             Text(
                 text = when (sortOrder) {
-                    LibrarySortOrder.RECENTLY_PLAYED -> "最近播放"
-                    LibrarySortOrder.NAME -> "字母排序"
-                    LibrarySortOrder.CUSTOM -> "自定义"
+                    LibrarySortOrder.RECENTLY_PLAYED -> lib.sortRecentlyPlayed
+                    LibrarySortOrder.NAME -> lib.sortName
+                    LibrarySortOrder.CUSTOM -> lib.sortCustom
                 },
                 color = MaterialTheme.colorScheme.onSurface,
                 fontSize = 13.sp,
@@ -901,7 +909,7 @@ private fun LibrarySortAndFilterBar(
         ) {
             Icon(
                 imageVector = if (isGridView) MelodiaIcons.ListIcon else MelodiaIcons.Grid,
-                contentDescription = "切换视图",
+                contentDescription = lib.switchViewDesc,
                 tint = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.size(20.dp)
             )

@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lin0721.linmusic.LocalBottomOverlayInset
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.ui.components.MelodiaDragHandle
 import com.lin0721.linmusic.core.ui.components.MelodiaTextButton
 import com.lin0721.linmusic.core.ui.theme.BottomSheetShape
@@ -57,6 +58,9 @@ fun StorageSettingsView(viewModel: SettingsViewModel, context: Context) {
     val totalCacheSize by viewModel.totalCacheSize.collectAsStateWithLifecycle()
     var showSheet by remember { mutableStateOf(false) }
     var pendingClear by remember { mutableStateOf<PendingClear?>(null) }
+    val ns = S.settingsDetail.networkStorage
+    val common = S.common
+    val sectionTitles = SettingsSubMenu.DOWNLOAD_STORAGE.localizedSectionTitles()
 
     LaunchedEffect(Unit) {
         viewModel.loadStorageStats(context)
@@ -67,14 +71,14 @@ fun StorageSettingsView(viewModel: SettingsViewModel, context: Context) {
         1024 * 1024 * 1024L -> "1 GB"
         2 * 1024 * 1024 * 1024L -> "2 GB"
         5 * 1024 * 1024 * 1024L -> "5 GB"
-        Long.MAX_VALUE -> "无限制"
+        Long.MAX_VALUE -> ns.unlimitedSize
         else -> "${currentMaxSize / (1024 * 1024)} MB"
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
         SettingsPageColumn {
             item {
-                SettingsGroupCard(SettingsSubMenu.DOWNLOAD_STORAGE.sectionTitles[1]) {
+                SettingsGroupCard(sectionTitles[1]) {
                     CacheUsageBar(
                         totalSize = totalCacheSize,
                         audioCacheSize = audioCacheSize,
@@ -91,8 +95,8 @@ fun StorageSettingsView(viewModel: SettingsViewModel, context: Context) {
                             .fillMaxWidth()
                             .clickable {
                                 pendingClear = PendingClear(
-                                    title = "清理应用缓存",
-                                    message = "确定要清空以下全部缓存吗？"
+                                    title = ns.clearAllTitle,
+                                    message = ns.clearAllConfirm
                                 ) { viewModel.clearApplicationCache(context) }
                             }
                             .padding(vertical = 14.dp),
@@ -100,8 +104,8 @@ fun StorageSettingsView(viewModel: SettingsViewModel, context: Context) {
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("清理应用缓存", color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp)
-                            Text("一键清空以下所有缓存", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                            Text(ns.clearAllTitle, color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp)
+                            Text(ns.clearAllSubtitle, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
                         }
                         Icon(
                             imageVector = MelodiaIcons.Delete,
@@ -112,65 +116,65 @@ fun StorageSettingsView(viewModel: SettingsViewModel, context: Context) {
 
                     HorizontalDivider(color = MelodiaColors.Divider)
                     CacheCategoryRow(
-                        title = "音频缓存",
-                        subtitle = "播放器已缓冲的歌曲音频数据",
+                        title = ns.audioCacheTitle,
+                        subtitle = ns.audioCacheSubtitle,
                         sizeBytes = audioCacheSize,
                         onClear = {
                             pendingClear = PendingClear(
-                                title = "清理音频缓存",
-                                message = "确定要清空音频缓存吗？"
+                                title = ns.clearAudioCacheTitle,
+                                message = ns.clearAudioCacheConfirm
                             ) { viewModel.clearAudioCacheOnly(context) }
                         }
                     )
 
                     HorizontalDivider(color = MelodiaColors.Divider)
                     CacheCategoryRow(
-                        title = "图片缓存",
-                        subtitle = "封面、头像等图片的内存与磁盘缓存",
+                        title = ns.imageCacheTitle,
+                        subtitle = ns.imageCacheSubtitle,
                         sizeBytes = imageCacheSize,
                         onClear = {
                             pendingClear = PendingClear(
-                                title = "清理图片缓存",
-                                message = "确定要清空图片缓存吗？"
+                                title = ns.clearImageCacheTitle,
+                                message = ns.clearImageCacheConfirm
                             ) { viewModel.clearImageCacheOnly(context) }
                         }
                     )
 
                     HorizontalDivider(color = MelodiaColors.Divider)
                     CacheCategoryRow(
-                        title = "日志文件",
-                        subtitle = "诊断日志，清空后将无法再导出",
+                        title = ns.logFilesTitle,
+                        subtitle = ns.logFilesSubtitle,
                         sizeBytes = logCacheSize,
                         onClear = {
                             pendingClear = PendingClear(
-                                title = "清理日志文件",
-                                message = "确定要清空日志文件吗？"
+                                title = ns.clearLogFilesTitle,
+                                message = ns.clearLogFilesConfirm
                             ) { viewModel.clearLogCacheOnly() }
                         }
                     )
 
                     HorizontalDivider(color = MelodiaColors.Divider)
                     CacheCategoryRow(
-                        title = "更新安装包",
-                        subtitle = "App 更新时下载的旧安装包",
+                        title = ns.updateApkTitle,
+                        subtitle = ns.updateApkSubtitle,
                         sizeBytes = updatePackageSize,
                         onClear = {
                             pendingClear = PendingClear(
-                                title = "清理更新安装包",
-                                message = "确定要清空 App 更新时下载的旧安装包吗？"
+                                title = ns.clearUpdateApkTitle,
+                                message = ns.clearUpdateApkConfirm
                             ) { viewModel.clearUpdatePackages(context) }
                         }
                     )
 
                     HorizontalDivider(color = MelodiaColors.Divider)
                     CacheCategoryRow(
-                        title = "其他临时文件",
-                        subtitle = "其余无法归类的应用临时数据",
+                        title = ns.otherTempTitle,
+                        subtitle = ns.otherTempSubtitle,
                         sizeBytes = otherCacheSize,
                         onClear = {
                             pendingClear = PendingClear(
-                                title = "清理其他临时文件",
-                                message = "确定要清空其他临时文件吗？"
+                                title = ns.clearOtherTempTitle,
+                                message = ns.clearOtherTempConfirm
                             ) { viewModel.clearOtherTempFiles(context) }
                         }
                     )
@@ -187,11 +191,11 @@ fun StorageSettingsView(viewModel: SettingsViewModel, context: Context) {
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column {
-                            Text("最大音频缓存上限", color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp)
-                            Text("当前上限: $currentSizeStr", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                            Text(ns.maxAudioCacheTitle, color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp)
+                            Text(ns.currentLimitSubtitle(currentSizeStr), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
                         }
                         Text(
-                            text = "修改",
+                            text = ns.modifyButton,
                             color = MaterialTheme.colorScheme.primary,
                             fontSize = 14.sp
                         )
@@ -217,7 +221,7 @@ fun StorageSettingsView(viewModel: SettingsViewModel, context: Context) {
                         .padding(start = MelodiaSpacing.lg, end = MelodiaSpacing.lg, bottom = MelodiaSpacing.lg)
                 ) {
                     Text(
-                        text = "最大音频缓存上限",
+                        text = ns.maxAudioCacheTitle,
                         color = MaterialTheme.colorScheme.onSurface,
                         fontSize = 20.sp,
                         fontWeight = FontWeight.ExtraBold,
@@ -229,7 +233,7 @@ fun StorageSettingsView(viewModel: SettingsViewModel, context: Context) {
                         1024 * 1024 * 1024L to "1 GB",
                         2 * 1024 * 1024 * 1024L to "2 GB",
                         5 * 1024 * 1024 * 1024L to "5 GB",
-                        Long.MAX_VALUE to "无限制"
+                        Long.MAX_VALUE to ns.unlimitedSize
                     )
                     options.forEach { (size, label) ->
                         val isSelected = currentMaxSize == size
@@ -295,17 +299,18 @@ private fun CacheUsageBar(
     updatePackageSize: Long,
     otherCacheSize: Long
 ) {
+    val ns = S.settingsDetail.networkStorage
     val categories = listOf(
-        Triple("音频缓存", audioCacheSize, CacheAudioColor),
-        Triple("图片缓存", imageCacheSize, CacheImageColor),
-        Triple("日志文件", logCacheSize, CacheLogColor),
-        Triple("更新安装包", updatePackageSize, CacheUpdateColor),
-        Triple("其他临时文件", otherCacheSize, CacheOtherColor)
+        Triple(ns.audioCacheTitle, audioCacheSize, CacheAudioColor),
+        Triple(ns.imageCacheTitle, imageCacheSize, CacheImageColor),
+        Triple(ns.logFilesTitle, logCacheSize, CacheLogColor),
+        Triple(ns.updateApkTitle, updatePackageSize, CacheUpdateColor),
+        Triple(ns.otherTempTitle, otherCacheSize, CacheOtherColor)
     )
 
     Column(modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
         Text(
-            text = "当前共占用 ${formatFileSize(totalSize)}",
+            text = ns.totalUsedSubtitle(formatFileSize(totalSize)),
             color = MaterialTheme.colorScheme.onSurface,
             fontSize = 18.sp,
             fontWeight = FontWeight.Bold
@@ -406,7 +411,7 @@ private fun CacheCategoryRow(
             Spacer(modifier = Modifier.width(MelodiaSpacing.sm))
             Icon(
                 imageVector = MelodiaIcons.Delete,
-                contentDescription = "清理$title",
+                contentDescription = S.settingsDetail.networkStorage.clearTargetAction(title),
                 tint = MelodiaColors.AccentText,
                 modifier = Modifier.size(20.dp)
             )
@@ -422,18 +427,20 @@ private fun ClearConfirmDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val ns = S.settingsDetail.networkStorage
+    val common = S.common
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold) },
         text = { Text(message, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp) },
         confirmButton = {
             MelodiaTextButton(onClick = onConfirm) {
-                Text("清空", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
+                Text(ns.clearCacheAction, color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {
             MelodiaTextButton(onClick = onDismiss) {
-                Text("取消", color = MaterialTheme.colorScheme.onSurface)
+                Text(common.cancel, color = MaterialTheme.colorScheme.onSurface)
             }
         },
         containerColor = MaterialTheme.colorScheme.surface,

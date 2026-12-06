@@ -15,6 +15,7 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.log.AppLogger
 import com.lin0721.linmusic.core.ui.components.MelodiaTextButton
 import com.lin0721.linmusic.core.ui.components.ToastManager
@@ -32,16 +33,17 @@ fun UpdateDialog(
     onIgnore: () -> Unit
 ) {
     val uriHandler = LocalUriHandler.current
+    val aa = S.settingsDetail.accountAbout
 
     AlertDialog(
         onDismissRequest = onHide,
         title = {
-            val channelSuffix = if (info.isPrerelease) "（测试版）" else ""
-            Text("发现新版本 ${info.versionName}$channelSuffix", color = MelodiaColors.TextPrimary, fontWeight = FontWeight.Bold)
+            val channelSuffix = if (info.isPrerelease) aa.betaSuffix else ""
+            Text(aa.updateFoundTitle(info.versionName, channelSuffix), color = MelodiaColors.TextPrimary, fontWeight = FontWeight.Bold)
         },
         text = {
             Text(
-                text = info.changelog.ifBlank { "暂无更新说明" },
+                text = info.changelog.ifBlank { aa.updateEmptyNotes },
                 color = MelodiaColors.TextSecondary,
                 fontSize = 13.sp,
                 lineHeight = 18.sp,
@@ -57,21 +59,21 @@ fun UpdateDialog(
                         .onSuccess { onHide() }
                         .onFailure { e ->
                             AppLogger.e(TAG, "打开发布页失败", e)
-                            ToastManager.showToast("无法打开浏览器，请手动访问 GitHub 发布页")
+                            ToastManager.showToast(aa.updateManualGithubToast)
                         }
                 }
             ) {
-                Text("前往下载", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                Text(aa.updateGoDownload, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {
             Row {
                 MelodiaTextButton(onClick = onIgnore) {
-                    Text("忽略此版本", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(aa.updateIgnoreVersion, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Spacer(modifier = Modifier.width(4.dp))
                 MelodiaTextButton(onClick = onDismiss) {
-                    Text("稍后", color = MaterialTheme.colorScheme.onSurface)
+                    Text(aa.updateLater, color = MaterialTheme.colorScheme.onSurface)
                 }
             }
         },
