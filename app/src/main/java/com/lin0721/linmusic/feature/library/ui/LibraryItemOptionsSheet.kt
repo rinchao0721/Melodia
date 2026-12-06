@@ -18,6 +18,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.SubcomposeAsyncImage
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.core.ui.components.CoverPlaceholder
 import com.lin0721.linmusic.core.ui.components.MelodiaDragHandle
@@ -59,6 +60,7 @@ fun LibraryItemOptionsSheet(
     onDeleteItem: ((LibraryItem) -> Unit)? = null,
     onUnsubscribeItem: ((LibraryItem) -> Unit)? = null
 ) {
+    val lib = S.library
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -112,7 +114,7 @@ fun LibraryItemOptionsSheet(
                         if (item.isPinned) {
                             Icon(
                                 imageVector = MelodiaIcons.PushPin,
-                                contentDescription = "已置顶",
+                                contentDescription = lib.pinnedDesc,
                                 tint = MelodiaColors.Success,
                                 modifier = Modifier
                                     .size(12.dp)
@@ -139,7 +141,7 @@ fun LibraryItemOptionsSheet(
             val isNetease = item.platform == MusicPlatform.NETEASE
             val isKugouRecent = item.entityId == KUGOU_RECENT_PLAYLIST_ID || item.id == KUGOU_RECENT_PLAYLIST_ID
             val menuItems = buildList {
-                val pinTitle = if (item.isPinned) "取消置顶" else "置顶"
+                val pinTitle = if (item.isPinned) lib.unpinAction else lib.pinAction
 
                 when (item.type) {
                     LibraryItemType.PLAYLIST -> {
@@ -157,7 +159,7 @@ fun LibraryItemOptionsSheet(
                             add(
                                 LibraryOptionsMenuItem(
                                     icon = MelodiaIcons.Sort,
-                                    title = "修改位置",
+                                    title = lib.reorderAction,
                                     onClick = {
                                         onDismiss()
                                         onEditOrder()
@@ -169,7 +171,7 @@ fun LibraryItemOptionsSheet(
                             add(
                                 LibraryOptionsMenuItem(
                                     icon = MelodiaIcons.Share,
-                                    title = "分享歌单",
+                                    title = lib.sharePlaylist,
                                     onClick = {
                                         onDismiss()
                                         onShare(item)
@@ -181,7 +183,7 @@ fun LibraryItemOptionsSheet(
                             add(
                                 LibraryOptionsMenuItem(
                                     icon = MelodiaIcons.Download,
-                                    title = "下载歌单",
+                                    title = lib.downloadPlaylist,
                                     onClick = {
                                         onDismiss()
                                         onDownload(item)
@@ -194,7 +196,7 @@ fun LibraryItemOptionsSheet(
                                 add(
                                     LibraryOptionsMenuItem(
                                         icon = MelodiaIcons.Delete,
-                                        title = "删除歌单",
+                                        title = lib.deletePlaylistTitle,
                                         isDestructive = true,
                                         onClick = {
                                             onDismiss()
@@ -210,7 +212,7 @@ fun LibraryItemOptionsSheet(
                                 add(
                                     LibraryOptionsMenuItem(
                                         icon = MelodiaIcons.FavoriteFilled,
-                                        title = "取消收藏歌单",
+                                        title = lib.uncollectPlaylist,
                                         isDestructive = true,
                                         onClick = {
                                             onDismiss()
@@ -241,7 +243,7 @@ fun LibraryItemOptionsSheet(
                             add(
                                 LibraryOptionsMenuItem(
                                     icon = MelodiaIcons.FavoriteFilled,
-                                    title = "取消收藏专辑",
+                                    title = lib.uncollectAlbum,
                                     isDestructive = true,
                                     onClick = {
                                         onDismiss()
@@ -257,7 +259,7 @@ fun LibraryItemOptionsSheet(
                                 add(
                                     LibraryOptionsMenuItem(
                                         icon = MelodiaIcons.Share,
-                                        title = "分享专辑",
+                                        title = lib.shareAlbum,
                                         onClick = {
                                             onDismiss()
                                             onShare(item)
@@ -268,7 +270,7 @@ fun LibraryItemOptionsSheet(
                             add(
                                 LibraryOptionsMenuItem(
                                     icon = MelodiaIcons.Download,
-                                    title = "下载专辑",
+                                    title = lib.downloadAlbum,
                                     onClick = {
                                         onDismiss()
                                         onDownload(item)
@@ -292,7 +294,7 @@ fun LibraryItemOptionsSheet(
                         add(
                             LibraryOptionsMenuItem(
                                 icon = MelodiaIcons.Person,
-                                title = "取消关注歌手",
+                                title = lib.unfollowArtist,
                                 isDestructive = true,
                                 onClick = {
                                     onDismiss()
@@ -308,7 +310,7 @@ fun LibraryItemOptionsSheet(
                             add(
                                 LibraryOptionsMenuItem(
                                     icon = MelodiaIcons.Share,
-                                    title = "分享歌手",
+                                    title = lib.shareArtist,
                                     onClick = {
                                         onDismiss()
                                         onShare(item)

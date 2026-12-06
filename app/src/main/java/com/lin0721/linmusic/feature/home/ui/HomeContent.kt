@@ -26,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.LookaheadScope
 import androidx.compose.ui.unit.dp
 import com.lin0721.linmusic.LocalBottomOverlayInset
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.player.PersonalFmMode
 import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.feature.home.data.DailySong
@@ -91,6 +92,7 @@ fun HomeContent(
                             val data = uiState.data
                             if (data.browsePlatform == MusicPlatform.LOCAL) {
                                 item {
+                                    val h = S.home
                                     Column(
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -99,18 +101,18 @@ fun HomeContent(
                                         verticalArrangement = Arrangement.spacedBy(12.dp)
                                     ) {
                                         Text(
-                                            text = "本地模式",
+                                            text = h.localModeTitle,
                                             color = MelodiaColors.TextPrimary,
                                             fontSize = 20.sp,
                                             fontWeight = FontWeight.Bold
                                         )
                                         Text(
-                                            text = "当前处于完全离线状态，仅展示本地音乐与已下载内容",
+                                            text = h.localModeSubtitle,
                                             color = MelodiaColors.TextSecondary,
                                             fontSize = 13.sp
                                         )
                                         MelodiaButton(onClick = onOpenLocalMusic) {
-                                            Text("打开本地音乐")
+                                            Text(h.openLocalMusic)
                                         }
                                     }
                                 }

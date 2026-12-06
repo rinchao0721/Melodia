@@ -17,9 +17,12 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.share.ui.ShareCardTypography
 import com.lin0721.linmusic.core.share.ui.ShareCardTypographyOptions
 import com.lin0721.linmusic.core.ui.components.MelodiaDragHandle
@@ -34,6 +37,8 @@ internal fun ShareFontSheet(
     onChange: (ShareCardTypography) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val shareStrings = S.player.share
+    val lyricsStrings = S.player.lyrics
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -46,33 +51,56 @@ internal fun ShareFontSheet(
             verticalArrangement = Arrangement.spacedBy(MelodiaSpacing.md)
         ) {
             Text(
-                "歌词字体",
+                shareStrings.fontSheetTitle,
                 color = MaterialTheme.colorScheme.onSurface,
                 fontSize = 20.sp,
                 fontWeight = FontWeight.ExtraBold,
                 modifier = Modifier.padding(horizontal = MelodiaSpacing.lg)
             )
-            OptionRow("字体") {
+            OptionRow(shareStrings.fontOptionFamily) {
                 ShareCardTypographyOptions.presetFonts.forEach { option ->
-                    OptionChip(option.label, null, option.family == typography.family) {
+                    val label = when (option.family) {
+                        null -> shareStrings.fontDefault
+                        FontFamily.SansSerif -> shareStrings.fontSansSerif
+                        FontFamily.Serif -> shareStrings.fontSerif
+                        FontFamily.Monospace -> shareStrings.fontMonospace
+                        FontFamily.Cursive -> shareStrings.fontCursive
+                        else -> option.label
+                    }
+                    OptionChip(label, null, option.family == typography.family) {
                         onChange(typography.copy(family = option.family))
                     }
                 }
             }
-            OptionRow("字号") {
+            OptionRow(shareStrings.fontOptionSize) {
                 ShareCardTypographyOptions.scales.forEach { scale ->
                     OptionChip(ShareCardTypographyOptions.scaleLabel(scale), null, scale == typography.scale) {
                         onChange(typography.copy(scale = scale))
                     }
                 }
             }
-            OptionRow("字重") {
-                ShareCardTypographyOptions.weights.forEach { (label, weight) ->
+            OptionRow(shareStrings.fontOptionWeight) {
+                ShareCardTypographyOptions.weights.forEach { (rawLabel, weight) ->
+                    val label = when (weight) {
+                        null -> shareStrings.fontDefault
+                        FontWeight.Normal -> shareStrings.weightRegular
+                        FontWeight.Medium -> shareStrings.weightMedium
+                        FontWeight.Bold -> shareStrings.weightBold
+                        FontWeight.Black -> shareStrings.weightBlack
+                        else -> rawLabel
+                    }
                     OptionChip(label, null, weight == typography.weight) { onChange(typography.copy(weight = weight)) }
                 }
             }
-            OptionRow("对齐") {
-                ShareCardTypographyOptions.aligns.forEach { (label, align) ->
+            OptionRow(shareStrings.fontOptionAlign) {
+                ShareCardTypographyOptions.aligns.forEach { (rawLabel, align) ->
+                    val label = when (align) {
+                        null -> shareStrings.fontDefault
+                        TextAlign.Start -> lyricsStrings.alignLeft
+                        TextAlign.Center -> lyricsStrings.alignCenter
+                        TextAlign.End -> lyricsStrings.alignRight
+                        else -> rawLabel
+                    }
                     OptionChip(label, null, align == typography.align) { onChange(typography.copy(align = align)) }
                 }
             }

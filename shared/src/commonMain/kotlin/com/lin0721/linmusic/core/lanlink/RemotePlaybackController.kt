@@ -1,5 +1,6 @@
 package com.lin0721.linmusic.core.lanlink
 
+import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.core.player.NowPlaying
 import com.lin0721.linmusic.core.player.PersonalFmMode
@@ -224,14 +225,14 @@ class RemotePlaybackController(
     ) {
         val targetItem = items.getOrNull(startIndex)
         if (targetItem != null && isLocalOnlyQueueItem(targetItem)) {
-            onUserMessage("本地歌曲无法在远程设备播放")
+            onUserMessage(AppI18n.current.player.audio.remoteLocalSongUnsupportedToast)
             return
         }
         val kept = items.mapIndexedNotNull { idx, item ->
             if (isLocalOnlyQueueItem(item)) null else idx to item
         }
         if (kept.isEmpty()) {
-            onUserMessage("本地歌曲无法在远程设备播放")
+            onUserMessage(AppI18n.current.player.audio.remoteLocalSongUnsupportedToast)
             return
         }
         val mappedStart = kept.indexOfFirst { it.first == startIndex }.takeIf { it >= 0 } ?: 0
@@ -256,7 +257,7 @@ class RemotePlaybackController(
         playContext: String?
     ) {
         if (isLocalOnlyAudio(songId, url)) {
-            onUserMessage("本地歌曲无法在远程设备播放")
+            onUserMessage(AppI18n.current.player.audio.remoteLocalSongUnsupportedToast)
             return
         }
         sendCommand(
@@ -275,7 +276,7 @@ class RemotePlaybackController(
     override fun addToPlayNext(items: List<QueueItem>) {
         val filtered = items.filterNot(::isLocalOnlyQueueItem)
         if (filtered.isEmpty()) {
-            onUserMessage("本地歌曲无法在远程设备播放")
+            onUserMessage(AppI18n.current.player.audio.remoteLocalSongUnsupportedToast)
             return
         }
         sendCommand(LanLinkMessage.RemoteAddToPlayNext(filtered))
@@ -283,7 +284,7 @@ class RemotePlaybackController(
 
     override fun playNextNow(item: QueueItem, startPositionMs: Long) {
         if (isLocalOnlyQueueItem(item)) {
-            onUserMessage("本地歌曲无法在远程设备播放")
+            onUserMessage(AppI18n.current.player.audio.remoteLocalSongUnsupportedToast)
             return
         }
         sendCommand(LanLinkMessage.RemotePlayNextNow(item, startPositionMs))
@@ -292,7 +293,7 @@ class RemotePlaybackController(
     override fun appendToQueue(items: List<QueueItem>) {
         val filtered = items.filterNot(::isLocalOnlyQueueItem)
         if (filtered.isEmpty()) {
-            onUserMessage("本地歌曲无法在远程设备播放")
+            onUserMessage(AppI18n.current.player.audio.remoteLocalSongUnsupportedToast)
             return
         }
         sendCommand(LanLinkMessage.RemoteAppendToQueue(filtered))
@@ -400,14 +401,14 @@ class RemotePlaybackController(
         if (_playContext.value == PlaybackController.CONTEXT_INTELLIGENCE) {
             disableIntelligence()
         } else {
-            onUserMessage("远程播放暂不支持开启心动模式")
+            onUserMessage(AppI18n.current.player.audio.remoteHeartModeUnsupportedToast)
         }
     }
 
     override fun startPersonalFm(items: List<QueueItem>) {
         val filtered = items.filterNot(::isLocalOnlyQueueItem)
         if (filtered.isEmpty()) {
-            onUserMessage("本地歌曲无法在远程设备播放")
+            onUserMessage(AppI18n.current.player.audio.remoteLocalSongUnsupportedToast)
             return
         }
         sendCommand(LanLinkMessage.RemoteStartPersonalFm(filtered))
@@ -416,7 +417,7 @@ class RemotePlaybackController(
     override fun startPersonalFm(items: List<QueueItem>, platform: MusicPlatform) {
         val filtered = items.filterNot(::isLocalOnlyQueueItem)
         if (filtered.isEmpty()) {
-            onUserMessage("本地歌曲无法在远程设备播放")
+            onUserMessage(AppI18n.current.player.audio.remoteLocalSongUnsupportedToast)
             return
         }
         sendCommand(LanLinkMessage.RemoteStartPersonalFm(filtered, platform = platform))

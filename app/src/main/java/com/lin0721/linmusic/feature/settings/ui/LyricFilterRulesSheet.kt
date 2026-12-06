@@ -42,6 +42,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lin0721.linmusic.core.i18n.AppI18n
+import com.lin0721.linmusic.core.i18n.S
+import com.lin0721.linmusic.core.i18n.strings.SettingsLyricsStrings
 import com.lin0721.linmusic.core.log.AppLogger
 import com.lin0721.linmusic.core.player.domain.LyricFilterRules
 import com.lin0721.linmusic.core.player.domain.isValidLyricFilterRegex
@@ -61,7 +64,12 @@ import com.lin0721.linmusic.core.ui.icons.Close
 private const val TAG = "LyricFilterRulesSheet"
 private const val EXPORT_FILE_NAME = "melodia-lyric-filter.json"
 
-private enum class RuleTab(val label: String) { Keywords("关键词"), Regexes("正则表达式") }
+private enum class RuleTab {
+    Keywords,
+    Regexes;
+
+    fun label(s: SettingsLyricsStrings): String = if (this == Keywords) s.tabKeywords else s.tabRegex
+}
 
 // 编辑歌词过滤规则：本地草稿，保存时才写入设置
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -73,6 +81,8 @@ fun LyricFilterRulesSheet(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val lyricsStrings = S.settingsDetail.lyrics
+    val common = S.common
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var keywords by remember { mutableStateOf(rules.keywords) }
     var regexes by remember { mutableStateOf(rules.regexes) }
@@ -91,7 +101,7 @@ fun LyricFilterRulesSheet(
             RuleTab.Keywords -> if (value !in keywords) keywords = keywords + value
             RuleTab.Regexes -> {
                 if (!isValidLyricFilterRegex(value)) {
-                    error = "正则表达式格式不正确"
+                    error = lyricsStrings.invalidRegexError
                     return
                 }
                 if (value !in regexes) regexes = regexes + value
@@ -111,6 +121,7 @@ fun LyricFilterRulesSheet(
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
+            val strings = AppI18n.current.settingsDetail.lyrics
             val imported = try {
                 withContext(Dispatchers.IO) {
                     context.contentResolver.openInputStream(uri)?.use { it.bufferedReader().readText() }
@@ -120,14 +131,16 @@ fun LyricFilterRulesSheet(
                 null
             }
             if (imported == null) {
-                ToastManager.showToast("规则文件解析失败")
+                ToastManager.showToast(strings.importFailedToast)
                 return@launch
             }
             val valid = imported.withoutInvalidRegexes()
             keywords = valid.keywords
             regexes = valid.regexes
             val skipped = imported.regexes.size - valid.regexes.size
-            ToastManager.showToast(if (skipped > 0) "已导入，跳过 $skipped 条无效正则，保存后生效" else "已导入，保存后生效")
+            ToastManager.showToast(
+                if (skipped > 0) strings.importedWithSkippedToast(skipped) else strings.importedToast
+            )
         }
     }
 
@@ -143,7 +156,8 @@ fun LyricFilterRulesSheet(
                 AppLogger.w(TAG, "导出规则失败: ${e.message}")
                 false
             }
-            ToastManager.showToast(if (ok) "已导出" else "导出失败")
+            val strings = AppI18n.current.settingsDetail.lyrics
+            ToastManager.showToast(if (ok) strings.exportedToast else strings.exportFailedToast)
         }
     }
 
@@ -162,13 +176,13 @@ fun LyricFilterRulesSheet(
                 .padding(bottom = MelodiaSpacing.lg)
         ) {
             Text(
-                text = "歌词过滤规则",
+                text = lyricsStrings.rulesSheetTitle,
                 color = MaterialTheme.colorScheme.onSurface,
                 fontSize = 20.sp,
                 fontWeight = FontWeight.ExtraBold
             )
             Text(
-                text = "只处理歌词开头和结尾的信息行。关键词需紧跟冒号、括号等符号才算命中，如“作词：”；正则命中整行即删除。点按规则可删除",
+                text = lyricsStrings.rulesSheetHint,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontSize = 13.sp,
                 modifier = Modifier.padding(top = 4.dp)
@@ -186,7 +200,7 @@ fun LyricFilterRulesSheet(
                             input = ""
                             error = null
                         },
-                        label = { Text("${entry.label} $count") }
+                        label = { Text(lyricsStrings.tabCountChip(entry.label(lyricsStrings), count)) }
                     )
                 }
             }
@@ -202,14 +216,19 @@ fun LyricFilterRulesSheet(
                     },
                     modifier = Modifier.weight(1f),
                     singleLine = true,
-                    placeholder = { Text(if (tab == RuleTab.Keywords) "添加或筛选关键词" else "添加或筛选正则") },
+                    placeholder = {
+                        Text(
+                            if (tab == RuleTab.Keywords) lyricsStrings.keywordInputPlaceholder
+                            else lyricsStrings.regexInputPlaceholder
+                        )
+                    },
                     isError = error != null,
                     supportingText = error?.let { message -> { Text(message) } },
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { add() })
                 )
                 Spacer(Modifier.width(8.dp))
-                MelodiaButton(onClick = ::add, enabled = input.isNotBlank()) { Text("添加") }
+                MelodiaButton(onClick = ::add, enabled = input.isNotBlank()) { Text(lyricsStrings.addRuleButton) }
             }
             Box(
                 modifier = Modifier
@@ -220,7 +239,7 @@ fun LyricFilterRulesSheet(
             ) {
                 if (shown.isEmpty()) {
                     Text(
-                        text = if (current.isEmpty()) "暂无规则" else "没有匹配的规则",
+                        text = if (current.isEmpty()) lyricsStrings.rulesEmpty else lyricsStrings.rulesNoMatch,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         fontSize = 13.sp,
                         modifier = Modifier.padding(vertical = 12.dp)
@@ -235,7 +254,9 @@ fun LyricFilterRulesSheet(
                                 selected = false,
                                 onClick = { remove(value) },
                                 label = { Text(value) },
-                                trailingIcon = { Icon(MelodiaIcons.Close, "删除", modifier = Modifier.size(16.dp)) }
+                                trailingIcon = {
+                                    Icon(MelodiaIcons.Close, lyricsStrings.removeRuleDesc, modifier = Modifier.size(16.dp))
+                                }
                             )
                         }
                     }
@@ -246,15 +267,15 @@ fun LyricFilterRulesSheet(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 MelodiaTextButton(onClick = { importLauncher.launch(arrayOf("application/json", "text/*", "application/octet-stream")) }) {
-                    Text("导入")
+                    Text(lyricsStrings.importButton)
                 }
-                MelodiaTextButton(onClick = { exportLauncher.launch(EXPORT_FILE_NAME) }) { Text("导出") }
+                MelodiaTextButton(onClick = { exportLauncher.launch(EXPORT_FILE_NAME) }) { Text(lyricsStrings.exportButton) }
                 MelodiaTextButton(onClick = {
                     keywords = LyricFilterRules.DEFAULT.keywords
                     regexes = LyricFilterRules.DEFAULT.regexes
                     input = ""
                     error = null
-                }) { Text("恢复默认") }
+                }) { Text(common.resetToDefault) }
                 Spacer(Modifier.weight(1f))
                 MelodiaTextButton(
                     onClick = {
@@ -264,20 +285,25 @@ fun LyricFilterRulesSheet(
                         }
                     },
                     enabled = current.isNotEmpty()
-                ) { Text("清空", color = if (current.isNotEmpty()) MelodiaColors.AccentText else MelodiaColors.TextDisabled) }
+                ) {
+                    Text(
+                        lyricsStrings.clearAllButton,
+                        color = if (current.isNotEmpty()) MelodiaColors.AccentText else MelodiaColors.TextDisabled
+                    )
+                }
             }
             Row(
                 modifier = Modifier.fillMaxWidth().padding(top = MelodiaSpacing.xs),
                 horizontalArrangement = Arrangement.spacedBy(MelodiaSpacing.sm)
             ) {
-                MelodiaTextButton(onClick = onDismiss, modifier = Modifier.weight(1f)) { Text("取消") }
+                MelodiaTextButton(onClick = onDismiss, modifier = Modifier.weight(1f)) { Text(common.cancel) }
                 MelodiaButton(
                     onClick = {
                         onSave(LyricFilterRules(keywords, regexes))
                         onDismiss()
                     },
                     modifier = Modifier.weight(1f)
-                ) { Text("保存") }
+                ) { Text(common.save) }
             }
         }
     }

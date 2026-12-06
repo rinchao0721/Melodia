@@ -60,6 +60,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.player.domain.LyricLine
 import com.lin0721.linmusic.core.plugin.LayoutLyricsPadding
 import com.lin0721.linmusic.core.plugin.LayoutLyricsStyle
@@ -358,8 +359,9 @@ private fun WideRightColumn(
                             .padding(horizontal = MelodiaSpacing.md),
                         contentAlignment = Alignment.CenterStart
                     ) {
+                        val lyricsStrings = S.player.lyrics
                         Text(
-                            text = if (isPureMusic) "纯音乐，请欣赏" else "暂无歌词",
+                            text = if (isPureMusic) lyricsStrings.pureMusicEnjoy else lyricsStrings.noLyrics,
                             color = highlightColor,
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Bold
@@ -401,7 +403,7 @@ private fun WideRightColumn(
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(MelodiaSpacing.xs))
-                    Text(text = "回到歌词", color = MelodiaColors.TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                    Text(text = S.player.lyrics.backToLyrics, color = MelodiaColors.TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
                 }
             }
         }

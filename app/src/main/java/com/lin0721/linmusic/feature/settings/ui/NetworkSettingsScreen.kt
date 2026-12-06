@@ -23,6 +23,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lin0721.linmusic.LocalBottomOverlayInset
+import com.lin0721.linmusic.core.i18n.S
+import com.lin0721.linmusic.core.i18n.strings.SettingsNetworkStorageStrings
 import com.lin0721.linmusic.core.lanlink.DiscoveredLanDevice
 import com.lin0721.linmusic.core.lanlink.LanLinkPlaybackMode
 import com.lin0721.linmusic.core.lanlink.LanLinkSyncState
@@ -43,8 +45,11 @@ fun NetworkSettingsView(viewModel: SettingsViewModel) {
     val wifiOnlyPlay by viewModel.wifiOnlyPlay.collectAsStateWithLifecycle()
     val mobileAlert by viewModel.mobileAlert.collectAsStateWithLifecycle()
     val localMode by viewModel.isLocalMode.collectAsStateWithLifecycle()
+    val ns = S.settingsDetail.networkStorage
+    val common = S.common
+    val sectionTitles = SettingsSubMenu.NETWORK.localizedSectionTitles()
     val sectionVisible = { index: Int ->
-        SettingsPlatformFilter.isSectionVisible(SettingsSubMenu.NETWORK, SettingsSubMenu.NETWORK.sectionTitles[index], localMode)
+        SettingsPlatformFilter.isSectionVisible(SettingsSubMenu.NETWORK, index, localMode)
     }
 
     val lanLinkEnabled by viewModel.lanLinkEnabled.collectAsStateWithLifecycle()
@@ -67,17 +72,17 @@ fun NetworkSettingsView(viewModel: SettingsViewModel) {
         contentPadding = PaddingValues(top = 8.dp, bottom = LocalBottomOverlayInset.current + 16.dp)
     ) {
         if (sectionVisible(0)) item {
-            SettingsGroupCard(SettingsSubMenu.NETWORK.sectionTitles[0]) {
+            SettingsGroupCard(sectionTitles[0]) {
                 SettingsSwitchRow(
-                    title = "仅 Wi-Fi 网络下联网播放",
-                    subtitle = "开启后，在移动网络环境将无法播放在线曲目",
+                    title = ns.wifiOnlyTitle,
+                    subtitle = ns.wifiOnlySubtitle,
                     checked = wifiOnlyPlay,
                     onCheckedChange = { viewModel.updateWifiOnlyPlay(it) }
                 )
                 HorizontalDivider(color = MelodiaColors.Divider)
                 SettingsSwitchRow(
-                    title = "流量播放警告提示",
-                    subtitle = "从 Wi-Fi 切换为移动数据时弹出提醒",
+                    title = ns.mobileWarningTitle,
+                    subtitle = ns.mobileWarningSubtitle,
                     checked = mobileAlert,
                     onCheckedChange = { viewModel.updateMobileAlert(it) }
                 )
@@ -85,10 +90,10 @@ fun NetworkSettingsView(viewModel: SettingsViewModel) {
         }
 
         if (sectionVisible(1)) item {
-            SettingsGroupCard(SettingsSubMenu.NETWORK.sectionTitles[1]) {
+            SettingsGroupCard(sectionTitles[1]) {
                 SettingsSwitchRow(
-                    title = "使用国内 IP 地址",
-                    subtitle = "在海外IP可能会受到限制，可开启此处尝试解决",
+                    title = ns.useRealIpTitle,
+                    subtitle = ns.useRealIpSubtitle,
                     checked = useRealIp,
                     onCheckedChange = { viewModel.updateUseRealIp(it) }
                 )
@@ -103,15 +108,15 @@ fun NetworkSettingsView(viewModel: SettingsViewModel) {
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f).padding(end = MelodiaSpacing.md)) {
-                            Text("国内 IP 地址", color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp)
+                            Text(ns.realIpTitle, color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp)
                             Spacer(modifier = Modifier.height(2.dp))
-                            Text("可在此处输入国内 IP，不填写则为随机", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                            Text(ns.realIpSubtitle, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
                         }
 
                         PlaceholderTextField(
                             value = realIpValue,
                             onValueChange = { viewModel.updateRealIpValue(it) },
-                            placeholder = "IP 127.0.0.1",
+                            placeholder = ns.realIpPlaceholder,
                             modifier = Modifier.width(150.dp),
                             shape = RoundedCornerShape(8.dp)
                         )
@@ -121,10 +126,10 @@ fun NetworkSettingsView(viewModel: SettingsViewModel) {
         }
 
         item {
-            SettingsGroupCard(SettingsSubMenu.NETWORK.sectionTitles[2]) {
+            SettingsGroupCard(sectionTitles[2]) {
                 SettingsSwitchRow(
-                    title = "局域网联动",
-                    subtitle = "开启后可与同一局域网内的桌面端配对，双向同步歌单外部歌曲与外部红心",
+                    title = ns.lanLinkTitle,
+                    subtitle = ns.lanLinkSubtitle,
                     checked = lanLinkEnabled,
                     onCheckedChange = { viewModel.updateLanLinkEnabled(it) }
                 )
@@ -132,15 +137,16 @@ fun NetworkSettingsView(viewModel: SettingsViewModel) {
                 if (lanLinkEnabled) {
                     HorizontalDivider(color = MelodiaColors.Divider)
                     SettingsSwitchRow(
-                        title = "后台保持连接",
-                        subtitle = "开启后使用低功耗通知保持连接并在系统媒体面板控播；关闭后切至后台可能会断开联动",
+                        title = ns.lanKeepaliveTitle,
+                        subtitle = ns.lanKeepaliveSubtitle,
                         checked = lanLinkBackgroundKeepalive,
                         onCheckedChange = viewModel::updateLanLinkBackgroundKeepalive
                     )
                     HorizontalDivider(color = MelodiaColors.Divider)
                     LanLinkPlaybackModeSection(
                         currentMode = lanLinkPlaybackMode,
-                        onSelectMode = viewModel::updateLanLinkPlaybackMode
+                        onSelectMode = viewModel::updateLanLinkPlaybackMode,
+                        ns = ns
                     )
                     HorizontalDivider(color = MelodiaColors.Divider)
                     Row(
@@ -161,7 +167,7 @@ fun NetworkSettingsView(viewModel: SettingsViewModel) {
                         }
                         Column(modifier = Modifier.weight(1f).padding(end = MelodiaSpacing.sm)) {
                             Text(
-                                text = connectedDevice?.deviceName ?: "联动状态",
+                                text = connectedDevice?.deviceName ?: ns.lanStatusTitle,
                                 color = MaterialTheme.colorScheme.onSurface,
                                 fontSize = 15.sp
                             )
@@ -174,7 +180,7 @@ fun NetworkSettingsView(viewModel: SettingsViewModel) {
                         }
                         if (pairedDevices.isNotEmpty() && connectedDevice == null) {
                             MelodiaTextButton(onClick = viewModel::triggerLanReconnect) {
-                                Text("立即重连")
+                                Text(ns.lanReconnectButton)
                             }
                         }
                     }
@@ -188,10 +194,10 @@ fun NetworkSettingsView(viewModel: SettingsViewModel) {
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f).padding(end = MelodiaSpacing.sm)) {
-                            Text("搜索桌面端设备", color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp)
+                            Text(ns.discoverDesktopTitle, color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp)
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
-                                text = "请确保桌面端处于同一 Wi-Fi 并已开启局域网联动",
+                                text = ns.discoverDesktopSubtitle,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 fontSize = 12.sp
                             )
@@ -206,9 +212,9 @@ fun NetworkSettingsView(viewModel: SettingsViewModel) {
                                     strokeWidth = 2.dp
                                 )
                                 Spacer(Modifier.width(6.dp))
-                                Text("搜索中")
+                                Text(ns.searchingButton)
                             } else {
-                                Text("搜索设备")
+                                Text(ns.searchDevicesButton)
                             }
                         }
                     }
@@ -244,7 +250,7 @@ fun NetworkSettingsView(viewModel: SettingsViewModel) {
                                     pairingError = null
                                 }
                             ) {
-                                Text(if (alreadyPaired) "重新配对" else "配对")
+                                Text(if (alreadyPaired) ns.rePairButton else ns.pairButton)
                             }
                         }
                     }
@@ -258,7 +264,7 @@ fun NetworkSettingsView(viewModel: SettingsViewModel) {
                             .padding(vertical = 12.dp)
                     ) {
                         Text(
-                            text = "已配对设备",
+                            text = ns.pairedDevicesTitle,
                             color = MaterialTheme.colorScheme.onSurface,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Medium
@@ -266,7 +272,7 @@ fun NetworkSettingsView(viewModel: SettingsViewModel) {
                         if (pairedDevices.isEmpty()) {
                             Spacer(Modifier.height(4.dp))
                             Text(
-                                text = "暂无已配对桌面端设备",
+                                text = ns.noPairedDevicesSubtitle,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 fontSize = 12.sp
                             )
@@ -289,13 +295,13 @@ fun NetworkSettingsView(viewModel: SettingsViewModel) {
                                     Column(modifier = Modifier.weight(1f).padding(end = MelodiaSpacing.sm)) {
                                         Text(paired.deviceName, color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp)
                                         Text(
-                                            text = if (isConnected) "当前已连接 · $syncStatusMessage" else "已配对",
+                                            text = if (isConnected) ns.pairedConnectedStatus(syncStatusMessage) else ns.pairedIdleStatus,
                                             color = if (isConnected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                             fontSize = 12.sp
                                         )
                                     }
                                     MelodiaTextButton(onClick = { viewModel.unpairLanDevice(paired.deviceId) }) {
-                                        Text("取消配对", color = MaterialTheme.colorScheme.error)
+                                        Text(ns.unpairButton, color = MaterialTheme.colorScheme.error)
                                     }
                                 }
                             }
@@ -309,11 +315,11 @@ fun NetworkSettingsView(viewModel: SettingsViewModel) {
     pairTarget?.let { target ->
         AlertDialog(
             onDismissRequest = { if (!pairingSubmitting) pairTarget = null },
-            title = { Text("配对 ${target.deviceName}") },
+            title = { Text(ns.pairDialogTitle(target.deviceName)) },
             text = {
                 Column {
                     Text(
-                        text = "请输入桌面端设置页「配对新设备」显示的 6 位数字配对码：",
+                        text = ns.pairDialogPrompt,
                         fontSize = 13.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -324,7 +330,7 @@ fun NetworkSettingsView(viewModel: SettingsViewModel) {
                             pairingCode = input.filter(Char::isDigit).take(6)
                             pairingError = null
                         },
-                        placeholder = "6 位配对码",
+                        placeholder = ns.pairCodePlaceholder,
                         borderColor = if (pairingError != null) {
                             MaterialTheme.colorScheme.error
                         } else {
@@ -355,7 +361,7 @@ fun NetworkSettingsView(viewModel: SettingsViewModel) {
                     },
                     enabled = pairingCode.length == 6 && !pairingSubmitting
                 ) {
-                    Text(if (pairingSubmitting) "配对中…" else "确认配对")
+                    Text(if (pairingSubmitting) ns.pairingButton else ns.confirmPairButton)
                 }
             },
             dismissButton = {
@@ -363,7 +369,7 @@ fun NetworkSettingsView(viewModel: SettingsViewModel) {
                     onClick = { pairTarget = null },
                     enabled = !pairingSubmitting
                 ) {
-                    Text("取消", color = MaterialTheme.colorScheme.onSurface)
+                    Text(common.cancel, color = MaterialTheme.colorScheme.onSurface)
                 }
             },
             containerColor = MaterialTheme.colorScheme.surface,
@@ -375,7 +381,8 @@ fun NetworkSettingsView(viewModel: SettingsViewModel) {
 @Composable
 private fun LanLinkPlaybackModeSection(
     currentMode: LanLinkPlaybackMode,
-    onSelectMode: (LanLinkPlaybackMode) -> Unit
+    onSelectMode: (LanLinkPlaybackMode) -> Unit,
+    ns: SettingsNetworkStorageStrings
 ) {
     Column(
         modifier = Modifier
@@ -385,26 +392,26 @@ private fun LanLinkPlaybackModeSection(
     ) {
         Column {
             Text(
-                text = "联动播放模式",
+                text = ns.lanPlaybackModeTitle,
                 color = MaterialTheme.colorScheme.onSurface,
                 fontSize = 15.sp
             )
             Spacer(modifier = Modifier.height(2.dp))
             Text(
-                text = "选择多端连接时的播放协作方式，修改后会自动同步到对端",
+                text = ns.lanPlaybackModeSubtitle,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontSize = 12.sp
             )
         }
         LanLinkPlaybackModeOptionCard(
-            title = "单一播放设备",
-            description = "两端同步播放状态，同时仅在一台设备上发声并可跨端接力",
+            title = ns.lanSingleDeviceTitle,
+            description = ns.lanSingleDeviceSubtitle,
             selected = currentMode == LanLinkPlaybackMode.SINGLE_DEVICE,
             onClick = { onSelectMode(LanLinkPlaybackMode.SINGLE_DEVICE) }
         )
         LanLinkPlaybackModeOptionCard(
-            title = "各自独立播放",
-            description = "两端互不打断各自独立播放，仅手动切换输出设备时进行遥控或接力",
+            title = ns.lanIndependentTitle,
+            description = ns.lanIndependentSubtitle,
             selected = currentMode == LanLinkPlaybackMode.INDEPENDENT,
             onClick = { onSelectMode(LanLinkPlaybackMode.INDEPENDENT) }
         )

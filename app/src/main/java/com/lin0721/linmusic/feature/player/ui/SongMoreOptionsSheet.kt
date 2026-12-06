@@ -42,6 +42,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.window.Dialog
 import com.lin0721.linmusic.core.model.DOWNLOAD_QUALITY_LEVELS
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.model.getQualityDisplayName
 import com.lin0721.linmusic.core.model.qualityRank
 import com.lin0721.linmusic.core.plugin.LocalPluginCommands
@@ -187,9 +188,16 @@ fun SongMoreOptionsSheet(
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = MelodiaSpacing.sm)
             )
 
+            val coreStrings = S.player.core
+            val queueStrings = S.player.queue
+            val audioStrings = S.player.audio
+            val commonStrings = S.common
+            // 订阅音质设置文案变化，保证音质名随语言切换刷新
+            S.settingsDetail.qualitySources
+
             if (isLocalOnly && !isExternal) {
                 Text(
-                    text = "本地歌曲未匹配到云端信息，仅支持部分操作",
+                    text = coreStrings.localTrackLimitedHint,
                     color = MelodiaColors.TextSecondary,
                     fontSize = 12.sp,
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)
@@ -201,7 +209,7 @@ fun SongMoreOptionsSheet(
                     // 1. 专辑信息项
                     OptionRow(
                         icon = MelodiaIcons.Album,
-                        text = "专辑: $albumName",
+                        text = coreStrings.albumInfoRow(albumName),
                         onClick = {
                             scope.launch {
                                 sheetState.hide()
@@ -214,7 +222,7 @@ fun SongMoreOptionsSheet(
                     // 2. 歌手信息项
                     OptionRow(
                         icon = MelodiaIcons.Person,
-                        text = "歌手: $artist",
+                        text = coreStrings.artistInfoRow(artist),
                         onClick = {
                             scope.launch {
                                 sheetState.hide()
@@ -232,7 +240,7 @@ fun SongMoreOptionsSheet(
             if ((!isLocalOnly || isExternal) && !isPodcast) {
                 OptionRow(
                     icon = MelodiaIcons.PlaylistAdd,
-                    text = "收藏到歌单",
+                    text = coreStrings.collectToPlaylist,
                     onClick = {
                         scope.launch {
                             sheetState.hide()
@@ -248,7 +256,7 @@ fun SongMoreOptionsSheet(
             if (!isPodcast && (!isLocalOnly || isIntelligence)) {
                 OptionRow(
                     icon = MelodiaIcons.Sparkle,
-                    text = if (isIntelligence) "关闭心动模式" else "打开心动模式",
+                    text = if (isIntelligence) coreStrings.disableHeartMode else coreStrings.enableHeartMode,
                     onClick = {
                         scope.launch {
                             sheetState.hide()
@@ -262,7 +270,7 @@ fun SongMoreOptionsSheet(
             if (isPersonalFm) {
                 OptionRow(
                     icon = MelodiaIcons.Radio,
-                    text = "切换FM模式 (${personalFmMode.displayName})",
+                    text = coreStrings.switchFmModeItem(queueStrings.fmModeName(personalFmMode)),
                     onClick = {
                         scope.launch {
                             sheetState.hide()
@@ -273,7 +281,7 @@ fun SongMoreOptionsSheet(
                 )
                 OptionRow(
                     icon = MelodiaIcons.Close,
-                    text = "退出私人FM",
+                    text = queueStrings.exitPersonalFm,
                     onClick = {
                         scope.launch {
                             sheetState.hide()
@@ -288,7 +296,7 @@ fun SongMoreOptionsSheet(
             if (!isLocalOnly || isExternal) {
                 OptionRow(
                     icon = MelodiaIcons.Share,
-                    text = "分享",
+                    text = coreStrings.shareDesc,
                     onClick = {
                         scope.launch {
                             sheetState.hide()
@@ -304,7 +312,7 @@ fun SongMoreOptionsSheet(
                     // 5. 开始相似歌曲漫游
                     OptionRow(
                         icon = MelodiaIcons.Explore,
-                        text = "开始相似歌曲漫游",
+                        text = coreStrings.startSimilarRoaming,
                         onClick = {
                             scope.launch {
                                 sheetState.hide()
@@ -317,7 +325,7 @@ fun SongMoreOptionsSheet(
                     // 5. 插播相似歌曲
                     OptionRow(
                         icon = MelodiaIcons.AddToQueue,
-                        text = "插播相似歌曲",
+                        text = coreStrings.insertSimilarTrack,
                         onClick = {
                             scope.launch {
                                 sheetState.hide()
@@ -334,7 +342,7 @@ fun SongMoreOptionsSheet(
                 if (!isPodcast && (songId ?: 0L) > 0L) {
                     OptionRow(
                         icon = MelodiaIcons.Group,
-                        text = "一起听",
+                        text = coreStrings.listenTogether,
                         onClick = {
                             scope.launch {
                                 sheetState.hide()
@@ -349,8 +357,8 @@ fun SongMoreOptionsSheet(
                 val directDownload = !askDownloadQuality && onDefaultDownloadClick != null
                 OptionRow(
                     icon = MelodiaIcons.Download,
-                    text = if (isPodcast) "下载节目" else "下载",
-                    subtitle = if (directDownload) "默认音质：${getQualityDisplayName(defaultDownloadQuality)}" else null,
+                    text = if (isPodcast) coreStrings.downloadEpisode else commonStrings.download,
+                    subtitle = if (directDownload) coreStrings.defaultQualitySubtitle(getQualityDisplayName(defaultDownloadQuality)) else null,
                     onClick = {
                         scope.launch {
                             sheetState.hide()
@@ -382,7 +390,7 @@ fun SongMoreOptionsSheet(
                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                                 modifier = Modifier.defaultMinSize(minWidth = 1.dp, minHeight = 28.dp)
                             ) {
-                                Text("选音质", fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                                Text(audioStrings.pickQualityButton, fontSize = 11.sp, fontWeight = FontWeight.Medium)
                             }
                         }
                     } else null
@@ -408,7 +416,7 @@ fun SongMoreOptionsSheet(
                         )
                         Spacer(modifier = Modifier.width(16.dp))
                         Text(
-                            text = "音质: ${getQualityDisplayName(currentQuality)}",
+                            text = audioStrings.currentQualityLabel(getQualityDisplayName(currentQuality)),
                             color = MelodiaColors.TextPrimary,
                             fontSize = 15.sp,
                             modifier = Modifier.weight(1f)
@@ -448,7 +456,7 @@ fun SongMoreOptionsSheet(
                                     .padding(start = MelodiaSpacing.lg, end = MelodiaSpacing.lg, bottom = MelodiaSpacing.lg)
                             ) {
                                 Text(
-                                    text = "选择播放音质",
+                                    text = audioStrings.selectPlaybackQualityTitle,
                                     color = MelodiaColors.TextPrimary,
                                     fontSize = 20.sp,
                                     fontWeight = FontWeight.ExtraBold,
@@ -516,7 +524,7 @@ fun SongMoreOptionsSheet(
                 if (isPodcast && onSpeedClick != null) {
                     OptionRow(
                         icon = MelodiaIcons.Tune,
-                        text = "播放倍速: ${PodcastSpeedPolicy.format(playbackSpeed)}",
+                        text = audioStrings.playbackSpeedLabel(PodcastSpeedPolicy.format(playbackSpeed)),
                         onClick = {
                             scope.launch {
                                 sheetState.hide()
@@ -529,9 +537,9 @@ fun SongMoreOptionsSheet(
 
                 // 9. 定时关闭
                 val timerText = if (sleepTimerRemaining > 0L) {
-                    "定时关闭 (${formatSleepTimerRemaining(sleepTimerRemaining)})"
+                    queueStrings.sleepTimerActiveTitle(formatSleepTimerRemaining(sleepTimerRemaining))
                 } else {
-                    "定时关闭"
+                    queueStrings.sleepTimerTitle
                 }
                 OptionRow(
                     icon = MelodiaIcons.Clock,
@@ -561,7 +569,7 @@ fun SongMoreOptionsSheet(
                     )
                     Spacer(modifier = Modifier.width(16.dp))
                     Text(
-                        text = "播放页小歌词",
+                        text = coreStrings.miniPlayerLyricsToggle,
                         color = MelodiaColors.TextPrimary,
                         fontSize = 15.sp,
                         maxLines = 1,

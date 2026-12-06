@@ -46,6 +46,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.lin0721.linmusic.core.i18n.S
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.BlendMode
@@ -346,7 +347,7 @@ fun FullScreenLyricsList(
                 )
             } else if (lyrics.isEmpty()) {
                 Text(
-                    text = "暂无歌词",
+                    text = S.player.lyrics.noLyrics,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 18.sp,
                     modifier = Modifier.align(Alignment.Center)
@@ -487,7 +488,7 @@ private fun PlayCapsule(
             ) {
                 Icon(
                     imageVector = MelodiaIcons.Play,
-                    contentDescription = "跳转到此处播放",
+                    contentDescription = S.player.lyrics.seekHereDesc,
                     tint = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.size(16.dp)
                 )

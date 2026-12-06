@@ -42,6 +42,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.SubcomposeAsyncImage
 import coil3.request.ImageRequest
+import com.lin0721.linmusic.core.i18n.S
+import com.lin0721.linmusic.core.i18n.strings.HomeStrings
 import com.lin0721.linmusic.core.ui.components.CoverPlaceholder
 import com.lin0721.linmusic.core.ui.interaction.pressable
 import com.lin0721.linmusic.core.ui.theme.LayoutReflowDurationMs
@@ -151,12 +153,12 @@ fun HomeShelfSection(
     }
 }
 
-private fun HomeSectionCard.typeLabel(): String = when (kind) {
-    HomeCardKind.PLAYLIST -> "歌单"
-    HomeCardKind.ALBUM -> "专辑"
-    HomeCardKind.SONG -> "单曲"
-    HomeCardKind.VOICE -> "播客"
-    HomeCardKind.RANK -> "榜单"
+private fun HomeSectionCard.typeLabel(h: HomeStrings): String = when (kind) {
+    HomeCardKind.PLAYLIST -> h.kindPlaylist
+    HomeCardKind.ALBUM -> h.kindAlbum
+    HomeCardKind.SONG -> h.kindSong
+    HomeCardKind.VOICE -> h.kindVoice
+    HomeCardKind.RANK -> h.kindRank
 }
 
 @Composable
@@ -170,6 +172,7 @@ private fun HomeShelfCard(
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
     val supportsPlayNext = card.kind != HomeCardKind.RANK
+    val h = S.home
 
     Box(modifier = modifier) {
         Column(
@@ -221,8 +224,9 @@ private fun HomeShelfCard(
                 }
             }
 
+            val typeLabel = card.typeLabel(h)
             Text(
-                text = rank?.let { "${card.typeLabel()} · $it" } ?: card.typeLabel(),
+                text = rank?.let { "$typeLabel · $it" } ?: typeLabel,
                 color = MelodiaColors.TextSecondary,
                 fontSize = 11.sp,
                 maxLines = 1,
@@ -257,7 +261,7 @@ private fun HomeShelfCard(
             onDismissRequest = { menuExpanded = false }
         ) {
             DropdownMenuItem(
-                text = { Text("立即播放") },
+                text = { Text(h.playNow) },
                 onClick = {
                     menuExpanded = false
                     onPlay()
@@ -265,7 +269,7 @@ private fun HomeShelfCard(
             )
             if (supportsPlayNext) {
                 DropdownMenuItem(
-                    text = { Text("下一首播放") },
+                    text = { Text(h.playNext) },
                     onClick = {
                         menuExpanded = false
                         onPlayNext()

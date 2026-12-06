@@ -18,6 +18,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lin0721.linmusic.LocalBottomOverlayInset
+import com.lin0721.linmusic.core.i18n.S
+import com.lin0721.linmusic.core.i18n.strings.SettingsLyricsStrings
 import com.lin0721.linmusic.core.player.external.FlymeStatusBarLyric
 import com.lin0721.linmusic.core.player.external.FluidCloudLyricNotifier
 import com.lin0721.linmusic.core.player.floatinglyric.FloatingLyricAlign
@@ -59,11 +61,13 @@ fun LyricsSettingsView(viewModel: SettingsViewModel) {
     var showAlignmentSheet by remember { mutableStateOf(false) }
     val lyricFilter by viewModel.lyricFilterConfig.collectAsStateWithLifecycle()
     var showLyricFilterSheet by remember { mutableStateOf(false) }
+    val lyricsStrings = S.settingsDetail.lyrics
+    val sectionTitles = SettingsSubMenu.LYRICS.localizedSectionTitles()
 
     val alignmentLabel = when (fullScreenLyricAlignment) {
-        "center" -> "居中对齐"
-        "right" -> "右对齐"
-        else -> "左对齐"
+        "center" -> lyricsStrings.alignCenter
+        "right" -> lyricsStrings.alignRight
+        else -> lyricsStrings.alignLeft
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -72,7 +76,7 @@ fun LyricsSettingsView(viewModel: SettingsViewModel) {
             contentPadding = PaddingValues(top = 8.dp, bottom = LocalBottomOverlayInset.current + 16.dp)
         ) {
             item {
-                SettingsGroupCard(SettingsSubMenu.LYRICS.sectionTitles[0]) {
+                SettingsGroupCard(sectionTitles[0]) {
                     val isExpanded = LocalMelodiaWindowSizeClass.current == MelodiaWindowSizeClass.Expanded
                     val fontSizeRange = if (isExpanded) 20f..40f else 16f..32f
                     val displayFontSize = fullScreenLyricTextSize.coerceIn(
@@ -96,9 +100,9 @@ fun LyricsSettingsView(viewModel: SettingsViewModel) {
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("歌词字号大小", color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp)
+                            Text(lyricsStrings.fontSizeTitle, color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp)
                             Text(
-                                text = "${displayFontSize} sp",
+                                text = lyricsStrings.fontSizeValue(displayFontSize),
                                 color = MaterialTheme.colorScheme.primary,
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.Bold
@@ -113,28 +117,28 @@ fun LyricsSettingsView(viewModel: SettingsViewModel) {
                     }
                     HorizontalDivider(color = MelodiaColors.Divider)
                     SettingsRow(
-                        title = "歌词对齐方式",
+                        title = lyricsStrings.alignTitle,
                         subtitle = alignmentLabel,
                         onClick = { showAlignmentSheet = true }
                     )
                     HorizontalDivider(color = MelodiaColors.Divider)
                     SettingsSwitchRow(
-                        title = "逐字歌词流光动效",
-                        subtitle = "开启柔和渐变推进边缘",
+                        title = lyricsStrings.wordByWordGlowTitle,
+                        subtitle = lyricsStrings.wordByWordGlowSubtitle,
                         checked = fullScreenKaraokeAdvancedEffect,
                         onCheckedChange = { viewModel.updateFullScreenKaraokeAdvancedEffect(it) }
                     )
                     HorizontalDivider(color = MelodiaColors.Divider)
                     SettingsSwitchRow(
-                        title = "弹簧歌词",
-                        subtitle = "歌词滚动时逐行错峰弹性跟随",
+                        title = lyricsStrings.springLyricsTitle,
+                        subtitle = lyricsStrings.springLyricsSubtitle,
                         checked = fullScreenLyricSpringScroll,
                         onCheckedChange = { viewModel.updateFullScreenLyricSpringScroll(it) }
                     )
                     HorizontalDivider(color = MelodiaColors.Divider)
                     SettingsSwitchRow(
-                        title = "歌词界面保持屏幕常亮",
-                        subtitle = "停留在歌词界面且正在播放时保持屏幕常亮",
+                        title = lyricsStrings.keepScreenOnTitle,
+                        subtitle = lyricsStrings.keepScreenOnSubtitle,
                         checked = fullScreenLyricKeepScreenOn,
                         onCheckedChange = { viewModel.updateFullScreenLyricKeepScreenOn(it) }
                     )
@@ -142,33 +146,33 @@ fun LyricsSettingsView(viewModel: SettingsViewModel) {
             }
 
             item {
-                SettingsGroupCard(SettingsSubMenu.LYRICS.sectionTitles[1]) {
+                SettingsGroupCard(sectionTitles[1]) {
                     SettingsSwitchRow(
-                        title = "启用桌面悬浮歌词",
-                        subtitle = "返回桌面时以悬浮窗形态展示当前播放词句",
+                        title = lyricsStrings.floatingEnableTitle,
+                        subtitle = lyricsStrings.floatingEnableSubtitle,
                         checked = showDesktopLrc,
                         onCheckedChange = { viewModel.updateShowDesktopLrc(it) }
                     )
                     if (showDesktopLrc) {
                         HorizontalDivider(color = MelodiaColors.Divider)
                         SettingsSwitchRow(
-                            title = "锁定悬浮歌词",
-                            subtitle = "锁定后不可拖动与点击，可在播放通知中解锁",
+                            title = lyricsStrings.floatingLockTitle,
+                            subtitle = lyricsStrings.floatingLockSubtitle,
                             checked = floatingLocked,
                             onCheckedChange = { viewModel.updateFloatingLyricLocked(it) }
                         )
                         FloatingSheet.entries.filterNot { it.shadowDetail }.forEach { sheet ->
                             HorizontalDivider(color = MelodiaColors.Divider)
                             SettingsRow(
-                                title = sheet.title,
-                                subtitle = sheet.currentLabel(floatingStyle),
+                                title = sheet.title(lyricsStrings),
+                                subtitle = sheet.currentLabel(floatingStyle, lyricsStrings),
                                 onClick = { floatingSheet = sheet }
                             )
                         }
                         HorizontalDivider(color = MelodiaColors.Divider)
                         SettingsSwitchRow(
-                            title = "文字阴影",
-                            subtitle = "浅色壁纸上也能看清歌词",
+                            title = lyricsStrings.floatingShadowTitle,
+                            subtitle = lyricsStrings.floatingShadowSubtitle,
                             checked = floatingStyle.shadow,
                             onCheckedChange = { on -> viewModel.updateFloatingLyricStyle { it.copy(shadow = on) } }
                         )
@@ -176,16 +180,16 @@ fun LyricsSettingsView(viewModel: SettingsViewModel) {
                             FloatingSheet.entries.filter { it.shadowDetail }.forEach { sheet ->
                                 HorizontalDivider(color = MelodiaColors.Divider)
                                 SettingsRow(
-                                    title = sheet.title,
-                                    subtitle = sheet.currentLabel(floatingStyle),
+                                    title = sheet.title(lyricsStrings),
+                                    subtitle = sheet.currentLabel(floatingStyle, lyricsStrings),
                                     onClick = { floatingSheet = sheet }
                                 )
                             }
                         }
                         HorizontalDivider(color = MelodiaColors.Divider)
                         SettingsSwitchRow(
-                            title = "粗体",
-                            subtitle = "关闭后使用常规字重",
+                            title = lyricsStrings.floatingBoldTitle,
+                            subtitle = lyricsStrings.floatingBoldSubtitle,
                             checked = floatingStyle.bold,
                             onCheckedChange = { on -> viewModel.updateFloatingLyricStyle { it.copy(bold = on) } }
                         )
@@ -194,44 +198,44 @@ fun LyricsSettingsView(viewModel: SettingsViewModel) {
             }
 
             item {
-                SettingsGroupCard(SettingsSubMenu.LYRICS.sectionTitles[2]) {
+                SettingsGroupCard(sectionTitles[2]) {
                     SettingsSwitchRow(
-                        title = "SuperLyric 实时歌词（测试）",
-                        subtitle = "通过系统 Binder 服务向状态栏或歌词插件广播实时歌词",
+                        title = lyricsStrings.superLyricTitle,
+                        subtitle = lyricsStrings.superLyricSubtitle,
                         checked = superLyricEnabled,
                         onCheckedChange = { viewModel.updateSuperLyricEnabled(it) }
                     )
                     HorizontalDivider(color = MelodiaColors.Divider)
                     SettingsSwitchRow(
-                        title = "LyricInfo 系统歌词（测试）",
-                        subtitle = "向系统媒体会话元数据注入整轨歌词 JSON，供锁屏岛等插件读取",
+                        title = lyricsStrings.lyricInfoTitle,
+                        subtitle = lyricsStrings.lyricInfoSubtitle,
                         checked = lyricInfoEnabled,
                         onCheckedChange = { viewModel.updateLyricInfoEnabled(it) }
                     )
                     HorizontalDivider(color = MelodiaColors.Divider)
                     SettingsSwitchRow(
-                        title = "车载蓝牙歌词（测试）",
-                        subtitle = "播放时将当前行歌词实时同步至蓝牙设备标题栏，暂停时恢复原曲名",
+                        title = lyricsStrings.bluetoothLyricTitle,
+                        subtitle = lyricsStrings.bluetoothLyricSubtitle,
                         checked = bluetoothLyricEnabled,
                         onCheckedChange = { viewModel.updateBluetoothLyricEnabled(it) }
                     )
                     HorizontalDivider(color = MelodiaColors.Divider)
                     SettingsSwitchRow(
-                        title = "Lyricon 词幕投屏（测试）",
-                        subtitle = "向 Lyricon 独立词幕服务同步当前播放曲目与歌词进度",
+                        title = lyricsStrings.lyriconTitle,
+                        subtitle = lyricsStrings.lyriconSubtitle,
                         checked = lyriconEnabled,
                         onCheckedChange = { viewModel.updateLyriconEnabled(it) }
                     )
                     HorizontalDivider(color = MelodiaColors.Divider)
                     SettingsSwitchRow(
-                        title = "状态栏歌词胶囊（测试）",
-                        subtitle = "Android 16+ 实时更新通知，支持 ColorOS 流体云、三星 Now Bar、Pixel 状态栏等",
+                        title = lyricsStrings.statusBarCapsuleTitle,
+                        subtitle = lyricsStrings.statusBarCapsuleSubtitle,
                         checked = fluidCloudLyricEnabled,
                         onCheckedChange = { enabled ->
                             if (enabled && !FluidCloudLyricNotifier.isSupported()) {
                                 android.widget.Toast.makeText(
                                     context,
-                                    "需要 Android 16 及以上系统",
+                                    lyricsStrings.requiresAndroid16Toast,
                                     android.widget.Toast.LENGTH_SHORT
                                 ).show()
                                 return@SettingsSwitchRow
@@ -247,8 +251,8 @@ fun LyricsSettingsView(viewModel: SettingsViewModel) {
                     if (FlymeStatusBarLyric.isSupported) {
                         HorizontalDivider(color = MelodiaColors.Divider)
                         SettingsSwitchRow(
-                            title = "魅族状态栏歌词（测试）",
-                            subtitle = "播放时在 Flyme 状态栏显示当前行歌词，暂停时收起",
+                            title = lyricsStrings.meizuStatusBarTitle,
+                            subtitle = lyricsStrings.meizuStatusBarSubtitle,
                             checked = flymeStatusBarLyricEnabled,
                             onCheckedChange = { viewModel.updateFlymeStatusBarLyricEnabled(it) }
                         )
@@ -257,31 +261,34 @@ fun LyricsSettingsView(viewModel: SettingsViewModel) {
             }
 
             item {
-                SettingsGroupCard(SettingsSubMenu.LYRICS.sectionTitles[3]) {
+                SettingsGroupCard(sectionTitles[3]) {
                     SettingsSwitchRow(
-                        title = "启用歌词过滤",
-                        subtitle = "去掉歌词开头和结尾的作词、作曲、版权声明等信息行，修改后从下一首歌生效",
+                        title = lyricsStrings.filterEnableTitle,
+                        subtitle = lyricsStrings.filterEnableSubtitle,
                         checked = lyricFilter.enabled,
                         onCheckedChange = { viewModel.updateLyricFilterEnabled(it) }
                     )
                     if (lyricFilter.enabled) {
                         HorizontalDivider(color = MelodiaColors.Divider)
                         SettingsRow(
-                            title = "编辑过滤规则",
-                            subtitle = "关键词 ${lyricFilter.rules.keywords.size} 条 · 正则 ${lyricFilter.rules.regexes.size} 条",
+                            title = lyricsStrings.editFilterRulesTitle,
+                            subtitle = lyricsStrings.filterRulesSummary(
+                                lyricFilter.rules.keywords.size,
+                                lyricFilter.rules.regexes.size
+                            ),
                             onClick = { showLyricFilterSheet = true }
                         )
                         HorizontalDivider(color = MelodiaColors.Divider)
                         SettingsSwitchRow(
-                            title = "过滤 AMLL 歌词",
-                            subtitle = "AMLL 歌词库要求不含作词、作曲等内容，一般无需开启",
+                            title = lyricsStrings.filterAmllTitle,
+                            subtitle = lyricsStrings.filterAmllSubtitle,
                             checked = lyricFilter.filterAmll,
                             onCheckedChange = { viewModel.updateLyricFilterAmll(it) }
                         )
                         HorizontalDivider(color = MelodiaColors.Divider)
                         SettingsSwitchRow(
-                            title = "过滤本地歌词",
-                            subtitle = "本地歌曲内嵌或同名文件中的歌词",
+                            title = lyricsStrings.filterLocalTitle,
+                            subtitle = lyricsStrings.filterLocalSubtitle,
                             checked = lyricFilter.filterLocal,
                             onCheckedChange = { viewModel.updateLyricFilterLocal(it) }
                         )
@@ -300,9 +307,9 @@ fun LyricsSettingsView(viewModel: SettingsViewModel) {
 
         if (showAlignmentSheet) {
             val alignments = listOf(
-                "left" to "左对齐",
-                "center" to "居中对齐",
-                "right" to "右对齐"
+                "left" to lyricsStrings.alignLeft,
+                "center" to lyricsStrings.alignCenter,
+                "right" to lyricsStrings.alignRight
             )
             val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
@@ -320,7 +327,7 @@ fun LyricsSettingsView(viewModel: SettingsViewModel) {
                         .padding(start = MelodiaSpacing.lg, end = MelodiaSpacing.lg, bottom = MelodiaSpacing.lg)
                 ) {
                     Text(
-                        text = "选择歌词对齐方式",
+                        text = lyricsStrings.alignPickerTitle,
                         color = MaterialTheme.colorScheme.onSurface,
                         fontSize = 20.sp,
                         fontWeight = FontWeight.ExtraBold,
@@ -370,29 +377,41 @@ fun LyricsSettingsView(viewModel: SettingsViewModel) {
 
 // 悬浮歌词各项样式的选项弹层，选项与当前值都从样式对象读写
 // shadowDetail 为真的项只在开启文字阴影后显示
-private enum class FloatingSheet(val title: String, val shadowDetail: Boolean = false) {
-    SIZE("悬浮歌词字号"),
-    PLAYED_COLOR("已播颜色"),
-    UNPLAYED_COLOR("未播颜色"),
-    SECONDARY("第二行"),
-    ALIGN("对齐方式"),
-    BACKGROUND("背景不透明度"),
-    SHADOW_ALPHA("阴影强度", shadowDetail = true),
-    SHADOW_BLUR("阴影模糊", shadowDetail = true),
-    SHADOW_COLOR("阴影颜色", shadowDetail = true);
+private enum class FloatingSheet(val shadowDetail: Boolean = false) {
+    SIZE,
+    PLAYED_COLOR,
+    UNPLAYED_COLOR,
+    SECONDARY,
+    ALIGN,
+    BACKGROUND,
+    SHADOW_ALPHA(shadowDetail = true),
+    SHADOW_BLUR(shadowDetail = true),
+    SHADOW_COLOR(shadowDetail = true);
 
     val isColor: Boolean get() = this == PLAYED_COLOR || this == UNPLAYED_COLOR || this == SHADOW_COLOR
 
-    fun options(): List<Pair<String, String>> = when (this) {
-        SIZE -> FloatingLyricFontSizes.map { it.toString() to "$it sp" }
-        PLAYED_COLOR -> FloatingLyricPalette.played.map { it.hex to it.label }
-        UNPLAYED_COLOR -> FloatingLyricPalette.unplayed.map { it.hex to it.label }
-        SECONDARY -> FloatingLyricSecondary.entries.map { it.key to it.label }
-        ALIGN -> FloatingLyricAlign.entries.map { it.key to it.label }
+    fun title(s: SettingsLyricsStrings): String = when (this) {
+        SIZE -> s.floatingSheetSize
+        PLAYED_COLOR -> s.floatingSheetPlayedColor
+        UNPLAYED_COLOR -> s.floatingSheetUnplayedColor
+        SECONDARY -> s.floatingSheetSecondary
+        ALIGN -> s.floatingSheetAlign
+        BACKGROUND -> s.floatingSheetBgOpacity
+        SHADOW_ALPHA -> s.floatingSheetShadowAlpha
+        SHADOW_BLUR -> s.floatingSheetShadowBlur
+        SHADOW_COLOR -> s.floatingSheetShadowColor
+    }
+
+    fun options(s: SettingsLyricsStrings): List<Pair<String, String>> = when (this) {
+        SIZE -> FloatingLyricFontSizes.map { it.toString() to s.fontSizeValue(it) }
+        PLAYED_COLOR -> FloatingLyricPalette.played.map { it.hex to s.floatingColorLabel(it.hex) }
+        UNPLAYED_COLOR -> FloatingLyricPalette.unplayed.map { it.hex to s.floatingColorLabel(it.hex) }
+        SECONDARY -> FloatingLyricSecondary.entries.map { it.key to s.floatingSecondaryLabel(it) }
+        ALIGN -> FloatingLyricAlign.entries.map { it.key to s.floatingAlignLabel(it) }
         BACKGROUND -> FloatingLyricBackgroundAlphas.map { it.toString() to "$it%" }
         SHADOW_ALPHA -> FloatingLyricShadow.alphas.map { it.toString() to "$it%" }
-        SHADOW_BLUR -> FloatingLyricShadow.blursDp.map { it.toString() to FloatingLyricShadow.blurLabel(it) }
-        SHADOW_COLOR -> FloatingLyricShadow.colors.map { it.hex to it.label }
+        SHADOW_BLUR -> FloatingLyricShadow.blursDp.map { it.toString() to s.floatingBlurLabel(it) }
+        SHADOW_COLOR -> FloatingLyricShadow.colors.map { it.hex to s.floatingColorLabel(it.hex) }
     }
 
     fun currentKey(style: FloatingLyricStyle): String = when (this) {
@@ -407,9 +426,9 @@ private enum class FloatingSheet(val title: String, val shadowDetail: Boolean = 
         SHADOW_COLOR -> style.shadowColor
     }
 
-    fun currentLabel(style: FloatingLyricStyle): String {
+    fun currentLabel(style: FloatingLyricStyle, s: SettingsLyricsStrings): String {
         val key = currentKey(style)
-        return options().firstOrNull { it.first.equals(key, ignoreCase = true) }?.second ?: key
+        return options(s).firstOrNull { it.first.equals(key, ignoreCase = true) }?.second ?: key
     }
 
     // 选项 key 均由 options() 生成，数字解析失败时保持原样式
@@ -437,6 +456,7 @@ private fun FloatingOptionSheet(
     onSelect: ((FloatingLyricStyle) -> FloatingLyricStyle) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val lyricsStrings = S.settingsDetail.lyrics
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val currentKey = sheet.currentKey(style)
     val isColor = sheet.isColor
@@ -454,13 +474,13 @@ private fun FloatingOptionSheet(
                 .padding(start = MelodiaSpacing.lg, end = MelodiaSpacing.lg, bottom = MelodiaSpacing.lg)
         ) {
             Text(
-                text = "选择${sheet.title}",
+                text = lyricsStrings.floatingPickerTitle(sheet.title(lyricsStrings)),
                 color = MaterialTheme.colorScheme.onSurface,
                 fontSize = 20.sp,
                 fontWeight = FontWeight.ExtraBold,
                 modifier = Modifier.padding(bottom = MelodiaSpacing.md)
             )
-            sheet.options().forEach { (key, label) ->
+            sheet.options(lyricsStrings).forEach { (key, label) ->
                 val isSelected = key.equals(currentKey, ignoreCase = true)
                 Row(
                     modifier = Modifier

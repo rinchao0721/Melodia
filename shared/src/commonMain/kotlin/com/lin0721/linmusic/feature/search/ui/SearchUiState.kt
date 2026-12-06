@@ -2,6 +2,7 @@ package com.lin0721.linmusic.feature.search.ui
 
 import com.lin0721.linmusic.core.deeplink.LinkPreviewState
 import com.lin0721.linmusic.core.deeplink.SongLinkTarget
+import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.model.Track
 import com.lin0721.linmusic.core.platform.repository.UnifiedSearchType
 import com.lin0721.linmusic.core.source.MusicPlatform
@@ -61,17 +62,17 @@ sealed interface ExternalSearchUiState {
 // 平台 Tab 上的状态角标：未加载不显示，已加载显示条数，仍有下一页时加 +
 fun ExternalSearchUiState.tabBadge(): String? = when (this) {
     ExternalSearchUiState.Idle -> null
-    ExternalSearchUiState.Loading -> "加载中"
+    ExternalSearchUiState.Loading -> AppI18n.current.search.tabLoading
     ExternalSearchUiState.Empty -> "0"
-    is ExternalSearchUiState.Error -> "失败"
+    is ExternalSearchUiState.Error -> AppI18n.current.search.tabFailed
     is ExternalSearchUiState.Success -> if (hasMore) "${tracks.size}+" else "${tracks.size}"
 }
 
 fun SearchResultsUiState.tabBadge(): String? = when (this) {
     SearchResultsUiState.Idle -> null
-    SearchResultsUiState.Loading -> "加载中"
+    SearchResultsUiState.Loading -> AppI18n.current.search.tabLoading
     SearchResultsUiState.Empty -> "0"
-    is SearchResultsUiState.Error -> "失败"
+    is SearchResultsUiState.Error -> AppI18n.current.search.tabFailed
     is SearchResultsUiState.Success -> if (hasMore) "${items.size}+" else "${items.size}"
 }
 

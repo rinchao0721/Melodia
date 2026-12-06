@@ -34,6 +34,9 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lin0721.linmusic.core.dlna.DlnaCastManager
 import com.lin0721.linmusic.core.dlna.DlnaDevice
+import com.lin0721.linmusic.core.i18n.AppI18n
+import com.lin0721.linmusic.core.i18n.S
+import com.lin0721.linmusic.core.i18n.strings.PlayerAudioStrings
 import com.lin0721.linmusic.core.lanlink.LanLinkAndroidClient
 import com.lin0721.linmusic.core.lanlink.PlaybackTarget
 import com.lin0721.linmusic.core.lanlink.RoutingPlaybackController
@@ -112,12 +115,12 @@ internal fun deviceIcon(type: Int): ImageVector = when (type) {
 internal fun deviceLabel(device: AudioDeviceInfo): String = formatOutputDeviceLabel(device)
 
 // 名称之下的设备类型子标题
-private fun deviceTypeLabel(type: Int): String = when (type) {
-    AudioDeviceInfo.TYPE_BUILTIN_SPEAKER -> "手机扬声器"
-    AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, AudioDeviceInfo.TYPE_BLE_HEADSET -> "蓝牙音频"
-    AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_WIRED_HEADPHONES -> "有线耳机"
-    AudioDeviceInfo.TYPE_USB_HEADSET -> "USB 音频"
-    else -> "音频设备"
+private fun deviceTypeLabel(type: Int, audio: PlayerAudioStrings): String = when (type) {
+    AudioDeviceInfo.TYPE_BUILTIN_SPEAKER -> audio.deviceTypeSpeaker
+    AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, AudioDeviceInfo.TYPE_BLE_HEADSET -> audio.deviceTypeBluetooth
+    AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_WIRED_HEADPHONES -> audio.deviceTypeWired
+    AudioDeviceInfo.TYPE_USB_HEADSET -> audio.deviceTypeUsb
+    else -> audio.deviceTypeGeneric
 }
 
 private fun openBluetoothSettings(context: Context) {
@@ -204,6 +207,7 @@ fun OutputDeviceSheet(
         shape = BottomSheetShape,
         dragHandle = { MelodiaDragHandle() }
     ) {
+        val audio = S.player.audio
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -213,7 +217,7 @@ fun OutputDeviceSheet(
                 .padding(start = MelodiaSpacing.lg, end = MelodiaSpacing.lg, bottom = MelodiaSpacing.lg)
         ) {
             Text(
-                text = "连接设备",
+                text = audio.connectDeviceTitle,
                 color = MaterialTheme.colorScheme.onSurface,
                 fontSize = 20.sp,
                 fontWeight = FontWeight.ExtraBold,
@@ -221,7 +225,7 @@ fun OutputDeviceSheet(
             )
 
             Text(
-                text = "当前播放设备",
+                text = audio.currentOutputDeviceGroup,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -235,7 +239,7 @@ fun OutputDeviceSheet(
                     PlaybackTargetRow(
                         icon = MelodiaIcons.Computer,
                         title = activeRemotePeer.deviceName,
-                        subtitle = "正在播放",
+                        subtitle = audio.statusPlaying,
                         selected = true,
                         onClick = {}
                     )
@@ -247,13 +251,13 @@ fun OutputDeviceSheet(
                     PlaybackTargetRow(
                         icon = dlnaDeviceIcon(activeDlnaDevice),
                         title = activeDlnaDevice.friendlyName,
-                        subtitle = "正在 ${activeDlnaDevice.friendlyName} 上播放",
+                        subtitle = audio.dlnaPlayingOnDevice(activeDlnaDevice.friendlyName),
                         selected = true,
                         onClick = {}
                     )
                     if (dlnaVolume >= 0) {
                         RemoteVolumeCard(
-                            title = "设备音量",
+                            title = audio.deviceVolumeTitle,
                             volume = dlnaVolume,
                             onVolumeChange = { dlnaSession?.setVolume(it) }
                         )
@@ -262,15 +266,15 @@ fun OutputDeviceSheet(
                     PlaybackTargetRow(
                         icon = deviceIcon(currentLocalDevice.type),
                         title = deviceLabel(currentLocalDevice),
-                        subtitle = "${deviceTypeLabel(currentLocalDevice.type)} · 正在输出",
+                        subtitle = audio.deviceTypeOutputting(deviceTypeLabel(currentLocalDevice.type, audio)),
                         selected = true,
                         onClick = {}
                     )
                 } else {
                     PlaybackTargetRow(
                         icon = MelodiaIcons.Phone,
-                        title = "本机",
-                        subtitle = "正在输出",
+                        title = audio.thisDeviceTitle,
+                        subtitle = audio.statusOutputting,
                         selected = true,
                         onClick = {}
                     )
@@ -278,7 +282,7 @@ fun OutputDeviceSheet(
             }
 
             Text(
-                text = "其他设备",
+                text = audio.otherDevicesGroup,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -290,7 +294,7 @@ fun OutputDeviceSheet(
                     PlaybackTargetRow(
                         icon = MelodiaIcons.Computer,
                         title = peerForSwitch.deviceName,
-                        subtitle = "局域网联动设备",
+                        subtitle = audio.lanLinkedDeviceSubtitle,
                         selected = false,
                         onClick = {
                             scope.launch {
@@ -303,8 +307,8 @@ fun OutputDeviceSheet(
                 if (isNonLocal && devices.isEmpty()) {
                     PlaybackTargetRow(
                         icon = MelodiaIcons.Phone,
-                        title = "本机",
-                        subtitle = "切换到本机播放",
+                        title = audio.thisDeviceTitle,
+                        subtitle = audio.switchToThisDeviceSubtitle,
                         selected = false,
                         onClick = {
                             scope.launch {
@@ -318,7 +322,7 @@ fun OutputDeviceSheet(
                     PlaybackTargetRow(
                         icon = deviceIcon(device.type),
                         title = deviceLabel(device),
-                        subtitle = deviceTypeLabel(device.type),
+                        subtitle = deviceTypeLabel(device.type, audio),
                         selected = false,
                         onClick = {
                             scope.launch {
@@ -335,7 +339,7 @@ fun OutputDeviceSheet(
                     PlaybackTargetRow(
                         icon = MelodiaIcons.WifiOff,
                         title = paired.deviceName,
-                        subtitle = if (isConnecting) "正在尝试连接…" else "不在当前网络",
+                        subtitle = if (isConnecting) audio.connectingEllipsis else audio.notOnCurrentNetwork,
                         selected = false,
                         dimmed = !isConnecting,
                         onClick = {
@@ -348,7 +352,7 @@ fun OutputDeviceSheet(
                                             dlnaCastManager.stopCasting()
                                             routingController.coordinator.switchToRemote()
                                         } else {
-                                            routingController.coordinator.emitMessage("需与该设备连接同一 Wi‑Fi 并开启局域网联动")
+                                            routingController.coordinator.emitMessage(AppI18n.current.player.audio.sameWifiLanRequiredToast)
                                         }
                                     } finally {
                                         connectingDeviceId = null
@@ -383,7 +387,7 @@ fun OutputDeviceSheet(
                     }
                     Spacer(modifier = Modifier.width(MelodiaSpacing.sm))
                     Text(
-                        text = "添加新设备",
+                        text = audio.addNewDeviceTitle,
                         color = MaterialTheme.colorScheme.onSurface,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Medium
@@ -404,7 +408,7 @@ fun OutputDeviceSheet(
                     horizontalArrangement = Arrangement.spacedBy(MelodiaSpacing.xs)
                 ) {
                     Text(
-                        text = "DLNA 设备（测试版）",
+                        text = audio.dlnaSectionTitle,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold
@@ -426,7 +430,7 @@ fun OutputDeviceSheet(
                 ) {
                     Icon(
                         imageVector = MelodiaIcons.Refresh,
-                        contentDescription = "刷新 DLNA 设备",
+                        contentDescription = audio.refreshDlnaDesc,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(16.dp)
                     )
@@ -439,7 +443,7 @@ fun OutputDeviceSheet(
             Column(verticalArrangement = Arrangement.spacedBy(MelodiaSpacing.sm)) {
                 if (listedDlnaDevices.isEmpty() && activeDlnaDevice == null) {
                     Text(
-                        text = "请确认电视与手机连接同一 Wi-Fi，并在电视上开启投屏/DLNA 服务",
+                        text = audio.dlnaSameWifiHint,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         fontSize = 12.sp,
                         modifier = Modifier
@@ -455,9 +459,9 @@ fun OutputDeviceSheet(
                             icon = dlnaDeviceIcon(device),
                             title = device.friendlyName,
                             subtitle = when {
-                                isConnecting -> "正在连接…"
+                                isConnecting -> audio.dlnaConnectingStatus
                                 device.modelName.isNotBlank() -> device.modelName
-                                else -> "DLNA 投屏设备"
+                                else -> audio.dlnaDeviceFallback
                             },
                             selected = false,
                             onClick = {
@@ -493,7 +497,7 @@ private fun dlnaDeviceIcon(device: DlnaDevice): ImageVector {
 private fun RemoteVolumeCard(
     volume: Int,
     onVolumeChange: (Int) -> Unit,
-    title: String = "对端音量"
+    title: String = S.player.audio.peerVolumeTitle
 ) {
     var dragVolume by remember { mutableStateOf<Int?>(null) }
     var isDragging by remember { mutableStateOf(false) }

@@ -87,6 +87,9 @@ import coil3.compose.SubcomposeAsyncImage
 import coil3.request.ImageRequest
 import com.lin0721.linmusic.LocalBottomOverlayInset
 import com.lin0721.linmusic.LocalGlobalOverlayOpen
+import com.lin0721.linmusic.core.i18n.AppI18n
+import com.lin0721.linmusic.core.i18n.S
+import com.lin0721.linmusic.core.i18n.strings.HomeStrings
 import com.lin0721.linmusic.core.model.Track
 import com.lin0721.linmusic.core.player.PlaybackController
 import com.lin0721.linmusic.core.player.QueueItem
@@ -195,6 +198,8 @@ fun DailyRecommendScreen(
                 )
             }
             DailyRecommendUiState.LoginRequired -> {
+                val h = S.home
+                val common = S.common
                 DailyRecommendTopOnlyBar(onBack = onBack)
                 Column(
                     modifier = Modifier
@@ -205,10 +210,10 @@ fun DailyRecommendScreen(
                 ) {
                     EmptyState(
                         icon = MelodiaIcons.Lock,
-                        title = "请先登录网易云音乐账号"
+                        title = h.dailyLoginRequired
                     )
                     MelodiaButton(onClick = onBack) {
-                        Text("返回")
+                        Text(common.back)
                     }
                 }
             }
@@ -234,6 +239,7 @@ fun DailyRecommendScreen(
 
 @Composable
 private fun DailyRecommendTopOnlyBar(onBack: () -> Unit) {
+    val common = S.common
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -244,7 +250,7 @@ private fun DailyRecommendTopOnlyBar(onBack: () -> Unit) {
         MelodiaIconButton(onClick = onBack) {
             Icon(
                 imageVector = MelodiaIcons.ArrowBack,
-                contentDescription = "返回",
+                contentDescription = common.back,
                 tint = MaterialTheme.colorScheme.onSurface
             )
         }
@@ -273,6 +279,7 @@ private fun DailyRecommendReadyContent(
     val showTrackIndex by settingsPreferences.playlistTrackIndexEnabled.collectAsStateWithLifecycle(false)
     val showLikedBadge = rememberShowLikedBadge()
     val scope = rememberCoroutineScope()
+    val h = S.home
 
     var collectSongId by remember { mutableStateOf<Long?>(null) }
     CollectPromptEffect(songCollectDelegate.collectPromptEvent) { songId ->
@@ -404,14 +411,14 @@ private fun DailyRecommendReadyContent(
                         PlaceholderTextField(
                             value = searchQuery,
                             onValueChange = { searchQuery = it },
-                            placeholder = "搜索当前列表歌曲或歌手",
+                            placeholder = h.dailyFilterPlaceholder,
                             modifier = Modifier.weight(1f)
                         )
                         if (searchQuery.isNotEmpty()) {
                             MelodiaIconButton(onClick = { searchQuery = "" }) {
                                 Icon(
                                     imageVector = MelodiaIcons.Close,
-                                    contentDescription = "清除",
+                                    contentDescription = h.dailyFilterClearDesc,
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(18.dp)
                                 )
@@ -453,7 +460,7 @@ private fun DailyRecommendReadyContent(
                             ) {
                                 EmptyState(
                                     icon = MelodiaIcons.MusicNote,
-                                    title = if (searchQuery.isNotBlank()) "没有匹配的歌曲" else "暂无推荐歌曲"
+                                    title = if (searchQuery.isNotBlank()) h.dailyNoMatchingSongs else h.dailyEmptySongs
                                 )
                             }
                         }
@@ -526,9 +533,10 @@ private fun DailyRecommendReadyContent(
                                                         }
                                                     } else {
                                                         scope.launch {
+                                                            val homeStrings = AppI18n.current.home
                                                             songLikeRepository.likeSong(song.id, true).first()
-                                                                .onSuccess { ToastManager.showToast("已添加到我喜欢的音乐") }
-                                                                .onFailure { ToastManager.showToast("操作失败") }
+                                                                .onSuccess { ToastManager.showToast(homeStrings.dailyAddedToLiked) }
+                                                                .onFailure { ToastManager.showToast(homeStrings.dailyActionFailed) }
                                                         }
                                                     }
                                                 },
@@ -541,7 +549,7 @@ private fun DailyRecommendReadyContent(
                                         ) {
                                             Icon(
                                                 imageVector = MelodiaIcons.MoreVert,
-                                                contentDescription = "更多操作",
+                                                contentDescription = h.dailyMoreActionsDesc,
                                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 modifier = Modifier.size(20.dp)
                                             )
@@ -557,22 +565,22 @@ private fun DailyRecommendReadyContent(
 
         TrackSelectionOverlay(
             selectionUi = selectionUi,
-            actions = remember(allItems, selectedIds) {
+            actions = remember(allItems, selectedIds, h) {
                 listOf(
-                    SelectionAction("下一首播放", MelodiaIcons.Queue) {
+                    SelectionAction(h.playNext, MelodiaIcons.Queue) {
                         val picked = allItems.map { it.song }.filter { it.id in selectedIds }
                         if (picked.isNotEmpty()) {
                             playerManager.addToPlayNext(picked.map { it.toQueueItem() })
-                            ToastManager.showToast("已添加 ${picked.size} 首至下一首播放")
+                            ToastManager.showToast(AppI18n.current.home.dailyAddedManyPlayNext(picked.size))
                         }
                         selectionActive = false
                         selectedIds = emptySet()
                     },
-                    SelectionAction("添加到播放列表", MelodiaIcons.PlaylistAdd) {
+                    SelectionAction(h.dailyAddToPlaylist, MelodiaIcons.PlaylistAdd) {
                         val picked = allItems.map { it.song }.filter { it.id in selectedIds }
                         if (picked.isNotEmpty()) {
                             playerManager.appendToQueue(picked.map { it.toQueueItem() })
-                            ToastManager.showToast("已添加 ${picked.size} 首到播放列表")
+                            ToastManager.showToast(AppI18n.current.home.dailyAddedManyToPlaylist(picked.size))
                         }
                         selectionActive = false
                         selectedIds = emptySet()
@@ -610,7 +618,7 @@ private fun DailyRecommendReadyContent(
             ) {
                 Icon(
                     imageVector = MelodiaIcons.Locate,
-                    contentDescription = "定位到正在播放的歌曲",
+                    contentDescription = h.dailyLocatePlayingDesc,
                     tint = MaterialTheme.colorScheme.onPrimary
                 )
             }
@@ -702,12 +710,13 @@ private fun DailyRecommendReadyContent(
             onDismiss = { activeMoreTrack = null },
             onAddToPlayNext = {
                 playerManager.addToPlayNext(listOf(it.toQueueItem()))
-                ToastManager.showToast("已添加至下一首播放")
+                ToastManager.showToast(AppI18n.current.home.toastAddedToPlayNext)
             },
             onToggleLike = { songId, like ->
                 scope.launch {
+                    val homeStrings = AppI18n.current.home
                     songLikeRepository.likeSong(songId, like).first()
-                        .onFailure { ToastManager.showToast("操作失败") }
+                        .onFailure { ToastManager.showToast(homeStrings.dailyActionFailed) }
                 }
             },
             onCollectClick = { songId ->
@@ -759,6 +768,8 @@ private fun DailyRecommendHeader(
         pageCount = { ready.sources.size }
     )
     val scope = rememberCoroutineScope()
+    val h = S.home
+    val common = S.common
     val isHistory = ready.historyState.isActive
     val displayedCovers = rememberPreloadedHeaderCovers(coverUrls)
 
@@ -805,14 +816,14 @@ private fun DailyRecommendHeader(
                 MelodiaIconButton(onClick = onBack) {
                     Icon(
                         imageVector = MelodiaIcons.ArrowBack,
-                        contentDescription = "返回",
+                        contentDescription = common.back,
                         tint = HeaderForeground
                     )
                 }
                 MelodiaIconButton(onClick = onOpenMore) {
                     Icon(
                         imageVector = MelodiaIcons.MoreVert,
-                        contentDescription = "更多",
+                        contentDescription = h.dailyMoreDesc,
                         tint = HeaderForeground
                     )
                 }
@@ -829,9 +840,9 @@ private fun DailyRecommendHeader(
                     contentAlignment = Alignment.CenterStart
                 ) {
                     HeaderSlideContent(
-                        badgeText = "历史日推",
+                        badgeText = h.dailyHistoryBadge,
                         title = activeDate,
-                        subtitle = if (songsCount != null) "$songsCount 首 · 当日每日推荐歌单" else "正在加载历史日推…",
+                        subtitle = if (songsCount != null) h.dailyHistorySubtitle(songsCount) else h.dailyHistoryLoading,
                         coverUrls = displayedCovers.takeIf { it == coverUrls }.orEmpty()
                     )
                 }
@@ -857,7 +868,7 @@ private fun DailyRecommendHeader(
                             tint = HeaderForeground,
                             modifier = Modifier.size(14.dp)
                         )
-                        Text("回到今日", color = HeaderForeground, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                        Text(h.dailyBackToToday, color = HeaderForeground, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                     }
                 }
             } else {
@@ -873,8 +884,8 @@ private fun DailyRecommendHeader(
                     val pageCovers = (pageState as? DailyRecommendSourceState.Success)?.coverUrls.orEmpty()
                     val songCount = (pageState as? DailyRecommendSourceState.Success)?.songs?.size
 
-                    val (badge, title, subtitle) = remember(source, songCount, pageState) {
-                        buildHeaderTexts(source, songCount, pageState)
+                    val (badge, title, subtitle) = remember(source, songCount, pageState, h) {
+                        buildHeaderTexts(source, songCount, pageState, h)
                     }
 
                     Box(
@@ -910,7 +921,7 @@ private fun DailyRecommendHeader(
                     Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                         if (prevSource != null) {
                             Text(
-                                text = "‹ ${prevSource.label}",
+                                text = "‹ ${prevSource.localizedLabel(h)}",
                                 color = HeaderSubtle,
                                 fontSize = 12.sp,
                                 maxLines = 1,
@@ -941,7 +952,7 @@ private fun DailyRecommendHeader(
                     Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
                         if (nextSource != null) {
                             Text(
-                                text = "${nextSource.label} ›",
+                                text = "${nextSource.localizedLabel(h)} ›",
                                 color = HeaderSubtle,
                                 fontSize = 12.sp,
                                 maxLines = 1,
@@ -1196,6 +1207,7 @@ private fun DailyRecommendActionBar(
     onOpenHistory: () -> Unit,
     onOpenStyle: () -> Unit
 ) {
+    val h = S.home
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -1226,7 +1238,7 @@ private fun DailyRecommendActionBar(
                     modifier = Modifier.size(18.dp)
                 )
                 Text(
-                    text = "播放",
+                    text = h.dailyPlayButton,
                     color = MaterialTheme.colorScheme.onPrimary,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold
@@ -1243,7 +1255,7 @@ private fun DailyRecommendActionBar(
             ) {
                 Icon(
                     imageVector = MelodiaIcons.Shuffle,
-                    contentDescription = "随机播放",
+                    contentDescription = h.dailyShufflePlayDesc,
                     tint = if (canPlay) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
                     modifier = Modifier.size(18.dp)
                 )
@@ -1259,7 +1271,7 @@ private fun DailyRecommendActionBar(
             ) {
                 Icon(
                     imageVector = MelodiaIcons.Search,
-                    contentDescription = "搜索列表",
+                    contentDescription = h.dailySearchListDesc,
                     tint = if (searchExpanded) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.size(18.dp)
                 )
@@ -1273,12 +1285,12 @@ private fun DailyRecommendActionBar(
             verticalAlignment = Alignment.CenterVertically
         ) {
             ActionPillChip(
-                label = "历史",
+                label = h.dailyActionHistory,
                 showDot = isHistoryActive,
                 onClick = onOpenHistory
             )
             ActionPillChip(
-                label = "风格",
+                label = h.dailyActionStyle,
                 showDot = isStyleActive,
                 onClick = onOpenStyle
             )
@@ -1362,6 +1374,7 @@ private fun DailyRecommendHeaderMoreSheet(
     onEnterSelection: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val h = S.home
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -1382,22 +1395,22 @@ private fun DailyRecommendHeaderMoreSheet(
             if (hasSongs) {
                 SheetActionRow(
                     icon = MelodiaIcons.PlaylistAdd,
-                    label = "全部添加到播放列表",
+                    label = h.dailyAddAllToPlaylist,
                     onClick = onAddAllToQueue
                 )
                 SheetActionRow(
                     icon = MelodiaIcons.Queue,
-                    label = "下一首播放",
+                    label = h.playNext,
                     onClick = onPlayAllNext
                 )
                 SheetActionRow(
                     icon = MelodiaIcons.Checklist,
-                    label = "多选操作",
+                    label = h.dailyMultiSelect,
                     onClick = onEnterSelection
                 )
             } else {
                 Text(
-                    text = "当前列表暂无可用操作",
+                    text = h.dailyNoAvailableActions,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 14.sp,
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp)
@@ -1416,6 +1429,7 @@ private fun DailyRecommendStyleSheet(
     onPickStyle: (Long, Long) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val h = S.home
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val recentStyleSources = remember(ready.sources) {
         ready.sources.mapIndexedNotNull { idx, src ->
@@ -1442,7 +1456,7 @@ private fun DailyRecommendStyleSheet(
                 .navigationBarsPadding()
         ) {
             Text(
-                text = "选择推荐风格",
+                text = h.dailySelectStyleTitle,
                 color = MaterialTheme.colorScheme.onSurface,
                 fontSize = 17.sp,
                 fontWeight = FontWeight.Bold,
@@ -1451,7 +1465,7 @@ private fun DailyRecommendStyleSheet(
             PlaceholderTextField(
                 value = ready.styleSearchQuery,
                 onValueChange = onSearchQueryChange,
-                placeholder = "搜索风格标签",
+                placeholder = h.dailyStyleSearchPlaceholder,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = MelodiaSpacing.md, vertical = MelodiaSpacing.xs)
@@ -1466,7 +1480,7 @@ private fun DailyRecommendStyleSheet(
                 if (recentStyleSources.isNotEmpty() && ready.styleSearchQuery.isBlank()) {
                     item(key = "recent_styles") {
                         Text(
-                            text = "最近用过",
+                            text = h.dailyStyleRecentlyUsed,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Medium,
@@ -1480,8 +1494,8 @@ private fun DailyRecommendStyleSheet(
                                 val palette = RecentStyleCardPalettes[idx % RecentStyleCardPalettes.size]
                                 val isCurrent = !ready.historyState.isActive && ready.selectedSourceIndex == sourceIdx
                                 val subText = when (source) {
-                                    is DailyRecommendSource.MyStyle -> source.tagNames.joinToString(" · ").ifBlank { "当前组合" }
-                                    is DailyRecommendSource.RecentStyle -> source.categoryName.ifBlank { "风格" }
+                                    is DailyRecommendSource.MyStyle -> source.tagNames.joinToString(" · ").ifBlank { h.dailyStyleCurrentCombo }
+                                    is DailyRecommendSource.RecentStyle -> source.categoryName.ifBlank { h.dailyStyleLabel }
                                     DailyRecommendSource.Today -> ""
                                 }
                                 Column(
@@ -1498,7 +1512,7 @@ private fun DailyRecommendStyleSheet(
                                     verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     Text(
-                                        text = source.label,
+                                        text = source.localizedLabel(h),
                                         color = HeaderForeground,
                                         fontSize = 14.sp,
                                         fontWeight = FontWeight.SemiBold,
@@ -1585,6 +1599,7 @@ private fun DailyRecommendHistorySheet(
     }
     var monthIndex by remember(months) { mutableStateOf(months.lastIndex) }
     val currentMonth = months[monthIndex.coerceIn(0, months.lastIndex)]
+    val h = S.home
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -1608,7 +1623,7 @@ private fun DailyRecommendHistorySheet(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = "${currentMonth.year}年${currentMonth.monthValue}月",
+                    text = h.dailyCalendarMonthTitle(currentMonth.year, currentMonth.monthValue),
                     color = MaterialTheme.colorScheme.onSurface,
                     fontSize = 17.sp,
                     fontWeight = FontWeight.Bold
@@ -1620,7 +1635,7 @@ private fun DailyRecommendHistorySheet(
                     ) {
                         Icon(
                             imageVector = MelodiaIcons.ChevronLeft,
-                            contentDescription = "上个月",
+                            contentDescription = h.dailyCalendarPrevMonthDesc,
                             tint = if (monthIndex > 0) MaterialTheme.colorScheme.onSurface
                             else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
                         )
@@ -1631,7 +1646,7 @@ private fun DailyRecommendHistorySheet(
                     ) {
                         Icon(
                             imageVector = MelodiaIcons.ChevronRight,
-                            contentDescription = "下个月",
+                            contentDescription = h.dailyCalendarNextMonthDesc,
                             tint = if (monthIndex < months.lastIndex) MaterialTheme.colorScheme.onSurface
                             else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
                         )
@@ -1646,13 +1661,12 @@ private fun DailyRecommendHistorySheet(
                         .padding(vertical = 40.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    EmptyState(icon = MelodiaIcons.MusicNote, title = "暂无可用历史日推")
+                    EmptyState(icon = MelodiaIcons.MusicNote, title = h.dailyHistoryEmpty)
                 }
             } else {
                 Spacer(Modifier.height(MelodiaSpacing.sm))
-                val weekHeaders = listOf("一", "二", "三", "四", "五", "六", "日")
                 Row(modifier = Modifier.fillMaxWidth()) {
-                    weekHeaders.forEach { dayName ->
+                    h.dailyCalendarWeekHeaders.forEach { dayName ->
                         Text(
                             text = dayName,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1789,55 +1803,58 @@ private fun rememberSheetUpwardLock(sheetState: SheetState): NestedScrollConnect
     }
 }
 
+private fun DailyRecommendSource.localizedLabel(h: HomeStrings): String = when (this) {
+    DailyRecommendSource.Today -> h.dailyTodayLabel
+    is DailyRecommendSource.MyStyle -> h.dailyMyStyleLabel
+    is DailyRecommendSource.RecentStyle -> name
+}
+
 private fun buildHeaderTexts(
     source: DailyRecommendSource?,
     songCount: Int?,
-    pageState: DailyRecommendSourceState
+    pageState: DailyRecommendSourceState,
+    h: HomeStrings
 ): Triple<String, String, String> {
-    val countPrefix = if (songCount != null) "$songCount 首 · " else ""
+    val countPrefix = if (songCount != null) h.dailySongCountPrefix(songCount) else ""
     return when (source) {
         DailyRecommendSource.Today -> {
             val today = LocalDate.now()
-            val weekday = when (today.dayOfWeek) {
-                DayOfWeek.MONDAY -> "周一"
-                DayOfWeek.TUESDAY -> "周二"
-                DayOfWeek.WEDNESDAY -> "周三"
-                DayOfWeek.THURSDAY -> "周四"
-                DayOfWeek.FRIDAY -> "周五"
-                DayOfWeek.SATURDAY -> "周六"
-                DayOfWeek.SUNDAY -> "周日"
-            }
+            val weekday = h.weekdayShort(today.dayOfWeek.value)
             val desc = when (pageState) {
-                is DailyRecommendSourceState.Success -> "${countPrefix}根据你最近的收听生成"
-                DailyRecommendSourceState.Idle, DailyRecommendSourceState.Loading -> "正在加载今日推荐…"
-                is DailyRecommendSourceState.Error -> "加载失败"
+                is DailyRecommendSourceState.Success -> h.dailyTodayDesc(countPrefix)
+                DailyRecommendSourceState.Idle, DailyRecommendSourceState.Loading -> h.dailyLoadingToday
+                is DailyRecommendSourceState.Error -> h.dailyLoadFailed
             }
-            Triple("${today.monthValue}月${today.dayOfMonth}日 · $weekday", "今日推荐", desc)
+            Triple(h.dailyTodayBadge(today.monthValue, today.dayOfMonth, weekday), h.dailyTodayLabel, desc)
         }
         is DailyRecommendSource.MyStyle -> {
-            val catBadge = if (source.categoryName.isNotBlank() && source.categoryName != "我的风格") {
-                "风格 · ${source.categoryName}"
+            val catBadge = if (
+                source.categoryName.isNotBlank() &&
+                source.categoryName != "我的风格" &&
+                source.categoryName != h.dailyMyStyleLabel
+            ) {
+                h.dailyStyleCategoryBadge(source.categoryName)
             } else {
-                "风格"
+                h.dailyStyleLabel
             }
-            val tagSummary = source.tagNames.takeIf { it.isNotEmpty() }?.joinToString(" · ") ?: "按你的偏好生成"
+            val tagSummary = source.tagNames.takeIf { it.isNotEmpty() }?.joinToString(" · ") ?: h.dailyMyStyleDefaultSummary
             val desc = when (pageState) {
                 is DailyRecommendSourceState.Success -> "${countPrefix}$tagSummary"
-                DailyRecommendSourceState.Idle, DailyRecommendSourceState.Loading -> "正在切换并生成推荐…"
-                is DailyRecommendSourceState.Error -> "加载失败"
+                DailyRecommendSourceState.Idle, DailyRecommendSourceState.Loading -> h.dailySwitchingStyleLoading
+                is DailyRecommendSourceState.Error -> h.dailyLoadFailed
             }
-            Triple(catBadge, "我的风格", desc)
+            Triple(catBadge, h.dailyMyStyleLabel, desc)
         }
         is DailyRecommendSource.RecentStyle -> {
-            val catBadge = if (source.categoryName.isNotBlank()) "风格 · ${source.categoryName}" else "风格"
+            val catBadge = if (source.categoryName.isNotBlank()) h.dailyStyleCategoryBadge(source.categoryName) else h.dailyStyleLabel
             val desc = when (pageState) {
-                is DailyRecommendSourceState.Success -> "${countPrefix}按「${source.name}」风格生成"
-                DailyRecommendSourceState.Idle, DailyRecommendSourceState.Loading -> "正在切换并生成推荐…"
-                is DailyRecommendSourceState.Error -> "加载失败"
+                is DailyRecommendSourceState.Success -> h.dailyRecentStyleDesc(countPrefix, source.name)
+                DailyRecommendSourceState.Idle, DailyRecommendSourceState.Loading -> h.dailySwitchingStyleLoading
+                is DailyRecommendSourceState.Error -> h.dailyLoadFailed
             }
             Triple(catBadge, source.name, desc)
         }
-        null -> Triple("每日推荐", "今日推荐", "")
+        null -> Triple(h.dailyRecommendTitle, h.dailyTodayLabel, "")
     }
 }
 

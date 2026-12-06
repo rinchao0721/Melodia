@@ -58,6 +58,7 @@ import androidx.compose.material3.SheetValue
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.Velocity
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.ui.components.MelodiaDragHandle
 import com.lin0721.linmusic.core.ui.components.MelodiaIconButton
 import com.lin0721.linmusic.core.player.PlayMode
@@ -97,6 +98,7 @@ fun FullScreenLyricsToolbar(
     onSettingsClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val lyricsStrings = S.player.lyrics
     Row(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -105,8 +107,8 @@ fun FullScreenLyricsToolbar(
         // 左侧：翻译/罗马音多态切换按钮（文A / 音A）
         val hasAnySecondary = hasTranslation || hasRoma
         val (badgeText, badgeSub) = when (secondaryMode) {
-            "roma" -> "音" to "A"
-            else -> "文" to "A"
+            "roma" -> lyricsStrings.badgeRomaPrimary to lyricsStrings.badgeSecondaryChar
+            else -> lyricsStrings.badgeTranslationPrimary to lyricsStrings.badgeSecondaryChar
         }
         val badgeTint = when {
             !hasAnySecondary -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
@@ -149,7 +151,7 @@ fun FullScreenLyricsToolbar(
             MelodiaIconButton(onClick = onShareClick) {
                 Icon(
                     imageVector = MelodiaIcons.Share,
-                    contentDescription = "分享歌词",
+                    contentDescription = lyricsStrings.shareLyricsDesc,
                     tint = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.size(24.dp)
                 )
@@ -158,7 +160,7 @@ fun FullScreenLyricsToolbar(
             MelodiaIconButton(onClick = onSettingsClick) {
                 Icon(
                     imageVector = MelodiaIcons.MoreVert,
-                    contentDescription = "歌词设置",
+                    contentDescription = lyricsStrings.lyricSettingsDesc,
                     tint = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.size(24.dp)
                 )
@@ -433,6 +435,7 @@ fun FullScreenLyricsSettingsSheet(
             disabledInactiveBorderColor = Color.Transparent
         )
 
+        val lyricsStrings = S.player.lyrics
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -443,7 +446,7 @@ fun FullScreenLyricsSettingsSheet(
                 .padding(bottom = MelodiaSpacing.md)
         ) {
             Text(
-                text = "全屏歌词设置",
+                text = lyricsStrings.fullscreenSettingsTitle,
                 color = MaterialTheme.colorScheme.onSurface,
                 fontSize = 18.sp,
                 fontWeight = FontWeight.ExtraBold,
@@ -464,7 +467,7 @@ fun FullScreenLyricsSettingsSheet(
             }
 
             var selectedTab by rememberSaveable { mutableIntStateOf(0) }
-            val tabTitles = listOf("排版", "效果", "界面")
+            val tabTitles = listOf(lyricsStrings.tabLayout, lyricsStrings.tabEffects, lyricsStrings.tabInterface)
             SecondaryTabRow(
                 selectedTabIndex = selectedTab,
                 containerColor = Color.Transparent,
@@ -511,7 +514,7 @@ fun FullScreenLyricsSettingsSheet(
                     when (tab) {
                         0 -> {
                         LyricSliderSetting(
-                            label = "字号",
+                            label = lyricsStrings.fontSizeLabel,
                             valueText = "${displayFontSize} sp",
                             value = displayFontSize,
                             onValueChange = onFontSizeChange,
@@ -519,38 +522,38 @@ fun FullScreenLyricsSettingsSheet(
                         )
 
                         LyricSliderSetting(
-                            label = "行间距",
+                            label = lyricsStrings.lineSpacingLabel,
                             valueText = "${lineSpacing} dp",
                             value = lineSpacing,
                             onValueChange = onLineSpacingChange,
                             valueRange = 8f..48f,
-                            startLabel = "窄",
-                            endLabel = "宽"
+                            startLabel = lyricsStrings.spacingNarrow,
+                            endLabel = lyricsStrings.spacingWide
                         )
 
                         LyricSliderSetting(
-                            label = "翻译间距",
+                            label = lyricsStrings.translationSpacingLabel,
                             valueText = "${secondarySpacing} dp",
                             value = secondarySpacing,
                             onValueChange = onSecondarySpacingChange,
                             valueRange = 0f..24f,
-                            startLabel = "窄",
-                            endLabel = "宽"
+                            startLabel = lyricsStrings.spacingNarrow,
+                            endLabel = lyricsStrings.spacingWide
                         )
 
                         Spacer(modifier = Modifier.height(4.dp))
 
                         // 歌词对齐方式分段选择器
                         Text(
-                            text = "对齐方式",
+                            text = lyricsStrings.alignLabel,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             fontSize = 13.sp,
                             modifier = Modifier.padding(top = 4.dp, bottom = 4.dp)
                         )
                         val alignments = listOf(
-                            "left" to "左对齐",
-                            "center" to "居中对齐",
-                            "right" to "右对齐"
+                            "left" to lyricsStrings.alignLeft,
+                            "center" to lyricsStrings.alignCenter,
+                            "right" to lyricsStrings.alignRight
                         )
                         SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                             alignments.forEachIndexed { index, (key, label) ->
@@ -575,15 +578,15 @@ fun FullScreenLyricsSettingsSheet(
 
                         // 歌词副文本分段选择器
                         Text(
-                            text = "副文本",
+                            text = lyricsStrings.secondaryTextLabel,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             fontSize = 13.sp,
                             modifier = Modifier.padding(top = 4.dp, bottom = 4.dp)
                         )
                         val secondaryOptions = listOf(
-                            "translation" to ("翻译" to hasTranslation),
-                            "roma" to ("罗马音" to hasRoma),
-                            "none" to ("仅原词" to true)
+                            "translation" to (lyricsStrings.secondaryTranslation to hasTranslation),
+                            "roma" to (lyricsStrings.secondaryRoma to hasRoma),
+                            "none" to (lyricsStrings.secondaryOriginalOnly to true)
                         )
                         SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                             secondaryOptions.forEachIndexed { index, (key, pair) ->
@@ -598,7 +601,7 @@ fun FullScreenLyricsSettingsSheet(
                                     icon = {}
                                 ) {
                                     Text(
-                                        text = if (isAvailable) label else "$label(无)",
+                                        text = if (isAvailable) label else lyricsStrings.unavailableSuffix(label),
                                         fontSize = 13.sp,
                                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
                                     )
@@ -608,58 +611,58 @@ fun FullScreenLyricsSettingsSheet(
                         }
                         1 -> {
                             LyricCompactSwitchRow(
-                                title = "启用网易云歌词源",
-                                subtitle = "提供歌词、翻译与逐字歌词",
+                                title = lyricsStrings.sourceNeteaseTitle,
+                                subtitle = lyricsStrings.sourceNeteaseSubtitle,
                                 checked = neteaseLyricsEnabled,
                                 onCheckedChange = onNeteaseLyricsEnabledChange
                             )
 
                             LyricCompactSwitchRow(
-                                title = "启用QQ音乐歌词源",
-                                subtitle = "提供更多逐字歌词",
+                                title = lyricsStrings.sourceQqTitle,
+                                subtitle = lyricsStrings.sourceQqSubtitle,
                                 checked = qqLyricsEnabled,
                                 onCheckedChange = onQqLyricsEnabledChange
                             )
 
                             LyricCompactSwitchRow(
-                                title = "启用 AMLL 歌词源",
-                                subtitle = "支持对唱分边与背景和声",
+                                title = lyricsStrings.sourceAmllTitle,
+                                subtitle = lyricsStrings.sourceAmllSubtitle,
                                 checked = amllLyricsEnabled,
                                 onCheckedChange = onAmllLyricsEnabledChange
                             )
 
                             LyricCompactSwitchRow(
-                                title = "逐字歌词流光动效",
-                                subtitle = "开启柔和渐变推进边缘",
+                                title = lyricsStrings.wordGlowTitle,
+                                subtitle = lyricsStrings.wordGlowSubtitle,
                                 checked = advancedKaraokeEffect,
                                 onCheckedChange = onAdvancedKaraokeEffectChange
                             )
 
                             LyricCompactSwitchRow(
-                                title = "弹簧歌词",
-                                subtitle = "歌词滚动时逐行错峰弹性跟随",
+                                title = lyricsStrings.springLyricsTitle,
+                                subtitle = lyricsStrings.springLyricsSubtitle,
                                 checked = springScroll,
                                 onCheckedChange = onSpringScrollChange
                             )
                         }
                         else -> {
                             LyricCompactSwitchRow(
-                                title = "自动隐藏控制组件",
-                                subtitle = "无操作 5 秒后自动隐藏顶栏与播放控制，轻触屏幕重新呼出",
+                                title = lyricsStrings.autoHideTitle,
+                                subtitle = lyricsStrings.autoHideSubtitle,
                                 checked = autoHideControls,
                                 onCheckedChange = onAutoHideControlsChange
                             )
 
                             LyricCompactSwitchRow(
-                                title = "歌词首行居中",
-                                subtitle = "首行下沉到屏幕中央，不再吸顶",
+                                title = lyricsStrings.firstLineCenterTitle,
+                                subtitle = lyricsStrings.firstLineCenterSubtitle,
                                 checked = centerFirstLine,
                                 onCheckedChange = onCenterFirstLineChange
                             )
 
                             LyricCompactSwitchRow(
-                                title = "保持屏幕常亮",
-                                subtitle = "停留在歌词界面且正在播放时防止自动息屏",
+                                title = lyricsStrings.keepScreenOnTitle,
+                                subtitle = lyricsStrings.keepScreenOnSubtitle,
                                 checked = keepScreenOn,
                                 onCheckedChange = onKeepScreenOnChange
                             )

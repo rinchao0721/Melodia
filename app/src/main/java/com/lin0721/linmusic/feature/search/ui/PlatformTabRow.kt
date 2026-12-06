@@ -20,6 +20,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.core.ui.theme.MelodiaColors
 import kotlinx.coroutines.flow.StateFlow
@@ -61,7 +62,7 @@ internal fun PlatformTabRow(
                         )
                         Spacer(Modifier.width(6.dp))
                         Text(
-                            text = platform.shortName,
+                            text = S.search.platformShortName(platform),
                             fontSize = 14.sp,
                             fontWeight = if (platform == selected) FontWeight.Medium else FontWeight.Normal
                         )

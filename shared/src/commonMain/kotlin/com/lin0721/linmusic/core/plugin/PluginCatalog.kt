@@ -1,5 +1,6 @@
 package com.lin0721.linmusic.core.plugin
 
+import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.log.AppLogger
 import com.lin0721.linmusic.core.source.SourceHttpClient
 import kotlinx.coroutines.CancellationException
@@ -106,7 +107,9 @@ object PluginCatalogParser {
 
     // 不能在当前应用上安装的原因
     fun incompatibility(entry: PluginCatalogEntry, platform: PluginPlatform = currentPluginPlatform): String? {
-        if (entry.platforms.isNotEmpty() && platform.key !in entry.platforms) return "不支持当前平台"
+        if (entry.platforms.isNotEmpty() && platform.key !in entry.platforms) {
+            return AppI18n.current.settingsDetail.plugins.catalogUnsupportedPlatform
+        }
         entry.minAppVersion?.let(::minAppVersionFailure)?.let { return it }
         return entry.apiVersion?.let(PluginParser::apiVersionFailure)
     }
@@ -187,17 +190,20 @@ fun pluginUpdates(installed: List<InstalledPlugin>, entries: List<PluginCatalogE
 }
 
 // 包内信息和目录不一致时的原因
-fun pluginCatalogMismatch(entry: PluginCatalogEntry, manifest: PluginManifest): String? = when {
-    manifest.id != entry.id -> "插件包的 id 与目录不一致"
-    manifest.version != entry.version -> "插件包的版本与目录不一致"
-    manifest.kind.key != entry.kind -> "插件包的类型与目录不一致"
-    else -> null
+fun pluginCatalogMismatch(entry: PluginCatalogEntry, manifest: PluginManifest): String? {
+    val p = AppI18n.current.settingsDetail.plugins
+    return when {
+        manifest.id != entry.id -> p.catalogPackageIdMismatch
+        manifest.version != entry.version -> p.catalogPackageVersionMismatch
+        manifest.kind.key != entry.kind -> p.catalogPackageKindMismatch
+        else -> null
+    }
 }
 
 // 目录哈希来自目录本身，自定义目录下无法证明内容经过审核
 fun pluginCatalogWarning(preview: PluginImportStep.Preview): String? =
     if (preview.unreviewed && preview.staged.manifest.kind == PluginKind.NATIVE) {
-        "这个原生插件来自自定义目录，没有经过官方目录审核，无法确认内容未被改动。只在完全信任目录来源时安装"
+        AppI18n.current.settingsDetail.plugins.catalogCustomNativeRiskWarning
     } else {
         null
     }
@@ -212,21 +218,27 @@ fun filterCatalog(entries: List<PluginCatalogEntry>, query: String): List<Plugin
 }
 
 // 目录列表里的类型、作者与权限数
-fun catalogEntryMeta(entry: PluginCatalogEntry): String = listOfNotNull(
-    "原生".takeIf { entry.isNative },
-    entry.author,
-    "${entry.permissions.size} 项权限".takeIf { entry.permissions.isNotEmpty() }
-).joinToString(" · ")
+fun catalogEntryMeta(entry: PluginCatalogEntry): String {
+    val p = AppI18n.current.settingsDetail.plugins
+    return listOfNotNull(
+        p.catalogNativeBadge.takeIf { entry.isNative },
+        entry.author,
+        p.catalogPermissionCount(entry.permissions.size).takeIf { entry.permissions.isNotEmpty() }
+    ).joinToString(" · ")
+}
 
 data class PluginCatalogAction(val text: String, val enabled: Boolean)
 
 // 目录条目右侧的按钮；progress 非空表示正有任务在下载或解包
-fun catalogActionLabel(installed: InstalledPlugin?, hasUpdate: Boolean, problem: String?, progress: Float?): PluginCatalogAction = when {
-    problem != null -> PluginCatalogAction("不可安装", false)
-    installed != null && !hasUpdate -> PluginCatalogAction("已安装", false)
-    progress != null && progress > 0f -> PluginCatalogAction("${(progress * 100).toInt().coerceIn(0, 100)}%", true)
-    hasUpdate -> PluginCatalogAction("更新", true)
-    else -> PluginCatalogAction("安装", true)
+fun catalogActionLabel(installed: InstalledPlugin?, hasUpdate: Boolean, problem: String?, progress: Float?): PluginCatalogAction {
+    val p = AppI18n.current.settingsDetail.plugins
+    return when {
+        problem != null -> PluginCatalogAction(p.catalogActionUnavailable, false)
+        installed != null && !hasUpdate -> PluginCatalogAction(p.catalogActionInstalled, false)
+        progress != null && progress > 0f -> PluginCatalogAction("${(progress * 100).toInt().coerceIn(0, 100)}%", true)
+        hasUpdate -> PluginCatalogAction(p.catalogActionUpdate, true)
+        else -> PluginCatalogAction(p.catalogActionInstall, true)
+    }
 }
 
 class PluginCatalogException(message: String) : Exception(message)
@@ -248,18 +260,20 @@ class OkHttpPluginCatalogHttp(
 ) : PluginCatalogHttp {
 
     override suspend fun fetchText(url: String, maxBytes: Long): String = withContext(Dispatchers.IO) {
+        val p = AppI18n.current.settingsDetail.plugins
         execute(url, maxBytes).use { response ->
-            val body = response.body ?: throw IOException("响应为空")
+            val body = response.body ?: throw IOException(p.catalogEmptyResponse)
             val peeked = response.peekBody(maxBytes + 1)
-            if (peeked.contentLength() > maxBytes) throw IOException("响应超过大小限制")
+            if (peeked.contentLength() > maxBytes) throw IOException(p.catalogResponseTooLarge)
             body.close()
             peeked.string()
         }
     }
 
     override suspend fun download(url: String, maxBytes: Long, target: File, onProgress: (Long) -> Unit) = withContext(Dispatchers.IO) {
+        val p = AppI18n.current.settingsDetail.plugins
         execute(url, maxBytes).use { response ->
-            val input = response.body?.byteStream() ?: throw IOException("响应为空")
+            val input = response.body?.byteStream() ?: throw IOException(p.catalogEmptyResponse)
             target.outputStream().use { output ->
                 val buffer = ByteArray(BUFFER_SIZE)
                 var total = 0L
@@ -268,7 +282,7 @@ class OkHttpPluginCatalogHttp(
                     val read = input.read(buffer)
                     if (read < 0) break
                     total += read
-                    if (total > maxBytes) throw IOException("下载内容超过目录声明的大小")
+                    if (total > maxBytes) throw IOException(p.catalogDownloadExceedsDeclared)
                     output.write(buffer, 0, read)
                     onProgress(total)
                 }
@@ -277,16 +291,17 @@ class OkHttpPluginCatalogHttp(
     }
 
     private fun execute(url: String, maxBytes: Long): Response {
+        val p = AppI18n.current.settingsDetail.plugins
         val request = try {
             Request.Builder().url(url).build()
         } catch (e: IllegalArgumentException) {
-            throw IOException("地址无效", e)
+            throw IOException(p.catalogInvalidUrl, e)
         }
         val response = client.newCall(request).execute()
         val failure = when {
-            !response.isSuccessful -> "服务器返回 ${response.code}"
-            !response.request.url.isHttps -> "地址被重定向到了非 https"
-            (response.body?.contentLength() ?: -1L) > maxBytes -> "响应超过大小限制"
+            !response.isSuccessful -> p.catalogServerStatus(response.code)
+            !response.request.url.isHttps -> p.catalogRedirectNonHttps
+            (response.body?.contentLength() ?: -1L) > maxBytes -> p.catalogResponseTooLarge
             else -> null
         }
         if (failure != null) {
@@ -359,14 +374,15 @@ class PluginCatalogService(
                 _state.update { it.copy(entries = catalog.entries, skipped = catalog.skipped) }
                 null
             } else {
-                "目录格式无效"
+                AppI18n.current.settingsDetail.plugins.catalogInvalidFormat
             }
         } catch (e: CancellationException) {
             _state.update { it.copy(loading = false) }
             throw e
         } catch (e: IOException) {
             AppLogger.w(TAG, "读取目录失败: $url", e)
-            "读取目录失败：${e.message ?: "网络错误"}"
+            val p = AppI18n.current.settingsDetail.plugins
+            p.catalogReadFailed(e.message ?: p.catalogNetworkError)
         }
         _state.update { it.copy(loading = false, error = failure) }
     }
@@ -374,7 +390,7 @@ class PluginCatalogService(
     // url 为空表示恢复默认目录；地址无效时返回原因
     suspend fun setUrl(url: String?): String? {
         val value = url?.trim()?.takeIf { it.isNotEmpty() && it != DEFAULT_PLUGIN_CATALOG_URL }
-        if (value != null && !isHttps(value)) return "目录地址需要是 https 开头的完整网址"
+        if (value != null && !isHttps(value)) return AppI18n.current.settingsDetail.plugins.catalogUrlMustBeHttps
         withContext(Dispatchers.IO) {
             store.setCatalogUrl(value)
             store.writeCatalogCache(null)
@@ -388,12 +404,13 @@ class PluginCatalogService(
     suspend fun download(entry: PluginCatalogEntry, onProgress: (Long) -> Unit): File {
         val target = withContext(Dispatchers.IO) { store.downloadFile() }
         val expected = entry.download
+        val p = AppI18n.current.settingsDetail.plugins
         try {
             http.download(expected.url, expected.size, target, onProgress)
             val failure = withContext(Dispatchers.IO) {
                 when {
-                    target.length() != expected.size -> "下载内容的大小与目录不一致"
-                    PluginPackage.sha256(target) != expected.sha256 -> "下载内容没有通过校验"
+                    target.length() != expected.size -> p.catalogSizeMismatch
+                    PluginPackage.sha256(target) != expected.sha256 -> p.catalogChecksumFailed
                     else -> null
                 }
             }
@@ -401,7 +418,7 @@ class PluginCatalogService(
             return target
         } catch (e: IOException) {
             target.delete()
-            throw PluginCatalogException("下载失败：${e.message ?: "网络错误"}")
+            throw PluginCatalogException(p.catalogDownloadFailed(e.message ?: p.catalogNetworkError))
         } catch (e: Throwable) {
             target.delete()
             throw e

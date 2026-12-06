@@ -1,5 +1,6 @@
 package com.lin0721.linmusic.core.player.floatinglyric
 
+import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.player.NowPlaying
 import com.lin0721.linmusic.core.player.domain.LyricLine
 
@@ -69,7 +70,8 @@ object FloatingLyricShadow {
         FloatingLyricColorOption("#8B5CF6", "紫色")
     )
 
-    fun blurLabel(blurDp: Int): String = if (blurDp == 0) "锐利" else "$blurDp dp"
+    fun blurLabel(blurDp: Int): String =
+        AppI18n.current.settingsDetail.lyrics.floatingBlurLabel(blurDp)
 }
 
 data class FloatingLyricColorOption(val hex: String, val label: String)

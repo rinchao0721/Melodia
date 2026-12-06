@@ -1,5 +1,6 @@
 package com.lin0721.linmusic.core.player
 
+import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.platform.AlbumId
 import com.lin0721.linmusic.core.platform.PlaylistId
 import com.lin0721.linmusic.core.source.MusicPlatform
@@ -52,40 +53,41 @@ fun resolveQueueSourceDestination(
     playContext: String?,
     currentItem: QueueItem?
 ): QueueSourceDestination? {
+    val p = AppI18n.current.player.core
     if (playSource != null) {
         val label = playSource.name.ifBlank { playContext.orEmpty() }
         when (playSource.kind) {
             PlaySource.Kind.RADIO -> {
                 val rid = playSource.id.takeIf { it > 0L } ?: currentItem?.radioId?.takeIf { it > 0L } ?: 0L
-                if (rid > 0L) return QueueSourceDestination.Radio(rid, label.ifBlank { "播客" })
+                if (rid > 0L) return QueueSourceDestination.Radio(rid, label.ifBlank { p.containerPodcast })
             }
             PlaySource.Kind.ALBUM -> {
                 if (playSource.platform != MusicPlatform.NETEASE) {
                     playSource.albumIdOrNull?.let {
-                        return QueueSourceDestination.PlaylistEntity(it.canonical, isAlbum = true, label = label.ifBlank { "专辑" })
+                        return QueueSourceDestination.PlaylistEntity(it.canonical, isAlbum = true, label = label.ifBlank { p.containerAlbum })
                     }
                 } else if (playSource.id > 0L) {
-                    return QueueSourceDestination.Playlist(playSource.id, isAlbum = true, label = label.ifBlank { "专辑" })
+                    return QueueSourceDestination.Playlist(playSource.id, isAlbum = true, label = label.ifBlank { p.containerAlbum })
                 }
             }
             PlaySource.Kind.PLAYLIST, PlaySource.Kind.RANK -> {
                 if (playSource.platform != MusicPlatform.NETEASE) {
                     if (playSource.kind == PlaySource.Kind.PLAYLIST) {
                         playSource.playlistIdOrNull?.let {
-                            return QueueSourceDestination.PlaylistEntity(it.canonical, isAlbum = false, label = label.ifBlank { "歌单" })
+                            return QueueSourceDestination.PlaylistEntity(it.canonical, isAlbum = false, label = label.ifBlank { p.containerPlaylist })
                         }
                     } else if (playSource.effectiveRawId.isNotBlank()) {
-                        return QueueSourceDestination.PlaylistEntity(playSource.effectiveRawId, isAlbum = false, label = label.ifBlank { "排行榜" })
+                        return QueueSourceDestination.PlaylistEntity(playSource.effectiveRawId, isAlbum = false, label = label.ifBlank { p.containerRank })
                     }
                 } else if (playSource.id > 0L) {
-                    return QueueSourceDestination.Playlist(playSource.id, isAlbum = false, label = label.ifBlank { if (playSource.kind == PlaySource.Kind.RANK) "排行榜" else "歌单" })
+                    return QueueSourceDestination.Playlist(playSource.id, isAlbum = false, label = label.ifBlank { if (playSource.kind == PlaySource.Kind.RANK) p.containerRank else p.containerPlaylist })
                 }
             }
         }
     }
     val fallbackRadioId = currentItem?.radioId?.takeIf { it > 0L }
     if (fallbackRadioId != null) {
-        val name = currentItem.artist.substringBefore(" · ").ifBlank { "播客" }
+        val name = currentItem.artist.substringBefore(" · ").ifBlank { p.containerPodcast }
         return QueueSourceDestination.Radio(fallbackRadioId, name)
     }
     return null

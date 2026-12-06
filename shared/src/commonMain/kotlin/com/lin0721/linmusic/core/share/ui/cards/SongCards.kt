@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import com.lin0721.linmusic.core.i18n.AppI18n
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -75,7 +76,7 @@ internal fun VinylCard(s: CardScope) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(8.dp).clip(CircleShape).background(NeteaseRed))
                 Spacer(Modifier.width(8.dp))
-                CardText("正在播放", on.copy(alpha = 0.7f), 12.sp, letterSpacing = 0.3.em)
+                CardText(AppI18n.current.player.share.vinylNowPlayingHeader, on.copy(alpha = 0.7f), 12.sp, letterSpacing = 0.3.em)
             }
             Spacer(Modifier.height(18.dp))
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
