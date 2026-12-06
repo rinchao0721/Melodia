@@ -6,6 +6,7 @@ import com.lin0721.linmusic.core.i18n.strings.ErrorStrings
 import com.lin0721.linmusic.core.i18n.strings.HomeStrings
 import com.lin0721.linmusic.core.i18n.strings.LibraryStrings
 import com.lin0721.linmusic.core.i18n.strings.NavStrings
+import com.lin0721.linmusic.core.i18n.strings.PlayerStrings
 import com.lin0721.linmusic.core.i18n.strings.SearchStrings
 import com.lin0721.linmusic.core.i18n.strings.SettingsDetailStrings
 import com.lin0721.linmusic.core.i18n.strings.SettingsStrings
@@ -22,5 +23,6 @@ interface MelodiaStrings {
     val home: HomeStrings
     val library: LibraryStrings
     val search: SearchStrings
+    val player: PlayerStrings
     val system: SystemStrings
 }

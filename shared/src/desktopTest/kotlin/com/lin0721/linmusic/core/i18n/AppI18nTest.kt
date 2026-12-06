@@ -2,9 +2,13 @@ package com.lin0721.linmusic.core.i18n
 
 import com.lin0721.linmusic.core.model.QualityBadge
 import com.lin0721.linmusic.core.player.PersonalFmMode
+import com.lin0721.linmusic.core.player.PlayMode
 import com.lin0721.linmusic.core.player.floatinglyric.FloatingLyricAlign
 import com.lin0721.linmusic.core.player.floatinglyric.FloatingLyricSecondary
+import com.lin0721.linmusic.core.preferences.FullPlayerCard
 import com.lin0721.linmusic.core.preferences.PlayerButton
+import com.lin0721.linmusic.core.share.ShareCardKind
+import com.lin0721.linmusic.core.share.ShareCardStyle
 import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.feature.search.domain.SearchType
 import com.lin0721.linmusic.feature.search.ui.KugouSearchType
@@ -103,6 +107,11 @@ class AppI18nTest {
             assertAllStringGettersNonBlank("home", bundle.home)
             assertAllStringGettersNonBlank("library", bundle.library)
             assertAllStringGettersNonBlank("search", bundle.search)
+            assertAllStringGettersNonBlank("player.core", bundle.player.core)
+            assertAllStringGettersNonBlank("player.lyrics", bundle.player.lyrics)
+            assertAllStringGettersNonBlank("player.queue", bundle.player.queue)
+            assertAllStringGettersNonBlank("player.audio", bundle.player.audio)
+            assertAllStringGettersNonBlank("player.share", bundle.player.share)
             assertAllStringGettersNonBlank("system", bundle.system)
 
             // 两种语言下均保留母语名称
@@ -126,6 +135,11 @@ class AppI18nTest {
         assertNoUnexpectedCjk("home", EnStrings.home)
         assertNoUnexpectedCjk("library", EnStrings.library)
         assertNoUnexpectedCjk("search", EnStrings.search)
+        assertNoUnexpectedCjk("player.core", EnStrings.player.core)
+        assertNoUnexpectedCjk("player.lyrics", EnStrings.player.lyrics)
+        assertNoUnexpectedCjk("player.queue", EnStrings.player.queue)
+        assertNoUnexpectedCjk("player.audio", EnStrings.player.audio)
+        assertNoUnexpectedCjk("player.share", EnStrings.player.share)
         assertNoUnexpectedCjk("system", EnStrings.system)
         assertTrue(EnStrings.home.dailyCalendarWeekHeaders.none { containsCjk(it) })
 
@@ -275,6 +289,28 @@ class AppI18nTest {
                 assertTrue(s.search.platformBadgeName(platform).isNotBlank())
             }
             assertTrue(s.search.formatCompactCount(120_000L).isNotBlank())
+
+            PlayMode.entries.forEach { mode ->
+                assertTrue(s.player.core.playModeLabel(mode).isNotBlank())
+            }
+            FullPlayerCard.entries.forEach { card ->
+                assertTrue(s.player.core.fullPlayerCardTitle(card).isNotBlank())
+            }
+            assertTrue(s.player.core.artistFansCount(25_000L).isNotBlank())
+            assertTrue(s.player.core.toastAddedToDownloadQueue("Lossless").contains("Lossless"))
+            assertTrue(s.player.lyrics.unavailableSuffix("Translation").contains("Translation"))
+            assertTrue(s.player.queue.queueTotalCount(12).contains("12"))
+            assertTrue(s.player.queue.startCustomTimer(1, 30).contains("30"))
+            assertTrue(s.player.audio.channelCount(2).isNotBlank())
+            assertTrue(s.player.audio.speedPresetDescription(15).isNotBlank())
+            assertTrue(s.player.audio.dlnaDowngradedToast("ExHigh").contains("ExHigh"))
+            ShareCardKind.entries.forEach { kind ->
+                assertTrue(s.player.share.shareCardKindLabel(kind).isNotBlank())
+            }
+            ShareCardStyle.entries.forEach { style ->
+                assertTrue(s.player.share.shareCardStyleLabel(style).isNotBlank())
+            }
+            assertTrue(s.player.share.selectedLyricLinesCount(3).contains("3"))
         }
 
         // 英文参数化文案同样不应包含意外中文字符
@@ -303,6 +339,19 @@ class AppI18nTest {
                 add(EnStrings.search.platformBadgeName(it))
             }
             add(EnStrings.search.formatCompactCount(120_000L))
+            PlayMode.entries.forEach { add(EnStrings.player.core.playModeLabel(it)) }
+            FullPlayerCard.entries.forEach { add(EnStrings.player.core.fullPlayerCardTitle(it)) }
+            add(EnStrings.player.core.artistFansCount(25_000L))
+            add(EnStrings.player.core.toastAddedToDownloadQueue("Lossless"))
+            add(EnStrings.player.lyrics.unavailableSuffix("Romaji"))
+            add(EnStrings.player.queue.queueTotalCount(5))
+            add(EnStrings.player.queue.startCustomTimer(1, 30))
+            add(EnStrings.player.audio.channelCount(2))
+            add(EnStrings.player.audio.speedPresetDescription(15))
+            add(EnStrings.player.audio.dlnaDowngradedToast("ExHigh"))
+            ShareCardKind.entries.forEach { add(EnStrings.player.share.shareCardKindLabel(it)) }
+            ShareCardStyle.entries.forEach { add(EnStrings.player.share.shareCardStyleLabel(it)) }
+            add(EnStrings.player.share.selectedLyricLinesCount(3))
         }
         enOutputs.forEach { output ->
             assertFalse("Unexpected CJK in parameterized English output: $output", containsCjk(output))

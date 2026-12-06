@@ -1,5 +1,8 @@
 package com.lin0721.linmusic.core.share
 
+import com.lin0721.linmusic.core.i18n.AppI18n
+import com.lin0721.linmusic.core.i18n.EnPlayerStrings
+import com.lin0721.linmusic.core.i18n.ZhCnPlayerStrings
 import com.lin0721.linmusic.core.share.ui.ShareCardTypography
 import com.lin0721.linmusic.core.share.ui.ShareCardTypographyOptions
 import kotlinx.serialization.Serializable
@@ -51,7 +54,6 @@ object ShareCardMessageCodec {
     private const val VERSION = 1
     private const val MARK_OPEN = "⟦mc1:"
     private const val MARK_CLOSE = "⟧"
-    private const val HUMAN_LABEL = "来自 Melodia 的分享卡片"
     private const val MAX_LINES = 8
     private const val MAX_LINE_CHARS = 120
 
@@ -94,14 +96,18 @@ object ShareCardMessageCodec {
         val marker = candidates.map(::marker).firstOrNull { it.length <= MAX_PAYLOAD_CHARS }
             ?: marker(base.copy(l = base.l.take(1).map { it.copy(r = null) }, lb = null, la = null))
         val lead = content.lines.firstOrNull()?.text?.takeIf { it.isNotBlank() }?.let { "「${it.take(40)}」" }.orEmpty()
-        return "$lead$HUMAN_LABEL $marker"
+        return "$lead${AppI18n.current.player.share.shareMessageHumanLabel} $marker"
     }
 
     // 解析失败、校验不过或取值越界时返回 message = null，界面退回普通歌曲卡片
     fun decode(text: String?): DecodedShareCardText {
         if (text.isNullOrBlank()) return DecodedShareCardText(null, text.orEmpty())
         val match = MARK_REGEX.find(text) ?: return DecodedShareCardText(null, text)
-        val displayText = text.removeRange(match.range).replace(HUMAN_LABEL, "").trim()
+        // 兼容跨语言发送方的附言标记
+        val displayText = text.removeRange(match.range)
+            .replace(ZhCnPlayerStrings.share.shareMessageHumanLabel, "")
+            .replace(EnPlayerStrings.share.shareMessageHumanLabel, "")
+            .trim()
         val message = runCatching {
             val bytes = Base64.getUrlDecoder().decode(match.groupValues[1])
             if (crcHex(bytes) != match.groupValues[2]) return@runCatching null

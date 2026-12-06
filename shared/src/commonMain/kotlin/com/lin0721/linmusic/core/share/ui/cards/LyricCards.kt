@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import com.lin0721.linmusic.core.i18n.AppI18n
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -60,7 +61,7 @@ internal fun ClassicCard(s: CardScope, paper: Boolean = false) {
                 Spacer(Modifier.width(12.dp))
                 Column {
                     CardText(s.content.title, on, 15.sp, weight = FontWeight.Bold, family = family)
-                    CardText("歌曲 · ${s.content.artist}", on.copy(alpha = 0.7f), 13.sp, family = family)
+                    CardText(AppI18n.current.player.share.lyricCardSubtitle(s.content.artist), on.copy(alpha = 0.7f), 13.sp, family = family)
                 }
             }
             Spacer(Modifier.height(26.dp))
