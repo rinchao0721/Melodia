@@ -152,7 +152,11 @@ import com.lin0721.linmusic.core.lanlink.LanLinkAndroidClient
 import com.lin0721.linmusic.core.lanlink.RoutingPlaybackController
 import com.lin0721.linmusic.core.player.PlayerManager
 import com.lin0721.linmusic.core.player.PlayerPageRequests
+import com.lin0721.linmusic.core.player.QueueItem
 import com.lin0721.linmusic.core.player.SleepTimerRequests
+import com.lin0721.linmusic.core.platform.UnifiedTrack
+import com.lin0721.linmusic.core.songlike.SongLikeRepository
+import com.lin0721.linmusic.feature.playlist.domain.SongCollectDelegate
 import com.lin0721.linmusic.feature.player.ui.OutputDeviceSheet
 import com.lin0721.linmusic.core.ui.theme.LocalMelodiaWindowSizeClass
 import com.lin0721.linmusic.core.ui.theme.MelodiaWindowSizeClass
@@ -307,10 +311,15 @@ fun MelodiaApp() {
         appLifecycleOwner.lifecycle.addObserver(observer)
         onDispose { appLifecycleOwner.lifecycle.removeObserver(observer) }
     }
-    val collectState by viewModel.collectState.collectAsStateWithLifecycle()
-    val likedSongIds by viewModel.likedSongIds.collectAsStateWithLifecycle()
+    val songLikeRepository: SongLikeRepository = koinInject()
+    val miniCollectDelegate: SongCollectDelegate = koinInject()
+    val scope = rememberCoroutineScope()
+    val collectState by miniCollectDelegate.state.collectAsStateWithLifecycle()
+    val likedSongIds by songLikeRepository.likedSongIds.collectAsStateWithLifecycle()
+    val likedTrackIds by songLikeRepository.likedTrackIds.collectAsStateWithLifecycle()
     // mini 栏＋按钮触发的"收藏到歌单"弹层，非 null 时显示
     var miniCollectSongId by remember { mutableStateOf<Long?>(null) }
+    var miniCollectTrack by remember { mutableStateOf<UnifiedTrack?>(null) }
     val podcastState by viewModel.podcastState.collectAsStateWithLifecycle()
     val localLike = rememberLocalLikeTarget(currentQueueItem?.localUri?.takeIf { !podcastState.isPodcast })
     val miniPlayerLikeMode = when {
@@ -321,7 +330,28 @@ fun MelodiaApp() {
     val isMiniPlayerLiked = when {
         podcastState.isPodcast -> podcastState.subscribed
         localLike != null -> localLike.isLiked
-        else -> currentTrack?.mediaId?.toLongOrNull()?.let { it in likedSongIds } ?: false
+        else -> {
+            val byTrack = currentQueueItem?.effectiveTrackId?.let { it in likedTrackIds } ?: false
+            val byLegacy = currentTrack?.mediaId?.toLongOrNull()?.let { it in likedSongIds } ?: false
+            byTrack || byLegacy
+        }
+    }
+    val openMiniCollect: (Long, UnifiedTrack?) -> Unit = { songId, unifiedTrack ->
+        val displaySongId = unifiedTrack?.let { QueueItem.fromUnified(it).songId } ?: songId
+        miniCollectTrack = unifiedTrack
+        miniCollectSongId = displaySongId
+        scope.launch {
+            if (unifiedTrack != null) {
+                miniCollectDelegate.prepareUnified(
+                    track = unifiedTrack,
+                    likedSongIds = likedSongIds,
+                    displaySongIdOverride = displaySongId,
+                    onToast = { ToastManager.showToast(it) }
+                )
+            } else {
+                miniCollectDelegate.prepare(displaySongId, likedSongIds) { ToastManager.showToast(it) }
+            }
+        }
     }
     val onMiniPlayerLikeClick: () -> Unit = {
         if (podcastState.isPodcast) {
@@ -329,19 +359,33 @@ fun MelodiaApp() {
         } else if (localLike != null) {
             localLike.toggle()
         } else {
-            currentTrack?.mediaId?.toLongOrNull()?.let { songId ->
+            val queueItem = currentQueueItem
+            val songId = queueItem?.songId ?: currentTrack?.mediaId?.toLongOrNull()
+            if (songId != null) {
+                val unifiedTrack = queueItem?.toUnifiedTrack()
                 if (isMiniPlayerLiked) {
-                    miniCollectSongId = songId
-                    viewModel.prepareCollectDialog(songId)
+                    openMiniCollect(songId, unifiedTrack)
                 } else {
-                    viewModel.quickLike(songId)
+                    scope.launch {
+                        if (unifiedTrack != null) {
+                            miniCollectDelegate.quickLikeUnified(
+                                track = unifiedTrack,
+                                legacySongId = songId,
+                                onToast = { ToastManager.showToast(it) }
+                            )
+                        } else {
+                            miniCollectDelegate.quickLike(songId) { ToastManager.showToast(it) }
+                        }
+                    }
                 }
             }
         }
     }
-    CollectPromptEffect(viewModel.collectPromptEvent) { songId ->
-        miniCollectSongId = songId
-        viewModel.prepareCollectDialog(songId)
+    CollectPromptEffect(miniCollectDelegate.collectPromptEvent) { songId ->
+        val unifiedTrack = currentQueueItem
+            ?.takeIf { it.songId == songId }
+            ?.toUnifiedTrack()
+        openMiniCollect(songId, unifiedTrack)
     }
 
     val playerSheet = rememberMelodiaPlayerSheetState()
@@ -354,7 +398,6 @@ fun MelodiaApp() {
     val playbackRepository: PlaybackRepository = koinInject()
     val songLinkRequests: SongLinkRequests = koinInject()
     val linkPreviewResolver: LinkPreviewResolver = koinInject()
-    val scope = rememberCoroutineScope()
 
     // 动态同步底栏首个可用路由为首选根 Tab
     LaunchedEffect(bottomBarLayout) {
@@ -1021,6 +1064,7 @@ fun MelodiaApp() {
                 showListenDataEntry = browsePlatform == com.lin0721.linmusic.core.source.MusicPlatform.NETEASE,
                 canOpenRecentPlay = !isLocalMode && (userProfile != null || (isKugouBrowseMode && kugouActive)),
                 canOpenCloud = !isLocalMode && (userProfile != null || kugouActive),
+                canOpenDownloads = !isLocalMode && (userProfile != null || kugouActive),
                 isLocalMode = isLocalMode,
                 onSelectLocal = accountSwitchController::requestLocal,
                 privateUnreadCount = privateUnreadCount,
@@ -1630,12 +1674,56 @@ fun MelodiaApp() {
 
         // 7. mini 栏爱心按钮触发的"收藏到歌单"弹层，跟全屏播放页共用同一个组件
         miniCollectSongId?.let { songId ->
+            val targetTrack = miniCollectTrack
             PlaylistCollectSheet(
                 songId = songId,
                 collectState = collectState,
-                onDismiss = { miniCollectSongId = null },
-                onSaveCollection = { id, items -> viewModel.savePlaylistCollection(id, items, silent = true) },
-                onSaveNewCollection = { name, id -> viewModel.createPlaylistAndAddSong(name, id) }
+                onDismiss = {
+                    miniCollectSongId = null
+                    miniCollectTrack = null
+                },
+                onSaveCollection = { id, items ->
+                    scope.launch {
+                        if (targetTrack != null) {
+                            miniCollectDelegate.saveUnified(
+                                track = targetTrack,
+                                items = items,
+                                likedSongIds = likedSongIds,
+                                onToast = { ToastManager.showToast(it) },
+                                onLikedChanged = { songLikeRepository.syncLikedSongIds(it) },
+                                silent = true
+                            )
+                        } else {
+                            miniCollectDelegate.save(
+                                songId = id,
+                                items = items,
+                                likedSongIds = likedSongIds,
+                                onToast = { ToastManager.showToast(it) },
+                                onLikedChanged = { songLikeRepository.syncLikedSongIds(it) },
+                                silent = true
+                            )
+                        }
+                    }
+                },
+                onSaveNewCollection = { name, id ->
+                    scope.launch {
+                        if (targetTrack != null) {
+                            miniCollectDelegate.createAndAddUnified(
+                                name = name,
+                                track = targetTrack,
+                                likedSongIds = likedSongIds,
+                                onToast = { ToastManager.showToast(it) }
+                            )
+                        } else {
+                            miniCollectDelegate.createAndAdd(
+                                name = name,
+                                songId = id,
+                                likedSongIds = likedSongIds,
+                                onToast = { ToastManager.showToast(it) }
+                            )
+                        }
+                    }
+                }
             )
         }
 

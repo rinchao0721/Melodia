@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lin0721.linmusic.LocalBottomOverlayInset
 import com.lin0721.linmusic.core.model.Track
+import com.lin0721.linmusic.core.platform.TrackId
 import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.core.ui.back.MelodiaBackHandler
 import com.lin0721.linmusic.core.ui.components.PlaylistCollectItem
@@ -144,6 +145,7 @@ fun PlaylistContent(
     canShare: Boolean? = null,
     isKugou: Boolean = false,
     overlayLikedHeart: Boolean = false,
+    trackIdByLegacyId: Map<Long, TrackId> = emptyMap(),
     resolveSongLink: ((Track) -> String?)? = null
 ) {
     val motion = LocalUiMotion.current
@@ -419,6 +421,7 @@ fun PlaylistContent(
                     unplayableIds      = unplayableIds,
                     selectionUi        = selectionUi,
                     externalPlatforms  = externalPlatforms,
+                    trackIdByLegacyId  = trackIdByLegacyId,
                     showIndex          = showTrackIndex,
                     animateItems       = animateSortTransition && searchQuery.isEmpty() && pendingLocateTrackId == null
                 )
@@ -561,9 +564,10 @@ fun PlaylistContent(
 
     if (activeSongMoreOptions != null) {
         val track = activeSongMoreOptions!!
-        // 外部混排或酷狗曲目不走网易云下载/好友分享
+        // 酷狗与网易云单曲开放下载，其余外部平台保持限制；好友分享仅限网易云站内单曲
         val isExternal = track.id in externalPlatforms
         val isKugouOrExternal = isExternal || isKugou || track.id < 0L
+        val canDownloadTrack = track.id > 0L || externalPlatforms[track.id] == MusicPlatform.KUGOU || (isKugou && !isExternal)
         val hasLinkedArtist = track.ar.any { it.id > 0L || it.id in artistEntityIds }
         val hasLinkedAlbum = track.al.id > 0L || track.al.id in albumEntityIds
         PlaylistSongOptionsSheet(
@@ -582,7 +586,7 @@ fun PlaylistContent(
             onRequireLogin = onRequireLogin,
             canRemoveFromPlaylist = canRemoveFromPlaylist,
             onRemoveFromPlaylist = onRemoveFromPlaylist,
-            onDownloadClick = onDownloadSongClick.takeIf { !isKugouOrExternal },
+            onDownloadClick = onDownloadSongClick.takeIf { canDownloadTrack },
             showArtistOption = if (isKugou) hasLinkedArtist else !isExternal,
             showAlbumOption = if (isKugou) hasLinkedAlbum else !isExternal,
             onReduceRecommend = if (playlist.id == -1L && selectedHistoryDate == "今天" && isLoggedIn) {

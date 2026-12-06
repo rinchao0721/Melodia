@@ -5,15 +5,18 @@ import android.content.Context
 import android.content.pm.PackageManager
 import com.lin0721.linmusic.core.auth.UserPreferences
 import com.lin0721.linmusic.core.log.AppLogger
+import com.lin0721.linmusic.core.source.MusicPlatform
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
 private const val TAG = "WidgetAvailability"
 
-// 未登录网易云时从组件列表撤下每日推荐
+// 所有平台均未登录时从组件列表撤下每日推荐
 class WidgetAvailabilityController(
     private val context: Context,
     private val userPreferences: UserPreferences,
@@ -23,9 +26,13 @@ class WidgetAvailabilityController(
 
     fun start() {
         scope.launch {
-            userPreferences.activeUid
+            combine(
+                userPreferences.activeAccountOf(MusicPlatform.NETEASE),
+                userPreferences.activeAccountOf(MusicPlatform.KUGOU)
+            ) { netease, kugou -> netease != null || kugou != null }
+                .distinctUntilChanged()
                 .catch { AppLogger.e(TAG, "监听登录状态失败", it) }
-                .collect { uid -> apply(loggedIn = uid != null) }
+                .collect { loggedIn -> apply(loggedIn = loggedIn) }
         }
     }
 

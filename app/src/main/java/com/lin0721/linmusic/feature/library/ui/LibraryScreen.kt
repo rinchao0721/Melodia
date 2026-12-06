@@ -280,11 +280,16 @@ fun LibraryScreen(
                             .padding(horizontal = MelodiaSpacing.md),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        // 用户头像
-                        val avatarUrl = userProfile?.avatarUrl ?: kugouAccount?.avatarUrl?.takeIf { effectiveKugouLoggedIn && it.isNotBlank() }
+                        // 顶栏头像优先匹配当前浏览平台，未登录时回退另一平台已登录头像
+                        val neteaseAvatarUrl = userProfile?.avatarUrl?.takeIf { it.isNotBlank() }?.let { "$it?param=100y100" }
+                        val kugouAvatarUrl = kugouAccount?.avatarUrl?.takeIf { effectiveKugouLoggedIn && it.isNotBlank() }
+                        val avatarUrl = when (browsePlatform) {
+                            MusicPlatform.KUGOU -> kugouAvatarUrl ?: neteaseAvatarUrl
+                            else -> neteaseAvatarUrl ?: kugouAvatarUrl
+                        }
                         if (avatarUrl != null) {
                             AsyncImage(
-                                model = if (userProfile != null) "$avatarUrl?param=100y100" else avatarUrl,
+                                model = avatarUrl,
                                 contentDescription = "用户头像",
                                 modifier = Modifier
                                     .size(32.dp)

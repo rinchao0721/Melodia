@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lin0721.linmusic.LocalBottomOverlayInset
 import com.lin0721.linmusic.core.model.Track
+import com.lin0721.linmusic.core.platform.TrackId
 import com.lin0721.linmusic.core.ui.components.CollectToggleButton
 import com.lin0721.linmusic.core.ui.components.EmptyState
 import com.lin0721.linmusic.core.ui.components.EntityCoverShape
@@ -423,7 +424,7 @@ private fun SearchResultsList(
                         is SearchResultItem.SongItem -> {
                             val track = item.track
                             SongRow(
-                                data = track.toSearchSongRowData(),
+                                data = track.toSearchSongRowData(trackId = state.trackIdByLegacyId[track.id]),
                                 isActive = currentTrackId == track.id.toString(),
                                 isPlaying = isPlaying,
                                 copyable = true,
@@ -511,7 +512,7 @@ private fun SearchResultsList(
                             val matchedLines = remember(item.matchedLyric) { item.matchedLines.take(2) }
                             val highlightColor = MaterialTheme.colorScheme.primary
                             SongRow(
-                                data = track.toSearchSongRowData(),
+                                data = track.toSearchSongRowData(trackId = state.trackIdByLegacyId[track.id]),
                                 isActive = currentTrackId == track.id.toString(),
                                 isPlaying = isPlaying,
                                 copyable = true,
@@ -568,14 +569,15 @@ private fun SearchResultsList(
     }
 }
 
-private fun Track.toSearchSongRowData(): SongRowData = SongRowData(
+private fun Track.toSearchSongRowData(trackId: TrackId? = null): SongRowData = SongRowData(
     id = id,
     title = name,
     artist = ar.joinToString(" / ") { it.name },
     coverUrl = al.picUrl,
     isVip = fee == 1,
     qualitySongId = id.takeIf { it > 0L },
-    maxBrLevel = privilege?.maxBrLevel
+    maxBrLevel = privilege?.maxBrLevel,
+    trackId = trackId
 )
 
 @Composable

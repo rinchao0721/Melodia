@@ -26,6 +26,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.LookaheadScope
 import androidx.compose.ui.unit.dp
 import com.lin0721.linmusic.LocalBottomOverlayInset
+import com.lin0721.linmusic.core.model.Album
+import com.lin0721.linmusic.core.model.Artist
+import com.lin0721.linmusic.core.platform.toDisplayTrack
 import com.lin0721.linmusic.core.player.PersonalFmMode
 import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.feature.home.data.DailySong
@@ -130,15 +133,32 @@ fun HomeContent(
                                         }
 
                                         is HomeSection.Daily -> {
-                                            val dailySongs = remember(section.items, data.dailySongs, section.platform) {
-                                                if (section.platform == MusicPlatform.NETEASE && data.dailySongs.isNotEmpty()) {
-                                                    data.dailySongs
-                                                } else {
-                                                    section.items.mapIndexed { index, card ->
-                                                        DailySong(
-                                                            id = card.entityId.toLongOrNull() ?: index.toLong(),
-                                                            name = card.title
-                                                        )
+                                            val dailySongs = remember(section.items, data.dailySongs, data.kugouDailySongs, section.platform) {
+                                                when {
+                                                    section.platform == MusicPlatform.NETEASE && data.dailySongs.isNotEmpty() -> {
+                                                        data.dailySongs
+                                                    }
+                                                    section.platform == MusicPlatform.KUGOU && data.kugouDailySongs.isNotEmpty() -> {
+                                                        data.kugouDailySongs.map { item ->
+                                                            val track = item.track.toDisplayTrack()
+                                                            DailySong(
+                                                                id = track.id,
+                                                                name = track.name,
+                                                                ar = track.ar,
+                                                                al = track.al,
+                                                                reason = item.reason
+                                                            )
+                                                        }
+                                                    }
+                                                    else -> {
+                                                        section.items.mapIndexed { index, card ->
+                                                            DailySong(
+                                                                id = card.entityId.toLongOrNull() ?: index.toLong(),
+                                                                name = card.title,
+                                                                ar = card.caption.takeIf { it.isNotBlank() }?.let { listOf(Artist(name = it)) }.orEmpty(),
+                                                                al = Album(picUrl = card.coverUrl)
+                                                            )
+                                                        }
                                                     }
                                                 }
                                             }
@@ -159,7 +179,8 @@ fun HomeContent(
                                                 onPersonalFmClick = onPersonalFmClick,
                                                 onRadarClick = { onPlaylistClick(it, false) },
                                                 onRoamingClick = onRoamingClick,
-                                                showForYou = showForYou && section.platform == MusicPlatform.NETEASE
+                                                showForYou = showForYou && (section.platform == MusicPlatform.NETEASE || section.platform == MusicPlatform.KUGOU),
+                                                platform = section.platform
                                             )
                                         }
 
@@ -194,7 +215,10 @@ fun HomeContent(
 
     // 翻页条件只能进 LaunchedEffect 的 key，不能塞进 snapshotFlow 的闭包——
     // uiState 是入参而非 State，闭包会一直捕获创建时那一份，翻页将永远触发不了。
-    val canLoadMore = feed != null && feed.browsePlatform == MusicPlatform.NETEASE && feed.hasMore && !feed.isLoadingMore
+    val canLoadMore = feed != null &&
+        (feed.browsePlatform == MusicPlatform.NETEASE || feed.browsePlatform == MusicPlatform.KUGOU) &&
+        feed.hasMore &&
+        !feed.isLoadingMore
 
     LaunchedEffect(listState, canLoadMore) {
         if (!canLoadMore) return@LaunchedEffect

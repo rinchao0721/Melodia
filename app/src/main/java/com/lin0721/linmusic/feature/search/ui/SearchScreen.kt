@@ -28,6 +28,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lin0721.linmusic.LocalGlobalOverlayOpen
+import com.lin0721.linmusic.core.auth.UserPreferences
 import com.lin0721.linmusic.core.model.Track
 import com.lin0721.linmusic.core.platform.toDeterministicLegacyId
 import com.lin0721.linmusic.core.playlistexternal.toPlaylistTrack
@@ -36,6 +37,7 @@ import com.lin0721.linmusic.core.source.ExternalTrack
 import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.core.ui.components.ArtistPickerEntry
 import com.lin0721.linmusic.core.ui.components.ArtistPickerSheet
+import com.lin0721.linmusic.core.ui.components.KugouLoginBottomSheet
 import com.lin0721.linmusic.core.ui.components.LoginBottomSheet
 import com.lin0721.linmusic.core.ui.components.PlaylistCollectSheet
 import com.lin0721.linmusic.core.ui.components.CollectPromptEffect
@@ -50,6 +52,7 @@ import com.lin0721.linmusic.feature.playlist.ui.OptionRow
 import com.lin0721.linmusic.feature.playlist.ui.PlaylistSongOptionsSheet
 import com.lin0721.linmusic.feature.search.domain.SearchType
 import org.koin.androidx.compose.koinViewModel
+import org.koin.compose.koinInject
 import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
 
 private const val ANIM_DURATION = 250
@@ -108,7 +111,10 @@ fun SearchScreen(
     }
     val showLikedBadge = rememberShowLikedBadge()
     var showLoginSheet by remember { mutableStateOf(false) }
+    var showKugouLoginSheet by remember { mutableStateOf(false) }
     var showWebViewLogin by remember { mutableStateOf(false) }
+    val userPreferences: UserPreferences = koinInject()
+    val currentPlatform by userPreferences.currentPlatform.collectAsStateWithLifecycle(initialValue = MusicPlatform.NETEASE)
 
     LaunchedEffect(viewModel) {
         viewModel.toastEvent.collect { ToastManager.showToast(it) }
@@ -149,6 +155,18 @@ fun SearchScreen(
         ?: (discoveryState as? DiscoveryUiState.Success)?.defaultKeyword?.takeIf { it.isNotBlank() }
     val placeholder = remoteDefaultKeyword ?: "搜索你想听的"
 
+    val effectiveBrowsePlatform = if (currentPlatform == MusicPlatform.KUGOU && isKugouEnabled) {
+        MusicPlatform.KUGOU
+    } else {
+        MusicPlatform.NETEASE
+    }
+    val kugouAvatarUrl = kugouAccount?.avatarUrl?.takeIf { isKugouEnabled && it.isNotBlank() }
+    val neteaseAvatarUrl = userProfile?.avatarUrl?.takeIf { it.isNotBlank() }?.let { "$it?param=200y200" }
+    val topBarAvatarUrl = when (effectiveBrowsePlatform) {
+        MusicPlatform.KUGOU -> kugouAvatarUrl ?: neteaseAvatarUrl
+        else -> neteaseAvatarUrl ?: kugouAvatarUrl
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -167,7 +185,7 @@ fun SearchScreen(
             mode = mode,
             query = inputState.query,
             placeholder = placeholder,
-            avatarUrl = userProfile?.avatarUrl,
+            avatarUrl = topBarAvatarUrl,
             focusRequester = focusRequester,
             onQueryChange = viewModel::updateQuery,
             onSubmit = {
@@ -345,7 +363,7 @@ fun SearchScreen(
                 onArtistClick = onArtistClick,
                 onAlbumClick = { id -> onPlaylistClick(id, true) },
                 onRequireLogin = {
-                    if (isKugouTrack) ToastManager.showToast("请先登录酷狗账号") else showLoginSheet = true
+                    if (isKugouTrack) showKugouLoginSheet = true else showLoginSheet = true
                 },
                 showArtistOption = if (unified != null) artistEntityIds.isNotEmpty() else track.ar.any { it.id > 0L },
                 showAlbumOption = if (unified != null) albumEntityIds.isNotEmpty() else track.al.id > 0L,
@@ -426,6 +444,16 @@ fun SearchScreen(
                 onLoginSuccess = { cookies ->
                     showLoginSheet = false
                     viewModel.handleLoginSuccess(cookies)
+                }
+            )
+        }
+
+        if (showKugouLoginSheet) {
+            KugouLoginBottomSheet(
+                onDismiss = { showKugouLoginSheet = false },
+                onLoginSuccess = { account ->
+                    showKugouLoginSheet = false
+                    ToastManager.showToast("已登录酷狗：${account.nickname.ifBlank { account.effectivePlatformUid }}")
                 }
             )
         }

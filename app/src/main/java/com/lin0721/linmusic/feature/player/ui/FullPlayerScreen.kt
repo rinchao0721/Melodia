@@ -1535,7 +1535,7 @@ private fun FullPlayerScreenContent(
                 } else {
                     songDetail?.ar?.joinToString("/") { it.name }?.takeIf { it.isNotBlank() } ?: artist
                 }
-                val albumName = if (podcast.isPodcast) podcast.radioName else (songDetail?.al?.name ?: "")
+                val albumName = if (podcast.isPodcast) podcast.radioName else songDetailState.resolvedAlbumName
                 val albumYear = com.lin0721.linmusic.core.download.yearFromEpochMillis(songDetail?.publishTime ?: 0)
                 viewModel.downloadCurrentSong(
                     songId = songId,
@@ -1587,8 +1587,10 @@ private fun FullPlayerScreenContent(
                     onSortChange = viewModel::changeCommentSort,
                     onLikeComment = viewModel::likeComment,
                     onUserClick = { uid ->
-                        showCommentsSheet = false
-                        onNavigateToProfile(uid)
+                        if (!isKugouComment) {
+                            showCommentsSheet = false
+                            onNavigateToProfile(uid)
+                        }
                     },
                     onExpandFloor = { comment ->
                         showCommentFloor = true
@@ -1632,7 +1634,11 @@ private fun FullPlayerScreenContent(
                     onDeleteClick = { comment -> viewModel.deleteCommentItem(comment) },
                     onLikeClick = { comment -> viewModel.likeComment(comment) },
                     onRetry = { (floorState as? CommentFloorState.Success)?.ownerComment?.let(viewModel::openCommentFloor) },
-                    onUserClick = onNavigateToProfile,
+                    onUserClick = { uid ->
+                        if (!isKugouComment) {
+                            onNavigateToProfile(uid)
+                        }
+                    },
                     isLikeClickable = commentSuccess?.canLike ?: true
                 )
             }
@@ -1649,7 +1655,7 @@ private fun FullPlayerScreenContent(
                     } else {
                         songDetail?.ar?.joinToString("/") { it.name }?.takeIf { it.isNotBlank() } ?: artist
                     }
-                    val albumName = if (podcast.isPodcast) podcast.radioName else (songDetail?.al?.name ?: "")
+                    val albumName = if (podcast.isPodcast) podcast.radioName else songDetailState.resolvedAlbumName
                     val albumYear = com.lin0721.linmusic.core.download.yearFromEpochMillis(songDetail?.publishTime ?: 0)
                     viewModel.downloadCurrentSong(
                         songId = songId,

@@ -84,6 +84,7 @@ import com.lin0721.linmusic.core.ui.icons.Close
 import com.lin0721.linmusic.core.ui.icons.Delete
 import com.lin0721.linmusic.core.ui.icons.Download
 import com.lin0721.linmusic.core.ui.icons.Favorite
+import com.lin0721.linmusic.core.ui.icons.MoreVert
 import com.lin0721.linmusic.core.ui.icons.PlaylistAdd
 import com.lin0721.linmusic.core.ui.icons.Queue
 import com.lin0721.linmusic.core.ui.icons.Upload
@@ -100,6 +101,14 @@ fun CloudScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val isKugouEnabled by viewModel.isKugouEnabled.collectAsStateWithLifecycle()
     val kugouAccount by viewModel.kugouAccount.collectAsStateWithLifecycle()
+    val userProfile by viewModel.userProfile.collectAsStateWithLifecycle()
+    val activeKugou = kugouAccount?.takeIf { isKugouEnabled }
+    val availableCreatePlatforms = remember(userProfile, activeKugou) {
+        buildList {
+            if (userProfile != null) add(MusicPlatform.NETEASE)
+            if (activeKugou != null) add(MusicPlatform.KUGOU)
+        }
+    }
     val selectedPlatform by viewModel.selectedCloudPlatform.collectAsStateWithLifecycle()
     val kugouUiState by viewModel.kugouUiState.collectAsStateWithLifecycle()
     val currentTrack by viewModel.playerManager.nowPlaying.collectAsStateWithLifecycle()
@@ -107,12 +116,14 @@ fun CloudScreen(
     val overlay by viewModel.overlay.collectAsStateWithLifecycle()
     val collectState by viewModel.collectState.collectAsStateWithLifecycle()
     val likedSongIds by viewModel.likedSongIds.collectAsStateWithLifecycle()
+    val likedTrackIds by viewModel.likedTrackIds.collectAsStateWithLifecycle()
     val uploadTasks by viewModel.uploadTasks.collectAsStateWithLifecycle()
     val selection by viewModel.selection.collectAsStateWithLifecycle()
     val importState by viewModel.importState.collectAsStateWithLifecycle()
     val isBatchDeleting by viewModel.isBatchDeleting.collectAsStateWithLifecycle()
     var showUploadSheet by remember { mutableStateOf(false) }
     var kugouDeletingTarget by remember { mutableStateOf<UnifiedCloudTrack?>(null) }
+    var pendingKugouDownloadTrack by remember { mutableStateOf<UnifiedCloudTrack?>(null) }
     var showBatchTargetSheet by remember { mutableStateOf(false) }
     var showBatchDownloadSheet by remember { mutableStateOf(false) }
     var showBatchDeleteConfirm by remember { mutableStateOf(false) }
@@ -156,16 +167,14 @@ fun CloudScreen(
             else (if (s.isSearchActive) s.filteredSongs else s.songs).map { it.songId }
         }
     }
-    val selectionActions = remember(isKugouTab) {
+    val selectionActions = remember {
         buildList {
             add(SelectionAction("下一首播放", MelodiaIcons.Queue) { viewModel.batchPlayNext() })
-            if (!isKugouTab) {
-                add(SelectionAction("添加到歌单", MelodiaIcons.PlaylistAdd) {
-                    viewModel.prepareImportTargets()
-                    showBatchTargetSheet = true
-                })
-                add(SelectionAction("喜欢", MelodiaIcons.Favorite) { viewModel.batchLike() })
-            }
+            add(SelectionAction("添加到歌单", MelodiaIcons.PlaylistAdd) {
+                viewModel.prepareImportTargets()
+                showBatchTargetSheet = true
+            })
+            add(SelectionAction("喜欢", MelodiaIcons.Favorite) { viewModel.batchLike() })
             add(SelectionAction("下载", MelodiaIcons.Download) { showBatchDownloadSheet = true })
             add(SelectionAction("删除", MelodiaIcons.Delete) { showBatchDeleteConfirm = true })
         }
@@ -207,7 +216,7 @@ fun CloudScreen(
                     onRetry = { viewModel.loadKugou(refresh = true) },
                     onLoadMore = { viewModel.loadMoreKugou() },
                     onPlayTrack = { track, all -> viewModel.playKugouTrack(track, all) },
-                    onRequestDelete = { kugouDeletingTarget = it }
+                    onOptionsClick = { viewModel.openKugouOptions(it) }
                 )
             } else {
             when (val state = uiState) {
@@ -385,7 +394,17 @@ fun CloudScreen(
                 showBatchTargetSheet = false
             },
             onCreateAndImport = { name ->
-                viewModel.batchCreatePlaylistAndAdd(name)
+                val target = availableCreatePlatforms.firstOrNull() ?: MusicPlatform.NETEASE
+                viewModel.batchCreatePlaylistAndAdd(name, targetPlatform = target)
+                showBatchTargetSheet = false
+            },
+            onSelectUnifiedTarget = { targetPid ->
+                viewModel.batchAddToUnifiedPlaylist(targetPid)
+                showBatchTargetSheet = false
+            },
+            availablePlatforms = availableCreatePlatforms,
+            onCreateForPlatformAndImport = { name, platform ->
+                viewModel.batchCreatePlaylistAndAdd(name, targetPlatform = platform)
                 showBatchTargetSheet = false
             }
         )
@@ -430,6 +449,20 @@ fun CloudScreen(
                 }
             },
             onDismiss = { if (!deleting) kugouDeletingTarget = null }
+        )
+    }
+
+    pendingKugouDownloadTrack?.let { cloudTrack ->
+        val display = remember(cloudTrack) { cloudTrack.track.toDisplayTrack() }
+        DownloadQualityPickerSheet(
+            onQualitySelected = { level ->
+                viewModel.downloadKugouTrack(cloudTrack, level)
+                pendingKugouDownloadTrack = null
+            },
+            onDismiss = { pendingKugouDownloadTrack = null },
+            songId = display.id,
+            headline = cloudTrack.track.name,
+            supportingText = cloudTrack.track.artists.joinToString(" / ") { it.name }
         )
     }
 
@@ -483,6 +516,40 @@ fun CloudScreen(
                 onCancelConfirm = { viewModel.cancelMatchConfirm() },
                 onConfirm = { viewModel.confirmMatch() },
                 onDismiss = { viewModel.dismissOverlay() }
+            )
+        }
+
+        is CloudOverlay.KugouOptions -> {
+            val cloudTrack = current.cloudTrack
+            val isLiked = (cloudTrack.track.id in likedTrackIds) ||
+                (cloudTrack.track.toDisplayTrack().id in likedSongIds)
+            CloudSongOptionsSheet(
+                title = cloudTrack.track.name,
+                artist = cloudTrack.track.artists.joinToString(" / ") { it.name },
+                coverUrl = cloudTrack.track.coverUrl,
+                isLiked = isLiked,
+                onDismiss = { viewModel.dismissOverlay() },
+                onAddToPlayNextClick = { viewModel.addKugouToPlayNext(cloudTrack) },
+                onToggleLikeClick = { viewModel.toggleKugouLike(cloudTrack) },
+                onAddToPlaylistClick = { viewModel.openKugouAddToPlaylist(cloudTrack) },
+                onDownloadClick = {
+                    viewModel.dismissOverlay()
+                    pendingKugouDownloadTrack = cloudTrack
+                },
+                onDeleteClick = {
+                    viewModel.dismissOverlay()
+                    kugouDeletingTarget = cloudTrack
+                }
+            )
+        }
+
+        is CloudOverlay.KugouAddToPlaylist -> {
+            PlaylistCollectSheet(
+                songId = current.displaySongId,
+                collectState = collectState,
+                onDismiss = { viewModel.dismissOverlay() },
+                onSaveCollection = { _, items -> viewModel.saveKugouAddToPlaylist(current.cloudTrack, items, silent = true) },
+                onSaveNewCollection = { name, _ -> viewModel.createPlaylistAndAddKugouSong(name, current.cloudTrack) }
             )
         }
     }
@@ -570,7 +637,7 @@ private fun KugouCloudContent(
     onRetry: () -> Unit,
     onLoadMore: () -> Unit,
     onPlayTrack: (com.lin0721.linmusic.core.platform.UnifiedTrack, List<com.lin0721.linmusic.core.platform.UnifiedTrack>) -> Unit,
-    onRequestDelete: (UnifiedCloudTrack) -> Unit
+    onOptionsClick: (UnifiedCloudTrack) -> Unit
 ) {
     if (!kugouLoggedIn) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -632,7 +699,8 @@ private fun KugouCloudContent(
                             title = display.name,
                             artist = display.ar.joinToString(" / ") { ar -> ar.name },
                             coverUrl = display.al.picUrl,
-                            platform = MusicPlatform.KUGOU
+                            platform = MusicPlatform.KUGOU,
+                            trackId = cloudTrack.track.id
                         ),
                         isActive = currentTrackId == display.id.toString(),
                         isPlaying = isPlaying,
@@ -645,14 +713,14 @@ private fun KugouCloudContent(
                         trailingSlot = {
                             if (!selectionUi.active) {
                                 MelodiaIconButton(
-                                    onClick = { onRequestDelete(cloudTrack) },
+                                    onClick = { onOptionsClick(cloudTrack) },
                                     modifier = Modifier.size(32.dp)
                                 ) {
                                     Icon(
-                                        imageVector = MelodiaIcons.Delete,
-                                        contentDescription = "删除云盘歌曲",
+                                        imageVector = MelodiaIcons.MoreVert,
+                                        contentDescription = "更多操作",
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(18.dp)
+                                        modifier = Modifier.size(20.dp)
                                     )
                                 }
                             }

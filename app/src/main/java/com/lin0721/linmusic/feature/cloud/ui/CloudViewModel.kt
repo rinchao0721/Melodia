@@ -8,6 +8,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.lin0721.linmusic.core.auth.StoredAccount
 import com.lin0721.linmusic.core.auth.UserPreferences
+import com.lin0721.linmusic.core.auth.UserProfile
 import com.lin0721.linmusic.core.download.SongDownloader
 import com.lin0721.linmusic.core.download.toDownloadTrackInfo
 import com.lin0721.linmusic.core.download.toToastMessage
@@ -21,6 +22,8 @@ import com.lin0721.linmusic.core.model.Artist
 import com.lin0721.linmusic.core.model.Track
 import com.lin0721.linmusic.core.network.ResourceProvider
 import com.lin0721.linmusic.core.network.toUserMessage
+import com.lin0721.linmusic.core.platform.PlaylistId
+import com.lin0721.linmusic.core.platform.TrackId
 import com.lin0721.linmusic.core.platform.UnifiedTrack
 import com.lin0721.linmusic.core.platform.repository.PlatformCloudRouter
 import com.lin0721.linmusic.core.platform.repository.UnifiedCloudTrack
@@ -97,6 +100,9 @@ class CloudViewModel(
     val isKugouEnabled: StateFlow<Boolean> = (settingsPreferences?.kugouPlatformEnabled ?: flowOf(true))
         .stateIn(viewModelScope, SharingStarted.Eagerly, true)
 
+    val userProfile: StateFlow<UserProfile?> = userPreferences.userProfile
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
     val kugouAccount: StateFlow<StoredAccount?> = userPreferences.activeAccountOf(MusicPlatform.KUGOU)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
@@ -130,6 +136,7 @@ class CloudViewModel(
     val toastEvent: SharedFlow<String> = _toastEvent.asSharedFlow()
 
     val likedSongIds: StateFlow<Set<Long>> = songLikeRepository.likedSongIds
+    val likedTrackIds: StateFlow<Set<TrackId>> = songLikeRepository.likedTrackIds
 
     val collectState: StateFlow<PlaylistCollectState> = songCollectDelegate.state
     val uploadTasks: StateFlow<List<UploadTask>> = uploadManager.state
@@ -471,6 +478,87 @@ class CloudViewModel(
         _overlay.value = CloudOverlay.Options(song)
     }
 
+    fun openKugouOptions(cloudTrack: UnifiedCloudTrack) {
+        _overlay.value = CloudOverlay.KugouOptions(cloudTrack)
+    }
+
+    fun addKugouToPlayNext(cloudTrack: UnifiedCloudTrack) {
+        _overlay.value = CloudOverlay.Hidden
+        playerManager.addToPlayNext(listOf(QueueItem.fromUnified(cloudTrack.track)))
+        viewModelScope.launch { _toastEvent.emit("已添加至下一首播放") }
+    }
+
+    fun toggleKugouLike(cloudTrack: UnifiedCloudTrack) {
+        _overlay.value = CloudOverlay.Hidden
+        val track = cloudTrack.track
+        val displayId = track.toDisplayTrack().id
+        val isLiked = (track.id in songLikeRepository.likedTrackIds.value) ||
+            (displayId in songLikeRepository.likedSongIds.value)
+        viewModelScope.launch {
+            songLikeRepository.likeTrack(
+                trackId = track.id,
+                like = !isLiked,
+                title = track.name,
+                kugouMeta = track.kugouMeta,
+                legacyExternalId = displayId,
+                track = track
+            ).first()
+                .onSuccess {
+                    _toastEvent.emit(if (!isLiked) "已添加到我喜欢的音乐" else "已从我喜欢的音乐中移除")
+                }
+                .onFailure { e ->
+                    AppLogger.w(TAG, "切换酷狗云盘喜欢状态失败", e)
+                    _toastEvent.emit(e.toUserMessage(resourceProvider))
+                }
+        }
+    }
+
+    fun openKugouAddToPlaylist(cloudTrack: UnifiedCloudTrack) {
+        val displaySongId = cloudTrack.track.toDisplayTrack().id
+        _overlay.value = CloudOverlay.KugouAddToPlaylist(cloudTrack, displaySongId)
+        viewModelScope.launch {
+            songCollectDelegate.prepareUnified(
+                track = cloudTrack.track,
+                likedSongIds = songLikeRepository.likedSongIds.value,
+                displaySongIdOverride = displaySongId,
+                onToast = { _toastEvent.emit(it) }
+            )
+        }
+    }
+
+    fun saveKugouAddToPlaylist(
+        cloudTrack: UnifiedCloudTrack,
+        items: List<PlaylistCollectItem>,
+        silent: Boolean = false
+    ) {
+        viewModelScope.launch {
+            songCollectDelegate.saveUnified(
+                track = cloudTrack.track,
+                items = items,
+                likedSongIds = songLikeRepository.likedSongIds.value,
+                onToast = { _toastEvent.emit(it) },
+                onLikedChanged = { songLikeRepository.syncLikedSongIds(it) },
+                silent = silent
+            )
+        }
+    }
+
+    fun createPlaylistAndAddKugouSong(name: String, cloudTrack: UnifiedCloudTrack) {
+        viewModelScope.launch {
+            songCollectDelegate.createAndAddUnified(
+                name = name,
+                track = cloudTrack.track,
+                likedSongIds = songLikeRepository.likedSongIds.value,
+                onToast = { _toastEvent.emit(it) }
+            )
+        }
+    }
+
+    fun downloadKugouTrack(cloudTrack: UnifiedCloudTrack, level: String) {
+        songDownloader.enqueueSingle(cloudTrack.track.toDownloadTrackInfo(), level)
+        viewModelScope.launch { _toastEvent.emit("已加入下载队列") }
+    }
+
     fun dismissOverlay() {
         matchSearchJob?.cancel()
         _overlay.value = CloudOverlay.Hidden
@@ -732,44 +820,85 @@ class CloudViewModel(
         }
     }
 
+    private fun selectedBatchPayload(): Pair<List<Track>, Map<Long, UnifiedTrack>> =
+        if (_selectedCloudPlatform.value == MusicPlatform.KUGOU) {
+            val pairs = selectedKugouTracks().map { cloudTrack ->
+                cloudTrack.track.toDisplayTrack() to cloudTrack.track
+            }
+            pairs.map { it.first } to pairs.associate { it.first.id to it.second }
+        } else {
+            selectedNeteaseSongs().map { it.toPlayTrack() } to emptyMap()
+        }
+
     fun prepareImportTargets() {
         viewModelScope.launch {
             _importState.value = _importState.value.copy(isLoading = true)
-            val targets = trackBatchActions.loadTargetPlaylists(excludePlaylistId = null) { _toastEvent.emit(it) }
-            _importState.value = PlaylistImportState(items = targets.orEmpty(), isLoading = false)
+            val neteaseItems = if (userPreferences.userProfile.first() != null) {
+                trackBatchActions.loadTargetPlaylists(excludePlaylistId = null) { _toastEvent.emit(it) }
+            } else {
+                null
+            }
+            val unifiedItems = trackBatchActions.loadTargetUnifiedPlaylists(excludePlaylistId = null) {
+                if (neteaseItems == null) _toastEvent.emit(it)
+            }
+            _importState.value = PlaylistImportState(
+                items = neteaseItems ?: _importState.value.items,
+                unifiedItems = unifiedItems ?: _importState.value.unifiedItems,
+                isLoading = false
+            )
         }
     }
 
     fun batchAddToPlaylist(targetPlaylistId: Long) {
-        val selected = selectedNeteaseSongs()
-        if (selected.isEmpty()) return
+        val (tracks, unifiedMap) = selectedBatchPayload()
+        if (tracks.isEmpty()) return
         viewModelScope.launch {
             val ok = trackBatchActions.addToPlaylist(
                 targetPlaylistId = targetPlaylistId,
-                tracks = selected.map { it.toPlayTrack() }
+                tracks = tracks,
+                unifiedTracks = unifiedMap
             ) { _toastEvent.emit(it) }
             if (ok) exitSelection()
         }
     }
 
-    fun batchCreatePlaylistAndAdd(name: String, isPrivate: Boolean = false) {
-        val selected = selectedNeteaseSongs()
-        if (selected.isEmpty()) return
+    fun batchAddToUnifiedPlaylist(targetPlaylistId: PlaylistId) {
+        val (tracks, unifiedMap) = selectedBatchPayload()
+        if (tracks.isEmpty()) return
+        viewModelScope.launch {
+            val ok = trackBatchActions.addToUnifiedPlaylist(
+                targetPlaylistId = targetPlaylistId,
+                tracks = tracks,
+                unifiedTracks = unifiedMap
+            ) { _toastEvent.emit(it) }
+            if (ok) exitSelection()
+        }
+    }
+
+    fun batchCreatePlaylistAndAdd(
+        name: String,
+        isPrivate: Boolean = false,
+        targetPlatform: MusicPlatform = MusicPlatform.NETEASE
+    ) {
+        val (tracks, unifiedMap) = selectedBatchPayload()
+        if (tracks.isEmpty()) return
         viewModelScope.launch {
             val ok = trackBatchActions.createPlaylistAndAdd(
                 name = name,
                 privacy = if (isPrivate) 10 else 0,
-                tracks = selected.map { it.toPlayTrack() }
+                tracks = tracks,
+                unifiedTracks = unifiedMap,
+                targetPlatform = targetPlatform
             ) { _toastEvent.emit(it) }
             if (ok) exitSelection()
         }
     }
 
     fun batchLike() {
-        val selected = selectedNeteaseSongs()
-        if (selected.isEmpty()) return
+        val (tracks, unifiedMap) = selectedBatchPayload()
+        if (tracks.isEmpty()) return
         viewModelScope.launch {
-            if (trackBatchActions.like(selected.map { it.toPlayTrack() }) { _toastEvent.emit(it) } > 0) {
+            if (trackBatchActions.like(tracks, unifiedMap) { _toastEvent.emit(it) } > 0) {
                 exitSelection()
             }
         }

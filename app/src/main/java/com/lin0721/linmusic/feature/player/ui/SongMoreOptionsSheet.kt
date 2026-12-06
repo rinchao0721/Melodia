@@ -80,6 +80,7 @@ fun SongMoreOptionsSheet(
     // 本地歌曲未匹配到云端：没有网易 songId，依赖云端数据的操作全部隐藏
     isLocalOnly: Boolean,
     isExternal: Boolean = false,
+    isKugou: Boolean = false,
     // 播客节目：专辑、歌手、收藏到歌单、心动模式、相似歌曲、播放音质、小歌词不适用，保留下载能力
     isPodcast: Boolean = false,
     playbackSpeed: Float = PodcastSpeedPolicy.DEFAULT_SPEED,
@@ -244,8 +245,8 @@ fun SongMoreOptionsSheet(
             }
 
             // 4. 心动模式：开=以当前歌曲为种子开启，关=恢复开启前的队列
-            // 本地歌曲无法作为种子开启，但已处于心动模式时仍保留关闭入口
-            if (!isPodcast && (!isLocalOnly || isIntelligence)) {
+            // 酷狗与未匹配本地歌曲无法作为种子开启，网易云已处于心动模式时仍保留关闭入口
+            if (!isPodcast && !isKugou && (!isLocalOnly || isIntelligence)) {
                 OptionRow(
                     icon = MelodiaIcons.Sparkle,
                     text = if (isIntelligence) "关闭心动模式" else "打开心动模式",
@@ -300,7 +301,7 @@ fun SongMoreOptionsSheet(
             }
 
             if (!isLocalOnly) {
-                if (!isPodcast) {
+                if (!isPodcast && !isKugou) {
                     // 5. 开始相似歌曲漫游
                     OptionRow(
                         icon = MelodiaIcons.Explore,
@@ -330,8 +331,8 @@ fun SongMoreOptionsSheet(
 
                 }
 
-                // 仅网易云歌曲：外部平台歌曲为负 id，本地未匹配歌曲已由外层 isLocalOnly 排除
-                if (!isPodcast && (songId ?: 0L) > 0L) {
+                // 仅网易云歌曲：酷狗及外部平台歌曲不支持一起听
+                if (!isPodcast && !isKugou && (songId ?: 0L) > 0L) {
                     OptionRow(
                         icon = MelodiaIcons.Group,
                         text = "一起听",
