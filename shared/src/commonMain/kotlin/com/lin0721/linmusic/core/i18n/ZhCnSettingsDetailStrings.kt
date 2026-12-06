@@ -10,6 +10,8 @@ import com.lin0721.linmusic.core.i18n.strings.SettingsQualitySourcesStrings
 import com.lin0721.linmusic.core.model.QualityBadge
 import com.lin0721.linmusic.core.player.floatinglyric.FloatingLyricAlign
 import com.lin0721.linmusic.core.player.floatinglyric.FloatingLyricSecondary
+import com.lin0721.linmusic.core.plugin.PlayerLayoutArea
+import com.lin0721.linmusic.core.plugin.PluginPermission
 import com.lin0721.linmusic.core.preferences.PlayerButton
 
 internal val ZhCnSettingsDetailStrings: SettingsDetailStrings = object : SettingsDetailStrings {
@@ -707,6 +709,8 @@ internal val ZhCnSettingsDetailStrings: SettingsDetailStrings = object : Setting
         override val activeBuiltinLayout = "正在使用内置布局"
 
         override fun playerLayoutRowTitle(areaLabel: String, optionLabel: String) = "$areaLabel：$optionLabel"
+        override fun permissionLabel(permission: PluginPermission) = permission.label
+        override fun playerLayoutAreaLabel(area: PlayerLayoutArea) = area.label
         override fun rollbackMessage(name: String, previousVersion: String) =
             "把「${name}」回退到 v${previousVersion}？当前版本不会保留，插件数据不变。"
         override fun deletePluginMessage(name: String) = "确定删除「${name}」吗？插件保存的数据也会一并删除。"

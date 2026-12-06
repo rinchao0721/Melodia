@@ -15,6 +15,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.player.PersonalFmMode
 import com.lin0721.linmusic.core.ui.components.MelodiaIconButton
 import com.lin0721.linmusic.core.ui.components.CollectToggleIcon
@@ -37,6 +38,8 @@ fun PersonalFmModePill(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val coreStrings = S.player.core
+    val queueStrings = S.player.queue
     val pillBackground = MelodiaColors.TextPrimary.copy(
         alpha = if (MelodiaColors.IsDark) 0.12f else 0.08f
     )
@@ -51,7 +54,7 @@ fun PersonalFmModePill(
     ) {
         PersonalFmModeOrb(mode = mode)
         Text(
-            text = "${mode.displayName}模式",
+            text = coreStrings.fmModeChipLabel(queueStrings.fmModeName(mode)),
             color = MelodiaColors.TextPrimary,
             fontSize = 11.5.sp,
             fontWeight = FontWeight.Bold,
@@ -59,7 +62,7 @@ fun PersonalFmModePill(
         )
         Icon(
             imageVector = MelodiaIcons.ChevronDown,
-            contentDescription = "切换FM模式",
+            contentDescription = coreStrings.switchFmModeDesc,
             tint = MelodiaColors.TextPrimary.copy(alpha = 0.75f),
             modifier = Modifier.size(14.dp)
         )
@@ -124,7 +127,7 @@ fun SongTitleText(
         overflow = if (lines > 1) TextOverflow.Ellipsis else TextOverflow.Clip,
         modifier = modifier
             .then(if (lines == 1) Modifier.basicMarquee() else Modifier)
-            .copyOnLongClick(title, "歌名", onClick = { onClick?.invoke() })
+            .copyOnLongClick(title, S.player.lyrics.songCopyLabel, onClick = { onClick?.invoke() })
     )
 }
 
@@ -141,7 +144,7 @@ fun SongArtistText(
         fontSize = fontSize,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
-        modifier = modifier.copyOnLongClick(artist, "歌手", onClick = { onClick?.invoke() })
+        modifier = modifier.copyOnLongClick(artist, S.player.lyrics.artistCopyLabel, onClick = { onClick?.invoke() })
     )
 }
 
@@ -153,12 +156,13 @@ fun SongLikeButton(
     onToggleSubscribe: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val coreStrings = S.player.core
     if (podcast.isPodcast) {
         if (podcast.canSubscribe) {
             MelodiaIconButton(onClick = onToggleSubscribe, modifier = modifier) {
                 Icon(
                     if (podcast.subscribed) MelodiaIcons.FavoriteFilled else MelodiaIcons.Favorite,
-                    contentDescription = if (podcast.subscribed) "取消订阅电台" else "订阅电台",
+                    contentDescription = if (podcast.subscribed) coreStrings.unsubscribeRadioDesc else coreStrings.subscribeRadioDesc,
                     tint = MelodiaColors.TextPrimary,
                     modifier = Modifier.size(28.dp)
                 )

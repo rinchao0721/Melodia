@@ -68,6 +68,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lin0721.linmusic.core.i18n.AppI18n
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.share.ShareCardBackground
 import com.lin0721.linmusic.core.share.ShareCardContent
 import com.lin0721.linmusic.core.share.ShareCardKind
@@ -138,6 +140,8 @@ internal fun ShareCardPreviewPage(
     onShare: () -> Unit
 ) {
     val styles = ShareCardStyle.of(kind)
+    val shareStrings = S.player.share
+    val coreStrings = S.player.core
     var fontSheetOpen by remember { mutableStateOf(false) }
     val clipboard = LocalClipboardManager.current
     val settingsPreferences: SettingsPreferences = koinInject()
@@ -198,7 +202,7 @@ internal fun ShareCardPreviewPage(
                             )
                         }
                         Spacer(Modifier.height(10.dp))
-                        Text(styles[page].label, color = MelodiaColors.TextSecondary, fontSize = 13.sp)
+                        Text(shareStrings.shareCardStyleLabel(styles[page]), color = MelodiaColors.TextSecondary, fontSize = 13.sp)
                     }
                 }
             }
@@ -214,16 +218,16 @@ internal fun ShareCardPreviewPage(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 songLink?.takeIf { it.isNotBlank() }?.let { link ->
-                    OptionChip("复制链接", MelodiaIcons.Link, false) {
+                    OptionChip(shareStrings.copyLinkChip, MelodiaIcons.Link, false) {
                         clipboard.setText(AnnotatedString(link))
                         // 自己复制出去的链接不要下次开应用再弹一次
                         songLinkRequests.markSelfHandled(link)
                         scope.launch { settingsPreferences.setLastHandledClipboardLink(link) }
-                        ToastManager.showToast("已复制链接")
+                        ToastManager.showToast(AppI18n.current.player.share.linkCopiedToast)
                     }
                 }
                 qrUrl?.takeIf { it.isNotBlank() }?.let {
-                    OptionChip("二维码", MelodiaIcons.QrCode, showQrCode) {
+                    OptionChip(shareStrings.qrCodeChip, MelodiaIcons.QrCode, showQrCode) {
                         onShowQrCodeChange(!showQrCode)
                     }
                 }
@@ -231,8 +235,8 @@ internal fun ShareCardPreviewPage(
                     OptionChip(option.label, null, option == ratio) { onRatioChange(option) }
                 }
                 if (kind == ShareCardKind.LYRIC) {
-                    OptionChip("歌词字体", MelodiaIcons.TextIcon, typography != ShareCardTypography()) { fontSheetOpen = true }
-                    onEditLyrics?.let { OptionChip("编辑歌词", MelodiaIcons.Edit, false, it) }
+                    OptionChip(shareStrings.lyricFontChip, MelodiaIcons.TextIcon, typography != ShareCardTypography()) { fontSheetOpen = true }
+                    onEditLyrics?.let { OptionChip(shareStrings.editLyricsChip, MelodiaIcons.Edit, false, it) }
                 }
             }
             Row(
@@ -248,7 +252,7 @@ internal fun ShareCardPreviewPage(
                     enabled = !exporting,
                     modifier = Modifier.weight(1f).height(48.dp)
                 ) {
-                    Text("保存图片", fontWeight = FontWeight.Bold)
+                    Text(shareStrings.saveImageButton, fontWeight = FontWeight.Bold)
                 }
                 MelodiaButton(
                     onClick = onShare,
@@ -262,7 +266,7 @@ internal fun ShareCardPreviewPage(
                     } else {
                         Icon(MelodiaIcons.Share, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("分享", fontWeight = FontWeight.Bold)
+                        Text(coreStrings.shareDesc, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -296,10 +300,10 @@ internal fun ShareCardPreviewPage(
                     label = "shareSentNotice"
                 ) { current ->
                     ShareSentCapsule(
-                        prefixText = "已发送给 ",
-                        highlightText = current.user.nickname.trim().ifEmpty { "对方" },
+                        prefixText = shareStrings.sentToPrefix,
+                        highlightText = current.user.nickname.trim().ifEmpty { shareStrings.sentRecipientFallback },
                         user = current.user,
-                        actionText = "去聊天 ›",
+                        actionText = shareStrings.goToChatAction,
                         onAction = { onNavigateToPrivateChat(current.user.uid) }
                     )
                 }
@@ -313,6 +317,7 @@ internal fun ShareCardPreviewPage(
 
 @Composable
 private fun KindToggle(kind: ShareCardKind, onChange: (ShareCardKind) -> Unit, modifier: Modifier) {
+    val shareStrings = S.player.share
     Row(
         modifier.width(260.dp).height(40.dp).clip(PillShape).background(MelodiaColors.Fill)
     ) {
@@ -326,7 +331,7 @@ private fun KindToggle(kind: ShareCardKind, onChange: (ShareCardKind) -> Unit, m
                     .background(bg, PillShape),
                 contentAlignment = Alignment.Center
             ) {
-                Text(option.label, color = fg, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                Text(shareStrings.shareCardKindLabel(option), color = fg, fontSize = 15.sp, fontWeight = FontWeight.Bold)
             }
         }
     }
@@ -339,6 +344,7 @@ private fun BackgroundRow(
     blurSupported: Boolean,
     onChange: (ShareCardBackground) -> Unit
 ) {
+    val shareStrings = S.player.share
     val base = art.palette.firstOrNull() ?: Color(0xFF2F5566)
     Row(
         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = MelodiaSpacing.md),
@@ -347,7 +353,7 @@ private fun BackgroundRow(
     ) {
         Swatch(current == ShareCardBackground.Auto, { onChange(ShareCardBackground.Auto) }) {
             Box(Modifier.fillMaxSize().background(lerp(base, Color.Black, 0.25f)), contentAlignment = Alignment.Center) {
-                Icon(MelodiaIcons.Sparkle, contentDescription = "自动", tint = Color.White, modifier = Modifier.size(16.dp))
+                Icon(MelodiaIcons.Sparkle, contentDescription = shareStrings.autoBackgroundDesc, tint = Color.White, modifier = Modifier.size(16.dp))
             }
         }
         repeat(ShareCardBackground.PALETTE_SIZE) { i ->
@@ -367,7 +373,7 @@ private fun BackgroundRow(
             Swatch(current == ShareCardBackground.BlurCover, { onChange(ShareCardBackground.BlurCover) }) {
                 Image(
                     painter = cover,
-                    contentDescription = "模糊封面",
+                    contentDescription = shareStrings.blurCoverDesc,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize().blur(4.dp)
                 )
@@ -415,6 +421,7 @@ private fun ShareToFriendBar(
     onUserClick: (Long) -> Unit,
     onMoreClick: () -> Unit
 ) {
+    val shareStrings = S.player.share
     when (state) {
         ShareToFriendUiState.Idle, ShareToFriendUiState.Loading -> {
             Column(
@@ -423,7 +430,7 @@ private fun ShareToFriendBar(
                     .padding(bottom = MelodiaSpacing.sm)
             ) {
                 Text(
-                    text = "发给好友",
+                    text = shareStrings.sendToFriendsHeader,
                     color = MelodiaColors.TextSecondary,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Medium,
@@ -454,7 +461,7 @@ private fun ShareToFriendBar(
                     .padding(bottom = MelodiaSpacing.sm)
             ) {
                 Text(
-                    text = "发给好友",
+                    text = shareStrings.sendToFriendsHeader,
                     color = MelodiaColors.TextSecondary,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Medium,
@@ -537,7 +544,7 @@ private fun FriendAvatarItem(
         }
         Spacer(Modifier.height(4.dp))
         Text(
-            text = user.nickname.takeIf { it.isNotBlank() } ?: platformScopedLabel(MusicPlatform.NETEASE, "用户"),
+            text = user.nickname.takeIf { it.isNotBlank() } ?: platformScopedLabel(MusicPlatform.NETEASE, S.player.share.friendFallback),
             color = MelodiaColors.TextPrimary,
             fontSize = 11.sp,
             maxLines = 1,
@@ -575,14 +582,14 @@ private fun FriendMoreItem(
         ) {
             Icon(
                 imageVector = MelodiaIcons.MoreHoriz,
-                contentDescription = "更多好友",
+                contentDescription = S.player.share.moreFriendsDesc,
                 tint = MelodiaColors.TextPrimary,
                 modifier = Modifier.size(20.dp)
             )
         }
         Spacer(Modifier.height(4.dp))
         Text(
-            text = "更多",
+            text = S.player.share.moreFriendsButton,
             color = MelodiaColors.TextSecondary,
             fontSize = 11.sp,
             maxLines = 1,

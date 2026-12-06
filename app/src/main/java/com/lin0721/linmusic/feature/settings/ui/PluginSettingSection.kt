@@ -171,7 +171,7 @@ fun PluginSettingSection(repository: PluginRepository) {
             Text(p.playerLayoutsGroup, color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp, modifier = Modifier.padding(top = 12.dp))
             layoutAreas.forEach { area ->
                 SettingsRow(
-                    title = p.playerLayoutRowTitle(area.label, currentPlayerLayoutOption(area, layouts).label),
+                    title = p.playerLayoutRowTitle(p.playerLayoutAreaLabel(area), currentPlayerLayoutOption(area, layouts).label),
                     subtitle = playerLayoutSummary(area, layouts),
                     onClick = { layoutPickerArea = area }
                 )
@@ -228,7 +228,7 @@ fun PluginSettingSection(repository: PluginRepository) {
     layoutPickerArea?.let { area ->
         val options = playerLayoutOptions(area, layouts)
         OptionPickerSheet(
-            title = area.label,
+            title = p.playerLayoutAreaLabel(area),
             options = options.map { option -> (option.choice ?: LAYOUT_CHOICE_AUTO) to option.label },
             selected = currentPlayerLayoutOption(area, layouts).choice ?: LAYOUT_CHOICE_AUTO,
             onSelect = { key -> controller.chooseLayout(area, key.takeIf { it != LAYOUT_CHOICE_AUTO }) },
@@ -412,8 +412,9 @@ private fun PluginPreviewSheet(
             val newPermissions = preview.newPermissions
             manifest.permissions.forEach { permission ->
                 val isNew = existing != null && permission in newPermissions
+                val label = p.permissionLabel(permission)
                 Text(
-                    if (isNew) p.addedPermissionItem(permission.label) else "· ${permission.label}",
+                    if (isNew) p.addedPermissionItem(label) else "· $label",
                     color = if (isNew) MelodiaColors.AccentText else MelodiaColors.TextPrimary,
                     fontSize = 13.sp
                 )

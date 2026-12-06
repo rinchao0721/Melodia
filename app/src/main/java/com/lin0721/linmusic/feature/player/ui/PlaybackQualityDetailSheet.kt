@@ -33,6 +33,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lin0721.linmusic.core.i18n.AppI18n
+import com.lin0721.linmusic.core.i18n.S
+import com.lin0721.linmusic.core.i18n.strings.PlayerAudioStrings
 import com.lin0721.linmusic.core.model.PlaybackQuality
 import com.lin0721.linmusic.core.model.PlaybackSourceInfo
 import com.lin0721.linmusic.core.model.getQualityDisplayName
@@ -100,18 +103,25 @@ internal fun formatBitrateLabel(bitrateBps: Int?): String? =
     bitrateBps?.takeIf { it > 0 }?.let { "${(it / 1000.0).roundToInt().coerceAtLeast(1)} kbps" }
 
 internal fun formatChannelCountLabel(channels: Int?): String? =
-    channels?.takeIf { it > 0 }?.let {
-        when (it) {
-            1 -> "单声道"
-            2 -> "立体声"
-            else -> "$it 声道"
-        }
-    }
+    formatChannelCountLabel(channels, AppI18n.current.player.audio)
+
+internal fun formatChannelCountLabel(
+    channels: Int?,
+    audioStrings: PlayerAudioStrings
+): String? =
+    channels?.takeIf { it > 0 }?.let { audioStrings.channelCount(it) }
 
 // 构建音质详情弹窗展示条目列表，缺失项统一展示 "—"
 fun buildPlaybackQualityDetailItems(
     quality: PlaybackQuality,
     source: PlaybackSourceInfo? = null
+): List<PlaybackQualityDetailItem> =
+    buildPlaybackQualityDetailItems(quality, source, AppI18n.current.player.audio)
+
+fun buildPlaybackQualityDetailItems(
+    quality: PlaybackQuality,
+    source: PlaybackSourceInfo? = null,
+    audioStrings: PlayerAudioStrings
 ): List<PlaybackQualityDetailItem> {
     val resolvedLevel = resolveQualityLevel(quality.declaredLevel, quality.stream)
     val resolvedColorArgb = resolvedLevel?.let { qualityBadgeOf(it)?.colorArgb }
@@ -119,42 +129,42 @@ fun buildPlaybackQualityDetailItems(
     val stream = quality.stream
 
     val sourceItem = source?.let {
-        PlaybackQualityDetailItem(label = "来源", value = playbackSourceLabel(it))
+        PlaybackQualityDetailItem(label = audioStrings.labelSource, value = playbackSourceLabel(it))
     }
 
     return listOfNotNull(
         sourceItem,
         PlaybackQualityDetailItem(
-            label = "判定档位",
+            label = audioStrings.labelDetectedTier,
             value = resolvedLevel?.let(::getQualityDisplayName) ?: QUALITY_MISSING_TEXT,
             accentColorArgb = resolvedColorArgb
         ),
         PlaybackQualityDetailItem(
-            label = "接口声明档位",
+            label = audioStrings.labelApiTier,
             value = declaredLevel?.let(::getQualityDisplayName) ?: QUALITY_MISSING_TEXT
         ),
         PlaybackQualityDetailItem(
-            label = "编码",
+            label = audioStrings.labelCodec,
             value = formatCodecLabel(stream?.codec) ?: QUALITY_MISSING_TEXT
         ),
         PlaybackQualityDetailItem(
-            label = "采样率",
+            label = audioStrings.labelSampleRate,
             value = formatSampleRateLabel(stream?.sampleRateHz) ?: QUALITY_MISSING_TEXT
         ),
         PlaybackQualityDetailItem(
-            label = "位深",
+            label = audioStrings.labelBitDepth,
             value = formatBitDepthLabel(stream?.bitDepth) ?: QUALITY_MISSING_TEXT
         ),
         PlaybackQualityDetailItem(
-            label = "码率",
+            label = audioStrings.labelBitrate,
             value = formatBitrateLabel(stream?.bitrateBps) ?: QUALITY_MISSING_TEXT
         ),
         PlaybackQualityDetailItem(
-            label = "声道",
-            value = formatChannelCountLabel(stream?.channels) ?: QUALITY_MISSING_TEXT
+            label = audioStrings.labelChannels,
+            value = formatChannelCountLabel(stream?.channels, audioStrings) ?: QUALITY_MISSING_TEXT
         ),
         PlaybackQualityDetailItem(
-            label = "输出设备",
+            label = audioStrings.labelOutputDevice,
             value = quality.output?.deviceName?.trim()?.takeIf { it.isNotEmpty() } ?: QUALITY_MISSING_TEXT
         )
     )
@@ -167,9 +177,11 @@ fun PlaybackQualityDetailSheet(
     display: PlaybackQualityDisplay,
     onDismiss: () -> Unit
 ) {
-    val items = remember(display) {
+    val audioStrings = S.player.audio
+    val qualityStrings = S.settingsDetail.qualitySources
+    val items = remember(display, audioStrings, qualityStrings) {
         val quality = display.quality ?: PlaybackQuality(mediaId = display.source?.mediaId.orEmpty())
-        buildPlaybackQualityDetailItems(quality, display.source)
+        buildPlaybackQualityDetailItems(quality, display.source, audioStrings)
     }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val nestedScrollConnection = remember(sheetState) {
@@ -201,7 +213,7 @@ fun PlaybackQualityDetailSheet(
                 .padding(start = MelodiaSpacing.lg, end = MelodiaSpacing.lg, bottom = MelodiaSpacing.lg)
         ) {
             Text(
-                text = "音质详情",
+                text = audioStrings.qualityDetailTitle,
                 color = MaterialTheme.colorScheme.onSurface,
                 fontSize = 20.sp,
                 fontWeight = FontWeight.ExtraBold,

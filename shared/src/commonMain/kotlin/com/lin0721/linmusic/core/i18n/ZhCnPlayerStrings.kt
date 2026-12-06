@@ -6,6 +6,7 @@ import com.lin0721.linmusic.core.i18n.strings.PlayerLyricStrings
 import com.lin0721.linmusic.core.i18n.strings.PlayerQueueStrings
 import com.lin0721.linmusic.core.i18n.strings.PlayerShareStrings
 import com.lin0721.linmusic.core.i18n.strings.PlayerStrings
+import com.lin0721.linmusic.core.player.PersonalFmMode
 import com.lin0721.linmusic.core.player.PlayMode
 import com.lin0721.linmusic.core.preferences.FullPlayerCard
 import com.lin0721.linmusic.core.share.ShareCardKind
@@ -137,6 +138,7 @@ internal val ZhCnPlayerStrings: PlayerStrings = object : PlayerStrings {
         override fun defaultQualitySubtitle(qualityName: String) = "默认音质：$qualityName"
         override fun detailAwardTotal(total: Int) = "共 $total 项"
         override fun musicMemoryPlayCountUnit(count: Int) = "$count 次"
+        override fun musicMemorySentenceEnd(analogy: String) = if (analogy.isNotEmpty()) "，$analogy。" else "。"
 
         override fun artistFansCount(count: Long): String {
             val formatted = if (count >= 10_000L) {
@@ -255,6 +257,8 @@ internal val ZhCnPlayerStrings: PlayerStrings = object : PlayerStrings {
         override fun queueTotalCount(count: Int) = "共 $count 首"
         override fun shuffleSourceHeader(playContext: String?) = "× 随机播放来源：${playContext ?: ""}"
         override fun queueModePersonalFm(modeName: String) = "私人FM · $modeName"
+        override fun fmModeName(mode: PersonalFmMode) = mode.displayName
+        override fun fmModeDescription(mode: PersonalFmMode) = mode.description
         override fun fromSourceLabel(sourceLabel: String) = "来自：$sourceLabel"
         override fun sleepTimerActiveTitle(remaining: String) = "定时关闭 ($remaining)"
         override fun startCustomTimer(hours: Int, minutes: Int) = "开启定时关闭 (${hours}时${minutes}分)"

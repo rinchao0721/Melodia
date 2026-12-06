@@ -6,6 +6,7 @@ import com.lin0721.linmusic.core.i18n.strings.PlayerLyricStrings
 import com.lin0721.linmusic.core.i18n.strings.PlayerQueueStrings
 import com.lin0721.linmusic.core.i18n.strings.PlayerShareStrings
 import com.lin0721.linmusic.core.i18n.strings.PlayerStrings
+import com.lin0721.linmusic.core.player.PersonalFmMode
 import com.lin0721.linmusic.core.player.PlayMode
 import com.lin0721.linmusic.core.preferences.FullPlayerCard
 import com.lin0721.linmusic.core.share.ShareCardKind
@@ -137,6 +138,7 @@ internal val EnPlayerStrings: PlayerStrings = object : PlayerStrings {
         override fun defaultQualitySubtitle(qualityName: String) = "Default: $qualityName"
         override fun detailAwardTotal(total: Int) = "$total total"
         override fun musicMemoryPlayCountUnit(count: Int) = if (count == 1) "1 time" else "$count times"
+        override fun musicMemorySentenceEnd(analogy: String) = if (analogy.isNotEmpty()) ", $analogy." else "."
 
         override fun artistFansCount(count: Long): String {
             val formatted = when {
@@ -260,6 +262,22 @@ internal val EnPlayerStrings: PlayerStrings = object : PlayerStrings {
         override fun queueTotalCount(count: Int) = if (count == 1) "1 track" else "$count tracks"
         override fun shuffleSourceHeader(playContext: String?) = "Shuffling: ${playContext.orEmpty()}"
         override fun queueModePersonalFm(modeName: String) = "Personal FM · $modeName"
+        override fun fmModeName(mode: PersonalFmMode) = when (mode) {
+            PersonalFmMode.DEFAULT -> "Default"
+            PersonalFmMode.FAMILIAR -> "Familiar"
+            PersonalFmMode.EXPLORE -> "Explore"
+            PersonalFmMode.EXERCISE -> "Workout"
+            PersonalFmMode.FOCUS -> "Focus"
+            PersonalFmMode.NIGHT_EMO -> "Late Night"
+        }
+        override fun fmModeDescription(mode: PersonalFmMode) = when (mode) {
+            PersonalFmMode.DEFAULT -> "Tailored to your taste"
+            PersonalFmMode.FAMILIAR -> "More tracks you've liked"
+            PersonalFmMode.EXPLORE -> "Discover new music"
+            PersonalFmMode.EXERCISE -> "High-energy beats"
+            PersonalFmMode.FOCUS -> "Calm & distraction-free"
+            PersonalFmMode.NIGHT_EMO -> "Late-night moods"
+        }
         override fun fromSourceLabel(sourceLabel: String) = "From: $sourceLabel"
         override fun sleepTimerActiveTitle(remaining: String) = "Sleep Timer ($remaining)"
         override fun startCustomTimer(hours: Int, minutes: Int) = "Start Timer (${hours}h ${minutes}m)"

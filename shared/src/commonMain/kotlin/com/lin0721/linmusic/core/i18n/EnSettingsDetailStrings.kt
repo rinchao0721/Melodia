@@ -10,6 +10,8 @@ import com.lin0721.linmusic.core.i18n.strings.SettingsQualitySourcesStrings
 import com.lin0721.linmusic.core.model.QualityBadge
 import com.lin0721.linmusic.core.player.floatinglyric.FloatingLyricAlign
 import com.lin0721.linmusic.core.player.floatinglyric.FloatingLyricSecondary
+import com.lin0721.linmusic.core.plugin.PlayerLayoutArea
+import com.lin0721.linmusic.core.plugin.PluginPermission
 import com.lin0721.linmusic.core.preferences.PlayerButton
 
 internal val EnSettingsDetailStrings: SettingsDetailStrings = object : SettingsDetailStrings {
@@ -707,6 +709,34 @@ internal val EnSettingsDetailStrings: SettingsDetailStrings = object : SettingsD
         override val activeBuiltinLayout = "Using built-in layout"
 
         override fun playerLayoutRowTitle(areaLabel: String, optionLabel: String) = "$areaLabel: $optionLabel"
+
+        override fun permissionLabel(permission: PluginPermission) = when (permission) {
+            PluginPermission.NETWORK -> "Network access"
+            PluginPermission.PLAYBACK_READ -> "Read currently playing track and progress"
+            PluginPermission.PLAYBACK_CONTROL -> "Control playback: play, pause, skip, and queue"
+            PluginPermission.STORAGE -> "Store plugin data"
+            PluginPermission.AUDIO_SOURCE -> "Provide audio playback streams"
+            PluginPermission.LYRICS_SOURCE -> "Provide lyrics"
+            PluginPermission.UI_NOTIFY -> "Show in-app notifications"
+            PluginPermission.UI_OPEN_URL -> "Open web links in browser (asks each time)"
+            PluginPermission.LIBRARY_READ -> "Read your playlists and liked songs"
+            PluginPermission.CONTENT_SOURCE -> "Provide tracks, playlists, and search results"
+            PluginPermission.NETEASE_READ -> "Read NetEase content with your account"
+            PluginPermission.NETEASE_WRITE -> "Modify your NetEase account (likes, playlists, follows)"
+            PluginPermission.DOWNLOAD_SOURCE -> "Provide fallback download streams"
+            PluginPermission.NATIVE -> "Run native code in the main process without sandboxing"
+        }
+
+        override fun playerLayoutAreaLabel(area: PlayerLayoutArea) = when (area) {
+            PlayerLayoutArea.ANDROID_FULL_PLAYER -> "Android Full Player"
+            PlayerLayoutArea.ANDROID_FULL_PLAYER_WIDE -> "Android Wide Player"
+            PlayerLayoutArea.ANDROID_MINI_PLAYER -> "Android Mini Player"
+            PlayerLayoutArea.DESKTOP_PLAYER_BAR -> "Desktop Player Bar"
+            PlayerLayoutArea.DESKTOP_NOW_PLAYING -> "Desktop Now Playing Header"
+            PlayerLayoutArea.ANDROID_LYRICS -> "Android Full-Screen Lyrics"
+            PlayerLayoutArea.DESKTOP_LYRICS_VIEW -> "Desktop Lyrics View"
+        }
+
         override fun rollbackMessage(name: String, previousVersion: String) =
             "Roll back \"$name\" to v$previousVersion? The current version will be replaced while plugin data is kept."
         override fun deletePluginMessage(name: String) = "Delete \"$name\"? Stored plugin data will also be removed."

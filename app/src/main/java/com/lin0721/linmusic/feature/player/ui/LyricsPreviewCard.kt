@@ -27,6 +27,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.ui.theme.MelodiaColors
 import com.lin0721.linmusic.core.ui.theme.MelodiaSpacing
 import com.lin0721.linmusic.core.ui.theme.InfoCardRadius
@@ -109,13 +110,14 @@ fun LyricsCard(
                     )
                 }
         )
+        val lyricsStrings = S.player.lyrics
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(20.dp)
         ) {
             Text(
-                "歌词预览",
+                lyricsStrings.lyricsPreviewTitle,
                 color = MaterialTheme.colorScheme.onSurface,
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold
@@ -154,7 +156,7 @@ fun LyricsCard(
 
             Spacer(modifier = Modifier.height(ShowLyricsButtonTopGap))
 
-            PlayerCapsuleButton(text = "显示歌词", onClick = onOpenFullScreen)
+            PlayerCapsuleButton(text = lyricsStrings.showLyricsButton, onClick = onOpenFullScreen)
         }
     }
 }

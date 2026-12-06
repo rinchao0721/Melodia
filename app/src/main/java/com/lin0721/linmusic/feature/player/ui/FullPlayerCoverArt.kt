@@ -23,6 +23,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.player.playSourceText
 import com.lin0721.linmusic.core.ui.components.CoverPreviewBounds
 import com.lin0721.linmusic.core.ui.components.MelodiaIconButton
@@ -146,7 +147,7 @@ fun FullPlayerSourceBar(
                 ) {
                     Icon(
                         MelodiaIcons.Fullscreen,
-                        contentDescription = "全屏歌词",
+                        contentDescription = S.player.core.fullscreenLyricsDesc,
                         tint = MelodiaColors.TextPrimary,
                         modifier = Modifier.size(24.dp)
                     )
@@ -170,6 +171,7 @@ fun FullPlayerCollapseButtons(
     modifier: Modifier = Modifier
 ) {
     val isPanelAtStart = LocalMelodiaPlayerPanelAtStart.current
+    val coreStrings = S.player.core
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         if (onToggleSidebarFullscreen != null) {
             MelodiaIconButton(
@@ -181,7 +183,7 @@ fun FullPlayerCollapseButtons(
                 // 图标里的侧栏画在右侧，面板停靠左侧时水平翻转
                 Icon(
                     if (isSidebarFullscreen) MelodiaIcons.Sidebar else MelodiaIcons.Sidebar,
-                    contentDescription = if (isSidebarFullscreen) "收回侧栏" else "展开全屏",
+                    contentDescription = if (isSidebarFullscreen) coreStrings.collapseSidebarDesc else coreStrings.expandFullscreenDesc,
                     tint = MelodiaColors.TextPrimary,
                     modifier = Modifier
                         .size(24.dp)
@@ -240,6 +242,8 @@ fun FullPlayerSourceLabel(
         contentAlignment = Alignment.Center,
         modifier = modifier
     ) { context ->
+        // 订阅语言变化，保证切换语言后来源文案即时刷新
+        S.player.core
         val (sourceText, detailText) = playSourceText(context, podcastRadioName)
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,

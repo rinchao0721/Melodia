@@ -1,6 +1,7 @@
 package com.lin0721.linmusic.core.i18n.strings
 
 import androidx.compose.runtime.Immutable
+import com.lin0721.linmusic.core.player.PersonalFmMode
 import com.lin0721.linmusic.core.player.PlayMode
 import com.lin0721.linmusic.core.preferences.FullPlayerCard
 import com.lin0721.linmusic.core.share.ShareCardKind
@@ -130,6 +131,7 @@ interface PlayerCoreStrings {
     fun defaultQualitySubtitle(qualityName: String): String
     fun detailAwardTotal(total: Int): String
     fun musicMemoryPlayCountUnit(count: Int): String
+    fun musicMemorySentenceEnd(analogy: String): String
     fun artistFansCount(count: Long): String
     fun artistMoreAlbumsTitle(artistName: String): String
 }
@@ -244,6 +246,8 @@ interface PlayerQueueStrings {
     fun queueTotalCount(count: Int): String
     fun shuffleSourceHeader(playContext: String?): String
     fun queueModePersonalFm(modeName: String): String
+    fun fmModeName(mode: PersonalFmMode): String
+    fun fmModeDescription(mode: PersonalFmMode): String
     fun fromSourceLabel(sourceLabel: String): String
     fun sleepTimerActiveTitle(remaining: String): String
     fun startCustomTimer(hours: Int, minutes: Int): String

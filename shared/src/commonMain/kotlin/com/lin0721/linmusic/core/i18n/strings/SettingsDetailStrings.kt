@@ -4,6 +4,8 @@ import androidx.compose.runtime.Immutable
 import com.lin0721.linmusic.core.model.QualityBadge
 import com.lin0721.linmusic.core.player.floatinglyric.FloatingLyricAlign
 import com.lin0721.linmusic.core.player.floatinglyric.FloatingLyricSecondary
+import com.lin0721.linmusic.core.plugin.PlayerLayoutArea
+import com.lin0721.linmusic.core.plugin.PluginPermission
 import com.lin0721.linmusic.core.preferences.PlayerButton
 
 // 设置详情子页、弹层与插件管理文案聚合
@@ -633,6 +635,8 @@ interface SettingsPluginStrings {
     val activeBuiltinLayout: String
 
     fun playerLayoutRowTitle(areaLabel: String, optionLabel: String): String
+    fun permissionLabel(permission: PluginPermission): String
+    fun playerLayoutAreaLabel(area: PlayerLayoutArea): String
     fun rollbackMessage(name: String, previousVersion: String): String
     fun deletePluginMessage(name: String): String
     fun updateAvailableRowSubtitle(version: String): String

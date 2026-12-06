@@ -50,6 +50,7 @@ import coil3.request.allowHardware
 import coil3.toBitmap
 import com.lin0721.linmusic.MelodiaToastHost
 import com.lin0721.linmusic.R
+import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.log.AppLogger
 import com.lin0721.linmusic.core.model.Track
 import com.lin0721.linmusic.core.player.domain.LyricLine
@@ -273,22 +274,23 @@ fun LyricShareSheet(
         if (exporting) return
         exporting = true
         scope.launch {
+            val shareStrings = AppI18n.current.player.share
             try {
                 val bitmap = capture.capture().asAndroidBitmap().let {
                     // 硬件位图不能直接编码
                     if (it.config == Bitmap.Config.HARDWARE) it.copy(Bitmap.Config.ARGB_8888, false) else it
                 }
-                val name = "${title}_${style.label}"
+                val name = "${title}_${shareStrings.shareCardStyleLabel(style)}"
                 when (action) {
                     ExportAction.SAVE -> ToastManager.showToast(
-                        if (ShareCardImages.saveToGallery(context, bitmap, name)) "已保存到相册" else "保存失败"
+                        if (ShareCardImages.saveToGallery(context, bitmap, name)) shareStrings.savedToGalleryToast else shareStrings.saveFailedToast
                     )
                     ExportAction.SHARE -> {
                         val uri = ShareCardImages.writeShareFile(context, bitmap, name)
                         if (uri != null) {
                             ShareCardImages.launchShare(context, uri)
                         } else {
-                            ToastManager.showToast("生成图片失败")
+                            ToastManager.showToast(shareStrings.generateImageFailedToast)
                         }
                     }
                 }
@@ -296,7 +298,7 @@ fun LyricShareSheet(
                 throw e
             } catch (e: Exception) {
                 AppLogger.e(TAG, "导出分享卡片失败", e)
-                ToastManager.showToast("生成图片失败")
+                ToastManager.showToast(shareStrings.generateImageFailedToast)
             } finally {
                 exporting = false
             }
@@ -304,7 +306,7 @@ fun LyricShareSheet(
     }
 
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) export(ExportAction.SAVE) else ToastManager.showToast("没有存储权限，无法保存")
+        if (granted) export(ExportAction.SAVE) else ToastManager.showToast(AppI18n.current.player.share.noStoragePermissionToast)
     }
 
     LaunchedEffect(pendingSave) {
@@ -396,7 +398,7 @@ fun LyricShareSheet(
                                 LyricShareSelection.toggleOriginal(lyrics, pick, index)
                             }
                             if (next == pick && index !in pick.lineIndices) {
-                                ToastManager.showToast("最多选择 ${LyricShareSelection.MAX_LINES} 句")
+                                ToastManager.showToast(AppI18n.current.player.share.maxLinesSelectedToast(LyricShareSelection.MAX_LINES))
                             }
                             pick = next
                         },
