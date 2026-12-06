@@ -3,27 +3,194 @@ name: CI
 on:
   push:
     branches: [main]
-    paths-ignore:
-      - 'docs/**'
-      - 'site/**'
-      - '**/*.md'
-      - 'LICENSE'
   pull_request:
-    branches: [main]
-    paths-ignore:
-      - 'docs/**'
-      - 'site/**'
-      - '**/*.md'
-      - 'LICENSE'
+    types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
 
-# 同一分支上的新推送取消仍在跑的旧任务，避免排队浪费
+# 同一 PR 新推送取消旧任务；合入 main 后按顺序完整保留每次验证
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  build:
+  detect:
+    name: 变更范围检测
+    runs-on: ubuntu-latest
+    outputs:
+      run_gradle: ${{ steps.plan.outputs.run_gradle }}
+      gradle_tasks: ${{ steps.plan.outputs.gradle_tasks }}
+      run_release: ${{ steps.plan.outputs.run_release }}
+      run_site: ${{ steps.plan.outputs.run_site }}
+      summary: ${{ steps.plan.outputs.summary }}
+
+    steps:
+      - name: 检出仓库历史
+        if: github.event_name != 'workflow_dispatch' && !(github.event_name == 'pull_request' && github.event.pull_request.draft == true)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: 计算待执行任务
+        id: plan
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          IS_DRAFT: ${{ github.event.pull_request.draft }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          PUSH_AFTER: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+
+          run_shared=false
+          run_android=false
+          run_desktop=false
+          run_release=false
+          run_site=false
+          summary=""
+
+          emit_outputs() {
+            local tasks=()
+            if [ "$run_shared" = true ]; then
+              tasks+=(":shared:desktopTest")
+            fi
+            if [ "$run_android" = true ]; then
+              tasks+=(":app:testDebugUnitTest")
+            fi
+            if [ "$run_desktop" = true ]; then
+              tasks+=(":desktopApp:test" ":desktopApp:compileKotlin")
+            fi
+
+            local gradle_tasks="${tasks[*]}"
+            local run_gradle=false
+            if [ "${#tasks[@]}" -gt 0 ]; then
+              run_gradle=true
+            fi
+
+            {
+              echo "run_gradle=$run_gradle"
+              echo "gradle_tasks=$gradle_tasks"
+              echo "run_release=$run_release"
+              echo "run_site=$run_site"
+              echo "summary=$summary"
+            } >> "$GITHUB_OUTPUT"
+
+            {
+              echo "### CI 执行计划"
+              echo "- **触发方式**：\`$EVENT_NAME\`"
+              echo "- **判定结果**：$summary"
+              echo "- **Gradle 任务**：${gradle_tasks:-\`跳过\`}"
+              echo "- **Release R8**：\`$run_release\`"
+              echo "- **Site 预检**：\`$run_site\`"
+            } >> "$GITHUB_STEP_SUMMARY"
+          }
+
+          if [ "$EVENT_NAME" = "pull_request" ] && [ "$IS_DRAFT" = "true" ]; then
+            summary="Draft PR 默认跳过构建与测试，转正后自动执行"
+            emit_outputs
+            exit 0
+          fi
+
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            run_shared=true
+            run_android=true
+            run_desktop=true
+            run_release=true
+            run_site=true
+            summary="手动触发全量检查（含 Release R8 与 Site）"
+            emit_outputs
+            exit 0
+          fi
+
+          changed_files=""
+          fallback_full=false
+
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            # checkout 默认检出 merge 预览提交，HEAD^1...HEAD^2 兼容同仓及 Fork PR
+            if git rev-parse --verify HEAD^2 >/dev/null 2>&1; then
+              changed_files=$(git diff --name-only HEAD^1...HEAD^2) || fallback_full=true
+            elif git cat-file -e "${PR_BASE_SHA}^{commit}" 2>/dev/null && git cat-file -e "${PR_HEAD_SHA}^{commit}" 2>/dev/null; then
+              changed_files=$(git diff --name-only "${PR_BASE_SHA}...${PR_HEAD_SHA}") || fallback_full=true
+            else
+              fallback_full=true
+            fi
+          elif [ "$EVENT_NAME" = "push" ]; then
+            if [ -z "$PUSH_BEFORE" ] || [ "$PUSH_BEFORE" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "${PUSH_BEFORE}^{commit}" 2>/dev/null; then
+              fallback_full=true
+            else
+              changed_files=$(git diff --name-only "$PUSH_BEFORE" "$PUSH_AFTER") || fallback_full=true
+            fi
+          fi
+
+          if [ "$fallback_full" = true ]; then
+            run_shared=true
+            run_android=true
+            run_desktop=true
+            run_site=true
+            if [ "$EVENT_NAME" = "push" ]; then
+              run_release=true
+            fi
+            summary="无法确认差异基线，回退全量检查"
+            emit_outputs
+            exit 0
+          fi
+
+          if [ -z "$changed_files" ]; then
+            summary="未检测到文件变更，跳过构建"
+            emit_outputs
+            exit 0
+          fi
+
+          while IFS= read -r file; do
+            [ -z "$file" ] && continue
+            case "$file" in
+              gradle/*|gradle.properties|settings.gradle.kts|build.gradle.kts|gradlew|gradlew.bat|.github/workflows/ci.yml)
+                run_shared=true
+                run_android=true
+                run_desktop=true
+                ;;
+              shared/*)
+                run_shared=true
+                run_android=true
+                run_desktop=true
+                ;;
+              app/src/main/assets/afp/*)
+                # desktopApp 的 processResources 会直接打包该目录下的指纹资源
+                run_android=true
+                run_desktop=true
+                ;;
+              app/*|baselineprofile/*)
+                run_android=true
+                ;;
+              desktopApp/*|plugin-api/*|plugin-sample/*)
+                run_desktop=true
+                ;;
+              site/*|docs/plugin-format.md|docs/skin-format.md|docs/plugin-catalog.md)
+                run_site=true
+                ;;
+            esac
+          done <<< "$changed_files"
+
+          # 合入 main 时只要涉及非文档/非纯站点改动，统一做全量基线与 Release R8 验证
+          if [ "$EVENT_NAME" = "push" ] && { [ "$run_shared" = true ] || [ "$run_android" = true ] || [ "$run_desktop" = true ]; }; then
+            run_shared=true
+            run_android=true
+            run_desktop=true
+            run_release=true
+            summary="主干合入全量基线验证（含 Release R8）"
+          elif [ "$run_shared" = true ] || [ "$run_android" = true ] || [ "$run_desktop" = true ] || [ "$run_site" = true ]; then
+            summary="按变更模块按需执行"
+          else
+            summary="仅文档或非构建文件变更，跳过构建"
+          fi
+
+          emit_outputs
+
+  gradle:
+    name: Gradle 检查
+    needs: detect
+    if: needs.detect.outputs.run_gradle == 'true'
     runs-on: ubuntu-latest
 
     steps:
@@ -38,13 +205,17 @@ jobs:
       - name: 配置 Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      # shared 的测试跑在桌面 JVM 目标上，覆盖网络、加密与仓储层；桌面端依赖 libmpv 的用例在 Linux 上自动跳过；桌面端只做编译检查，安装包在发版时由 Windows runner 打
-      - name: 单元测试与桌面端编译
-        run: ./gradlew :app:testDebugUnitTest :shared:desktopTest :desktopApp:test :desktopApp:compileKotlin --no-daemon
+      - name: 执行受影响模块测试与编译
+        shell: bash
+        env:
+          GRADLE_TASKS: ${{ needs.detect.outputs.gradle_tasks }}
+        run: |
+          read -ra tasks <<< "$GRADLE_TASKS"
+          ./gradlew "${tasks[@]}" --no-daemon
 
-      # release 构建同时验证 R8 规则（接口或序列化器被误裁时会失败）；仅在合入 main 或手动触发时执行，避免拖慢 PR 反馈
+      # 仅在合入 main 或手动触发时验证 R8 规则与正式构建，避免拖慢 PR 反馈
       - name: Release 构建（含 R8）
-        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        if: needs.detect.outputs.run_release == 'true'
         run: ./gradlew :app:assembleRelease --no-daemon
 
       - name: 上传测试报告
@@ -56,10 +227,11 @@ jobs:
             app/build/reports/tests/
             shared/build/reports/tests/
             desktopApp/build/reports/tests/
+          if-no-files-found: ignore
           retention-days: 7
 
       - name: 上传 APK 与混淆映射
-        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        if: needs.detect.outputs.run_release == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: release-apk
@@ -67,3 +239,60 @@ jobs:
             app/build/outputs/apk/release/*.apk
             app/build/outputs/mapping/release/mapping.txt
           retention-days: 14
+
+  site:
+    name: 站点构建预检
+    needs: detect
+    if: needs.detect.outputs.run_site == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: site
+    env:
+      ASTRO_TELEMETRY_DISABLED: 1
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 配置 Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: site/package-lock.json
+
+      - name: 安装依赖
+        run: npm ci
+
+      - name: 构建校验
+        run: npm run build
+
+  ci-status:
+    name: CI 汇总
+    needs: [detect, gradle, site]
+    if: always()
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: 汇总各阶段检查结果
+        shell: bash
+        env:
+          DETECT_RESULT: ${{ needs.detect.result }}
+          GRADLE_RESULT: ${{ needs.gradle.result }}
+          SITE_RESULT: ${{ needs.site.result }}
+          SUMMARY: ${{ needs.detect.outputs.summary }}
+        run: |
+          echo "计划说明：$SUMMARY"
+          echo "detect=$DETECT_RESULT, gradle=$GRADLE_RESULT, site=$SITE_RESULT"
+
+          if [ "$DETECT_RESULT" != "success" ]; then
+            echo "变更范围检测阶段失败或被取消：$DETECT_RESULT" >&2
+            exit 1
+          fi
+
+          for status in "$GRADLE_RESULT" "$SITE_RESULT"; do
+            if [ "$status" != "success" ] && [ "$status" != "skipped" ]; then
+              echo "存在未通过的检查阶段（gradle=$GRADLE_RESULT, site=$SITE_RESULT）" >&2
+              exit 1
+            fi
+          done
