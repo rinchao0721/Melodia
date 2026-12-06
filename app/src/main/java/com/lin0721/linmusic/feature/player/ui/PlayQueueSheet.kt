@@ -43,6 +43,7 @@ import com.lin0721.linmusic.core.player.PlayMode
 import com.lin0721.linmusic.core.player.PlaySource
 import com.lin0721.linmusic.core.player.PlaybackController
 import com.lin0721.linmusic.core.player.QueueItem
+import com.lin0721.linmusic.core.player.playSourceText
 import com.lin0721.linmusic.core.player.resolveQueueSourceDestination
 import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.core.songquality.qualitySongId
@@ -496,8 +497,11 @@ fun PlayQueueSheet(
                     if (upcomingStart < queue.size) {
                         item(key = "header_upcoming") {
                             SectionLabel(
-                                if (playMode == PlayMode.SHUFFLE) queueStrings.shuffleSourceHeader(playContext)
-                                else queueStrings.sectionUpNext
+                                if (playMode == PlayMode.SHUFFLE) {
+                                    queueStrings.shuffleSourceHeader(playSourceText(playContext, "").second)
+                                } else {
+                                    queueStrings.sectionUpNext
+                                }
                             )
                         }
                         itemsIndexed(

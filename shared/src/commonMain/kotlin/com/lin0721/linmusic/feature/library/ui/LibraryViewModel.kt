@@ -419,7 +419,7 @@ class LibraryViewModel(
                     listStore.observeFavoriteArtists(accountId),
                     listStore.observeCollectedAlbums(accountId),
                     listStore.observeUserSubcount(accountId),
-                    recentPlayTimesFlow
+                    combine(recentPlayTimesFlow, AppI18n.stringsFlow) { recentPlayTimes, _ -> recentPlayTimes }
                 ) { playlistsSnap, artistsSnap, albumsSnap, subcountSnap, recentPlayTimes ->
                     NeteaseLibrarySnapshotBundle(playlistsSnap, artistsSnap, albumsSnap, subcountSnap, recentPlayTimes)
                 }.collect { bundle ->
@@ -439,8 +439,9 @@ class LibraryViewModel(
                 combine(
                     listStore.observeUserPlaylists(accountId),
                     listStore.observeFavoriteArtists(accountId),
-                    kugouRecentCoverFlow
-                ) { playlistsSnap, artistsSnap, recentCover ->
+                    kugouRecentCoverFlow,
+                    AppI18n.stringsFlow
+                ) { playlistsSnap, artistsSnap, recentCover, _ ->
                     KugouLibrarySnapshotBundle(playlistsSnap, artistsSnap, recentCover)
                 }.collect { bundle ->
                     applyKugouSnapshots(kugouAccount, bundle)

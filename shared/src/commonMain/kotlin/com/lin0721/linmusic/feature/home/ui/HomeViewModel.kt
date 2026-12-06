@@ -192,10 +192,10 @@ class HomeViewModel(
         flowOf(ExternalCoverBundle())
     }
 
-    // 平台无关的首页区块流，供桌面端与 Android 端统一渲染
+    // 平台无关的首页区块流，供桌面端与 Android 端统一渲染；订阅语言流以支持热切换重建货架标题
     val sections: StateFlow<List<HomeSection>> = combine(
         _uiState,
-        showRecentPlay,
+        combine(showRecentPlay, AppI18n.stringsFlow) { enabled, _ -> enabled },
         _userPlaylistsMap,
         combine(userPreferences.userProfile, _kugouPlaylistsMap) { profile, kugouMap -> profile to kugouMap },
         externalCoverBundleFlow
