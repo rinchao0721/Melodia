@@ -21,6 +21,8 @@ import com.lin0721.linmusic.feature.podcast.ui.PodcastPlayerState
 import com.lin0721.linmusic.core.player.PersonalFmMode
 import com.lin0721.linmusic.core.player.PlayMode
 import com.lin0721.linmusic.core.player.PlaybackController
+import com.lin0721.linmusic.core.player.PodcastSeekPolicy
+import com.lin0721.linmusic.core.player.PodcastSpeedPolicy
 import com.lin0721.linmusic.core.ui.theme.MelodiaSpacing
 import com.lin0721.linmusic.core.ui.theme.PlayerBackdropPalette
 
@@ -54,7 +56,7 @@ fun LazyListScope.fullPlayerPlaybackSection(
     playContext: String?,
     podcast: PodcastPlayerState = PodcastPlayerState(),
     onToggleSubscribe: () -> Unit = {},
-    playbackSpeed: Float = 1.0f,
+    playbackSpeed: Float = PodcastSpeedPolicy.DEFAULT_SPEED,
     onSpeedClick: (() -> Unit)? = null,
     currentLyricIndex: Int,
     isPlaying: Boolean,
@@ -213,17 +215,14 @@ fun LazyListScope.fullPlayerPlaybackSection(
             isPersonalFm = playContext == PlaybackController.CONTEXT_PERSONAL_FM,
             onTrashFm = onTrashFm,
             showModeButtons = !podcast.isPodcast,
-            isPodcast = podcast.isPodcast,
-            playbackSpeed = playbackSpeed,
-            onSpeedClick = onSpeedClick,
             playerButtonLayout = playerButtonLayout,
             isLiked = songState.isLiked,
             onToggleLike = onToggleLike,
             isIntelligencePreferred = isIntelligencePreferred,
             isHeartModeAvailable = isHeartModeAvailable,
             onToggleIntelligence = onToggleIntelligence,
-            onSeekBack = { onSeek((currentPositionProvider() - 15_000L).coerceAtLeast(0L)) },
-            onSeekForward = { onSeek((currentPositionProvider() + 15_000L).coerceAtMost(displayDuration.coerceAtLeast(0L))) },
+            onSeekBack = { onSeek(PodcastSeekPolicy.seekBackTarget(currentPositionProvider())) },
+            onSeekForward = { onSeek(PodcastSeekPolicy.seekForwardTarget(currentPositionProvider(), displayDuration)) },
             sleepTimerActive = sleepTimerActive,
             onSleepTimerClick = onSleepTimerClick,
             onDislikeNotSupported = onDislikeNotSupported
@@ -246,7 +245,10 @@ fun LazyListScope.fullPlayerPlaybackSection(
             onSleepTimerClick = onSleepTimerClick,
             sleepTimerActive = sleepTimerActive,
             onCommentsClick = onCommentsClick,
-            onLyricsClick = onLyricsClick
+            onLyricsClick = onLyricsClick,
+            isPodcast = podcast.isPodcast,
+            playbackSpeed = playbackSpeed,
+            onSpeedClick = onSpeedClick
         )
     }
 

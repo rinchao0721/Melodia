@@ -124,6 +124,8 @@ import com.lin0721.linmusic.core.ui.icons.SkipNext
 import com.lin0721.linmusic.core.ui.icons.SkipPrevious
 import com.lin0721.linmusic.core.ui.icons.Close
 import com.lin0721.linmusic.core.ui.icons.Delete
+import com.lin0721.linmusic.core.ui.icons.Forward15
+import com.lin0721.linmusic.core.ui.icons.Replay15
 import com.lin0721.linmusic.core.ui.icons.Swap
 import com.lin0721.linmusic.core.ui.icons.Tune
 
@@ -186,7 +188,9 @@ class MiniPlayerActions(
     val onSwitchStyle: () -> Unit,
     val onOpenLyricSettings: () -> Unit,
     val onRestore: () -> Unit,
-    val onTrash: () -> Unit = {}
+    val onTrash: () -> Unit = {},
+    val onSeekBack: () -> Unit = {},
+    val onSeekForward: () -> Unit = {}
 )
 
 private class MiniTrackInfo(
@@ -202,6 +206,7 @@ private class MiniTrackInfo(
     val hasTrack: Boolean get() = track != null
     val showLike: Boolean get() = hasTrack && !isPodcast
     val showRepeat: Boolean get() = hasTrack && !isPodcast
+    val showPodcastSeek: Boolean get() = hasTrack && isPodcast
     val fraction: Float get() = if (duration > 0) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f
 }
 
@@ -370,11 +375,12 @@ private fun BarLayout(info: MiniTrackInfo, hovered: Boolean, actions: MiniPlayer
                     MiniProgress(info, actions, Modifier.fillMaxWidth().padding(top = 2.dp))
                 }
             }
-            HoverReveal(revealed = (hovered || wide) && info.showLike, reserveSpace = false) {
-                LikeButton(info, actions)
+            HoverReveal(revealed = ((hovered || wide) && info.showLike) || (wide && info.showPodcastSeek), reserveSpace = false) {
+                if (info.showPodcastSeek) SeekBackButton(info, actions) else LikeButton(info, actions)
             }
             TransportControls(info, actions, playSize = 32.dp, spacing = 2.dp)
-            if (wide && info.showRepeat) RepeatButton(info, actions)
+            if (wide && info.showPodcastSeek) SeekForwardButton(info, actions)
+            else if (wide && info.showRepeat) RepeatButton(info, actions)
             HoverReveal(revealed = hovered, reserveSpace = false) {
                 WindowButtons(actions, vertical = true, modifier = Modifier.padding(start = 6.dp))
             }
@@ -408,15 +414,14 @@ private fun CardLayout(info: MiniTrackInfo, hovered: Boolean, actions: MiniPlaye
         ) {
             TrackTitle(info, 15.sp)
             TrackArtist(info)
-            Row(
-                Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 6.dp),
+            MiniTransportRow(
+                info = info,
+                actions = actions,
+                playSize = 40.dp,
+                spacing = 6.dp,
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (info.showLike) LikeButton(info, actions) else Spacer(Modifier.size(ButtonSize))
-                TransportControls(info, actions, playSize = 40.dp, spacing = 6.dp)
-                if (info.showRepeat) RepeatButton(info, actions) else Spacer(Modifier.size(ButtonSize))
-            }
+                modifier = Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 6.dp)
+            )
             MiniProgress(info, actions, Modifier.fillMaxWidth())
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 TimeText(info.position)
@@ -457,15 +462,14 @@ private fun LyricLayout(
                     TimeText(info.position)
                     TimeText(info.duration)
                 }
-                Row(
-                    Modifier.fillMaxWidth().padding(top = 4.dp),
+                MiniTransportRow(
+                    info = info,
+                    actions = actions,
+                    playSize = 40.dp,
+                    spacing = 8.dp,
                     horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    if (info.showLike) LikeButton(info, actions) else Spacer(Modifier.size(ButtonSize))
-                    TransportControls(info, actions, playSize = 40.dp, spacing = 8.dp)
-                    if (info.showRepeat) RepeatButton(info, actions) else Spacer(Modifier.size(ButtonSize))
-                }
+                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp)
+                )
             }
         } else {
             Column(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 12.dp)) {
@@ -481,15 +485,14 @@ private fun LyricLayout(
                 }
                 lyrics()
                 MiniProgress(info, actions, Modifier.fillMaxWidth())
-                Row(
-                    Modifier.fillMaxWidth(),
+                MiniTransportRow(
+                    info = info,
+                    actions = actions,
+                    playSize = 32.dp,
+                    spacing = 8.dp,
                     horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    if (info.showLike) LikeButton(info, actions) else Spacer(Modifier.size(ButtonSize))
-                    TransportControls(info, actions, playSize = 32.dp, spacing = 8.dp)
-                    if (info.showRepeat) RepeatButton(info, actions) else Spacer(Modifier.size(ButtonSize))
-                }
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         }
     }
@@ -725,6 +728,56 @@ private fun LikeButton(info: MiniTrackInfo, actions: MiniPlayerActions) {
         )
         if (showCollectPopup && songId != null) actions.collectPopup(songId) { showCollectPopup = false }
     }
+}
+
+@Composable
+private fun MiniTransportRow(
+    info: MiniTrackInfo,
+    actions: MiniPlayerActions,
+    playSize: Dp,
+    spacing: Dp,
+    horizontalArrangement: Arrangement.Horizontal,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier,
+        horizontalArrangement = horizontalArrangement,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        when {
+            info.showPodcastSeek -> SeekBackButton(info, actions)
+            info.showLike -> LikeButton(info, actions)
+            else -> Spacer(Modifier.size(ButtonSize))
+        }
+        TransportControls(info, actions, playSize = playSize, spacing = spacing)
+        when {
+            info.showPodcastSeek -> SeekForwardButton(info, actions)
+            info.showRepeat -> RepeatButton(info, actions)
+            else -> Spacer(Modifier.size(ButtonSize))
+        }
+    }
+}
+
+@Composable
+private fun SeekBackButton(info: MiniTrackInfo, actions: MiniPlayerActions) {
+    MiniIconButton(
+        MelodiaIcons.Replay15,
+        "快退 15 秒",
+        actions.onSeekBack,
+        enabled = info.hasTrack && info.duration > 0,
+        iconSize = 18.dp
+    )
+}
+
+@Composable
+private fun SeekForwardButton(info: MiniTrackInfo, actions: MiniPlayerActions) {
+    MiniIconButton(
+        MelodiaIcons.Forward15,
+        "快进 15 秒",
+        actions.onSeekForward,
+        enabled = info.hasTrack && info.duration > 0,
+        iconSize = 18.dp
+    )
 }
 
 @Composable
