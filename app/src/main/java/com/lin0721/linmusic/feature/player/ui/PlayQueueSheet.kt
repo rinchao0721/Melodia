@@ -106,20 +106,6 @@ fun PlayQueueSheet(
     val scope = rememberCoroutineScope()
     val isRoaming = playContext == "similar_roaming"
     val isPersonalFm = playContext == PlaybackController.CONTEXT_PERSONAL_FM
-    var reverseRevision by remember { mutableIntStateOf(0) }
-    // 翻转队列时重建 LazyListState，配合 key(reverseRevision) 彻底清理旧 animateItem 退场残留层
-    val listState = remember(reverseRevision) { LazyListState() }
-
-    LaunchedEffect(currentIndex, isPersonalFm, reverseRevision) {
-        if (isRoaming || isPersonalFm) {
-            listState.scrollToItem(0)
-        } else if (currentIndex in queue.indices) {
-            // 已播放占用的项数 = 1 (已播放头部) + currentIndex (已播放的歌曲数量)
-            val scrollIndex = if (currentIndex > 0) currentIndex + 1 else 0
-            listState.scrollToItem(scrollIndex)
-        }
-    }
-
     // 拖拽状态
     var draggedIndex by remember { mutableIntStateOf(-1) }
     var dragOffset by remember { mutableFloatStateOf(0f) }
@@ -129,6 +115,31 @@ fun PlayQueueSheet(
     val haptic = LocalHapticFeedback.current
     val density = LocalDensity.current
     var showClearConfirmDialog by remember { mutableStateOf(false) }
+
+    var listRevision by remember { mutableIntStateOf(0) }
+    val isShuffle = playMode == PlayMode.SHUFFLE
+    var lastIsShuffle by remember { mutableStateOf(isShuffle) }
+    var lastPlayContext by remember { mutableStateOf(playContext) }
+    // 切换随机、反转队列或切换播放上下文时重建 LazyListState，配合 key(listRevision) 清理旧 animateItem 退场残留层
+    if (isShuffle != lastIsShuffle || playContext != lastPlayContext) {
+        lastIsShuffle = isShuffle
+        lastPlayContext = playContext
+        draggedIndex = -1
+        settlingIndex = -1
+        dragOffset = 0f
+        listRevision++
+    }
+    val listState = remember(listRevision) { LazyListState() }
+
+    LaunchedEffect(currentIndex, isPersonalFm, listRevision) {
+        if (isRoaming || isPersonalFm) {
+            listState.scrollToItem(0)
+        } else if (currentIndex in queue.indices) {
+            // 已播放占用的项数 = 1 (已播放头部) + currentIndex (已播放的歌曲数量)
+            val scrollIndex = if (currentIndex > 0) currentIndex + 1 else 0
+            listState.scrollToItem(scrollIndex)
+        }
+    }
 
     // 只有"接下来播放"段可拖，越界判定全部以这段的首尾为准
     val upcomingStart = currentIndex + 1
@@ -318,7 +329,7 @@ fun PlayQueueSheet(
                     dragOffset = 0f
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     onReverseQueue?.invoke()
-                    reverseRevision++
+                    listRevision++
                 },
                 onClearClick = { showClearConfirmDialog = true },
                 onDismiss = onDismiss
@@ -365,7 +376,7 @@ fun PlayQueueSheet(
                 modifier = Modifier.padding(horizontal = MelodiaSpacing.md)
             )
 
-            key(reverseRevision) {
+            key(listRevision) {
                 LazyColumn(
                     state = listState,
                     // 拖拽时滚动完全交给自动滚屏协程接管
@@ -762,6 +773,7 @@ private fun SectionLabel(text: String) {
         fontSize = 12.sp,
         modifier = Modifier
             .fillMaxWidth()
+            .zIndex(0.5f)
             .background(MelodiaColors.Background)
             .padding(horizontal = 20.dp, vertical = 10.dp)
     )
