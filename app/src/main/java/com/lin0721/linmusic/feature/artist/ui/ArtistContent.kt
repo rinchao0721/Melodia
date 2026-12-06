@@ -25,6 +25,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.lin0721.linmusic.LocalBottomOverlayInset
 import com.lin0721.linmusic.core.model.Track
+import com.lin0721.linmusic.core.platform.TrackId
 import com.lin0721.linmusic.core.ui.back.MelodiaBackHandler
 import com.lin0721.linmusic.core.ui.components.PlaylistCollectItem
 import com.lin0721.linmusic.core.ui.components.PlaylistCollectSheet
@@ -102,6 +103,7 @@ fun ArtistContent(
     similarArtistEntityIds: Map<Long, String> = emptyMap(),
     onArtistEntityClick: ((String) -> Unit)? = null,
     onAlbumEntityClick: ((String) -> Unit)? = null,
+    trackIdByLegacyId: Map<Long, TrackId> = emptyMap(),
     resolveSongLink: ((Track) -> String?)? = null
 ) {
     val density = LocalDensity.current
@@ -273,7 +275,8 @@ fun ArtistContent(
                         showLikedBadge = showLikedBadge,
                         onOpenCollectSheet = { collectSongId = it },
                         onOpenMoreOptions = { track -> optionsTrack = track },
-                        onRequireLogin = onRequireLogin
+                        onRequireLogin = onRequireLogin,
+                        trackIdByLegacyId = trackIdByLegacyId
                     )
                     1 -> artistAlbumTab(
                         albums = albums,

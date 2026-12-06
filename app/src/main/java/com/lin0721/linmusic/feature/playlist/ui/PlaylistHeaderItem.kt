@@ -341,7 +341,7 @@ fun PlaylistHeaderItem(
                                 }
                             }
                             // 订阅他人的歌单不在顶部放下载入口，收进"更多"里；系统歌单和自建歌单顶部保留
-                            if ((isLikedSongsPlaylistView || isOwnedPlaylist) && !isKugou) {
+                            if (isLikedSongsPlaylistView || isOwnedPlaylist) {
                                 MelodiaIconButton(onClick = onDownloadClick) {
                                     Icon(
                                         imageVector = MelodiaIcons.Download,

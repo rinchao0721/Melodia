@@ -127,7 +127,7 @@ fun FullPlayerSheets(
     )
 
     if (showMoreOptionsSheet) {
-        val albumName = songState.songDetail?.al?.name ?: songState.songWiki?.album ?: "未知专辑"
+        val albumName = songState.resolvedAlbumName.ifBlank { "未知专辑" }
         val currentSongId = songState.songDetail?.id
         SongMoreOptionsSheet(
             title = title,
@@ -139,6 +139,7 @@ fun FullPlayerSheets(
             currentQuality = activeQuality,
             isLocalOnly = songState.isLocalOnly,
             isExternal = songState.isExternal,
+            isKugou = songState.isKugou,
             songId = currentSongId,
             isPodcast = isPodcast,
             playbackSpeed = playbackSpeed,

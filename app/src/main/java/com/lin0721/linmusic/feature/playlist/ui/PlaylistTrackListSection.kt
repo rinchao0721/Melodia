@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lin0721.linmusic.core.ui.components.MelodiaIconButton
 import com.lin0721.linmusic.core.model.Track
+import com.lin0721.linmusic.core.platform.TrackId
 import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.core.ui.components.SongRow
 import com.lin0721.linmusic.core.ui.components.SongRowData
@@ -56,6 +57,7 @@ fun LazyListScope.playlistTrackItems(
     selectionUi: TrackSelectionUi = TrackSelectionUi(),
     // 混排进歌单的外部平台歌曲，歌名后显示来源角标
     externalPlatforms: Map<Long, MusicPlatform> = emptyMap(),
+    trackIdByLegacyId: Map<Long, TrackId> = emptyMap(),
     showIndex: Boolean = false,
     animateItems: Boolean = false
 ) {
@@ -65,7 +67,8 @@ fun LazyListScope.playlistTrackItems(
     itemsIndexed(tracks, key = { _, track -> track.id }, contentType = { _, _ -> "track" }) { index, track ->
         val selecting = selectionUi.active
         val platform = externalPlatforms[track.id]
-        val rowData = remember(track, platform) {
+        val trackId = trackIdByLegacyId[track.id]
+        val rowData = remember(track, platform, trackId) {
             SongRowData(
                 id = track.id,
                 title = track.name,
@@ -74,7 +77,8 @@ fun LazyListScope.playlistTrackItems(
                 isVip = track.fee == 1,
                 platform = platform,
                 qualitySongId = track.id.takeIf { platform == null && track.id > 0L },
-                maxBrLevel = track.privilege?.maxBrLevel
+                maxBrLevel = track.privilege?.maxBrLevel,
+                trackId = trackId
             )
         }
         // 仅切排序时挂载 animateItem，避免搜索清空与跨屏定位并发时动画层重叠

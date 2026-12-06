@@ -177,7 +177,7 @@ fun LibraryItemOptionsSheet(
                                 )
                             )
                         }
-                        if (isNetease && !isKugouRecent) {
+                        if (isNetease || item.platform == MusicPlatform.KUGOU || isKugouRecent) {
                             add(
                                 LibraryOptionsMenuItem(
                                     icon = MelodiaIcons.Download,
@@ -265,6 +265,8 @@ fun LibraryItemOptionsSheet(
                                     )
                                 )
                             }
+                        }
+                        if (isNetease || item.platform == MusicPlatform.KUGOU) {
                             add(
                                 LibraryOptionsMenuItem(
                                     icon = MelodiaIcons.Download,

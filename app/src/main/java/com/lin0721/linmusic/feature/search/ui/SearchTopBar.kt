@@ -94,7 +94,7 @@ internal fun SearchTopBar(
             ) {
                 if (avatarUrl != null) {
                     AsyncImage(
-                        model = "$avatarUrl?param=200y200",
+                        model = avatarUrl,
                         contentDescription = "打开侧边栏",
                         contentScale = ContentScale.Crop,
                         modifier = Modifier

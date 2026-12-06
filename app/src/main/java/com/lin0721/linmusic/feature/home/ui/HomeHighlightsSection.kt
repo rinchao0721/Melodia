@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.sp
 import coil3.compose.SubcomposeAsyncImage
 import com.lin0721.linmusic.core.player.PersonalFmMode
+import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.core.ui.components.CoverPlaceholder
 import com.lin0721.linmusic.core.ui.components.MelodiaIconButton
 import com.lin0721.linmusic.core.ui.interaction.pressable
@@ -92,7 +93,8 @@ fun HomeHighlightsSection(
     onRadarClick: (Long) -> Unit,
     onRoamingClick: () -> Unit,
     showForYou: Boolean,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    platform: MusicPlatform = MusicPlatform.NETEASE
 ) {
     val entries = rememberForYouEntries(
         toplists = toplists,
@@ -106,7 +108,8 @@ fun HomeHighlightsSection(
         onHotlistClick = onHotlistClick,
         onPersonalFmClick = onPersonalFmClick,
         onRadarClick = onRadarClick,
-        onRoamingClick = onRoamingClick
+        onRoamingClick = onRoamingClick,
+        platform = platform
     )
     val sideBySide = LocalMelodiaWindowSizeClass.current == MelodiaWindowSizeClass.Expanded &&
         LocalMelodiaOrientationClass.current == MelodiaOrientationClass.Landscape

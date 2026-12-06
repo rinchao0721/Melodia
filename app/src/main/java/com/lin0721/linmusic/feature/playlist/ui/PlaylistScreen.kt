@@ -75,8 +75,12 @@ import com.canhub.cropper.CropImageOptions
 import com.canhub.cropper.CropImageView
 import com.lin0721.linmusic.LocalBottomOverlayInset
 import com.lin0721.linmusic.LocalGlobalOverlayOpen
+import com.lin0721.linmusic.core.auth.StoredAccount
+import com.lin0721.linmusic.core.librarystore.LibraryListStore
+import com.lin0721.linmusic.core.librarystore.Snapshot
 import com.lin0721.linmusic.core.model.Track
 import com.lin0721.linmusic.core.model.isLikedSongsPlaylist
+import com.lin0721.linmusic.core.platform.repository.UnifiedUserPlaylist
 import com.lin0721.linmusic.core.ui.components.DraggableSongRow
 import com.lin0721.linmusic.core.ui.components.SelectionAction
 import com.lin0721.linmusic.core.ui.components.SongRowData
@@ -87,10 +91,12 @@ import java.util.Collections
 import kotlin.math.max
 import kotlin.math.min
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koin.androidx.compose.koinViewModel
+import org.koin.compose.getKoin
 import org.koin.compose.koinInject
 import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
 import com.lin0721.linmusic.core.ui.icons.CheckCircleFilled
@@ -142,6 +148,15 @@ fun PlaylistScreen(
     val kugouAccount by viewModel.kugouAccount.collectAsStateWithLifecycle()
     val isKugouEnabled by viewModel.isKugouEnabled.collectAsStateWithLifecycle()
     val activeKugou = kugouAccount?.takeIf { isKugouEnabled }
+    val libraryListStore = getKoin().getOrNull<LibraryListStore>()
+    val kugouPlaylistsSnapshot by remember(libraryListStore, activeKugou?.accountId) {
+        val acc = activeKugou?.accountId
+        if (libraryListStore != null && acc != null) {
+            libraryListStore.observeUserPlaylists(acc)
+        } else {
+            MutableStateFlow(Snapshot<List<UnifiedUserPlaylist>>())
+        }
+    }.collectAsStateWithLifecycle()
     val hasCloudAccount = userProfile != null || activeKugou != null
     val availableCreatePlatforms = remember(userProfile, activeKugou) {
         buildList {
@@ -330,11 +345,20 @@ fun PlaylistScreen(
                 } else {
                 val isKugou = state.platform == com.lin0721.linmusic.core.source.MusicPlatform.KUGOU
                 val profile = userProfile
-                val isLikedSongsPlaylistView = !isKugou && profile != null &&
-                    isLikedSongsPlaylist(state.playlist.name, state.playlist.id, profile.uid)
+                val isLikedSongsPlaylistView = if (isKugou) {
+                    isKugouLikedSongsPlaylist(
+                        state = state,
+                        isAlbum = isAlbum,
+                        activeKugou = activeKugou,
+                        kugouPlaylists = kugouPlaylistsSnapshot.data
+                    )
+                } else {
+                    profile != null && isLikedSongsPlaylist(state.playlist.name, state.playlist.id, profile.uid)
+                }
                 val isOwnedPlaylist = if (isKugou) {
                     !state.isReadOnlyKugou && !isAlbum && activeKugou != null &&
-                        (state.creatorEntityId == activeKugou.accountId.canonical || state.playlist.creator?.userId == activeKugou.uid)
+                        (state.creatorEntityId == activeKugou.accountId.canonical || state.playlist.creator?.userId == activeKugou.uid) &&
+                        !isLikedSongsPlaylistView
                 } else {
                     profile != null &&
                         !isAlbum &&
@@ -574,7 +598,8 @@ fun PlaylistScreen(
                                             artist = item.ar.joinToString("/") { it.name },
                                             coverUrl = item.al.picUrl,
                                             qualitySongId = item.id.takeIf { it > 0L },
-                                            maxBrLevel = item.privilege?.maxBrLevel
+                                            maxBrLevel = item.privilege?.maxBrLevel,
+                                            trackId = state.trackIdByLegacyId[item.id]
                                         ),
                                         isCurrent = currentTrack?.mediaId == item.id.toString(),
                                         isPlaying = isPlaying,
@@ -765,9 +790,7 @@ fun PlaylistScreen(
                             add(SelectionAction("喜欢", MelodiaIcons.Favorite) {
                                 if (!hasCloudAccount) showLoginSheet = true else viewModel.batchLike()
                             })
-                            if (!isKugou) {
-                                add(SelectionAction("下载", MelodiaIcons.Download) { showBatchDownloadSheet = true })
-                            }
+                            add(SelectionAction("下载", MelodiaIcons.Download) { showBatchDownloadSheet = true })
                             if (isOwnedPlaylist) {
                                 add(SelectionAction("删除", MelodiaIcons.Delete) { showBatchRemoveConfirm = true })
                             }
@@ -784,6 +807,7 @@ fun PlaylistScreen(
                         canShare = canShare,
                         isKugou = isKugou,
                         overlayLikedHeart = state.overlayLikedHeart,
+                        trackIdByLegacyId = state.trackIdByLegacyId,
                         resolveSongLink = { track ->
                             unifiedTracks[track.id]?.let(SongShareLink::from)
                                 ?: externalTracks[track.id]?.let(SongShareLink::from)
@@ -856,7 +880,11 @@ fun PlaylistScreen(
                     onBack = { showCommentsSheet = false },
                     onSortChange = viewModel::changeCommentSort,
                     onLikeComment = viewModel::likeComment,
-                    onUserClick = onNavigateToProfile,
+                    onUserClick = { uid ->
+                        if (!isKugouComment) {
+                            onNavigateToProfile(uid)
+                        }
+                    },
                     onExpandFloor = { comment ->
                         showCommentFloor = true
                         viewModel.openCommentFloor(comment)
@@ -906,7 +934,11 @@ fun PlaylistScreen(
                     onDeleteClick = { comment -> viewModel.deleteCommentItem(comment) },
                     onLikeClick = { comment -> viewModel.likeComment(comment) },
                     onRetry = { (floorState as? CommentFloorState.Success)?.ownerComment?.let(viewModel::openCommentFloor) },
-                    onUserClick = onNavigateToProfile,
+                    onUserClick = { uid ->
+                        if (!isKugouComment) {
+                            onNavigateToProfile(uid)
+                        }
+                    },
                     isLikeClickable = commentSuccess?.canLike ?: true
                 )
             }
@@ -1118,9 +1150,16 @@ fun PlaylistScreen(
                         modifier = Modifier.padding(horizontal = 20.dp, vertical = MelodiaSpacing.sm)
                     )
 
+                    val isSuccessKugouLiked = isKugou && isKugouLikedSongsPlaylist(
+                        state = successState,
+                        isAlbum = isAlbum,
+                        activeKugou = activeKugou,
+                        kugouPlaylists = kugouPlaylistsSnapshot.data
+                    )
                     val isManageable = if (isKugou) {
                         !successState.isReadOnlyKugou && !isAlbum && activeKugou != null &&
-                            (successState.creatorEntityId == activeKugou.accountId.canonical || playlist.creator?.userId == activeKugou.uid)
+                            (successState.creatorEntityId == activeKugou.accountId.canonical || playlist.creator?.userId == activeKugou.uid) &&
+                            !isSuccessKugouLiked
                     } else {
                         !isAlbum && userProfile != null &&
                             playlist.creator?.userId == userProfile?.uid &&
@@ -1208,6 +1247,8 @@ fun PlaylistScreen(
                                     sharePlaylistOrAlbum(playlist.name, playlist.id)
                                 }
                             )
+                        }
+                        if (!isPluginCollectionId(playlist.id)) {
                             add(
                                 PlaylistMenuItem(
                                     icon = MelodiaIcons.Download,
@@ -1454,6 +1495,23 @@ fun PlaylistScreen(
         }
 
     }
+}
+
+private fun isKugouLikedSongsPlaylist(
+    state: PlaylistUiState.Success,
+    isAlbum: Boolean,
+    activeKugou: StoredAccount?,
+    kugouPlaylists: List<UnifiedUserPlaylist>?
+): Boolean {
+    if (state.platform != com.lin0721.linmusic.core.source.MusicPlatform.KUGOU) return false
+    if (isAlbum || state.isReadOnlyKugou || activeKugou == null) return false
+    val eid = state.entityId?.trim().orEmpty()
+    val byStore = eid.isNotEmpty() && kugouPlaylists.orEmpty().any {
+        it.id.canonical == eid && it.isLikedPlaylist
+    }
+    val owned = state.creatorEntityId == activeKugou.accountId.canonical ||
+        state.playlist.creator?.userId == activeKugou.uid
+    return byStore || (owned && state.playlist.name == "我喜欢")
 }
 
 private data class PlaylistMenuItem(

@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lin0721.linmusic.core.ui.components.MelodiaIconButton
 import com.lin0721.linmusic.core.model.Track
+import com.lin0721.linmusic.core.platform.TrackId
 import com.lin0721.linmusic.core.ui.components.SongRow
 import com.lin0721.linmusic.core.ui.components.SongRowData
 import com.lin0721.linmusic.core.ui.components.TrackSelectionUi
@@ -39,7 +40,8 @@ fun LazyListScope.artistMusicTab(
     showLikedBadge: Boolean,
     onOpenCollectSheet: (Long) -> Unit,
     onOpenMoreOptions: (Track) -> Unit,
-    onRequireLogin: () -> Unit
+    onRequireLogin: () -> Unit,
+    trackIdByLegacyId: Map<Long, TrackId> = emptyMap()
 ) {
 
     val searching = songSearch.active
@@ -68,7 +70,8 @@ fun LazyListScope.artistMusicTab(
                         coverUrl = track.al.picUrl,
                         isVip = track.fee == 1,
                         qualitySongId = track.id.takeIf { it > 0L },
-                        maxBrLevel = track.privilege?.maxBrLevel
+                        maxBrLevel = track.privilege?.maxBrLevel,
+                        trackId = trackIdByLegacyId[track.id]
                     ),
                     isActive = isActive,
                     isPlaying = isPlaying,

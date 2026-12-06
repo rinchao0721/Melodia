@@ -70,6 +70,7 @@ import coil3.compose.AsyncImage
 import coil3.compose.AsyncImagePainter
 import coil3.request.ImageRequest
 import com.lin0721.linmusic.core.player.PersonalFmMode
+import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.core.ui.interaction.pressable
 import com.lin0721.linmusic.core.ui.theme.ForYouHotColor
 import com.lin0721.linmusic.core.ui.theme.ForYouRadarColor
@@ -133,7 +134,8 @@ internal fun rememberForYouEntries(
     onHotlistClick: (Long) -> Unit,
     onPersonalFmClick: () -> Unit,
     onRadarClick: (Long) -> Unit,
-    onRoamingClick: () -> Unit
+    onRoamingClick: () -> Unit,
+    platform: MusicPlatform = MusicPlatform.NETEASE
 ): List<ForYouEntry> {
     val latestOnHotlistClick by rememberUpdatedState(onHotlistClick)
     val latestOnPersonalFmClick by rememberUpdatedState(onPersonalFmClick)
@@ -150,6 +152,7 @@ internal fun rememberForYouEntries(
     }
 
     return remember(
+        platform,
         hotlist,
         radarPlaylist,
         personalFmMode,
@@ -177,43 +180,45 @@ internal fun rememberForYouEntries(
                     onClick = { latestOnPersonalFmClick() }
                 )
             )
-            hotlist?.let { list ->
+            if (platform == MusicPlatform.NETEASE) {
+                hotlist?.let { list ->
+                    add(
+                        ForYouEntry(
+                            key = "hot",
+                            title = "热歌榜",
+                            subtitle = "全站最热的歌，每天更新",
+                            backgroundColor = ForYouHotColor,
+                            artwork = ForYouArtwork.HotChart(coverUrl = hotTopCoverUrl.ifBlank { list.coverUrl }),
+                            onClick = { latestOnHotlistClick(list.id) }
+                        )
+                    )
+                }
+                radarPlaylist?.let { list ->
+                    add(
+                        ForYouEntry(
+                            key = "radar",
+                            title = "私人雷达",
+                            subtitle = "你还没听过、但会喜欢",
+                            backgroundColor = ForYouRadarColor,
+                            artwork = ForYouArtwork.Radar(coverUrl = list.picUrl),
+                            onClick = { latestOnRadarClick(list.id) }
+                        )
+                    )
+                }
                 add(
                     ForYouEntry(
-                        key = "hot",
-                        title = "热歌榜",
-                        subtitle = "全站最热的歌，每天更新",
-                        backgroundColor = ForYouHotColor,
-                        artwork = ForYouArtwork.HotChart(coverUrl = hotTopCoverUrl.ifBlank { list.coverUrl }),
-                        onClick = { latestOnHotlistClick(list.id) }
+                        key = "roaming",
+                        title = "音乐漫游",
+                        subtitle = "无限探索相似歌曲",
+                        backgroundColor = ForYouRoamingColor,
+                        artwork = ForYouArtwork.Roaming(
+                            coverUrl = roamingCoverUrl,
+                            isPlaying = isRoamingPlaying
+                        ),
+                        onClick = { latestOnRoamingClick() }
                     )
                 )
             }
-            radarPlaylist?.let { list ->
-                add(
-                    ForYouEntry(
-                        key = "radar",
-                        title = "私人雷达",
-                        subtitle = "你还没听过、但会喜欢",
-                        backgroundColor = ForYouRadarColor,
-                        artwork = ForYouArtwork.Radar(coverUrl = list.picUrl),
-                        onClick = { latestOnRadarClick(list.id) }
-                    )
-                )
-            }
-            add(
-                ForYouEntry(
-                    key = "roaming",
-                    title = "音乐漫游",
-                    subtitle = "无限探索相似歌曲",
-                    backgroundColor = ForYouRoamingColor,
-                    artwork = ForYouArtwork.Roaming(
-                        coverUrl = roamingCoverUrl,
-                        isPlaying = isRoamingPlaying
-                    ),
-                    onClick = { latestOnRoamingClick() }
-                )
-            )
         }
     }
 }

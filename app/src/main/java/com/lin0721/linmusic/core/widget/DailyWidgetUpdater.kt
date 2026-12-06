@@ -4,6 +4,10 @@ import android.content.Context
 import androidx.glance.GlanceId
 import com.lin0721.linmusic.core.auth.UserPreferences
 import com.lin0721.linmusic.core.log.AppLogger
+import com.lin0721.linmusic.core.platform.repository.PlatformDiscoverRouter
+import com.lin0721.linmusic.core.platform.toDisplayTrack
+import com.lin0721.linmusic.core.preferences.SettingsPreferences
+import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.feature.home.data.HomeRepository
 import java.io.File
 import java.time.LocalDateTime
@@ -30,24 +34,72 @@ private const val REQUEST_THROTTLE_MS = 10 * 60 * 1000L
 // 网易云日推每天 6 点换新
 internal const val DAILY_RESET_HOUR = 6
 
+internal data class DailyAccountTarget(
+    val platform: MusicPlatform,
+    val uid: Long,
+    val accountKey: String
+)
+
+internal suspend fun resolveDailyAccountTarget(
+    userPreferences: UserPreferences,
+    settingsPreferences: SettingsPreferences?
+): DailyAccountTarget? {
+    val currentPlatform = userPreferences.currentPlatform.first()
+    val netease = userPreferences.activeAccountOf(MusicPlatform.NETEASE).first()
+    val kugouEnabled = settingsPreferences?.kugouPlatformEnabled?.first() ?: true
+    val kugou = if (kugouEnabled) userPreferences.activeAccountOf(MusicPlatform.KUGOU).first() else null
+    if (currentPlatform == MusicPlatform.KUGOU && kugou != null) {
+        return DailyAccountTarget(
+            platform = MusicPlatform.KUGOU,
+            uid = kugou.uid,
+            accountKey = "kugou:${kugou.platformUid.ifBlank { kugou.uid.toString() }}"
+        )
+    }
+    if (netease != null) {
+        return DailyAccountTarget(
+            platform = MusicPlatform.NETEASE,
+            uid = netease.uid,
+            accountKey = "netease:${netease.uid}"
+        )
+    }
+    if (kugou != null) {
+        return DailyAccountTarget(
+            platform = MusicPlatform.KUGOU,
+            uid = kugou.uid,
+            accountKey = "kugou:${kugou.platformUid.ifBlank { kugou.uid.toString() }}"
+        )
+    }
+    return null
+}
+
+private fun DailySnapshot.matchesAccount(target: DailyAccountTarget): Boolean =
+    if (accountKey.isNotEmpty()) accountKey == target.accountKey
+    else target.platform == MusicPlatform.NETEASE && uid == target.uid
+
 // 日推小组件的数据拉取与分发，组件本身只读状态
 class DailyWidgetUpdater(
     private val context: Context,
     private val homeRepository: HomeRepository,
     private val userPreferences: UserPreferences,
-    private val covers: WidgetCoverStore
+    private val covers: WidgetCoverStore,
+    private val platformDiscoverRouter: PlatformDiscoverRouter? = null,
+    private val settingsPreferences: SettingsPreferences? = null
 ) {
     private val file = File(context.filesDir, "widget_daily.json")
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val mutex = Mutex()
     @Volatile private var refreshJob: Job? = null
-    @Volatile private var lastRequest: Pair<Long, Long>? = null
+    @Volatile private var lastRequest: Pair<String, Long>? = null
 
     suspend fun seed(id: GlanceId): DailySnapshot {
         return try {
-            val uid = userPreferences.activeUid.first()
+            val target = resolveDailyAccountTarget(userPreferences, settingsPreferences)
             mutex.withLock {
-                val snapshot = load()?.takeIf { it.uid == uid } ?: DailySnapshot()
+                val snapshot = if (target != null) {
+                    load()?.takeIf { it.matchesAccount(target) } ?: DailySnapshot()
+                } else {
+                    DailySnapshot()
+                }
                 writeSnapshot(context, id, snapshot)
                 snapshot
             }
@@ -67,15 +119,16 @@ class DailyWidgetUpdater(
     suspend fun refreshIfStale() {
         if (!isWidgetPlaced(context, DailyWidgetReceiver::class.java)) return
         try {
-            val uid = userPreferences.activeUid.first() ?: return
+            val target = resolveDailyAccountTarget(userPreferences, settingsPreferences) ?: return
             val cached = load()
-            val isFresh = cached?.uid == uid &&
+            val isFresh = cached != null &&
+                cached.matchesAccount(target) &&
                 cached.day == recommendDay() &&
                 cached.songs.any { !it.coverPath.isNullOrBlank() } &&
                 cached.toneExtracted
             if (isFresh) return
-            // 切换了账号时取消旧账号在途任务并清空旧展示
-            val switchedAccount = cached != null && cached.uid != uid
+            // 切换了账号或平台时取消旧在途任务并清空旧展示
+            val switchedAccount = cached != null && !cached.matchesAccount(target)
             if (switchedAccount) {
                 refreshJob?.cancel()
                 refreshJob = null
@@ -86,11 +139,11 @@ class DailyWidgetUpdater(
             val now = System.currentTimeMillis()
             // 拉取失败时组件重绘会再次进到这里
             val last = lastRequest
-            if (last != null && last.first == uid && now - last.second < REQUEST_THROTTLE_MS) return
-            lastRequest = uid to now
+            if (last != null && last.first == target.accountKey && now - last.second < REQUEST_THROTTLE_MS) return
+            lastRequest = target.accountKey to now
             // 桌面添加组件时应用常在后台，WorkManager 易被系统延迟，优先进程内立即拉取，失败再交由 Worker 联网重试
             refreshJob = scope.launch {
-                if (!refresh() && userPreferences.activeUid.first() != null) {
+                if (!refresh() && resolveDailyAccountTarget(userPreferences, settingsPreferences) != null) {
                     DailyWidgetRefreshWorker.refreshNow(context)
                 }
             }
@@ -103,32 +156,63 @@ class DailyWidgetUpdater(
 
     suspend fun refresh(): Boolean = mutex.withLock {
         try {
-            val uid = userPreferences.activeUid.first() ?: return@withLock true
-            val result = homeRepository.getDailyRecommendSongs().firstOrNull()
-            val songs = result?.getOrNull()?.take(DAILY_WIDGET_SONGS)
-            if (songs.isNullOrEmpty()) {
-                AppLogger.w(TAG, "日推小组件拉取为空或失败: ${result?.exceptionOrNull()?.message}")
-                return@withLock false
-            }
-            val first = songs.first()
-            val (items, tone) = coroutineScope {
-                val toneDeferred = async { loadTone(context, first.id.toString(), first.al.picUrl) }
-                val itemsDeferred = songs.map { song ->
-                    async {
-                        DailySongItem(
-                            id = song.id,
-                            title = song.name,
-                            artist = song.ar.joinToString("/") { it.name },
-                            coverPath = covers.load(song.al.picUrl, DAILY_COVER_PX)
-                        )
+            val target = resolveDailyAccountTarget(userPreferences, settingsPreferences) ?: return@withLock true
+            val (items, tone) = when (target.platform) {
+                MusicPlatform.KUGOU -> {
+                    val result = platformDiscoverRouter?.getDailyRecommendSongs(MusicPlatform.KUGOU)?.firstOrNull()
+                    val tracks = result?.getOrNull()?.map { it.track }?.take(DAILY_WIDGET_SONGS)
+                    if (tracks.isNullOrEmpty()) {
+                        AppLogger.w(TAG, "酷狗日推小组件拉取为空或失败: ${result?.exceptionOrNull()?.message}")
+                        return@withLock false
+                    }
+                    val first = tracks.first()
+                    coroutineScope {
+                        val toneDeferred = async { loadTone(context, first.id.canonical, first.coverUrl) }
+                        val itemsDeferred = tracks.map { track ->
+                            async {
+                                val display = track.toDisplayTrack()
+                                DailySongItem(
+                                    id = display.id,
+                                    title = track.name,
+                                    artist = track.artistNames.ifBlank { track.artists.joinToString("/") { it.name } },
+                                    coverPath = covers.load(track.coverUrl, DAILY_COVER_PX)
+                                )
+                            }
+                        }
+                        itemsDeferred.awaitAll() to toneDeferred.await()
                     }
                 }
-                itemsDeferred.awaitAll() to toneDeferred.await()
+                else -> {
+                    val result = homeRepository.getDailyRecommendSongs().firstOrNull()
+                    val songs = result?.getOrNull()?.take(DAILY_WIDGET_SONGS)
+                    if (songs.isNullOrEmpty()) {
+                        AppLogger.w(TAG, "日推小组件拉取为空或失败: ${result?.exceptionOrNull()?.message}")
+                        return@withLock false
+                    }
+                    val first = songs.first()
+                    coroutineScope {
+                        val toneDeferred = async { loadTone(context, first.id.toString(), first.al.picUrl) }
+                        val itemsDeferred = songs.map { song ->
+                            async {
+                                DailySongItem(
+                                    id = song.id,
+                                    title = song.name,
+                                    artist = song.ar.joinToString("/") { it.name },
+                                    coverPath = covers.load(song.al.picUrl, DAILY_COVER_PX)
+                                )
+                            }
+                        }
+                        itemsDeferred.awaitAll() to toneDeferred.await()
+                    }
+                }
             }
-            // 拉取期间切了账号
-            if (userPreferences.activeUid.first() != uid) return@withLock false
+            // 拉取期间切了账号或平台
+            if (resolveDailyAccountTarget(userPreferences, settingsPreferences)?.accountKey != target.accountKey) {
+                return@withLock false
+            }
             val snapshot = DailySnapshot(
-                uid = uid,
+                uid = target.uid,
+                accountKey = target.accountKey,
                 day = recommendDay(),
                 songs = items,
                 tone = tone,

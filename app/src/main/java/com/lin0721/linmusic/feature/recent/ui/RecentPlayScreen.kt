@@ -147,7 +147,8 @@ private fun RecentPlayList(
                                 coverUrl = track.al.picUrl,
                                 durationText = song.playedAtText.ifBlank { null },
                                 qualitySongId = track.id.takeIf { song.unified == null },
-                                maxBrLevel = track.privilege?.maxBrLevel
+                                maxBrLevel = track.privilege?.maxBrLevel,
+                                trackId = state.trackIdByLegacyId[track.id]
                             ),
                             isActive = currentTrackId == track.id.toString(),
                             isPlaying = isPlaying,

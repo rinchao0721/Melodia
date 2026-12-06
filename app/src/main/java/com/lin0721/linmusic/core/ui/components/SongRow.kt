@@ -41,6 +41,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -71,6 +72,9 @@ import coil3.compose.AsyncImagePainter
 import coil3.request.ImageRequest
 import com.lin0721.linmusic.core.download.DownloadPreferences
 import com.lin0721.linmusic.core.download.DownloadRecord
+import com.lin0721.linmusic.core.model.QualityBadge
+import com.lin0721.linmusic.core.model.qualityBadgeOf
+import com.lin0721.linmusic.core.platform.TrackId
 import com.lin0721.linmusic.core.songquality.SongQualityCache
 import com.lin0721.linmusic.core.songquality.rememberSongQualityBadge
 import com.lin0721.linmusic.core.source.MusicPlatform
@@ -85,6 +89,8 @@ import com.lin0721.linmusic.core.ui.theme.themedShadow
 import com.lin0721.linmusic.core.ui.theme.uiSpring
 import com.lin0721.linmusic.core.ui.theme.uiTween
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
@@ -113,7 +119,9 @@ data class SongRowData(
     // 本地未匹配歌曲的推断音质等级
     val localQualityLevel: String? = null,
     // 副标题行歌手名后的附加信息（如播客时长与播放进度）
-    val subtitleSuffix: String? = null
+    val subtitleSuffix: String? = null,
+    // 多平台规范曲目 ID，非空时优先查多平台最高音质缓存
+    val trackId: TrackId? = null
 )
 
 // 离线不可播放的歌曲行置灰程度
@@ -235,12 +243,10 @@ fun SongRow(
         Spacer(Modifier.width(coverSpacing))
 
         val downloadPreferences: DownloadPreferences = koinInject()
-        val qualitySongId = data.qualitySongId?.takeIf { it > 0 && data.platform == null }
-        val downloadBadgeRecord = if (showDownloadBadge) rememberVerifiedDownloadRecord(downloadPreferences, data.id) else null
-        val qualityDownloadRecord = when {
-            qualitySongId == null -> null
-            showDownloadBadge && qualitySongId == data.id -> downloadBadgeRecord
-            else -> rememberVerifiedDownloadRecord(downloadPreferences, qualitySongId)
+        val downloadBadgeRecord = if (showDownloadBadge) {
+            rememberVerifiedDownloadRecord(downloadPreferences, data.id, data.trackId)
+        } else {
+            null
         }
 
         Column(modifier = Modifier.weight(1f)) {
@@ -282,13 +288,10 @@ fun SongRow(
                 }
             }
             Spacer(Modifier.height(MelodiaSpacing.xxs))
-            val effectiveLocalLevel = if (data.platform == null) data.localQualityLevel else null
-            val qualityBadge = rememberSongQualityBadge(
-                cache = koinInject<SongQualityCache>(),
-                songId = qualitySongId,
-                exactLevel = data.maxBrLevel,
-                downloadedLevel = qualityDownloadRecord?.quality,
-                localLevel = effectiveLocalLevel
+            val qualityBadge = rememberSongRowQualityBadge(
+                data = data,
+                downloadPreferences = downloadPreferences,
+                existingDownloadRecord = downloadBadgeRecord
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 AnimatedSongQualityBadge(qualityBadge)
@@ -340,20 +343,78 @@ fun SongRow(
 }
 
 @Composable
+private fun rememberSongRowQualityBadge(
+    data: SongRowData,
+    downloadPreferences: DownloadPreferences,
+    existingDownloadRecord: DownloadRecord? = null
+): QualityBadge? {
+    val qualitySongId = data.qualitySongId?.takeIf { it > 0 && data.platform == null }
+    val trackId = data.trackId?.takeIf { it.rawId.isNotBlank() }
+    val cache: SongQualityCache = koinInject()
+
+    if (qualitySongId != null) {
+        val downloadRecord = existingDownloadRecord
+            ?: rememberVerifiedDownloadRecord(downloadPreferences, qualitySongId, trackId)
+        return rememberSongQualityBadge(
+            cache = cache,
+            songId = qualitySongId,
+            exactLevel = data.maxBrLevel,
+            downloadedLevel = downloadRecord?.quality,
+            localLevel = if (data.platform == null) data.localQualityLevel else null
+        )
+    }
+
+    if (trackId != null) {
+        val enabled by cache.enabled.collectAsState()
+        val downloadRecord = existingDownloadRecord
+            ?: rememberVerifiedDownloadRecord(downloadPreferences, data.id.takeIf { it > 0L }, trackId)
+        val cachedFlow = remember(cache, trackId) {
+            cache.trackLevels.map { levels -> levels[trackId] }.distinctUntilChanged()
+        }
+        val cachedLevel by cachedFlow.collectAsState(initial = cache.trackLevels.value[trackId])
+        val downloadedLevel = downloadRecord?.quality
+        val needsLookup = enabled &&
+            qualityBadgeOf(downloadedLevel) == null &&
+            data.maxBrLevel.isNullOrBlank() &&
+            cachedLevel.isNullOrBlank()
+        LaunchedEffect(enabled, trackId, needsLookup) {
+            if (needsLookup) cache.request(trackId)
+        }
+        if (!enabled) return null
+        qualityBadgeOf(downloadedLevel)?.let { return it }
+        val level = data.maxBrLevel?.takeIf { it.isNotBlank() } ?: cachedLevel
+        return qualityBadgeOf(level)
+    }
+
+    return rememberSongQualityBadge(
+        cache = cache,
+        songId = null,
+        exactLevel = data.maxBrLevel,
+        downloadedLevel = null,
+        localLevel = if (data.platform == null) data.localQualityLevel else null
+    )
+}
+
+@Composable
 private fun rememberVerifiedDownloadRecord(
     downloadPreferences: DownloadPreferences,
-    songId: Long?
+    songId: Long?,
+    trackId: TrackId? = null
 ): DownloadRecord? {
-    val id = songId ?: return null
-    val record by remember(downloadPreferences, id) {
-        derivedStateOf { downloadPreferences.recordsByIdSnapshot[id] }
+    if (songId == null && trackId == null) return null
+    val record by remember(downloadPreferences, songId, trackId) {
+        derivedStateOf {
+            trackId?.let { downloadPreferences.recordsByTrackIdSnapshot[it] }
+                ?: songId?.let { downloadPreferences.recordsByIdSnapshot[it] }
+        }
     }
-    var verified by remember(id, record?.mediaStoreUri) {
+    var verified by remember(songId, trackId, record?.mediaStoreUri) {
         mutableStateOf(record != null && downloadPreferences.isUriVerifiedCached(record!!.mediaStoreUri))
     }
     if (record != null && !verified) {
-        LaunchedEffect(id, record?.mediaStoreUri) {
-            verified = downloadPreferences.findVerifiedRecord(id) != null
+        LaunchedEffect(songId, trackId, record?.mediaStoreUri) {
+            verified = (trackId?.let { downloadPreferences.findVerifiedRecord(it) }
+                ?: songId?.let { downloadPreferences.findVerifiedRecord(it) }) != null
         }
     }
     return if (verified) record else null
@@ -547,15 +608,9 @@ fun DraggableSongRow(
             }
             Spacer(Modifier.height(2.dp))
             val downloadPreferences: DownloadPreferences = koinInject()
-            val qualitySongId = data.qualitySongId?.takeIf { it > 0 && data.platform == null }
-            val qualityDownloadRecord = rememberVerifiedDownloadRecord(downloadPreferences, qualitySongId)
-            val effectiveLocalLevel = if (data.platform == null) data.localQualityLevel else null
-            val qualityBadge = rememberSongQualityBadge(
-                cache = koinInject<SongQualityCache>(),
-                songId = qualitySongId,
-                exactLevel = data.maxBrLevel,
-                downloadedLevel = qualityDownloadRecord?.quality,
-                localLevel = effectiveLocalLevel
+            val qualityBadge = rememberSongRowQualityBadge(
+                data = data,
+                downloadPreferences = downloadPreferences
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 AnimatedSongQualityBadge(qualityBadge)

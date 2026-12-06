@@ -28,6 +28,7 @@ import com.lin0721.linmusic.core.ui.theme.MelodiaColors
 import com.lin0721.linmusic.core.ui.theme.uiTween
 import com.lin0721.linmusic.feature.playlist.ui.PlaylistImportTargetSheet
 import com.lin0721.linmusic.core.source.MusicPlatform
+import com.lin0721.linmusic.core.ui.components.KugouLoginBottomSheet
 import com.lin0721.linmusic.core.ui.components.MelodiaButton
 import com.lin0721.linmusic.core.ui.components.LoginBottomSheet
 import com.lin0721.linmusic.core.ui.components.ToastManager
@@ -79,6 +80,7 @@ fun ArtistScreen(
     }
 
     var showLoginSheet by remember { mutableStateOf(false) }
+    var showKugouLoginSheet by remember { mutableStateOf(false) }
     var showWebViewLogin by remember { mutableStateOf(false) }
     var showBatchTargetSheet by remember { mutableStateOf(false) }
     var showBatchDownloadSheet by remember { mutableStateOf(false) }
@@ -150,7 +152,13 @@ fun ArtistScreen(
                         onArtistClick = onArtistClick,
                         onPlaylistClick = onPlaylistClick,
                         onAlbumClick = onAlbumClick,
-                        onFollowClick = { viewModel.toggleFollow(state.artist.id) },
+                        onFollowClick = {
+                            if (isKugou && activeKugou == null) {
+                                showKugouLoginSheet = true
+                            } else {
+                                viewModel.toggleFollow(state.artist.id)
+                            }
+                        },
                         onBlockClick = { viewModel.toggleBlockArtist(state.artist.id) },
                         onPlaySong = { track, queue ->
                             viewModel.playSongInList(track, queue)
@@ -173,7 +181,7 @@ fun ArtistScreen(
                             viewModel.createPlaylistAndAddSong(name, songId)
                         },
                         onRequireLogin = {
-                            if (isKugou) ToastManager.showToast("请先登录账号") else showLoginSheet = true
+                            if (isKugou) showKugouLoginSheet = true else showLoginSheet = true
                         },
                         onLoadMoreAlbums = { viewModel.loadMoreAlbums() },
                         songSearch = songSearch,
@@ -189,7 +197,7 @@ fun ArtistScreen(
                             add(SelectionAction("下一首播放", MelodiaIcons.Queue) { viewModel.batchPlayNext() })
                             add(SelectionAction("添加到歌单", MelodiaIcons.PlaylistAdd) {
                                 if (!hasCloudAccount) {
-                                    if (isKugou) ToastManager.showToast("请先登录账号") else showLoginSheet = true
+                                    if (isKugou) showKugouLoginSheet = true else showLoginSheet = true
                                 } else {
                                     viewModel.prepareImportTargets()
                                     showBatchTargetSheet = true
@@ -197,14 +205,12 @@ fun ArtistScreen(
                             })
                             add(SelectionAction("喜欢", MelodiaIcons.Favorite) {
                                 if (!hasCloudAccount) {
-                                    if (isKugou) ToastManager.showToast("请先登录账号") else showLoginSheet = true
+                                    if (isKugou) showKugouLoginSheet = true else showLoginSheet = true
                                 } else {
                                     viewModel.batchLike()
                                 }
                             })
-                            if (!isKugou) {
-                                add(SelectionAction("下载", MelodiaIcons.Download) { showBatchDownloadSheet = true })
-                            }
+                            add(SelectionAction("下载", MelodiaIcons.Download) { showBatchDownloadSheet = true })
                         },
                         onToggleSelectAll = viewModel::toggleSelectAll,
                         onExitSelection = viewModel::exitSelection,
@@ -214,6 +220,7 @@ fun ArtistScreen(
                         similarArtistEntityIds = state.similarArtistEntityIds,
                         onArtistEntityClick = onArtistEntityClick,
                         onAlbumEntityClick = onAlbumEntityClick,
+                        trackIdByLegacyId = state.trackIdByLegacyId,
                         resolveSongLink = { track ->
                             unifiedTracks[track.id]?.let(SongShareLink::from)
                                 ?: track.id.takeIf { it > 0L && !isKugou }?.let(SongShareLink::netease)
@@ -271,6 +278,16 @@ fun ArtistScreen(
                 onLoginSuccess = { cookies ->
                     showLoginSheet = false
                     viewModel.handleLoginSuccess(cookies)
+                }
+            )
+        }
+
+        if (showKugouLoginSheet) {
+            KugouLoginBottomSheet(
+                onDismiss = { showKugouLoginSheet = false },
+                onLoginSuccess = { account ->
+                    showKugouLoginSheet = false
+                    ToastManager.showToast("已登录酷狗：${account.nickname.ifBlank { account.effectivePlatformUid }}")
                 }
             )
         }

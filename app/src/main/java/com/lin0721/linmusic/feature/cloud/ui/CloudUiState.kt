@@ -1,6 +1,7 @@
 package com.lin0721.linmusic.feature.cloud.ui
 
 import com.lin0721.linmusic.core.model.Track
+import com.lin0721.linmusic.core.platform.repository.UnifiedCloudTrack
 import com.lin0721.linmusic.feature.cloud.domain.CloudQuota
 import com.lin0721.linmusic.feature.cloud.domain.CloudSong
 
@@ -48,4 +49,6 @@ sealed interface CloudOverlay {
     ) : CloudOverlay
     // 添加到歌单：只负责决定弹哪首歌的面板，具体勾选状态在 songCollectDelegate.state 里
     data class AddToPlaylist(val song: CloudSong) : CloudOverlay
+    data class KugouOptions(val cloudTrack: UnifiedCloudTrack) : CloudOverlay
+    data class KugouAddToPlaylist(val cloudTrack: UnifiedCloudTrack, val displaySongId: Long) : CloudOverlay
 }

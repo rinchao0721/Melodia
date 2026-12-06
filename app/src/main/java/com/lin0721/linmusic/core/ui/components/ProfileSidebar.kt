@@ -58,6 +58,7 @@ fun ProfileSidebar(
     showListenDataEntry: Boolean = true,
     canOpenRecentPlay: Boolean = userProfile != null,
     canOpenCloud: Boolean = userProfile != null,
+    canOpenDownloads: Boolean = userProfile != null || allAccounts.any { it.platform == MusicPlatform.KUGOU },
     isLocalMode: Boolean = false,
     onSelectLocal: () -> Unit = {},
     privateUnreadCount: Int = 0,
@@ -152,7 +153,7 @@ fun ProfileSidebar(
             SidebarMenuItem(
                 icon = MelodiaIcons.Download,
                 title = "下载管理",
-                onClick = withLogin(onNavigateToDownloads)
+                onClick = withAccess(canOpenDownloads, onNavigateToDownloads)
             )
         }
         SidebarMenuItem(
