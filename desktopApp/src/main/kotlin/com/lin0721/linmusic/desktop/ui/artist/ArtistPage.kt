@@ -74,6 +74,8 @@ import com.lin0721.linmusic.core.format.formatCompactCount
 import com.lin0721.linmusic.core.model.ArtistAlbum
 import com.lin0721.linmusic.core.model.ArtistInfo
 import com.lin0721.linmusic.core.model.Track
+import com.lin0721.linmusic.core.platform.TrackId
+import com.lin0721.linmusic.core.platform.UnifiedTrack
 import com.lin0721.linmusic.core.player.PlaybackController
 import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.core.ui.theme.paneBackdrop
@@ -121,6 +123,7 @@ private val StickyBarHeight = 64.dp
 private val StickyPlayButtonSize = 48.dp
 
 private enum class ArtistTab(val label: String) { SONGS("歌曲"), ALBUMS("专辑"), ABOUT("简介") }
+private enum class ArtistSongScope(val label: String) { HOT("热门"), ALL("全部") }
 
 @Composable
 fun ArtistPage(
@@ -191,6 +194,7 @@ private fun ArtistContent(
     val songSearch by viewModel.songSearch.collectAsState()
     val selection by viewModel.selection.collectAsState()
     val importState by viewModel.importState.collectAsState()
+    val unifiedTracks by viewModel.unifiedTracks.collectAsState()
 
     val isKugou = state.platform == MusicPlatform.KUGOU
     val activeKugou = kugouAccount?.takeIf { isKugouEnabled }
@@ -204,7 +208,17 @@ private fun ArtistContent(
 
     var showBatchCreate by remember(pageKey) { mutableStateOf(false) }
     var tab by rememberSaveable(pageKey) { mutableStateOf(ArtistTab.SONGS) }
-    val songsShown = if (songSearch.active) songSearch.results else state.topSongs
+    var songScope by rememberSaveable(pageKey) { mutableStateOf(ArtistSongScope.HOT) }
+    LaunchedEffect(tab, songScope, pageKey) {
+        if (tab == ArtistTab.SONGS && songScope == ArtistSongScope.ALL) {
+            viewModel.loadAllSongsIfNeeded()
+        }
+    }
+    val songsShown = when {
+        songSearch.active -> songSearch.results
+        songScope == ArtistSongScope.ALL -> state.allSongs
+        else -> state.topSongs
+    }
 
     val onToggleFollow = {
         if (isKugou) {
@@ -225,7 +239,12 @@ private fun ArtistContent(
         onPlayNext = viewModel::addTrackToPlayNext,
         onPrepareCollect = viewModel::prepareCollectDialog,
         onSaveCollect = viewModel::savePlaylistCollection,
-        onCreateAndAdd = viewModel::createPlaylistAndAddSong
+        onCreateAndAdd = viewModel::createPlaylistAndAddSong,
+        onDownloadAt = { track, level ->
+            val unified = unifiedTracks[track.id]
+            if (unified != null) navigator.downloadUnifiedTrackAt(unified, level)
+            else navigator.downloadTrackAt(track, level)
+        }
     )
 
     val backdropUrl = remember(state.artist) { state.artist.cover.ifBlank { state.artist.avatar } }
@@ -256,11 +275,14 @@ private fun ArtistContent(
             lastVisible >= listState.layoutInfo.totalItemsCount - LOAD_MORE_THRESHOLD
         }
     }
-    LaunchedEffect(shouldLoadMore, tab) {
+    LaunchedEffect(shouldLoadMore, tab, songScope, songSearch.active) {
         if (!shouldLoadMore) return@LaunchedEffect
         when (tab) {
             ArtistTab.ALBUMS -> viewModel.loadMoreAlbums()
-            ArtistTab.SONGS -> if (songSearch.active) viewModel.loadMoreSongSearch()
+            ArtistTab.SONGS -> when {
+                songSearch.active -> viewModel.loadMoreSongSearch()
+                songScope == ArtistSongScope.ALL -> viewModel.loadMoreAllSongs()
+            }
             else -> Unit
         }
     }
@@ -315,10 +337,7 @@ private fun ArtistContent(
                                     onImportTo = { target -> viewModel.batchAddToPlaylist(target.id) },
                                     onCreateImport = { showBatchCreate = true },
                                     onLike = viewModel::batchLike,
-                                    onDownload = { level ->
-                                        if (isKugou) navigator.showMessage("酷狗歌曲暂不支持下载")
-                                        else viewModel.batchDownload(level)
-                                    },
+                                    onDownload = viewModel::batchDownload,
                                     onRemove = {},
                                     onExit = viewModel::exitSelection,
                                     modifier = Modifier.padding(horizontal = ContentPadding - 16.dp),
@@ -326,6 +345,11 @@ private fun ArtistContent(
                                 )
                             } else {
                                 SongsToolbar(
+                                    songScope = songScope,
+                                    onSongScopeChange = { next ->
+                                        songScope = next
+                                        if (songSearch.active) viewModel.updateSongSearchQuery("")
+                                    },
                                     query = songSearch.query,
                                     onQueryChange = viewModel::updateSongSearchQuery,
                                     onEnterSelection = { viewModel.enterSelection() }
@@ -336,19 +360,28 @@ private fun ArtistContent(
                             songSearch.active && songSearch.isLoading -> loadingItem("songs_search_loading")
                             songSearch.active && songSearch.errorMessage != null ->
                                 emptyItem("songs_search_error", songSearch.errorMessage.orEmpty())
+                            !songSearch.active && songScope == ArtistSongScope.ALL && !state.allSongsLoaded && state.allSongsLoadingMore ->
+                                loadingItem("all_songs_loading")
                             songsShown.isEmpty() -> emptyItem("songs_empty", if (songSearch.active) "没有找到相关歌曲" else "暂无歌曲")
                             else -> trackItems(
                                 tracks = songsShown,
                                 currentSongId = nowPlaying?.songId,
                                 actions = actions,
                                 selection = selection,
+                                isKugou = isKugou,
                                 albumEntityIds = state.albumEntityIds,
+                                trackIdByLegacyId = state.trackIdByLegacyId,
+                                unifiedTracks = unifiedTracks,
                                 onToggleSelected = viewModel::toggleSelected
                             ) {
                                 viewModel.playSongInList(it, songsShown)
                             }
                         }
-                        if (songSearch.active && songSearch.loadingMore) loadingItem("songs_search_more")
+                        if ((songSearch.active && songSearch.loadingMore) ||
+                            (!songSearch.active && songScope == ArtistSongScope.ALL && state.allSongsLoaded && state.allSongsLoadingMore)
+                        ) {
+                            loadingItem("songs_load_more")
+                        }
                     }
                     ArtistTab.ALBUMS -> {
                         val rows = state.albums.chunked(columns)
@@ -428,7 +461,10 @@ private fun LazyListScope.trackItems(
     currentSongId: Long?,
     actions: TrackActions,
     selection: TrackSelection,
+    isKugou: Boolean,
     albumEntityIds: Map<Long, String>,
+    trackIdByLegacyId: Map<Long, TrackId>,
+    unifiedTracks: Map<Long, UnifiedTrack>,
     onToggleSelected: (Long) -> Unit,
     onPlay: (Track) -> Unit
 ) {
@@ -436,7 +472,7 @@ private fun LazyListScope.trackItems(
         TrackRow(
             index = index,
             track = track,
-            qualitySongId = track.id.takeIf { it > 0L },
+            qualitySongId = track.id.takeIf { !isKugou && it > 0L },
             isCurrent = currentSongId == track.id,
             onPlay = { onPlay(track) },
             actions = actions,
@@ -449,18 +485,28 @@ private fun LazyListScope.trackItems(
             } else {
                 null
             },
-            albumEntityIds = albumEntityIds
+            albumEntityIds = albumEntityIds,
+            trackId = trackIdByLegacyId[track.id],
+            unifiedTrack = unifiedTracks[track.id]
         )
     }
 }
 
-// 歌曲 Tab 顶部：歌手歌曲搜索框与多选入口
+// 歌曲 Tab 顶部：热门/全部切换、歌手歌曲搜索框与多选入口
 @Composable
-private fun SongsToolbar(query: String, onQueryChange: (String) -> Unit, onEnterSelection: () -> Unit) {
+private fun SongsToolbar(
+    songScope: ArtistSongScope,
+    onSongScopeChange: (ArtistSongScope) -> Unit,
+    query: String,
+    onQueryChange: (String) -> Unit,
+    onEnterSelection: () -> Unit
+) {
     Row(
         Modifier.fillMaxWidth().padding(horizontal = ContentPadding, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        TabBar(ArtistSongScope.entries, songScope, { it.label }, onSongScopeChange, small = true)
+        Spacer(Modifier.width(12.dp))
         Box(
             Modifier.width(SongSearchWidth).height(SongSearchHeight)
                 .clip(RoundedCornerShape(SongSearchHeight / 2)).background(DesktopColors.Surface)

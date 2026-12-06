@@ -32,7 +32,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -72,10 +74,17 @@ import com.lin0721.linmusic.core.format.formatDuration
 import com.lin0721.linmusic.core.model.Artist
 import com.lin0721.linmusic.core.model.QualityBadge
 import com.lin0721.linmusic.core.model.Track
+import com.lin0721.linmusic.core.model.qualityBadgeOf
+import com.lin0721.linmusic.core.platform.TrackId
+import com.lin0721.linmusic.core.platform.UnifiedTrack
+import com.lin0721.linmusic.core.share.SongShareLink
 import com.lin0721.linmusic.core.songquality.LocalSongQualityCache
+import com.lin0721.linmusic.core.songquality.SongQualityCache
 import com.lin0721.linmusic.core.songquality.rememberSongQualityBadge
 import androidx.compose.foundation.border
 import com.lin0721.linmusic.core.source.MusicPlatform
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import com.lin0721.linmusic.core.ui.theme.densityScaled
 import com.lin0721.linmusic.core.ui.theme.themedShadow
 import com.lin0721.linmusic.desktop.ui.components.Cover
@@ -94,7 +103,6 @@ import com.lin0721.linmusic.desktop.ui.shell.DesktopAppState
 import com.lin0721.linmusic.desktop.ui.shell.LocalDesktopNavigator
 import com.lin0721.linmusic.desktop.ui.theme.DesktopColors
 import com.lin0721.linmusic.desktop.ui.theme.numericTextStyle
-import com.lin0721.linmusic.desktop.ui.components.songLink
 import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
 import com.lin0721.linmusic.core.ui.icons.AddCircle
 import com.lin0721.linmusic.core.ui.icons.CheckCircleFilled
@@ -180,11 +188,16 @@ fun TrackRow(
     // 歌手行下方附加内容（如歌词搜歌命中的歌词行）
     extraSubtitle: (@Composable () -> Unit)? = null,
     // 标题行尾部内联附加内容，保持歌曲行严格两行高度
-    titleTrailingSlot: (@Composable () -> Unit)? = null
+    titleTrailingSlot: (@Composable () -> Unit)? = null,
+    // 跨平台曲目标识，酷狗歌曲据此从 SongQualityCache.trackLevels 读取最高音质徽标
+    trackId: TrackId? = null,
+    // 统一曲目信息，供酷狗单曲下载与分享链接构建
+    unifiedTrack: UnifiedTrack? = null
 ) {
     val activeActions = actions.takeIf { selection == null }
     val activeMenu = menuContent.takeIf { selection == null }
     val hasMenu = activeActions != null || activeMenu != null
+    val effectiveTrackId = trackId ?: unifiedTrack?.id
     val navigator = LocalDesktopNavigator.current
     val density = LocalDensity.current
     var hovered by remember { mutableStateOf(false) }
@@ -302,8 +315,9 @@ fun TrackRow(
                     if (sourcePlatform != null) PlatformBadge(sourcePlatform, Modifier.padding(start = 6.dp))
                     titleTrailingSlot?.invoke()
                 }
-                val qualityBadge = rememberSongQualityBadge(
+                val qualityBadge = rememberTrackQualityBadge(
                     cache = LocalSongQualityCache.current,
+                    trackId = effectiveTrackId,
                     songId = qualitySongId.takeIf { sourcePlatform == null },
                     exactLevel = track.privilege?.maxBrLevel,
                     localLevel = localQualityLevel.takeIf { sourcePlatform == null }
@@ -379,18 +393,48 @@ fun TrackRow(
                             Icon(MelodiaIcons.MoreHoriz, "更多有关《${track.name}》的选项", tint = DesktopColors.TextGray)
                         }
                     }
-                    RowMenu(moreMenuOpen, DpOffset.Zero, track, activeActions, activeMenu, artistEntityIds, albumEntityIds, onPlay) {
+                    RowMenu(moreMenuOpen, DpOffset.Zero, track, activeActions, activeMenu, artistEntityIds, albumEntityIds, effectiveTrackId, unifiedTrack, onPlay) {
                         moreMenuOpen = false
                     }
                 }
             }
         }
         if (hasMenu) {
-            RowMenu(contextMenuOffset != null, contextMenuOffset ?: DpOffset.Zero, track, activeActions, activeMenu, artistEntityIds, albumEntityIds, onPlay) {
+            RowMenu(contextMenuOffset != null, contextMenuOffset ?: DpOffset.Zero, track, activeActions, activeMenu, artistEntityIds, albumEntityIds, effectiveTrackId, unifiedTrack, onPlay) {
                 contextMenuOffset = null
             }
         }
     }
+}
+
+@Composable
+private fun rememberTrackQualityBadge(
+    cache: SongQualityCache?,
+    trackId: TrackId?,
+    songId: Long?,
+    exactLevel: String?,
+    localLevel: String?
+): QualityBadge? {
+    if (trackId != null && trackId.platform == MusicPlatform.KUGOU) {
+        if (cache == null) return null
+        val enabled by cache.enabled.collectAsState()
+        val cachedFlow = remember(cache, trackId) {
+            cache.trackLevels.map { levels -> levels[trackId] }.distinctUntilChanged()
+        }
+        val cachedLevel by cachedFlow.collectAsState(initial = cache.trackLevels.value[trackId])
+        val needsLookup = exactLevel.isNullOrBlank() && cachedLevel.isNullOrBlank()
+        LaunchedEffect(enabled, trackId, needsLookup) {
+            if (enabled && needsLookup) cache.request(trackId)
+        }
+        if (!enabled) return null
+        return qualityBadgeOf(exactLevel?.takeIf { it.isNotBlank() } ?: cachedLevel)
+    }
+    return rememberSongQualityBadge(
+        cache = cache,
+        songId = songId ?: trackId?.neteaseIdOrNull(),
+        exactLevel = exactLevel,
+        localLevel = localLevel
+    )
 }
 
 @Composable
@@ -402,16 +446,16 @@ private fun RowMenu(
     menuContent: (@Composable MenuScope.(dismiss: () -> Unit) -> Unit)?,
     artistEntityIds: Map<Long, String>,
     albumEntityIds: Map<Long, String>,
+    trackId: TrackId?,
+    unifiedTrack: UnifiedTrack?,
     onPlay: () -> Unit,
     onDismiss: () -> Unit
 ) {
     when {
         menuContent != null -> DesktopMenu(expanded = expanded, onDismiss = onDismiss, offset = offset) { menuContent(onDismiss) }
-        actions != null -> TrackMenu(expanded, offset, track, actions, onPlay, onDismiss, artistEntityIds, albumEntityIds)
+        actions != null -> TrackMenu(expanded, offset, track, actions, onPlay, onDismiss, artistEntityIds, albumEntityIds, trackId, unifiedTrack)
     }
 }
-
-private fun copySongLink(songId: Long): Boolean = copyTextToClipboard(songLink(songId))
 
 @Composable
 internal fun TrackMenu(
@@ -422,7 +466,9 @@ internal fun TrackMenu(
     onPlay: () -> Unit,
     onDismiss: () -> Unit,
     artistEntityIds: Map<Long, String> = emptyMap(),
-    albumEntityIds: Map<Long, String> = emptyMap()
+    albumEntityIds: Map<Long, String> = emptyMap(),
+    trackId: TrackId? = null,
+    unifiedTrack: UnifiedTrack? = null
 ) {
     val navigator = LocalDesktopNavigator.current
     val pluginCommands = LocalPluginCommands.current
@@ -487,9 +533,10 @@ internal fun TrackMenu(
                 if (eid != null) navigator.openPlaylistEntity(eid, track.al.name, true) else navigator.openAlbum(track.al.id, track.al.name)
             })
         }
-        // 外部平台歌曲没有网易云 id，不能下载与分享网易云链接
-        val isExternal = track.id < 0L
-        if (!isExternal) {
+        // 仅非酷狗的外部平台歌曲没有对应下载与分享入口
+        val isNetease = track.id > 0L
+        val isKugou = unifiedTrack?.platform == MusicPlatform.KUGOU || trackId?.platform == MusicPlatform.KUGOU
+        if (isNetease || isKugou) {
             DownloadQualitySubMenu(
                 onDismissParent = onDismiss,
                 onSelectQuality = { level -> actions.onDownloadAt(track, level) }
@@ -501,7 +548,17 @@ internal fun TrackMenu(
                 reduce(track)
             })
         }
-        if (track.id > 0L) {
+        val shareLink = when {
+            isKugou -> SongShareLink.from(unifiedTrack)
+            isNetease -> SongShareLink.netease(track.id)
+            else -> null
+        }
+        val shareQrUrl = when {
+            isKugou -> SongShareLink.qrShareUrl(unifiedTrack)
+            isNetease -> SongShareLink.qrShareUrl(track)
+            else -> null
+        }
+        if (isNetease || shareLink != null) {
             MenuItem("分享", icon = MelodiaIcons.Share, onClick = {
                 onDismiss()
                 navigator.openSongShareCard(
@@ -510,15 +567,17 @@ internal fun TrackMenu(
                         title = track.name,
                         artist = track.ar.joinToString(" / ") { it.name },
                         coverUrl = track.al.picUrl,
-                        durationMs = track.dt
+                        durationMs = track.dt,
+                        songLink = shareLink,
+                        qrUrl = shareQrUrl
                     )
                 )
             })
         }
-        if (!isExternal) {
+        if (shareLink != null) {
             MenuItem("复制歌曲链接", icon = MelodiaIcons.Link, onClick = {
                 onDismiss()
-                val ok = copySongLink(track.id)
+                val ok = copyTextToClipboard(shareLink)
                 navigator.showMessage(if (ok) "已复制链接" else "复制失败")
             })
         }

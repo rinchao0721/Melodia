@@ -83,6 +83,18 @@ class PlayerBarControlButtonsTest {
             listOf(DESKTOP_CONTROL_FM_MODE, "previous", "playPause", "next", DESKTOP_CONTROL_FM_DISLIKE),
             fromPlugin
         )
+
+        val kugouFm = resolveDesktopControlButtons(
+            buttons = CONTROL_BUTTONS,
+            config = custom,
+            isPersonalFm = true,
+            isPodcast = false,
+            isKugouPersonalFm = true
+        )
+        assertEquals(
+            listOf("previous", "playPause", "next", DESKTOP_CONTROL_FM_DISLIKE),
+            kugouFm
+        )
     }
 
     @Test

@@ -121,6 +121,7 @@ import com.lin0721.linmusic.desktop.ui.theme.DesktopColors
 import com.lin0721.linmusic.desktop.ui.track.LocalCurrentAccountPlatform
 import com.lin0721.linmusic.desktop.ui.track.DangerColor
 import com.lin0721.linmusic.core.source.MusicPlatform
+import com.lin0721.linmusic.feature.cloud.ui.PlatformCloudUiState
 import com.lin0721.linmusic.feature.library.ui.KUGOU_RECENT_PLAYLIST_ID
 import com.lin0721.linmusic.feature.library.ui.LibraryFilter
 import com.lin0721.linmusic.feature.library.ui.LibraryItem
@@ -612,6 +613,8 @@ private fun LibraryItems(
 ) {
     val navigator = LocalDesktopNavigator.current
     val isLocalMode = localViewModel != null
+    val useKugouCloud = navigator.isKugouEnabled && navigator.browsePlatform == MusicPlatform.KUGOU
+    val cloudSignedIn = if (useKugouCloud) navigator.isKugouLoggedIn else isLoggedIn
     val uiState by viewModel.uiState.collectAsState()
     val query by if (localViewModel != null) localViewModel.sidebarQuery.collectAsState() else viewModel.searchQuery.collectAsState()
     val displayItems = if (localViewModel != null) {
@@ -640,11 +643,15 @@ private fun LibraryItems(
                 }
             }
             displayItems == null -> CenteredBox { CircularProgressIndicator(color = DesktopColors.Accent) }
-            !isLocalMode && extras.selected == LibraryExtraFilter.CLOUD && !isLoggedIn -> CenteredBox {
+            !isLocalMode && extras.selected == LibraryExtraFilter.CLOUD && !cloudSignedIn -> CenteredBox {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("登录后即可查看云盘", color = DesktopColors.TextGray, fontSize = 13.sp)
-                    TextButton(onClick = LocalDesktopNavigator.current.openLogin) {
-                        Text("登录", color = DesktopColors.TextPrimary)
+                    Text(
+                        if (useKugouCloud) "登录酷狗账号后即可查看云盘" else "登录后即可查看云盘",
+                        color = DesktopColors.TextGray,
+                        fontSize = 13.sp
+                    )
+                    TextButton(onClick = if (useKugouCloud) navigator.openKugouLogin else navigator.openLogin) {
+                        Text(if (useKugouCloud) "登录酷狗" else "登录", color = DesktopColors.TextPrimary)
                     }
                 }
             }
@@ -901,7 +908,7 @@ private fun LibraryItemMenu(
             onDismiss()
             viewModel.addLibraryItemToPlayNext(item)
         })
-        if (item.type != LibraryItemType.ARTIST && isNetease && !isKugouRecent) {
+        if (item.type != LibraryItemType.ARTIST && !isKugouRecent && (isNetease || item.platform == MusicPlatform.KUGOU)) {
             DownloadQualitySubMenu(
                 onDismissParent = onDismiss,
                 onSelectQuality = { level -> viewModel.downloadLibraryItem(item, level) }
@@ -980,14 +987,30 @@ internal fun LibraryContextMenuBox(
         content()
         if (contextMenuOffset != null) {
             if (item.isCloud) {
-                val cloudState by handlers.extras.cloud.library.state.collectAsState()
-                CloudLibraryItemMenu(
-                    expanded = true,
-                    offset = contextMenuOffset ?: DpOffset.Zero,
-                    cloud = handlers.extras.cloud,
-                    state = cloudState,
-                    onDismiss = { contextMenuOffset = null }
-                )
+                if (item.platform == MusicPlatform.KUGOU) {
+                    val holder = handlers.extras.cloud.kugouCloudHolder
+                    val kugouState by if (holder != null) {
+                        holder.uiState.collectAsState()
+                    } else {
+                        remember { mutableStateOf<PlatformCloudUiState?>(null) }
+                    }
+                    KugouCloudLibraryItemMenu(
+                        expanded = true,
+                        offset = contextMenuOffset ?: DpOffset.Zero,
+                        cloud = handlers.extras.cloud,
+                        state = kugouState,
+                        onDismiss = { contextMenuOffset = null }
+                    )
+                } else {
+                    val cloudState by handlers.extras.cloud.library.state.collectAsState()
+                    CloudLibraryItemMenu(
+                        expanded = true,
+                        offset = contextMenuOffset ?: DpOffset.Zero,
+                        cloud = handlers.extras.cloud,
+                        state = cloudState,
+                        onDismiss = { contextMenuOffset = null }
+                    )
+                }
             } else if (item.isLocal) {
                 LocalLibraryItemMenu(
                     expanded = true,

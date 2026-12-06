@@ -449,10 +449,18 @@ private fun PlaylistContent(
     }
 
     val uid = profile?.uid
-    val isLikedView = !isKugou && uid != null && !isAlbum && isLikedSongsPlaylist(playlist.name, playlist.id, uid)
+    val isKugouOwnPlaylist = isKugou && !state.isReadOnlyKugou && !isAlbum && activeKugou != null &&
+        (state.creatorEntityId == activeKugou.accountId.canonical || playlist.creator?.userId == activeKugou.uid)
+    val isKugouDefaultLiked = isKugou && !state.isReadOnlyKugou && !isAlbum && activeKugou != null &&
+        !state.isSubscribed &&
+        playlist.name == "我喜欢" &&
+        (isKugouOwnPlaylist || (state.creatorEntityId == null && !state.entityId.startsWith("kugou:collection:")))
+    val isLikedView = !isAlbum && (
+        isKugouDefaultLiked ||
+            (!isKugou && uid != null && isLikedSongsPlaylist(playlist.name, playlist.id, uid))
+        )
     val isOwned = if (isKugou) {
-        !state.isReadOnlyKugou && !isAlbum && activeKugou != null &&
-            (state.creatorEntityId == activeKugou.accountId.canonical || playlist.creator?.userId == activeKugou.uid)
+        isKugouOwnPlaylist && !isLikedView
     } else {
         uid != null && !isAlbum && playlist.id > 0 && playlist.creator?.userId == uid && !isLikedView
     }
@@ -460,7 +468,7 @@ private fun PlaylistContent(
         (if (isKugou) !isAlbum else playlist.id > 0 && !isPluginCollectionId(playlist.id))
     val showComments = !state.isReadOnlyKugou && (isKugou || playlist.id > 0)
     val canCopyLink = !isKugou && playlist.id > 0
-    val canDownload = !isKugou && !isPluginCollectionId(playlist.id)
+    val canDownload = !isPluginCollectionId(playlist.id)
 
     val removeTrack: ((Track) -> Unit)? = if (isOwned) {
         fun(track: Track) = viewModel.removeTrackFromPlaylist(playlist.id, track.id)
@@ -476,6 +484,7 @@ private fun PlaylistContent(
         onPrepareCollect = viewModel::prepareCollectDialog,
         onSaveCollect = viewModel::savePlaylistCollection,
         onCreateAndAdd = viewModel::createPlaylistAndAddSong,
+        onDownloadAt = viewModel::downloadTrack,
         onRemove = removeTrack
     )
 
@@ -732,7 +741,9 @@ private fun PlaylistContent(
                         null
                     },
                     artistEntityIds = state.artistEntityIds,
-                    albumEntityIds = state.albumEntityIds
+                    albumEntityIds = state.albumEntityIds,
+                    trackId = state.trackIdByLegacyId[track.id],
+                    unifiedTrack = unifiedTracks[track.id]
                 )
             }
             if (shown.isEmpty() && query.isNotBlank() && !state.isLoadingMoreTracks) {

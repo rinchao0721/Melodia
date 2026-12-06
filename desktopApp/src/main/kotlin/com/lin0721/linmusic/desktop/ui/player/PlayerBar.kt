@@ -209,17 +209,18 @@ internal fun replacePlayerButtonSlot(
     return PlayerButtonLayout.normalize(updated)
 }
 
-// 桌面播放栏控制行按键解析：私人 FM 保留左 FM 模式、右不喜欢；其余复用共享布局替换逻辑
+// 桌面播放栏控制行按键解析：私人 FM 保留左 FM 模式、右不喜欢（酷狗私人 FM 隐藏无效的模式切换）；其余复用共享布局替换逻辑
 internal fun resolveDesktopControlButtons(
     buttons: List<String>,
     config: PlayerButtonLayoutConfig,
     isPersonalFm: Boolean,
-    isPodcast: Boolean
+    isPodcast: Boolean,
+    isKugouPersonalFm: Boolean = false
 ): List<String> {
     if (isPersonalFm) {
-        return buttons.map { key ->
+        return buttons.mapNotNull { key ->
             when (key) {
-                PlayerButton.SHUFFLE.key -> DESKTOP_CONTROL_FM_MODE
+                PlayerButton.SHUFFLE.key -> if (isKugouPersonalFm) null else DESKTOP_CONTROL_FM_MODE
                 PlayerButton.REPEAT.key, CONTROL_PLAY_MODE -> DESKTOP_CONTROL_FM_DISLIKE
                 else -> key
             }
@@ -292,6 +293,8 @@ fun PlayerBar(
     val userProfile by playerViewModel.userProfile.collectAsState()
     val isHeartModeAvailable = userProfile != null &&
         (currentQueueItem == null || currentQueueItem?.effectivePlatform == MusicPlatform.NETEASE)
+    val isPersonalFm = playContext == PlaybackController.CONTEXT_PERSONAL_FM
+    val isKugouPersonalFm = isPersonalFm && currentQueueItem?.effectivePlatform == MusicPlatform.KUGOU
     val parts = PlayerBarParts(
         controller = controller,
         playerViewModel = playerViewModel,
@@ -301,7 +304,8 @@ fun PlayerBar(
         position = position,
         duration = duration,
         isPodcast = podcast.isPodcast,
-        isPersonalFm = playContext == PlaybackController.CONTEXT_PERSONAL_FM,
+        isPersonalFm = isPersonalFm,
+        isKugouPersonalFm = isKugouPersonalFm,
         personalFmMode = personalFmMode,
         playerButtonLayout = playerButtonLayout,
         isHeartModeActive = intelligencePreferred || playContext == PlaybackController.CONTEXT_INTELLIGENCE,
@@ -484,6 +488,7 @@ internal class PlayerBarParts(
     val duration: Long,
     val isPodcast: Boolean,
     val isPersonalFm: Boolean,
+    val isKugouPersonalFm: Boolean = false,
     val personalFmMode: PersonalFmMode,
     val playerButtonLayout: PlayerButtonLayoutConfig = PlayerButtonLayout.DEFAULT,
     val isHeartModeActive: Boolean = false,
@@ -734,12 +739,13 @@ internal class PlayerBarParts(
     fun Controls(buttons: List<String>, modifier: Modifier = Modifier, scale: Float = 1f, variant: ControlVariant = ControlVariant.DEFAULT) {
         val navigator = LocalDesktopNavigator.current
         val transportSize = TransportButtonSize * scale
-        val resolvedButtons = remember(buttons, playerButtonLayout, isPersonalFm, isPodcast) {
+        val resolvedButtons = remember(buttons, playerButtonLayout, isPersonalFm, isPodcast, isKugouPersonalFm) {
             resolveDesktopControlButtons(
                 buttons = buttons,
                 config = playerButtonLayout,
                 isPersonalFm = isPersonalFm,
-                isPodcast = isPodcast
+                isPodcast = isPodcast,
+                isKugouPersonalFm = isKugouPersonalFm
             )
         }
         Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp * scale)) {
@@ -1477,6 +1483,8 @@ internal fun rememberPlaybackParts(controller: PlaybackController, playerViewMod
     val userProfile by playerViewModel.userProfile.collectAsState()
     val isHeartModeAvailable = userProfile != null &&
         (currentQueueItem == null || currentQueueItem?.effectivePlatform == MusicPlatform.NETEASE)
+    val isPersonalFm = playContext == PlaybackController.CONTEXT_PERSONAL_FM
+    val isKugouPersonalFm = isPersonalFm && currentQueueItem?.effectivePlatform == MusicPlatform.KUGOU
     return PlayerBarParts(
         controller = controller,
         playerViewModel = playerViewModel,
@@ -1486,7 +1494,8 @@ internal fun rememberPlaybackParts(controller: PlaybackController, playerViewMod
         position = position,
         duration = duration,
         isPodcast = podcast.isPodcast,
-        isPersonalFm = playContext == PlaybackController.CONTEXT_PERSONAL_FM,
+        isPersonalFm = isPersonalFm,
+        isKugouPersonalFm = isKugouPersonalFm,
         personalFmMode = personalFmMode,
         playerButtonLayout = playerButtonLayout,
         isHeartModeActive = intelligencePreferred || playContext == PlaybackController.CONTEXT_INTELLIGENCE,

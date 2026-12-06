@@ -3,6 +3,7 @@ package com.lin0721.linmusic.desktop.ui.shell
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.compositionLocalOf
 import com.lin0721.linmusic.core.model.Track
+import com.lin0721.linmusic.core.platform.UnifiedTrack
 import com.lin0721.linmusic.core.player.QueueSourceDestination
 import com.lin0721.linmusic.core.share.ShareCardKind
 import com.lin0721.linmusic.core.source.MusicPlatform
@@ -36,6 +37,7 @@ class DesktopNavigator(
     val defaultPlaylistPrivate: Boolean,
     // 指定下载音质，供需要先选音质的入口使用
     val downloadTrackAt: (Track, level: String) -> Unit,
+    val downloadUnifiedTrackAt: (UnifiedTrack, level: String) -> Unit = { _, _ -> },
     val showMessage: (String) -> Unit,
     val goBack: () -> Unit,
     // 在右侧栏打开（或关闭已打开的）歌单评论

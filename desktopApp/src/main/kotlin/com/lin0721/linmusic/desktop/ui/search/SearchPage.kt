@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lin0721.linmusic.core.format.formatDuration
 import com.lin0721.linmusic.core.platform.ArtistId
+import com.lin0721.linmusic.core.platform.TrackId
 import com.lin0721.linmusic.core.platform.UnifiedTrack
 import com.lin0721.linmusic.core.platform.toDeterministicLegacyId
 import com.lin0721.linmusic.core.player.PlaybackController
@@ -229,6 +230,7 @@ private fun ResultsContent(
     val kugouResults by viewModel.kugouResultsByType.getValue(kugouSelectedType).collectAsState()
     val unifiedTracks by viewModel.unifiedTracks.collectAsState()
     val nowPlaying by controller.nowPlaying.collectAsState()
+    val navigator = LocalDesktopNavigator.current
     val likedSongIds by viewModel.likedSongIds.collectAsState()
     val collectState by viewModel.collectState.collectAsState()
     val actions = rememberTrackActions(
@@ -239,7 +241,12 @@ private fun ResultsContent(
         onPlayNext = viewModel::addTrackToPlayNext,
         onPrepareCollect = viewModel::prepareCollectDialog,
         onSaveCollect = viewModel::savePlaylistCollection,
-        onCreateAndAdd = viewModel::createPlaylistAndAddSong
+        onCreateAndAdd = viewModel::createPlaylistAndAddSong,
+        onDownloadAt = { track, level ->
+            val unified = unifiedTracks[track.id]
+            if (unified != null) navigator.downloadUnifiedTrackAt(unified, level)
+            else navigator.downloadTrackAt(track, level)
+        }
     )
 
     Column(Modifier.fillMaxSize()) {
@@ -369,6 +376,7 @@ private fun UnifiedResultsList(
                             actions = actions,
                             entityIds = state.entityIds,
                             unifiedTracks = unifiedTracks,
+                            trackIdByLegacyId = state.trackIdByLegacyId,
                             onOpenPlaylist = onOpenPlaylist
                         )
                     }
@@ -488,12 +496,15 @@ private fun ResultEntry(
     actions: TrackActions,
     entityIds: Map<String, String> = emptyMap(),
     unifiedTracks: Map<Long, UnifiedTrack> = emptyMap(),
+    trackIdByLegacyId: Map<Long, TrackId> = emptyMap(),
     onOpenPlaylist: (Long, String, Boolean) -> Unit
 ) {
     val navigator = LocalDesktopNavigator.current
     when (item) {
         is SearchResultItem.SongItem -> {
             val unified = unifiedTracks[item.track.id]
+            val trackId = trackIdByLegacyId[item.track.id] ?: unified?.id
+            val isKugou = (trackId?.platform ?: unified?.platform) == MusicPlatform.KUGOU
             val artistEntityIds = remember(unified, item.track) {
                 // 无统一曲目时回退网易自带歌手 id，与统一曲目走同一条实体跳转
                 unified?.artists?.mapNotNull { artist ->
@@ -511,12 +522,14 @@ private fun ResultEntry(
                 index = index,
                 track = item.track,
                 sourcePlatform = unified?.platform?.takeIf { it == MusicPlatform.KUGOU },
-                qualitySongId = item.track.id.takeIf { it > 0L },
+                qualitySongId = item.track.id.takeIf { !isKugou && it > 0L },
                 isCurrent = currentSongId == item.track.id,
                 onPlay = { viewModel.playSong(item.track) },
                 actions = actions,
                 artistEntityIds = artistEntityIds,
-                albumEntityIds = albumEntityIds
+                albumEntityIds = albumEntityIds,
+                trackId = trackId,
+                unifiedTrack = unified
             )
         }
         is SearchResultItem.PlaylistItem -> {
@@ -602,6 +615,8 @@ private fun ResultEntry(
         }
         is SearchResultItem.LyricItem -> {
             val unified = unifiedTracks[item.track.id]
+            val trackId = trackIdByLegacyId[item.track.id] ?: unified?.id
+            val isKugou = (trackId?.platform ?: unified?.platform) == MusicPlatform.KUGOU
             val artistEntityIds = remember(unified, item.track) {
                 unified?.artists?.mapNotNull { artist ->
                     artist.id?.let { aid -> aid.toDeterministicLegacyId() to aid.canonical }
@@ -618,12 +633,15 @@ private fun ResultEntry(
             TrackRow(
                 index = index,
                 track = item.track,
-                qualitySongId = item.track.id.takeIf { it > 0L },
+                sourcePlatform = unified?.platform?.takeIf { it == MusicPlatform.KUGOU },
+                qualitySongId = item.track.id.takeIf { !isKugou && it > 0L },
                 isCurrent = currentSongId == item.track.id,
                 onPlay = { viewModel.playSong(item.track) },
                 actions = actions,
                 artistEntityIds = artistEntityIds,
                 albumEntityIds = albumEntityIds,
+                trackId = trackId,
+                unifiedTrack = unified,
                 extraSubtitle = if (matchedLines.isEmpty()) null else {
                     {
                         LyricMatchLines(

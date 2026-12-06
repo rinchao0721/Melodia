@@ -74,6 +74,7 @@ import com.lin0721.linmusic.desktop.ui.components.uiSpring
 import com.lin0721.linmusic.desktop.ui.components.uiTween
 import com.lin0721.linmusic.desktop.ui.library.CLOUD_TITLE
 import com.lin0721.linmusic.desktop.ui.library.CreatePlaylistDialog
+import com.lin0721.linmusic.desktop.ui.library.EMPTY_NAME_MESSAGE
 import com.lin0721.linmusic.desktop.ui.local.SongMatchDialog
 import com.lin0721.linmusic.desktop.ui.palette.FallbackCoverPalette
 import com.lin0721.linmusic.desktop.ui.palette.extractCoverPaletteFromUrl
@@ -261,16 +262,37 @@ private fun KugouCloudSongList(
     val playWhenReady by controller.playWhenReady.collectAsState()
     val playContext by controller.playContext.collectAsState()
     val likedSongIds by songActions.likes.likedSongIds.collectAsState()
+    val likedTrackIds by songActions.likes.likedTrackIds.collectAsState()
     val collectState by songActions.collect.state.collectAsState()
 
     var query by remember { mutableStateOf("") }
     var order by remember { mutableStateOf(PlaylistSortOrder()) }
     var deleting by remember { mutableStateOf<UnifiedCloudTrack?>(null) }
     var selection by remember { mutableStateOf(TrackSelection()) }
+    var importState by remember { mutableStateOf(PlaylistImportState()) }
+    var showBatchCreate by remember { mutableStateOf(false) }
     var batchDeleting by remember { mutableStateOf(false) }
+
+    val availableCreatePlatforms = remember(navigator.isLoggedIn, navigator.isKugouEnabled, navigator.isKugouLoggedIn) {
+        buildList {
+            if (navigator.isKugouEnabled && navigator.isKugouLoggedIn) add(MusicPlatform.KUGOU)
+            if (navigator.isLoggedIn) add(MusicPlatform.NETEASE)
+        }
+    }
 
     val rows = remember(state.tracks) {
         state.tracks.map { ct -> KugouCloudRow(ct, ct.track.toDisplayTrack()) }
+    }
+    val trackById = remember(rows) { rows.associate { it.display.id to it.cloudTrack.track } }
+    val rowLikedIds = remember(rows, likedSongIds, likedTrackIds) {
+        buildSet {
+            addAll(likedSongIds)
+            rows.forEach { row ->
+                if (row.cloudTrack.track.id in likedTrackIds || row.display.id in likedSongIds) {
+                    add(row.display.id)
+                }
+            }
+        }
     }
     val addedAt = remember(rows) { rows.associate { it.display.id to it.cloudTrack.addedAtMs } }
     val shown = remember(rows, query, order) {
@@ -302,14 +324,25 @@ private fun KugouCloudSongList(
         }
     }
     val trackActions = rememberTrackActions(
-        likedSongIds = likedSongIds,
+        likedSongIds = rowLikedIds,
         collectState = collectState,
         onQuickLike = { songId ->
-            scope.launch { songActions.collect.quickLike(songId) { navigator.showMessage(it) } }
+            val unified = trackById[songId] ?: return@rememberTrackActions
+            scope.launch {
+                songActions.collect.quickLikeUnified(unified, legacySongId = songId) { navigator.showMessage(it) }
+            }
         },
         onToggleLike = { songId, like ->
+            val unified = trackById[songId] ?: return@rememberTrackActions
             scope.launch {
-                songActions.likes.likeSong(songId, like).collect { result ->
+                songActions.likes.likeTrack(
+                    trackId = unified.id,
+                    like = like,
+                    title = unified.name,
+                    kugouMeta = unified.kugouMeta,
+                    legacyExternalId = songId,
+                    track = unified
+                ).collect { result ->
                     result.onFailure { navigator.showMessage("操作失败") }
                 }
             }
@@ -319,14 +352,20 @@ private fun KugouCloudSongList(
             navigator.showMessage("已添加至下一首播放")
         },
         onPrepareCollect = { songId ->
+            val unified = trackById[songId] ?: return@rememberTrackActions
             scope.launch {
-                songActions.collect.prepare(songId, songActions.likes.likedSongIds.value) { navigator.showMessage(it) }
+                songActions.collect.prepareUnified(
+                    track = unified,
+                    likedSongIds = songActions.likes.likedSongIds.value,
+                    displaySongIdOverride = songId
+                ) { navigator.showMessage(it) }
             }
         },
         onSaveCollect = { songId, items ->
+            val unified = trackById[songId] ?: return@rememberTrackActions
             scope.launch {
-                songActions.collect.save(
-                    songId = songId,
+                songActions.collect.saveUnified(
+                    track = unified,
                     items = items,
                     likedSongIds = songActions.likes.likedSongIds.value,
                     onToast = { navigator.showMessage(it) },
@@ -335,9 +374,18 @@ private fun KugouCloudSongList(
             }
         },
         onCreateAndAdd = { name, songId ->
+            val unified = trackById[songId] ?: return@rememberTrackActions
             scope.launch {
-                songActions.collect.createAndAdd(name, songId, songActions.likes.likedSongIds.value) { navigator.showMessage(it) }
+                songActions.collect.createAndAddUnified(
+                    name = name,
+                    track = unified,
+                    targetPlatform = MusicPlatform.KUGOU,
+                    likedSongIds = songActions.likes.likedSongIds.value
+                ) { navigator.showMessage(it) }
             }
+        },
+        onDownloadAt = { track, level ->
+            trackById[track.id]?.let { navigator.downloadUnifiedTrackAt(it, level) }
         },
         extraMenuItems = { track, dismiss ->
             val row = itemsByTrack[track]
@@ -420,10 +468,10 @@ private fun KugouCloudSongList(
                         TrackSelectionBar(
                             count = selection.count,
                             allSelected = shownIds.isNotEmpty() && selection.selectedIds.containsAll(shownIds),
-                            importState = PlaylistImportState(),
+                            importState = importState,
                             canRemove = true,
-                            canCollect = false,
-                            canLike = false,
+                            canCollect = true,
+                            canLike = true,
                             onToggleAll = { selection = selection.toggleAll(shownIds) },
                             onPlayNext = {
                                 if (selectedRows.isNotEmpty()) {
@@ -432,10 +480,26 @@ private fun KugouCloudSongList(
                                     selection = TrackSelection()
                                 }
                             },
-                            onPrepareImport = {},
+                            onPrepareImport = {
+                                scope.launch {
+                                    importState = importState.copy(isLoading = true)
+                                    val items = actions.loadTargetUnifiedPlaylists { navigator.showMessage(it) }
+                                    importState = PlaylistImportState(unifiedItems = items.orEmpty(), isLoading = false)
+                                }
+                            },
                             onImportTo = {},
-                            onCreateImport = {},
-                            onLike = {},
+                            onCreateImport = { showBatchCreate = true },
+                            onLike = {
+                                if (selectedRows.isNotEmpty()) {
+                                    scope.launch {
+                                        val liked = actions.batchLikeUnified(
+                                            selectedRows.map { it.display },
+                                            trackById
+                                        ) { navigator.showMessage(it) }
+                                        if (liked > 0) selection = TrackSelection()
+                                    }
+                                }
+                            },
                             onDownload = { level ->
                                 if (selectedRows.isNotEmpty()) {
                                     scope.launch {
@@ -447,7 +511,21 @@ private fun KugouCloudSongList(
                                 }
                             },
                             onRemove = { if (selectedRows.isNotEmpty()) batchDeleting = true },
-                            onExit = { selection = TrackSelection() }
+                            onExit = { selection = TrackSelection() },
+                            onImportToUnified = { target ->
+                                if (selectedRows.isNotEmpty()) {
+                                    scope.launch {
+                                        if (actions.batchAddToUnifiedPlaylist(
+                                                target.id,
+                                                selectedRows.map { it.display },
+                                                trackById
+                                            ) { navigator.showMessage(it) }
+                                        ) {
+                                            selection = TrackSelection()
+                                        }
+                                    }
+                                }
+                            }
                         )
                     }
                     TrackColumnHeader(order, showAdded = false) { order = order.toggled(it) }
@@ -458,6 +536,8 @@ private fun KugouCloudSongList(
                     index = index,
                     track = row.display,
                     sourcePlatform = MusicPlatform.KUGOU,
+                    trackId = row.cloudTrack.track.id,
+                    unifiedTrack = row.cloudTrack.track,
                     isCurrent = nowPlaying?.songId == row.display.id,
                     onPlay = { playFrom(row) },
                     selection = if (selection.active) {
@@ -537,6 +617,49 @@ private fun KugouCloudSongList(
         ) {
             Text("确定从酷狗云盘删除选中的 ${selectedTracks.size} 首歌曲吗？删除后无法恢复。", color = DesktopColors.TextGray, fontSize = 14.sp)
         }
+    }
+    if (showBatchCreate) {
+        val selectedTracks = rows.filter { it.display.id in selection.selectedIds }.map { it.display }
+        CreatePlaylistDialog(
+            onDismiss = { showBatchCreate = false },
+            onCreate = { name, isPrivate ->
+                showBatchCreate = false
+                val target = availableCreatePlatforms.firstOrNull() ?: MusicPlatform.KUGOU
+                if (selectedTracks.isNotEmpty()) {
+                    scope.launch {
+                        if (actions.batchCreatePlaylistAndAddUnified(
+                                name = name,
+                                isPrivate = isPrivate,
+                                tracks = selectedTracks,
+                                unifiedTracks = trackById,
+                                targetPlatform = target
+                            ) { navigator.showMessage(it) }
+                        ) {
+                            selection = TrackSelection()
+                        }
+                    }
+                }
+            },
+            onEmptyName = { navigator.showMessage(EMPTY_NAME_MESSAGE) },
+            availablePlatforms = availableCreatePlatforms,
+            onCreateForPlatform = { name, isPrivate, targetPlatform ->
+                showBatchCreate = false
+                if (selectedTracks.isNotEmpty()) {
+                    scope.launch {
+                        if (actions.batchCreatePlaylistAndAddUnified(
+                                name = name,
+                                isPrivate = isPrivate,
+                                tracks = selectedTracks,
+                                unifiedTracks = trackById,
+                                targetPlatform = targetPlatform
+                            ) { navigator.showMessage(it) }
+                        ) {
+                            selection = TrackSelection()
+                        }
+                    }
+                }
+            }
+        )
     }
 }
 

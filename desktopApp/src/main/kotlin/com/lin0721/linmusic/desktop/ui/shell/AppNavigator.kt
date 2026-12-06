@@ -2,6 +2,7 @@ package com.lin0721.linmusic.desktop.ui.shell
 
 import com.lin0721.linmusic.core.download.toDownloadTrackInfo
 import com.lin0721.linmusic.core.model.Track
+import com.lin0721.linmusic.core.platform.UnifiedTrack
 import com.lin0721.linmusic.core.share.ShareCardKind
 import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.core.ui.components.CoverPreviewRequest
@@ -19,6 +20,13 @@ internal fun desktopNavigator(
     browsePlatform: MusicPlatform = MusicPlatform.NETEASE
 ): DesktopNavigator {
     val downloadAt: (Track, String) -> Unit = { track, level ->
+        deps.downloader.enqueueSingle(
+            track.toDownloadTrackInfo(),
+            level
+        )
+        state.showMessage("已加入下载队列")
+    }
+    val downloadUnifiedAt: (UnifiedTrack, String) -> Unit = { track, level ->
         deps.downloader.enqueueSingle(
             track.toDownloadTrackInfo(),
             level
@@ -52,6 +60,7 @@ internal fun desktopNavigator(
         downloadLevel = downloadLevel,
         defaultPlaylistPrivate = defaultPlaylistPrivate,
         downloadTrackAt = downloadAt,
+        downloadUnifiedTrackAt = downloadUnifiedAt,
         showMessage = state::showMessage,
         goBack = state::popBack,
         toggleCommentsPanel = state::toggleCommentsPanel,

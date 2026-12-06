@@ -24,6 +24,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
+import com.lin0721.linmusic.core.kugou.KugouArtistLink
 import com.lin0721.linmusic.core.model.Album
 import com.lin0721.linmusic.core.model.Artist
 import com.lin0721.linmusic.core.model.DOWNLOAD_QUALITY_LEVELS
@@ -38,12 +39,13 @@ import com.lin0721.linmusic.core.player.PlaybackController.Companion.CONTEXT_PER
 import com.lin0721.linmusic.core.player.SimilarRoamingController
 import com.lin0721.linmusic.core.player.formatSleepTimerRemaining
 import com.lin0721.linmusic.core.share.ShareCardKind
+import com.lin0721.linmusic.core.share.SongShareLink
+import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.desktop.ui.components.DesktopMenu
 import com.lin0721.linmusic.desktop.ui.components.DownloadQualitySubMenu
 import com.lin0721.linmusic.desktop.ui.components.MenuDivider
 import com.lin0721.linmusic.desktop.ui.components.MenuItem
 import com.lin0721.linmusic.desktop.ui.components.copyTextToClipboard
-import com.lin0721.linmusic.desktop.ui.components.songLink
 import com.lin0721.linmusic.desktop.ui.components.SimpleMenuItem
 import com.lin0721.linmusic.desktop.ui.library.MenuOption
 import com.lin0721.linmusic.desktop.ui.components.SubMenuItem
@@ -91,6 +93,7 @@ internal fun NowPlayingMoreMenu(
     val navigator = LocalDesktopNavigator.current
     val scope = rememberCoroutineScope()
     val playContext by controller.playContext.collectAsState()
+    val currentQueueItem by controller.currentQueueItem.collectAsState()
     val sleepRemaining by controller.sleepTimerRemaining.collectAsState()
     val podcast by playerViewModel.podcastState.collectAsState()
     val detailState by playerViewModel.songDetailState.collectAsState()
@@ -115,11 +118,20 @@ internal fun NowPlayingMoreMenu(
     val isRoaming = playContext == SimilarRoamingController.CONTEXT_ROAMING
     val isPersonalFm = playContext == CONTEXT_PERSONAL_FM
     val sleepActive = sleepRemaining > 0L
+    val matchedQueueItem = currentQueueItem?.takeIf { it.songId == songId || it.songId.toString() == track.mediaId }
+    val isKugou = !podcast.isPodcast && songId != null &&
+        (detailState.isKugou || matchedQueueItem?.effectivePlatform == MusicPlatform.KUGOU)
     // 本地歌曲未匹配云端时只有占位 id，依赖云端数据的项全部隐藏
-    val cloudSongId = songId?.takeIf { it > 0L && !detailState.isLocalOnly }
-    val cloud = !podcast.isPodcast && cloudSongId != null
-    val modes = !podcast.isPodcast && (cloud || isIntelligence || isRoaming)
+    val cloudSongId = songId?.takeIf { it > 0L && !detailState.isLocalOnly && !isKugou }
+    val isNeteaseCloud = !podcast.isPodcast && cloudSongId != null
+    val isCloudTrack = isNeteaseCloud || isKugou
+    val modes = !podcast.isPodcast && !isKugou && (isNeteaseCloud || isIntelligence || isRoaming)
     val currentQuality = navigator.downloadLevel
+    val shareLink = when {
+        isKugou -> matchedQueueItem?.let(SongShareLink::from)
+        isNeteaseCloud -> matchedQueueItem?.let(SongShareLink::from) ?: cloudSongId?.let(SongShareLink::netease)
+        else -> null
+    }
 
     val lyricsCardShowTranslation by playerViewModel.lyricsCardShowTranslation.collectAsState()
     var showListenTogether by remember { mutableStateOf(false) }
@@ -137,15 +149,17 @@ internal fun NowPlayingMoreMenu(
 
     DesktopMenu(expanded = expanded, onDismiss = onDismiss, offset = offset, width = MoreMenuWidth) {
         if (isPersonalFm) {
-            SubMenuItem("FM 模式: ${personalFmMode.displayName}", icon = MelodiaIcons.Radio, width = 300.dp) {
-                PersonalFmModeGrid(
-                    currentMode = personalFmMode,
-                    onSelectMode = { mode ->
-                        onDismiss()
-                        if (mode != personalFmMode) playerViewModel.switchPersonalFmMode(mode)
-                    },
-                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                )
+            if (!isKugou) {
+                SubMenuItem("FM 模式: ${personalFmMode.displayName}", icon = MelodiaIcons.Radio, width = 300.dp) {
+                    PersonalFmModeGrid(
+                        currentMode = personalFmMode,
+                        onSelectMode = { mode ->
+                            onDismiss()
+                            if (mode != personalFmMode) playerViewModel.switchPersonalFmMode(mode)
+                        },
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                    )
+                }
             }
             MenuItem("不喜欢", icon = MelodiaIcons.Delete, onClick = {
                 onDismiss()
@@ -158,46 +172,84 @@ internal fun NowPlayingMoreMenu(
             MenuDivider()
         }
 
-        if (cloud && cloudSongId != null) {
-            val albumName = detail?.al?.name?.takeIf { it.isNotBlank() } ?: detailState.songWiki?.album ?: "未知专辑"
+        if (isCloudTrack) {
+            val albumName = if (isKugou) {
+                detailState.resolvedAlbumName.ifBlank { "未知专辑" }
+            } else {
+                detail?.al?.name?.takeIf { it.isNotBlank() } ?: detailState.resolvedAlbumName.ifBlank { "未知专辑" }
+            }
             MenuItem("专辑: $albumName", icon = MelodiaIcons.AlbumIcon, onClick = {
                 onDismiss()
-                scope.launch { openCurrentSongAlbum(songId, playerViewModel, navigator) }
+                if (isKugou) {
+                    val albumEntityId = detailState.kugouLinks?.albumEntityId
+                    if (albumEntityId != null) {
+                        navigator.openPlaylistEntity(albumEntityId, albumName, true)
+                    } else {
+                        navigator.showMessage("暂无专辑信息")
+                    }
+                } else {
+                    scope.launch { openCurrentSongAlbum(songId, playerViewModel, navigator) }
+                }
             })
 
-            val artists = detail?.ar.orEmpty().filter { it.id > 0L }
-            when {
-                artists.size > 1 -> SubMenuItem("歌手", icon = MelodiaIcons.Person) {
-                    artists.forEach { artist ->
-                        SimpleMenuItem(artist.name, onClick = {
-                            onDismiss()
-                            navigator.openArtist(artist.id, artist.name)
-                        })
+            if (isKugou) {
+                val kugouArtists = detailState.kugouLinks?.artists.orEmpty().ifEmpty {
+                    detailState.artists.mapNotNull { item ->
+                        item.rawArtistId.takeIf { it.isNotBlank() }?.let { KugouArtistLink(it, item.artistName) }
                     }
                 }
-                artists.size == 1 -> MenuItem("歌手: ${artists[0].name}", icon = MelodiaIcons.Person, onClick = {
-                    onDismiss()
-                    navigator.openArtist(artists[0].id, artists[0].name)
-                })
-                else -> MenuItem("歌手: ${track.artist}", icon = MelodiaIcons.Person, enabled = false, onClick = {})
-            }
-
-            if (navigator.isLoggedIn) {
-                val collectTrack = detail ?: Track(id = cloudSongId, name = track.title)
-                SubMenuItem(
-                    "收藏到歌单",
-                    icon = MelodiaIcons.PlaylistAdd,
-                    onOpen = { playerViewModel.prepareCollectDialog(cloudSongId) }
-                ) {
-                    CollectSubmenuContent(collectTrack, collectActions, onDismiss)
+                when {
+                    kugouArtists.size > 1 -> SubMenuItem("歌手", icon = MelodiaIcons.Person) {
+                        kugouArtists.forEach { artist ->
+                            SimpleMenuItem(artist.name, onClick = {
+                                onDismiss()
+                                navigator.openArtistEntity(artist.entityId, artist.name)
+                            })
+                        }
+                    }
+                    kugouArtists.size == 1 -> MenuItem("歌手: ${kugouArtists[0].name}", icon = MelodiaIcons.Person, onClick = {
+                        onDismiss()
+                        navigator.openArtistEntity(kugouArtists[0].entityId, kugouArtists[0].name)
+                    })
+                    else -> MenuItem("歌手: ${track.artist}", icon = MelodiaIcons.Person, enabled = false, onClick = {})
                 }
             } else {
-                MenuItem("收藏到歌单", icon = MelodiaIcons.PlaylistAdd, onClick = {
-                    onDismiss()
-                    navigator.showMessage("请先登录账号")
-                })
+                val artists = detail?.ar.orEmpty().filter { it.id > 0L }
+                when {
+                    artists.size > 1 -> SubMenuItem("歌手", icon = MelodiaIcons.Person) {
+                        artists.forEach { artist ->
+                            SimpleMenuItem(artist.name, onClick = {
+                                onDismiss()
+                                navigator.openArtist(artist.id, artist.name)
+                            })
+                        }
+                    }
+                    artists.size == 1 -> MenuItem("歌手: ${artists[0].name}", icon = MelodiaIcons.Person, onClick = {
+                        onDismiss()
+                        navigator.openArtist(artists[0].id, artists[0].name)
+                    })
+                    else -> MenuItem("歌手: ${track.artist}", icon = MelodiaIcons.Person, enabled = false, onClick = {})
+                }
             }
-            MenuDivider()
+
+            if (isNeteaseCloud && cloudSongId != null) {
+                if (navigator.isLoggedIn) {
+                    val collectTrack = detail ?: Track(id = cloudSongId, name = track.title)
+                    SubMenuItem(
+                        "收藏到歌单",
+                        icon = MelodiaIcons.PlaylistAdd,
+                        onOpen = { playerViewModel.prepareCollectDialog(cloudSongId) }
+                    ) {
+                        CollectSubmenuContent(collectTrack, collectActions, onDismiss)
+                    }
+                } else {
+                    MenuItem("收藏到歌单", icon = MelodiaIcons.PlaylistAdd, onClick = {
+                        onDismiss()
+                        navigator.showMessage("请先登录账号")
+                    })
+                }
+                MenuDivider()
+            }
         }
 
         // 外部平台歌曲（酷狗走云端收藏，其余平台存本机）
@@ -248,7 +300,7 @@ internal fun NowPlayingMoreMenu(
                     }
                 })
             }
-            if (cloud && cloudSongId != null) {
+            if (isNeteaseCloud && cloudSongId != null) {
                 MenuItem("插播相似歌曲", icon = MelodiaIcons.AddToQueue, onClick = {
                     onDismiss()
                     playerViewModel.insertSimilarSongs(cloudSongId)
@@ -257,30 +309,46 @@ internal fun NowPlayingMoreMenu(
             MenuDivider()
         }
 
-        if (cloud && cloudSongId != null) {
-            MenuItem("分享", icon = MelodiaIcons.Share, onClick = {
-                onDismiss()
-                navigator.openShareCard(ShareCardKind.SONG)
-            })
-            MenuItem("复制歌曲链接", icon = MelodiaIcons.Link, onClick = {
-                onDismiss()
-                val ok = copyTextToClipboard(songLink(cloudSongId))
-                navigator.showMessage(if (ok) "已复制链接" else "复制失败")
-            })
+        if (isCloudTrack) {
+            if (isNeteaseCloud || shareLink != null) {
+                MenuItem("分享", icon = MelodiaIcons.Share, onClick = {
+                    onDismiss()
+                    navigator.openShareCard(ShareCardKind.SONG)
+                })
+            }
+            if (shareLink != null) {
+                MenuItem("复制歌曲链接", icon = MelodiaIcons.Link, onClick = {
+                    onDismiss()
+                    val ok = copyTextToClipboard(shareLink)
+                    navigator.showMessage(if (ok) "已复制链接" else "复制失败")
+                })
+            }
             // 账号权限未知时不限制，超出可下载上限的档位置灰
-            val maxDownloadRank = qualityRank(detail?.privilege?.dlLevel).takeIf { it >= 0 }
+            val maxDownloadRank = if (isKugou) null else qualityRank(detail?.privilege?.dlLevel).takeIf { it >= 0 }
             DownloadQualitySubMenu(
                 maxDownloadRank = maxDownloadRank,
                 onDismissParent = onDismiss,
                 onSelectQuality = { level ->
                     scope.launch {
-                        val target = playerViewModel.resolveSongDetail(cloudSongId) ?: Track(
-                            id = cloudSongId,
-                            name = track.title,
-                            ar = listOf(Artist(name = track.artist)),
-                            al = Album(picUrl = track.artworkUri.orEmpty())
-                        )
-                        navigator.downloadTrackAt(target, level)
+                        if (isKugou && songId != null) {
+                            playerViewModel.downloadCurrentSong(
+                                songId = songId,
+                                songName = track.title,
+                                artistName = track.artist,
+                                albumName = detailState.resolvedAlbumName,
+                                coverUrl = track.artworkUri,
+                                albumYear = 0,
+                                level = level
+                            )
+                        } else if (cloudSongId != null) {
+                            val target = playerViewModel.resolveSongDetail(cloudSongId) ?: Track(
+                                id = cloudSongId,
+                                name = track.title,
+                                ar = listOf(Artist(name = track.artist)),
+                                al = Album(picUrl = track.artworkUri.orEmpty())
+                            )
+                            navigator.downloadTrackAt(target, level)
+                        }
                     }
                 }
             )
@@ -324,7 +392,7 @@ internal fun NowPlayingMoreMenu(
             MenuDivider()
         }
 
-        if (cloud) {
+        if (isNeteaseCloud) {
             MenuItem("一起听", icon = MelodiaIcons.Group, onClick = {
                 onDismiss()
                 when {

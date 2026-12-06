@@ -79,7 +79,12 @@ internal fun MenuScope.CollectionMenuItems(
             }
         })
     }
-    if (!isKugou && id > 0L) {
+    if (isKugou && entityId != null) {
+        DownloadQualitySubMenu(
+            onDismissParent = dismiss,
+            onSelectQuality = { level -> viewModel.downloadCollectionEntity(entityId, isAlbum, level) }
+        )
+    } else if (!isKugou && id > 0L) {
         DownloadQualitySubMenu(
             onDismissParent = dismiss,
             onSelectQuality = { level -> viewModel.downloadCollection(id, isAlbum, level) }
