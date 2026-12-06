@@ -256,6 +256,7 @@ fun PlayQueuePanel(
         if (isPersonalFm) {
             PersonalFmQueueBanner(
                 mode = personalFmMode,
+                isKugou = currentItem?.effectivePlatform == MusicPlatform.KUGOU,
                 onExitFm = playerViewModel::disablePersonalFm,
                 modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp)
             )
@@ -432,6 +433,7 @@ private fun QueueHeader(
 @Composable
 private fun PersonalFmQueueBanner(
     mode: PersonalFmMode,
+    isKugou: Boolean,
     onExitFm: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -444,7 +446,7 @@ private fun PersonalFmQueueBanner(
     ) {
         Icon(MelodiaIcons.Radio, null, tint = DesktopColors.AccentText, modifier = Modifier.size(16.dp))
         Text(
-            "私人FM · ${mode.displayName}",
+            if (isKugou) "私人FM" else "私人FM · ${mode.displayName}",
             color = DesktopColors.TextPrimary,
             fontSize = 13.sp,
             fontWeight = FontWeight.Medium,

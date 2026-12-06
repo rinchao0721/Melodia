@@ -66,6 +66,7 @@ import com.lin0721.linmusic.core.player.PlaybackController
 import com.lin0721.linmusic.core.player.formatSleepTimerRemaining
 import com.lin0721.linmusic.core.player.resolveQueueSourceDestination
 import com.lin0721.linmusic.core.preferences.FullPlayerCard
+import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.desktop.ui.components.Cover
 import com.lin0721.linmusic.desktop.ui.components.HoverReveal
 import com.lin0721.linmusic.desktop.ui.components.HoverScrollbarBox
@@ -418,13 +419,15 @@ private fun PodcastPanelTitle(radioId: Long, radioName: String, modifier: Modifi
 @Composable
 private fun PanelTitle(track: NowPlaying, controller: PlaybackController, playerViewModel: PlayerViewModel, modifier: Modifier) {
     val playContext by controller.playContext.collectAsState()
+    val currentItem by controller.currentQueueItem.collectAsState()
     if (playContext == PlaybackController.CONTEXT_PERSONAL_FM) {
-        PersonalFmPanelTitle(playerViewModel, modifier)
+        val detailState by playerViewModel.songDetailState.collectAsState()
+        val isKugou = detailState.isKugou || currentItem?.effectivePlatform == MusicPlatform.KUGOU
+        PersonalFmPanelTitle(playerViewModel, isKugou = isKugou, modifier = modifier)
         return
     }
     val navigator = LocalDesktopNavigator.current
     val source by controller.playSource.collectAsState()
-    val currentItem by controller.currentQueueItem.collectAsState()
     val destination = remember(source, playContext, currentItem) {
         resolveQueueSourceDestination(source, playContext, currentItem)
     }
@@ -463,7 +466,7 @@ private fun PanelTitle(track: NowPlaying, controller: PlaybackController, player
 }
 
 @Composable
-private fun PersonalFmPanelTitle(playerViewModel: PlayerViewModel, modifier: Modifier) {
+private fun PersonalFmPanelTitle(playerViewModel: PlayerViewModel, isKugou: Boolean, modifier: Modifier) {
     val personalFmMode by playerViewModel.personalFmMode.collectAsState()
     var modeMenuOpen by remember { mutableStateOf(false) }
 
@@ -481,19 +484,21 @@ private fun PersonalFmPanelTitle(playerViewModel: PlayerViewModel, modifier: Mod
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f, fill = false)
         )
-        Box {
-            PersonalFmModePill(
-                mode = personalFmMode,
-                onClick = { modeMenuOpen = true }
-            )
-            PersonalFmModePopup(
-                expanded = modeMenuOpen,
-                onDismiss = { modeMenuOpen = false },
-                currentMode = personalFmMode,
-                onSelectMode = { mode ->
-                    if (mode != personalFmMode) playerViewModel.switchPersonalFmMode(mode)
-                }
-            )
+        if (!isKugou) {
+            Box {
+                PersonalFmModePill(
+                    mode = personalFmMode,
+                    onClick = { modeMenuOpen = true }
+                )
+                PersonalFmModePopup(
+                    expanded = modeMenuOpen,
+                    onDismiss = { modeMenuOpen = false },
+                    currentMode = personalFmMode,
+                    onSelectMode = { mode ->
+                        if (mode != personalFmMode) playerViewModel.switchPersonalFmMode(mode)
+                    }
+                )
+            }
         }
     }
 }

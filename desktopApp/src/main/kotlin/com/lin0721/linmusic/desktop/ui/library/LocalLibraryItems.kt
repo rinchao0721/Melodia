@@ -11,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
@@ -34,6 +35,7 @@ import com.lin0721.linmusic.desktop.ui.local.pickMusicFolder
 import com.lin0721.linmusic.desktop.ui.shell.DesktopNavigator
 import com.lin0721.linmusic.desktop.ui.shell.LocalDesktopNavigator
 import com.lin0721.linmusic.desktop.ui.theme.DesktopColors
+import com.lin0721.linmusic.feature.cloud.ui.PlatformCloudUiState
 import com.lin0721.linmusic.feature.library.ui.LibraryFilter
 import com.lin0721.linmusic.feature.library.ui.LibraryItem
 import com.lin0721.linmusic.feature.library.ui.LibraryItemType
@@ -328,14 +330,36 @@ internal fun rememberLibraryDisplayItems(
     val filter by viewModel.selectedFilter.collectAsState()
     val query by viewModel.searchQuery.collectAsState()
     val sort by viewModel.sortOrder.collectAsState()
+    val navigator = LocalDesktopNavigator.current
+    val useKugouCloud = navigator.isKugouEnabled && navigator.browsePlatform == MusicPlatform.KUGOU
+    val kugouHolder = extras.cloud.kugouCloudHolder
+    val kugouCloudState by if (kugouHolder != null) {
+        kugouHolder.uiState.collectAsState()
+    } else {
+        remember { mutableStateOf<PlatformCloudUiState?>(null) }
+    }
     val cloudDrive by extras.cloud.library.state.collectAsState()
     val cloudSelected = extras.selected == LibraryExtraFilter.CLOUD
-    LaunchedEffect(cloudSelected, isLoggedIn) {
-        if (cloudSelected && isLoggedIn) extras.cloud.library.ensureLoaded()
+    LaunchedEffect(cloudSelected, useKugouCloud, isLoggedIn, navigator.isKugouLoggedIn, kugouHolder) {
+        if (!cloudSelected) return@LaunchedEffect
+        if (useKugouCloud) {
+            if (navigator.isKugouLoggedIn) {
+                kugouHolder?.selectPlatform(MusicPlatform.KUGOU)
+                kugouHolder?.load(refresh = false)
+            }
+        } else if (isLoggedIn) {
+            extras.cloud.library.ensureLoaded()
+        }
     }
     if (cloudSelected) {
-        return remember(cloudDrive, query, isLoggedIn) {
-            if (!isLoggedIn) emptyList() else listOf(cloudLibraryItem(cloudDrive)).filter { query.isBlank() || it.title.contains(query, ignoreCase = true) }
+        return remember(cloudDrive, kugouCloudState, query, useKugouCloud, isLoggedIn, navigator.isKugouLoggedIn) {
+            val canViewCloud = if (useKugouCloud) navigator.isKugouLoggedIn else isLoggedIn
+            if (!canViewCloud) {
+                emptyList()
+            } else {
+                val entry = if (useKugouCloud) kugouCloudLibraryItem(kugouCloudState) else cloudLibraryItem(cloudDrive)
+                listOf(entry).filter { query.isBlank() || it.title.contains(query, ignoreCase = true) }
+            }
         }
     }
     // 未登录任一云端账号时只剩本地歌单；云端仍在加载或出错时返回 null，交给原有状态展示

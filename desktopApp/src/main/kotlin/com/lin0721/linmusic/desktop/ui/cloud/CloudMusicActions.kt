@@ -7,9 +7,11 @@ import com.lin0721.linmusic.core.download.toToastMessage
 import com.lin0721.linmusic.core.librarystore.CloudStore
 import com.lin0721.linmusic.core.model.Track
 import com.lin0721.linmusic.core.network.ResourceProvider
+import com.lin0721.linmusic.core.platform.PlaylistId
 import com.lin0721.linmusic.core.platform.UnifiedTrack
 import com.lin0721.linmusic.core.platform.repository.PlatformCloudRouter
 import com.lin0721.linmusic.core.platform.repository.UnifiedCloudTrack
+import com.lin0721.linmusic.core.platform.repository.UnifiedUserPlaylist
 import com.lin0721.linmusic.core.player.PlaybackController
 import com.lin0721.linmusic.core.player.QueueItem
 import com.lin0721.linmusic.core.preferences.SettingsPreferences
@@ -107,6 +109,43 @@ class CloudMusicActions(
 
     suspend fun batchLike(tracks: List<Track>, onToast: suspend (String) -> Unit): Int =
         trackBatchActions?.like(tracks, onToast) ?: 0
+
+    suspend fun loadTargetUnifiedPlaylists(onToast: suspend (String) -> Unit): List<UnifiedUserPlaylist>? =
+        trackBatchActions?.loadTargetUnifiedPlaylists(excludePlaylistId = null, onToast = onToast)
+
+    suspend fun batchAddToUnifiedPlaylist(
+        targetPlaylistId: PlaylistId,
+        tracks: List<Track>,
+        unifiedTracks: Map<Long, UnifiedTrack>,
+        onToast: suspend (String) -> Unit
+    ): Boolean = trackBatchActions?.addToUnifiedPlaylist(
+        targetPlaylistId = targetPlaylistId,
+        tracks = tracks,
+        unifiedTracks = unifiedTracks,
+        onToast = onToast
+    ) ?: false
+
+    suspend fun batchCreatePlaylistAndAddUnified(
+        name: String,
+        isPrivate: Boolean,
+        tracks: List<Track>,
+        unifiedTracks: Map<Long, UnifiedTrack>,
+        targetPlatform: MusicPlatform,
+        onToast: suspend (String) -> Unit
+    ): Boolean = trackBatchActions?.createPlaylistAndAdd(
+        name = name,
+        privacy = if (isPrivate) 10 else 0,
+        tracks = tracks,
+        unifiedTracks = unifiedTracks,
+        targetPlatform = targetPlatform,
+        onToast = onToast
+    ) ?: false
+
+    suspend fun batchLikeUnified(
+        tracks: List<Track>,
+        unifiedTracks: Map<Long, UnifiedTrack>,
+        onToast: suspend (String) -> Unit
+    ): Int = trackBatchActions?.like(tracks, unifiedTracks, onToast) ?: 0
 
     suspend fun batchDownloadNetease(songs: List<CloudSong>, level: String, onToast: suspend (String) -> Unit) {
         val downloader = songDownloader ?: return

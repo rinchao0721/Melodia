@@ -32,6 +32,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lin0721.linmusic.core.platform.TrackId
 import com.lin0721.linmusic.core.player.PlaybackController
 import com.lin0721.linmusic.core.ui.theme.paneBackdrop
 import com.lin0721.linmusic.desktop.ui.artist.TabBar
@@ -126,7 +127,7 @@ private fun RecentContent(
                 contentPadding = PaddingValues(bottom = 24.dp)
             ) {
                 when (tab) {
-                    RecentTab.SONG -> songItems(songGroups, nowPlaying?.songId) { viewModel.playSong(it) }
+                    RecentTab.SONG -> songItems(songGroups, nowPlaying?.songId, state.trackIdByLegacyId) { viewModel.playSong(it) }
                     RecentTab.PLAYLIST -> cardItems(
                         groups = playlistGroups,
                         columns = columns,
@@ -162,6 +163,7 @@ private fun RecentContent(
 private fun LazyListScope.songItems(
     groups: List<PlayDayGroup<RecentSong>>,
     currentSongId: Long?,
+    trackIdByLegacyId: Map<Long, TrackId>,
     onPlay: (RecentSong) -> Unit
 ) {
     var runningIndex = 0
@@ -181,7 +183,9 @@ private fun LazyListScope.songItems(
                 isCurrent = currentSongId == song.track.id,
                 onPlay = { onPlay(song) },
                 modifier = Modifier.padding(horizontal = 16.dp),
-                addedAtText = song.playedAtText.ifBlank { null }
+                addedAtText = song.playedAtText.ifBlank { null },
+                trackId = trackIdByLegacyId[song.track.id] ?: song.unified?.id,
+                unifiedTrack = song.unified
             )
         }
     }

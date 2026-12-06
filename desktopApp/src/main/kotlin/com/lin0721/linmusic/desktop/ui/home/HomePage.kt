@@ -99,7 +99,10 @@ import com.lin0721.linmusic.desktop.ui.palette.FallbackCoverPalette
 import com.lin0721.linmusic.desktop.ui.palette.cardCoverBackground
 import com.lin0721.linmusic.desktop.ui.palette.extractCoverPaletteFromUrl
 import com.lin0721.linmusic.desktop.ui.palette.headerCoverBackground
+import com.lin0721.linmusic.core.platform.UnifiedTrack
+import com.lin0721.linmusic.core.platform.toDisplayTrack
 import com.lin0721.linmusic.core.player.PlaybackController
+import com.lin0721.linmusic.core.share.SongShareLink
 import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.desktop.data.local.LocalLibraryRepository
 import com.lin0721.linmusic.desktop.ui.playlist.DAILY_RECOMMEND_NAME
@@ -433,6 +436,19 @@ private fun HomeFeed(
     }
     val navigator = LocalDesktopNavigator.current
     val sections by viewModel.sections.collectAsState()
+    val kugouSongTracks = remember(
+        data.kugouDiscoverTracks,
+        data.kugouNewSongs,
+        data.kugouStyleRecommend,
+        data.kugouDailySongs
+    ) {
+        buildMap {
+            data.kugouDiscoverTracks.forEach { put(it.id.canonical, it) }
+            data.kugouNewSongs.forEach { put(it.id.canonical, it) }
+            data.kugouStyleRecommend?.tracks?.forEach { put(it.id.canonical, it) }
+            data.kugouDailySongs.forEach { put(it.track.id.canonical, it.track) }
+        }
+    }
     val playContext by viewModel.playerManager.playContext.collectAsState()
     val isFmActive = playContext == PlaybackController.CONTEXT_PERSONAL_FM
     val scope = rememberCoroutineScope()
@@ -485,6 +501,7 @@ private fun HomeFeed(
                                     shelf = section,
                                     viewModel = viewModel,
                                     navigator = navigator,
+                                    kugouSongTracks = kugouSongTracks,
                                     onPlaylistClick = onPlaylistClick,
                                     onJumpToToplists = jumpToToplists
                                 )
@@ -713,6 +730,29 @@ private fun RecentTile(
                         val ok = copyTextToClipboard("https://music.163.com/playlist?id=$neteaseId")
                         navigator.showMessage(if (ok) "已复制链接" else "复制失败")
                     })
+                } else if (card.platform == MusicPlatform.KUGOU &&
+                    (card.kind == HomeCardKind.PLAYLIST || card.kind == HomeCardKind.ALBUM)
+                ) {
+                    if (card.kind == HomeCardKind.PLAYLIST) {
+                        MenuItem("收藏歌单", icon = MelodiaIcons.PlaylistAdd, onClick = {
+                            contextMenuOffset = null
+                            if (navigator.isKugouLoggedIn) {
+                                viewModel.subscribePlaylistEntity(card.entityId)
+                            } else {
+                                navigator.showMessage("请先登录酷狗账号")
+                            }
+                        })
+                    }
+                    DownloadQualitySubMenu(
+                        onDismissParent = { contextMenuOffset = null },
+                        onSelectQuality = { level ->
+                            viewModel.downloadCollectionEntity(
+                                entityId = card.entityId,
+                                isAlbum = card.kind == HomeCardKind.ALBUM,
+                                level = level
+                            )
+                        }
+                    )
                 }
             }
         }
@@ -811,6 +851,7 @@ private fun ServerShelf(
     shelf: HomeSection.Shelf,
     viewModel: HomeViewModel,
     navigator: DesktopNavigator,
+    kugouSongTracks: Map<String, UnifiedTrack>,
     onPlaylistClick: (Long, String) -> Unit,
     onJumpToToplists: () -> Unit
 ) {
@@ -895,6 +936,66 @@ private fun ServerShelf(
                         })
                     }
                     HomeCardKind.RANK -> Unit
+                }
+            } else if (card.platform == MusicPlatform.KUGOU) {
+                when (card.kind) {
+                    HomeCardKind.PLAYLIST -> {
+                        MenuItem("收藏歌单", icon = MelodiaIcons.PlaylistAdd, onClick = {
+                            onDismiss()
+                            if (navigator.isKugouLoggedIn) {
+                                viewModel.subscribePlaylistEntity(card.entityId)
+                            } else {
+                                navigator.showMessage("请先登录酷狗账号")
+                            }
+                        })
+                        DownloadQualitySubMenu(
+                            onDismissParent = onDismiss,
+                            onSelectQuality = { level ->
+                                viewModel.downloadCollectionEntity(card.entityId, isAlbum = false, level = level)
+                            }
+                        )
+                    }
+                    HomeCardKind.ALBUM -> {
+                        DownloadQualitySubMenu(
+                            onDismissParent = onDismiss,
+                            onSelectQuality = { level ->
+                                viewModel.downloadCollectionEntity(card.entityId, isAlbum = true, level = level)
+                            }
+                        )
+                    }
+                    HomeCardKind.SONG -> {
+                        val unified = kugouSongTracks[card.entityId]
+                        if (unified != null) {
+                            DownloadQualitySubMenu(
+                                onDismissParent = onDismiss,
+                                onSelectQuality = { level -> navigator.downloadUnifiedTrackAt(unified, level) }
+                            )
+                            val shareLink = SongShareLink.from(unified)
+                            val shareQrUrl = SongShareLink.qrShareUrl(unified)
+                            if (shareLink != null) {
+                                MenuItem("分享", icon = MelodiaIcons.Share, onClick = {
+                                    onDismiss()
+                                    navigator.openSongShareCard(
+                                        DesktopAppState.ShareSongInfo(
+                                            songId = unified.toDisplayTrack().id,
+                                            title = card.title,
+                                            artist = unified.artistNames,
+                                            coverUrl = card.coverUrl,
+                                            durationMs = unified.durationMs,
+                                            songLink = shareLink,
+                                            qrUrl = shareQrUrl
+                                        )
+                                    )
+                                })
+                                MenuItem("复制歌曲链接", icon = MelodiaIcons.Link, onClick = {
+                                    onDismiss()
+                                    val ok = copyTextToClipboard(shareLink)
+                                    navigator.showMessage(if (ok) "已复制链接" else "复制失败")
+                                })
+                            }
+                        }
+                    }
+                    HomeCardKind.VOICE, HomeCardKind.RANK -> Unit
                 }
             }
         }

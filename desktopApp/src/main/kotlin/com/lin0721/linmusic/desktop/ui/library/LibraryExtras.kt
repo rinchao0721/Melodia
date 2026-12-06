@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.unit.DpOffset
+import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.desktop.data.cloud.CloudLibraryState
 import com.lin0721.linmusic.desktop.ui.cloud.CloudMusicActions
 import com.lin0721.linmusic.desktop.ui.cloud.uploadFilesFromPicker
@@ -15,6 +16,7 @@ import com.lin0721.linmusic.desktop.ui.components.MenuItem
 import com.lin0721.linmusic.desktop.ui.local.LocalMusicActions
 import com.lin0721.linmusic.desktop.ui.shell.LocalDesktopNavigator
 import com.lin0721.linmusic.feature.cloud.domain.formatFileSize
+import com.lin0721.linmusic.feature.cloud.ui.PlatformCloudUiState
 import com.lin0721.linmusic.feature.library.ui.LibraryItem
 import com.lin0721.linmusic.feature.library.ui.LibraryItemType
 import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
@@ -68,6 +70,33 @@ internal fun cloudLibraryItem(state: CloudLibraryState): LibraryItem = LibraryIt
     isOwnedByMe = true
 )
 
+internal fun kugouCloudSummaryText(state: PlatformCloudUiState?): String = when (state) {
+    is PlatformCloudUiState.Success -> {
+        val count = if (state.quota.totalCount > 0) state.quota.totalCount else state.tracks.size
+        if (state.quota.maxBytes > 0L) {
+            "$count 首 · ${formatFileSize(state.quota.usedBytes)} / ${formatFileSize(state.quota.maxBytes)}"
+        } else {
+            "$count 首"
+        }
+    }
+    is PlatformCloudUiState.Error -> "加载失败"
+    else -> "酷狗云盘"
+}
+
+internal fun kugouCloudLibraryItem(state: PlatformCloudUiState?): LibraryItem {
+    val success = state as? PlatformCloudUiState.Success
+    return LibraryItem(
+        id = CLOUD_ITEM_ID,
+        title = "酷狗云盘",
+        subtitle = kugouCloudSummaryText(state),
+        coverUrl = success?.tracks?.firstOrNull { !it.track.coverUrl.isNullOrBlank() }?.track?.coverUrl.orEmpty(),
+        type = LibraryItemType.PLAYLIST,
+        trackCount = success?.let { if (it.quota.totalCount > 0) it.quota.totalCount else it.tracks.size } ?: 0,
+        isOwnedByMe = true,
+        platform = MusicPlatform.KUGOU
+    )
+}
+
 @Composable
 internal fun CloudLibraryItemMenu(
     expanded: Boolean,
@@ -101,5 +130,36 @@ internal fun CloudLibraryItemMenu(
             onDismiss()
             cloud.library.refresh()
         })
+    }
+}
+
+@Composable
+internal fun KugouCloudLibraryItemMenu(
+    expanded: Boolean,
+    offset: DpOffset,
+    cloud: CloudMusicActions,
+    state: PlatformCloudUiState?,
+    onDismiss: () -> Unit
+) {
+    val navigator = LocalDesktopNavigator.current
+    val holder = cloud.kugouCloudHolder
+    val tracks = (state as? PlatformCloudUiState.Success)?.tracks?.map { it.track }.orEmpty()
+    DesktopMenu(expanded = expanded, onDismiss = onDismiss, offset = offset) {
+        MenuItem("播放", icon = MelodiaIcons.Play, onClick = {
+            onDismiss()
+            if (tracks.isEmpty()) navigator.showMessage("云盘里还没有歌曲") else cloud.playUnifiedTracks(tracks, 0)
+        })
+        MenuItem("全部加入下一首播放", icon = MelodiaIcons.Queue, onClick = {
+            onDismiss()
+            cloud.addUnifiedToPlayNext(tracks)
+            navigator.showMessage(if (tracks.isEmpty()) "云盘里还没有歌曲" else "已添加至下一首播放")
+        })
+        if (holder != null) {
+            MenuDivider()
+            MenuItem("刷新", icon = MelodiaIcons.Refresh, onClick = {
+                onDismiss()
+                holder.load(refresh = true)
+            })
+        }
     }
 }
