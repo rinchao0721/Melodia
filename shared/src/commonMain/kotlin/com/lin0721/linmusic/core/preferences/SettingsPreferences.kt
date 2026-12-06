@@ -11,6 +11,7 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.lin0721.linmusic.core.AppEnvironment
 import com.lin0721.linmusic.core.auth.UserPreferences
+import com.lin0721.linmusic.core.i18n.AppLanguage
 import com.lin0721.linmusic.core.kugou.KugouClientMode
 import com.lin0721.linmusic.core.lanlink.LanLinkPlaybackMode
 import com.lin0721.linmusic.core.lanlink.LanLinkPlaybackModeState
@@ -268,6 +269,8 @@ class SettingsPreferences(
         private val KEY_KUGOU_CLIENT_MODE = stringPreferencesKey("kugou_client_mode")
         // 分享图片时是否附带歌曲链接，默认 false
         private val KEY_SHARE_IMAGE_WITH_LINK = booleanPreferencesKey("share_image_with_link")
+        // 应用语言偏好，默认跟随系统
+        private val KEY_APP_LANGUAGE = stringPreferencesKey("app_language")
 
         private fun personalFmModeKeyFor(uid: Long?) =
             stringPreferencesKey(if (uid != null) "personal_fm_mode_$uid" else "personal_fm_mode_anon")
@@ -1550,6 +1553,17 @@ class SettingsPreferences(
     suspend fun saveShareImageWithLink(enabled: Boolean) {
         dataStore.edit { prefs ->
             prefs[KEY_SHARE_IMAGE_WITH_LINK] = enabled
+        }
+    }
+
+    // 应用语言偏好 Flow，默认跟随系统
+    val appLanguage: Flow<AppLanguage> = dataStore.data.map { prefs ->
+        AppLanguage.fromStorageKey(prefs[KEY_APP_LANGUAGE])
+    }.distinctUntilChanged()
+
+    suspend fun setAppLanguage(language: AppLanguage) {
+        dataStore.edit { prefs ->
+            prefs[KEY_APP_LANGUAGE] = language.storageKey
         }
     }
 }

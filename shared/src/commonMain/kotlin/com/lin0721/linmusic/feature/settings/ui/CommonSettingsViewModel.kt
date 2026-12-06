@@ -2,6 +2,7 @@ package com.lin0721.linmusic.feature.settings.ui
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.lin0721.linmusic.core.i18n.AppLanguage
 import com.lin0721.linmusic.core.kugou.KugouClientMode
 import com.lin0721.linmusic.core.kugou.KugouConfig
 import com.lin0721.linmusic.core.lanlink.LanLinkPlaybackMode
@@ -57,6 +58,7 @@ class CommonSettingsViewModel(
     val uiScalePercent = settingsPreferences.uiScalePercent.asState(UiScale.DEFAULT_PERCENT)
     val uiAnimationsEnabled = settingsPreferences.uiAnimationsEnabled.asState(true)
     val themeSettings = settingsPreferences.themeSettings.asState(ThemeSettings())
+    val appLanguage: StateFlow<AppLanguage> = settingsPreferences.appLanguage.asState(AppLanguage.SYSTEM)
 
     val searchAggregationEnabled = sourcePreferences.searchAggregationEnabled.asState(false)
     val searchDefaultKeywordEnabled = settingsPreferences.searchDefaultKeywordEnabled.asState(true)
@@ -131,6 +133,8 @@ class CommonSettingsViewModel(
     fun updateThemeAccent(isDark: Boolean, accentId: String) = launchSave { settingsPreferences.saveThemeAccent(isDark, accentId) }
 
     fun updateThemeCustomColor(isDark: Boolean, hex: String) = launchSave { settingsPreferences.saveThemeCustomColor(isDark, hex) }
+
+    fun setAppLanguage(language: AppLanguage) = launchSave { settingsPreferences.setAppLanguage(language) }
 
     fun updateSearchAggregationEnabled(enabled: Boolean) = launchSave { sourcePreferences.saveSearchAggregationEnabled(enabled) }
 

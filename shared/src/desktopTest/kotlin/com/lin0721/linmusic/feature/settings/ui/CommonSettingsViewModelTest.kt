@@ -1,5 +1,6 @@
 package com.lin0721.linmusic.feature.settings.ui
 
+import com.lin0721.linmusic.core.i18n.AppLanguage
 import com.lin0721.linmusic.core.lanlink.LanLinkPlaybackMode
 import com.lin0721.linmusic.core.log.AppLogger
 import com.lin0721.linmusic.core.preferences.FullPlayerCardLayout
@@ -178,5 +179,18 @@ class CommonSettingsViewModelTest {
 
         vm.updateLanLinkPlaybackMode(LanLinkPlaybackMode.SINGLE_DEVICE)
         settings.lanLinkPlaybackMode.awaitValue(LanLinkPlaybackMode.SINGLE_DEVICE)
+    }
+
+    @Test
+    fun appLanguageDefaultsToSystemAndUpdatesStateAndPreferences() = runBlocking {
+        assertEquals(AppLanguage.SYSTEM, vm.appLanguage.first())
+
+        vm.setAppLanguage(AppLanguage.EN)
+        settings.appLanguage.awaitValue(AppLanguage.EN)
+        assertEquals(AppLanguage.EN, withTimeout(5_000) { vm.appLanguage.first { it == AppLanguage.EN } })
+
+        vm.setAppLanguage(AppLanguage.ZH_CN)
+        settings.appLanguage.awaitValue(AppLanguage.ZH_CN)
+        assertEquals(AppLanguage.ZH_CN, withTimeout(5_000) { vm.appLanguage.first { it == AppLanguage.ZH_CN } })
     }
 }
