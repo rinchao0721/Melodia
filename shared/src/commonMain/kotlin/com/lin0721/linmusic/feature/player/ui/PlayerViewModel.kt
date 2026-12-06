@@ -38,6 +38,7 @@ import com.lin0721.linmusic.core.ui.components.CollectPromptEvent
 import com.lin0721.linmusic.core.ui.components.PlaylistCollectItem
 import com.lin0721.linmusic.core.ui.components.PlaylistCollectState
 import com.lin0721.linmusic.feature.playlist.domain.SongCollectDelegate
+import com.lin0721.linmusic.feature.podcast.domain.PodcastProgressEntry
 import com.lin0721.linmusic.feature.podcast.ui.PodcastPlayerController
 import com.lin0721.linmusic.feature.podcast.ui.PodcastPlayerState
 import com.lin0721.linmusic.core.player.data.PlaybackRepository
@@ -344,6 +345,7 @@ class PlayerViewModel(
 
     // 播客节目的电台订阅状态；非播客播放时 isPodcast 为假
     val podcastState: StateFlow<PodcastPlayerState> = podcastPlayer.state
+    val podcastProgress: StateFlow<Map<Long, PodcastProgressEntry>> = podcastPlayer.progressMap
 
     fun toggleSubscribe() = podcastPlayer.toggleSubscribe { _toastEvent.emit(it) }
 

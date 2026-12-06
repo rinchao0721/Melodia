@@ -91,6 +91,7 @@ import com.lin0721.linmusic.desktop.ui.track.CollectSubmenuContent
 import com.lin0721.linmusic.desktop.ui.track.TrackActions
 import com.lin0721.linmusic.desktop.ui.track.rememberTrackActions
 import com.lin0721.linmusic.feature.player.ui.PlayerViewModel
+import com.lin0721.linmusic.feature.podcast.domain.formatQueuePodcastMeta
 import kotlinx.coroutines.launch
 import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
 import com.lin0721.linmusic.core.ui.icons.ChevronRight
@@ -124,9 +125,11 @@ fun PlayQueuePanel(
     val playSource by controller.playSource.collectAsState()
     val playMode by controller.playMode.collectAsState()
     val personalFmMode by playerViewModel.personalFmMode.collectAsState()
+    val podcastProgress by playerViewModel.podcastProgress.collectAsState()
     val isRoaming = playContext == SimilarRoamingController.CONTEXT_ROAMING
     val isPersonalFm = playContext == PlaybackController.CONTEXT_PERSONAL_FM
     val isIntelligence = playContext == PlaybackController.CONTEXT_INTELLIGENCE
+    val isPodcastContext = playContext == PlaybackController.CONTEXT_PODCAST
     val singleTrackContext = isRoaming || isPersonalFm
     var showClearConfirm by remember { mutableStateOf(false) }
     var reverseRevision by remember { mutableIntStateOf(0) }
@@ -297,6 +300,11 @@ fun PlayQueuePanel(
                                 canRemove = queue.size > 1,
                                 dragging = false,
                                 offsetY = 0f,
+                                podcastMetaText = if (isPodcastContext || item.radioId > 0L) {
+                                    formatQueuePodcastMeta(item.durationMs, podcastProgress[item.songId]).displayText
+                                } else {
+                                    null
+                                },
                                 onPlay = { controller.playAtIndex(index) },
                                 onPlayNext = {
                                     controller.addToPlayNext(listOf(item))
@@ -313,6 +321,19 @@ fun PlayQueuePanel(
                         item(key = "header_current") { SectionLabel("正在播放") }
                         item(key = "current_${queue[currentIndex].songId}") {
                             val currentItem = queue[currentIndex]
+                            val isCurrentPodcast = isPodcastContext || currentItem.radioId > 0L
+                            val podcastMetaText = if (isCurrentPodcast) {
+                                val livePositionMs by controller.currentPosition.collectAsState()
+                                val liveDurationMs by controller.duration.collectAsState()
+                                formatQueuePodcastMeta(
+                                    itemDurationMs = currentItem.durationMs,
+                                    progress = podcastProgress[currentItem.songId],
+                                    livePositionMs = livePositionMs,
+                                    liveDurationMs = liveDurationMs
+                                ).displayText
+                            } else {
+                                null
+                            }
                             QueueRow(
                                 item = currentItem,
                                 isCurrent = true,
@@ -321,6 +342,7 @@ fun PlayQueuePanel(
                                 canRemove = !singleTrackContext && queue.size > 1,
                                 dragging = false,
                                 offsetY = 0f,
+                                podcastMetaText = podcastMetaText,
                                 onPlay = { controller.playAtIndex(currentIndex) },
                                 onPlayNext = {
                                     controller.addToPlayNext(listOf(currentItem))
@@ -351,6 +373,11 @@ fun PlayQueuePanel(
                                 canRemove = true,
                                 dragging = dragging,
                                 offsetY = reorder.offsetOf(actualIndex),
+                                podcastMetaText = if (isPodcastContext || item.radioId > 0L) {
+                                    formatQueuePodcastMeta(item.durationMs, podcastProgress[item.songId]).displayText
+                                } else {
+                                    null
+                                },
                                 onPlay = { controller.playAtIndex(actualIndex) },
                                 onPlayNext = {
                                     controller.addToPlayNext(listOf(item))
@@ -500,6 +527,7 @@ private fun QueueRow(
     canRemove: Boolean,
     dragging: Boolean,
     offsetY: Float,
+    podcastMetaText: String? = null,
     onPlay: () -> Unit,
     onPlayNext: () -> Unit,
     actions: TrackActions?,
@@ -592,7 +620,24 @@ private fun QueueRow(
                     if (platform != MusicPlatform.NETEASE) {
                         PlatformBadge(platform, Modifier.padding(end = 6.dp))
                     }
-                    Text(item.artist, color = DesktopColors.TextGray, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        item.artist,
+                        color = DesktopColors.TextGray,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    if (!podcastMetaText.isNullOrBlank()) {
+                        Text(
+                            podcastMetaText,
+                            color = DesktopColors.TextGray,
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.padding(start = 8.dp)
+                        )
+                    }
                 }
             }
             if (canRemove) {
