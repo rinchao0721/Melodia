@@ -174,7 +174,9 @@ val viewModelModule = module {
             platformPlaylistRouter = getOrNull(),
             settingsPreferences = getOrNull(),
             platformArtistRouter = getOrNull(),
-            libraryListStore = getOrNull()
+            platformAlbumRouter = getOrNull(),
+            libraryListStore = getOrNull(),
+            playbackPreferences = get()
         )
     }
     viewModel {

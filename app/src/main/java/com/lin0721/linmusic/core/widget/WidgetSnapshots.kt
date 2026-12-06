@@ -56,6 +56,7 @@ data class DailySongItem(
 @Serializable
 data class DailySnapshot(
     val uid: Long = 0L,
+    val accountKey: String = "",
     // 推荐日期（yyyy-MM-dd）
     val day: String = "",
     val songs: List<DailySongItem> = emptyList(),

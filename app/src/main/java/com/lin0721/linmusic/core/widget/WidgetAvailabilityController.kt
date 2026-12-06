@@ -28,11 +28,14 @@ class WidgetAvailabilityController(
         scope.launch {
             combine(
                 userPreferences.activeAccountOf(MusicPlatform.NETEASE),
-                userPreferences.activeAccountOf(MusicPlatform.KUGOU)
-            ) { netease, kugou -> netease != null || kugou != null }
+                userPreferences.activeAccountOf(MusicPlatform.KUGOU),
+                userPreferences.currentPlatform
+            ) { netease, kugou, platform ->
+                Triple(netease != null || kugou != null, platform, "${netease?.uid ?: 0L}:${kugou?.platformUid.orEmpty()}")
+            }
                 .distinctUntilChanged()
                 .catch { AppLogger.e(TAG, "监听登录状态失败", it) }
-                .collect { loggedIn -> apply(loggedIn = loggedIn) }
+                .collect { (loggedIn, _, _) -> apply(loggedIn = loggedIn) }
         }
     }
 

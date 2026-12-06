@@ -8,11 +8,13 @@ import com.lin0721.linmusic.core.lanlink.RoutingPlaybackController
 import com.lin0721.linmusic.core.log.AppLogger
 import com.lin0721.linmusic.core.network.ResourceProvider
 import com.lin0721.linmusic.core.network.toUserMessage
+import com.lin0721.linmusic.core.platform.repository.PlatformDiscoverRouter
 import com.lin0721.linmusic.core.player.CurrentTrackLike
 import com.lin0721.linmusic.core.player.MelodiaPlaybackService
 import com.lin0721.linmusic.core.player.PlayerManager
 import com.lin0721.linmusic.core.player.QueueItem
-import com.lin0721.linmusic.feature.home.data.DailySong
+import com.lin0721.linmusic.core.preferences.SettingsPreferences
+import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.feature.home.data.HomeRepository
 import com.lin0721.linmusic.feature.home.domain.IntelligenceStartResult
 import com.lin0721.linmusic.feature.home.domain.StartIntelligenceModeUseCase
@@ -38,7 +40,9 @@ class WidgetCommandHandler(
     private val homeRepository: HomeRepository,
     private val userPreferences: UserPreferences,
     private val startIntelligenceMode: StartIntelligenceModeUseCase,
-    private val resourceProvider: ResourceProvider
+    private val resourceProvider: ResourceProvider,
+    private val platformDiscoverRouter: PlatformDiscoverRouter? = null,
+    private val settingsPreferences: SettingsPreferences? = null
 ) {
 
     suspend fun togglePlay() = onCurrentTrack { controller.togglePlayPause() }
@@ -55,23 +59,53 @@ class WidgetCommandHandler(
         }
     }
 
-    suspend fun playDaily(songId: Long?) = startFromDaily { songs ->
-        val items = songs.map { song ->
-            QueueItem(song.id, song.name, song.ar.joinToString { it.name }, song.al.picUrl)
+    suspend fun playDaily(songId: Long?) = startDailyPlayback { target ->
+        when (target.platform) {
+            MusicPlatform.KUGOU -> {
+                val result = platformDiscoverRouter?.getDailyRecommendSongs(MusicPlatform.KUGOU)?.firstOrNull()
+                val tracks = result?.getOrNull()?.map { it.track }.orEmpty()
+                if (tracks.isEmpty()) {
+                    result?.exceptionOrNull()?.toUserMessage(resourceProvider) ?: "每日推荐暂无歌曲"
+                } else {
+                    val items = tracks.map { QueueItem.fromUnified(it) }
+                    val index = items.indexOfFirst { it.songId == songId }.coerceAtLeast(0)
+                    controller.playQueue(items, index, "每日推荐")
+                    null
+                }
+            }
+            else -> {
+                val result = homeRepository.getDailyRecommendSongs().firstOrNull()
+                val songs = result?.getOrNull().orEmpty()
+                if (songs.isEmpty()) {
+                    result?.exceptionOrNull()?.toUserMessage(resourceProvider) ?: "每日推荐暂无歌曲"
+                } else {
+                    val items = songs.map { song ->
+                        QueueItem(song.id, song.name, song.ar.joinToString { it.name }, song.al.picUrl)
+                    }
+                    val index = songs.indexOfFirst { it.id == songId }.coerceAtLeast(0)
+                    controller.playQueue(items, index, "每日推荐")
+                    null
+                }
+            }
         }
-        val index = songs.indexOfFirst { it.id == songId }.coerceAtLeast(0)
-        controller.playQueue(items, index, "每日推荐")
-        null
     }
 
-    suspend fun startHeartMode() = startFromDaily { songs ->
+    suspend fun startHeartMode() = startDailyPlayback { target ->
+        if (target.platform == MusicPlatform.KUGOU && userPreferences.activeUid.first() == null) {
+            return@startDailyPlayback "酷狗暂不支持心动模式"
+        }
+        val result = homeRepository.getDailyRecommendSongs().firstOrNull()
+        val songs = result?.getOrNull().orEmpty()
+        if (songs.isEmpty()) {
+            return@startDailyPlayback result?.exceptionOrNull()?.toUserMessage(resourceProvider) ?: "每日推荐暂无歌曲"
+        }
         val first = songs.first()
-        when (val result = startIntelligenceMode(first.toIntelligenceSeed()).firstOrNull()) {
+        when (val startResult = startIntelligenceMode(first.toIntelligenceSeed()).firstOrNull()) {
             IntelligenceStartResult.Started -> {
                 toast("已从《${first.name}》开启心动模式")
                 null
             }
-            is IntelligenceStartResult.Failed -> result.error.toUserMessage(resourceProvider)
+            is IntelligenceStartResult.Failed -> startResult.error.toUserMessage(resourceProvider)
             else -> "获取心动推荐失败"
         }
     }
@@ -83,13 +117,14 @@ class WidgetCommandHandler(
     }
 
     // start 返回错误提示，null 表示已起播
-    private suspend fun startFromDaily(start: suspend (List<DailySong>) -> String?) {
+    private suspend fun startDailyPlayback(start: suspend (DailyAccountTarget) -> String?) {
         var pendingForeground = false
         var started = false
         try {
             guarded {
-                if (userPreferences.activeUid.first() == null) {
-                    toast("请先登录网易云账号")
+                val target = resolveDailyAccountTarget(userPreferences, settingsPreferences)
+                if (target == null) {
+                    toast("请先登录账号")
                     return@guarded
                 }
                 // 拉取日推前先占住前台资格
@@ -98,13 +133,7 @@ class WidgetCommandHandler(
                     pendingForeground = true
                 }
                 playerManager.awaitQueueRestored()
-                val result = homeRepository.getDailyRecommendSongs().firstOrNull()
-                val songs = result?.getOrNull().orEmpty()
-                val error = if (songs.isNotEmpty()) {
-                    start(songs)
-                } else {
-                    result?.exceptionOrNull()?.toUserMessage(resourceProvider) ?: "每日推荐暂无歌曲"
-                }
+                val error = start(target)
                 if (error == null) started = true else toast(error)
             }
         } finally {

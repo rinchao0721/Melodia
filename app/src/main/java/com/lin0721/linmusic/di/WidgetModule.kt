@@ -13,7 +13,7 @@ import org.koin.dsl.module
 val widgetModule = module {
     single { WidgetCoverStore(androidContext()) }
     single { WidgetUpdateCoordinator(androidContext(), get(), get<PlayerManager>(), get(), get(), get(), get()) }
-    single { DailyWidgetUpdater(androidContext(), get(), get(), get()) }
+    single { DailyWidgetUpdater(androidContext(), get(), get(), get(), getOrNull(), getOrNull()) }
     single { WidgetAvailabilityController(androidContext(), get(), get()) }
     single {
         WidgetCommandHandler(
@@ -24,7 +24,9 @@ val widgetModule = module {
             homeRepository = get(),
             userPreferences = get(),
             startIntelligenceMode = get(),
-            resourceProvider = get()
+            resourceProvider = get(),
+            platformDiscoverRouter = getOrNull(),
+            settingsPreferences = getOrNull()
         )
     }
 }
