@@ -78,6 +78,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -266,7 +267,7 @@ class MelodiaPlaybackService : MediaSessionService() {
 
         // 语言切换时即时刷新通知渠道、自定义按钮与通知栏文案
         serviceScope.launch {
-            AppI18n.stringsFlow.collect {
+            AppI18n.stringsFlow.drop(1).collect {
                 ensureNotificationChannel()
                 updateMediaSessionButtons()
                 triggerNotificationUpdate()
