@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.ui.components.MelodiaIconButton
 import com.lin0721.linmusic.core.model.Track
 import com.lin0721.linmusic.core.source.MusicPlatform
@@ -97,10 +98,11 @@ fun LazyListScope.playlistTrackItems(
                 onClick = { if (selecting) selectionUi.onToggle(track.id) else onPlaySong(track) },
                 trailingSlot = trailing@{
                     if (selecting) return@trailing
+                    val p = S.playlist
                     val playCount = trackPlayCounts[track.id]
                     if (playCount != null) {
                         Text(
-                            text = "${playCount}次",
+                            text = p.playTimesCount(playCount),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             fontSize = 12.sp,
                             modifier = Modifier.padding(end = MelodiaSpacing.xs)
@@ -127,7 +129,7 @@ fun LazyListScope.playlistTrackItems(
                     ) {
                         Icon(
                             imageVector = MelodiaIcons.MoreVert,
-                            contentDescription = "更多操作",
+                            contentDescription = p.moreActionsDesc,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(20.dp)
                         )

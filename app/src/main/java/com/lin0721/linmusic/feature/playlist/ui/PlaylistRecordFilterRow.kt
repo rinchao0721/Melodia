@@ -13,6 +13,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.ui.interaction.pressable
 import com.lin0721.linmusic.core.ui.theme.MelodiaColors
 import com.lin0721.linmusic.core.ui.theme.MelodiaPress
@@ -28,6 +29,7 @@ fun PlaylistRecordFilterRow(
     onSelectedHistoryDateChange: (String) -> Unit,
     onLoadHistoryDetail: (String) -> Unit
 ) {
+    val p = S.playlist
     val allFilters = listOf("最近一周", "所有时间")
     LazyRow(
         modifier = Modifier
@@ -40,6 +42,7 @@ fun PlaylistRecordFilterRow(
     ) {
         items(allFilters, key = { it }) { filter ->
             val isSelected = filter == selectedHistoryDate
+            val displayText = if (filter == "最近一周") p.recordRecentWeek else p.recordAllTime
             Box(
                 modifier = Modifier
                     .height(36.dp)
@@ -59,7 +62,7 @@ fun PlaylistRecordFilterRow(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = filter,
+                    text = displayText,
                     color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MelodiaColors.PillContent,
                     fontSize = 14.sp
                 )

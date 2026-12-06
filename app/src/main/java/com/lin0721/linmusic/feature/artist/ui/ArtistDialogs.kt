@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.ui.components.MelodiaTextButton
 import com.lin0721.linmusic.core.ui.components.MelodiaDragHandle
 import com.lin0721.linmusic.core.ui.theme.BottomSheetShape
@@ -27,9 +28,10 @@ fun ArtistBioDialog(
     artist: ArtistDetailInfo,
     onDismiss: () -> Unit
 ) {
+    val a = S.artist
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(text = "关于 ${artist.name}", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold) },
+        title = { Text(text = a.aboutArtistTitle(artist.name), color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold) },
         text = {
             Box(modifier = Modifier.heightIn(max = 300.dp)) {
                 LazyColumn {
@@ -49,7 +51,7 @@ fun ArtistBioDialog(
                 onClick = onDismiss,
                 colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.primary)
             ) {
-                Text("关闭", fontWeight = FontWeight.Bold)
+                Text(S.common.close, fontWeight = FontWeight.Bold)
             }
         },
         containerColor = MaterialTheme.colorScheme.surface,
@@ -67,6 +69,7 @@ fun ArtistMoreMenuSheet(
     onBlockClick: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val a = S.artist
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -82,7 +85,7 @@ fun ArtistMoreMenuSheet(
                 .padding(horizontal = MelodiaSpacing.lg, vertical = MelodiaSpacing.md)
         ) {
             Text(
-                text = "歌手操作",
+                text = a.artistOptionsTitle,
                 color = MaterialTheme.colorScheme.onSurface,
                 fontSize = 18.sp,
                 fontWeight = FontWeight.ExtraBold,
@@ -101,20 +104,20 @@ fun ArtistMoreMenuSheet(
             ) {
                 Icon(
                     imageVector = if (isBlocked) MelodiaIcons.CheckCircle else MelodiaIcons.Warning,
-                    contentDescription = if (isBlocked) "取消屏蔽" else "屏蔽歌手",
+                    contentDescription = if (isBlocked) a.unblockDesc else a.blockDesc,
                     tint = if (isBlocked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(24.dp)
                 )
                 Spacer(modifier = Modifier.width(MelodiaSpacing.md))
                 Column {
                     Text(
-                        text = if (isBlocked) "取消屏蔽该艺人所有歌曲" else "屏蔽该艺人所有歌曲",
+                        text = if (isBlocked) a.unblockAllSongs else a.blockAllSongs,
                         color = MaterialTheme.colorScheme.onSurface,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = if (isBlocked) "取消屏蔽后，其歌曲将重新显示在推荐和搜索中" else "屏蔽后，其歌曲将不再在推荐和搜索中展示",
+                        text = if (isBlocked) a.unblockHint else a.blockHint,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         fontSize = 12.sp
                     )

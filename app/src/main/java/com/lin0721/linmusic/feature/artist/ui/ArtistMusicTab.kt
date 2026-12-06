@@ -13,6 +13,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.ui.components.MelodiaIconButton
 import com.lin0721.linmusic.core.model.Track
 import com.lin0721.linmusic.core.ui.components.SongRow
@@ -53,7 +54,7 @@ fun LazyListScope.artistMusicTab(
             CenteredStatus { StatusText(songSearch.errorMessage.orEmpty()) }
         }
         songs.isEmpty() -> item(key = "empty_songs") {
-            CenteredStatus { StatusText(if (searching) "没有找到相关歌曲" else "暂无歌曲") }
+            CenteredStatus { StatusText(if (searching) S.artist.emptySearchResult else S.artist.emptySongs) }
         }
         else -> {
             val keyPrefix = if (searching) "search" else "hot"
@@ -102,7 +103,7 @@ fun LazyListScope.artistMusicTab(
                             ) {
                                 Icon(
                                     imageVector = MelodiaIcons.MoreVert,
-                                    contentDescription = "更多操作",
+                                    contentDescription = S.artist.moreActionsDesc,
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(20.dp)
                                 )

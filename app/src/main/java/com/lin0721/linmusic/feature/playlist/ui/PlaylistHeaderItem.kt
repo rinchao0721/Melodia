@@ -42,6 +42,7 @@ import coil3.compose.AsyncImage
 import coil3.compose.SubcomposeAsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.ui.components.CoverPlaceholder
 import com.lin0721.linmusic.core.ui.components.CoverPreviewBounds
 import com.lin0721.linmusic.core.ui.components.LikedHeartCoverOverlay
@@ -107,19 +108,29 @@ fun PlaylistHeaderItem(
     isKugou: Boolean = false,
     overlayLikedHeart: Boolean = false
 ) {
+    val p = S.playlist
+    val common = S.common
     var showDescriptionSheet by remember { mutableStateOf(false) }
     var hasDescOverflow by remember(playlist.description) { mutableStateOf(false) }
 
-    val todayStr = remember {
-        java.text.SimpleDateFormat("yyyy年MM月dd日", java.util.Locale.getDefault()).format(java.util.Date())
+    val todayStr = remember(p) {
+        val cal = java.util.Calendar.getInstance()
+        p.historyFullDate(
+            cal.get(java.util.Calendar.YEAR),
+            cal.get(java.util.Calendar.MONTH) + 1,
+            cal.get(java.util.Calendar.DAY_OF_MONTH)
+        )
     }
-    val displayDateStr = remember(selectedHistoryDate) {
+    val displayDateStr = remember(selectedHistoryDate, todayStr, p) {
         if (selectedHistoryDate == "今天") {
             todayStr
         } else {
             val parts = selectedHistoryDate.split("-")
-            if (parts.size == 3) {
-                "${parts[0]}年${parts[1]}月${parts[2]}日"
+            val y = parts.getOrNull(0)?.toIntOrNull()
+            val m = parts.getOrNull(1)?.toIntOrNull()
+            val d = parts.getOrNull(2)?.toIntOrNull()
+            if (parts.size == 3 && y != null && m != null && d != null) {
+                p.historyFullDate(y, m, d)
             } else {
                 selectedHistoryDate
             }
@@ -215,7 +226,7 @@ fun PlaylistHeaderItem(
                         Text(displayDateStr, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
                     } else if (playlist.id == -2L) {
                         Text(
-                            platformScopedLabel(MusicPlatform.NETEASE, "个人听歌记录统计"),
+                            platformScopedLabel(MusicPlatform.NETEASE, p.recordStatsSubtitle),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             fontSize = 13.sp
                         )
@@ -243,7 +254,7 @@ fun PlaylistHeaderItem(
                             } else {
                                 Icon(MelodiaIcons.CheckCircle, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text(if (isKugou) platformScopedLabel(MusicPlatform.KUGOU, "音乐") else "为你打造", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+                                Text(if (isKugou) platformScopedLabel(MusicPlatform.KUGOU, S.artist.tabMusic) else p.madeForYouLabel, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
                             }
                             if (isKugou && showsPlatformBadge(MusicPlatform.KUGOU)) {
                                 Spacer(Modifier.width(6.dp))
@@ -278,14 +289,14 @@ fun PlaylistHeaderItem(
                                         .padding(top = 2.dp)
                                 ) {
                                     Text(
-                                        text = "展开",
+                                        text = common.expand,
                                         color = MaterialTheme.colorScheme.primary,
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.Medium
                                     )
                                     Icon(
                                         imageVector = MelodiaIcons.ChevronRight,
-                                        contentDescription = "展开完整介绍",
+                                        contentDescription = p.expandDescriptionDesc,
                                         tint = MaterialTheme.colorScheme.primary,
                                         modifier = Modifier.size(14.dp)
                                     )
@@ -294,10 +305,10 @@ fun PlaylistHeaderItem(
                         }
                     }
                     Spacer(Modifier.height(MelodiaSpacing.xs))
-                    val playCountText = if (playlist.playCount > 0) " • 播放 ${formatPlayCount(playlist.playCount)} 次" else ""
+                    val playCountFormatted = playlist.playCount.takeIf { it > 0 }?.let { p.formatCompactPlayCount(it) }
                     // trackIds 是完整曲目表，tracks 分页加载中可能少于真实总数；trackIds 为空（专辑/日推等场景）才退回 tracks.size
                     val totalTrackCount = if (playlist.trackIds.isNotEmpty()) playlist.trackIds.size else playlist.tracks.size
-                    Text("$totalTrackCount 首歌曲$playCountText", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                    Text(p.trackCountSummary(totalTrackCount, playCountFormatted), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
                 }
 
                 if (playlist.id != -1L && playlist.id != -2L) {
@@ -314,7 +325,7 @@ fun PlaylistHeaderItem(
                                 MelodiaIconButton(onClick = onSubscribeClick) {
                                     Icon(
                                         imageVector = if (isSubscribed) MelodiaIcons.CheckCircleFilled else MelodiaIcons.AddCircle,
-                                        contentDescription = if (isSubscribed) "取消收藏" else "收藏",
+                                        contentDescription = if (isSubscribed) p.unsubscribeDesc else p.subscribeDesc,
                                         tint = if (isSubscribed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.size(24.dp)
                                     )
@@ -324,7 +335,7 @@ fun PlaylistHeaderItem(
                                 MelodiaIconButton(onClick = onCommentsClick) {
                                     Icon(
                                         imageVector = MelodiaIcons.Comment,
-                                        contentDescription = "评论",
+                                        contentDescription = p.commentsDesc,
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.size(24.dp)
                                     )
@@ -334,7 +345,7 @@ fun PlaylistHeaderItem(
                                 MelodiaIconButton(onClick = onShareClick) {
                                     Icon(
                                         imageVector = MelodiaIcons.Share,
-                                        contentDescription = "分享",
+                                        contentDescription = p.shareDesc,
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.size(24.dp)
                                     )
@@ -345,7 +356,7 @@ fun PlaylistHeaderItem(
                                 MelodiaIconButton(onClick = onDownloadClick) {
                                     Icon(
                                         imageVector = MelodiaIcons.Download,
-                                        contentDescription = "下载",
+                                        contentDescription = common.download,
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.size(24.dp)
                                     )
@@ -356,7 +367,7 @@ fun PlaylistHeaderItem(
                                 MelodiaIconButton(onClick = onMoreClick) {
                                     Icon(
                                         imageVector = MelodiaIcons.MoreVert,
-                                        contentDescription = "更多",
+                                        contentDescription = p.moreDesc,
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.size(24.dp)
                                     )
@@ -370,7 +381,7 @@ fun PlaylistHeaderItem(
                             ) {
                                 Icon(
                                     MelodiaIcons.Shuffle,
-                                    "随机播放",
+                                    p.shufflePlay,
                                     tint = if (isShuffleActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(28.dp)
                                 )
@@ -392,7 +403,7 @@ fun PlaylistHeaderItem(
                                     isPlaying = isCurrentlyPlayingThis,
                                     tint = MaterialTheme.colorScheme.onPrimary,
                                     size = 32.dp,
-                                    contentDescription = if (isCurrentlyPlayingThis) "暂停" else "播放"
+                                    contentDescription = if (isCurrentlyPlayingThis) p.pauseDesc else p.playDesc
                                 )
                             }
                         }

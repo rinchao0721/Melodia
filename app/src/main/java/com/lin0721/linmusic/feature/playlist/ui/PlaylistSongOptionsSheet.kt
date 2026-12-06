@@ -17,6 +17,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.SubcomposeAsyncImage
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.ui.components.CoverPlaceholder
 import com.lin0721.linmusic.core.model.Track
 import com.lin0721.linmusic.core.plugin.LocalPluginCommands
@@ -81,6 +82,8 @@ fun PlaylistSongOptionsSheet(
     onArtistEntityClick: ((String) -> Unit)? = null,
     onAlbumEntityClick: ((String) -> Unit)? = null
 ) {
+    val p = S.playlist
+    val common = S.common
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -151,7 +154,7 @@ fun PlaylistSongOptionsSheet(
             ) {
                 OptionRow(
                     icon = MelodiaIcons.Queue,
-                    text = "下一首播放",
+                    text = p.playNext,
                     onClick = {
                         onDismiss()
                         onAddToPlayNext(track)
@@ -163,7 +166,7 @@ fun PlaylistSongOptionsSheet(
                 if (roomState.active && track.id > 0L) {
                     OptionRow(
                         icon = MelodiaIcons.Group,
-                        text = "添加到一起听队列",
+                        text = p.addToListenTogetherQueue,
                         onClick = {
                             onDismiss()
                             listenTogether.addToRoomQueue(listOf(track.id)) { ToastManager.showToast(it) }
@@ -173,7 +176,7 @@ fun PlaylistSongOptionsSheet(
 
                 val likeIcon = if (isLiked) MelodiaIcons.FavoriteFilled else MelodiaIcons.Favorite
                 val likeIconTint = if (isLiked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                val likeText = if (isLiked) "取消喜欢" else "喜欢"
+                val likeText = if (isLiked) p.unlikeAction else p.likeAction
 
                 if (showLikeOption) {
                     OptionRow(
@@ -193,7 +196,7 @@ fun PlaylistSongOptionsSheet(
 
                 OptionRow(
                     icon = MelodiaIcons.PlaylistAdd,
-                    text = "收藏到歌单",
+                    text = p.collectToPlaylist,
                     onClick = {
                         onDismiss()
                         if (!isLoggedIn) {
@@ -207,7 +210,7 @@ fun PlaylistSongOptionsSheet(
                 if (onShareClick != null) {
                     OptionRow(
                         icon = MelodiaIcons.Share,
-                        text = "分享",
+                        text = p.shareAction,
                         onClick = {
                             onDismiss()
                             onShareClick(track)
@@ -218,7 +221,7 @@ fun PlaylistSongOptionsSheet(
                 if (onDownloadClick != null) {
                     OptionRow(
                         icon = MelodiaIcons.Download,
-                        text = "下载",
+                        text = common.download,
                         onClick = {
                             onDismiss()
                             onDownloadClick(track)
@@ -229,7 +232,7 @@ fun PlaylistSongOptionsSheet(
                 if (onReduceRecommend != null) {
                     OptionRow(
                         icon = MelodiaIcons.HeartBroken,
-                        text = "减少推荐",
+                        text = p.reduceRecommend,
                         onClick = {
                             onDismiss()
                             onReduceRecommend(track)
@@ -244,7 +247,7 @@ fun PlaylistSongOptionsSheet(
                         linkedArtists.forEach { artist ->
                             OptionRow(
                                 icon = MelodiaIcons.Person,
-                                text = "歌手: ${artist.name}",
+                                text = p.artistWithName(artist.name),
                                 onClick = {
                                     onDismiss()
                                     val eid = artistEntityIds[artist.id]
@@ -260,7 +263,7 @@ fun PlaylistSongOptionsSheet(
                         val artistsText = track.ar.joinToString(" • ") { it.name }
                         OptionRow(
                             icon = MelodiaIcons.Person,
-                            text = "歌手: $artistsText",
+                            text = p.artistWithName(artistsText),
                             onClick = {
                                 onDismiss()
                                 val artist = linkedArtists.firstOrNull()
@@ -270,7 +273,7 @@ fun PlaylistSongOptionsSheet(
                                 } else if (artist != null && artist.id > 0) {
                                     onArtistClick(artist.id)
                                 } else {
-                                    ToastManager.showToast("暂无歌手信息")
+                                    ToastManager.showToast(p.noArtistInfoToast)
                                 }
                             }
                         )
@@ -280,7 +283,7 @@ fun PlaylistSongOptionsSheet(
                 if (canRemoveFromPlaylist) {
                     OptionRow(
                         icon = MelodiaIcons.Delete,
-                        text = "从歌单中删除",
+                        text = p.removeFromPlaylist,
                         onClick = {
                             onDismiss()
                             onRemoveFromPlaylist(track.id)
@@ -291,7 +294,7 @@ fun PlaylistSongOptionsSheet(
                 if (showAlbumOption) {
                     OptionRow(
                         icon = MelodiaIcons.Album,
-                        text = "专辑: ${track.al.name}",
+                        text = p.albumWithName(track.al.name),
                         onClick = {
                             onDismiss()
                             val albumEid = albumEntityIds[track.al.id]
@@ -300,7 +303,7 @@ fun PlaylistSongOptionsSheet(
                             } else if (track.al.id > 0) {
                                 onAlbumClick(track.al.id)
                             } else {
-                                ToastManager.showToast("暂无专辑信息")
+                                ToastManager.showToast(p.noAlbumInfoToast)
                             }
                         }
                     )

@@ -35,6 +35,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.SubcomposeAsyncImage
+import com.lin0721.linmusic.core.i18n.S
+import com.lin0721.linmusic.core.i18n.strings.MusicExploreStrings
 import com.lin0721.linmusic.core.model.Track
 import com.lin0721.linmusic.core.ui.components.CoverPlaceholder
 import com.lin0721.linmusic.core.ui.theme.LocalMelodiaPalette
@@ -80,6 +82,7 @@ fun MusicSubStyleChips(
     onSelect: (Long?) -> Unit
 ) {
     if (children.isEmpty()) return
+    val m = S.explore.music
 
     LazyRow(
         modifier = Modifier.fillMaxWidth(),
@@ -87,7 +90,7 @@ fun MusicSubStyleChips(
         horizontalArrangement = Arrangement.spacedBy(7.dp)
     ) {
         item(key = "all") {
-            SubStyleChip(text = "全部", selected = selectedChildId == null, onClick = { onSelect(null) })
+            SubStyleChip(text = m.subStyleAll, selected = selectedChildId == null, onClick = { onSelect(null) })
         }
         items(children, key = { it.id }) { child ->
             SubStyleChip(
@@ -156,13 +159,14 @@ fun MusicStyleHero(head: StyleHead?, fallbackName: String, accent: Color) {
                     modifier = Modifier.align(Alignment.TopEnd).padding(horizontal = MusicEdgePadding, vertical = 8.dp)
                 )
             }
+            val m = S.explore.music
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
                     .padding(horizontal = MusicEdgePadding, vertical = 16.dp)
             ) {
                 Text(
-                    text = "曲风",
+                    text = m.styleEyebrow,
                     color = Color.White.copy(alpha = 0.85f),
                     fontSize = 11.5.sp,
                     fontWeight = FontWeight.SemiBold
@@ -176,7 +180,7 @@ fun MusicStyleHero(head: StyleHead?, fallbackName: String, accent: Color) {
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                val subtitle = head?.desc?.takeIf { it.isNotBlank() } ?: head?.realStatsOrEmpty().orEmpty()
+                val subtitle = head?.desc?.takeIf { it.isNotBlank() } ?: head?.realStatsOrEmpty(m).orEmpty()
                 if (subtitle.isNotBlank()) {
                     Text(
                         text = subtitle,
@@ -194,9 +198,9 @@ fun MusicStyleHero(head: StyleHead?, fallbackName: String, accent: Color) {
 }
 
 // 带 + 的是服务端封顶值（999999+ / 1000+），各曲风都一样，展示了等于没说
-private fun StyleHead.realStatsOrEmpty(): String = listOfNotNull(
-    songNum.takeIf { it.isNotBlank() && !it.endsWith("+") }?.let { "$it 首歌" },
-    artistNum.takeIf { it.isNotBlank() && !it.endsWith("+") }?.let { "$it 位歌手" }
+private fun StyleHead.realStatsOrEmpty(m: MusicExploreStrings): String = listOfNotNull(
+    songNum.takeIf { it.isNotBlank() && !it.endsWith("+") }?.let { m.styleSongCount(it) },
+    artistNum.takeIf { it.isNotBlank() && !it.endsWith("+") }?.let { m.styleArtistCount(it) }
 ).joinToString(" · ")
 
 // 「你在此曲风最爱」，未登录时上游不会传入。
@@ -229,7 +233,7 @@ fun MusicFavouriteSongCard(track: Track, onClick: () -> Unit, modifier: Modifier
                     modifier = Modifier.size(11.dp)
                 )
                 Text(
-                    text = "你在此曲风最爱",
+                    text = S.explore.music.favouriteInStyle,
                     color = MaterialTheme.colorScheme.primary,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,

@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.SubcomposeAsyncImage
 import com.lin0721.linmusic.LocalBottomOverlayInset
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.ui.components.CoverPlaceholder
 import com.lin0721.linmusic.core.ui.interaction.pressable
 import com.lin0721.linmusic.core.ui.theme.MelodiaColors
@@ -67,6 +68,7 @@ fun MusicContent(
     onRequestStyleCover: (Long) -> Unit = {},
     onRetry: () -> Unit
 ) {
+    val m = S.explore.music
     val columns = rememberMelodiaGridColumns(compact = 2, expandedPortrait = 4, expandedLandscape = 5)
 
     LazyColumn(
@@ -87,7 +89,7 @@ fun MusicContent(
                 if (data.hasPreference) {
                     item(key = "preference_title") {
                         Column {
-                            MusicSectionTitle("你的偏好")
+                            MusicSectionTitle(m.yourPreferences)
                             data.portrait?.let { MusicPortraitSummary(it) }
                         }
                     }
@@ -97,7 +99,7 @@ fun MusicContent(
                         }
                     }
                 }
-                item(key = "styles_title") { MusicSectionTitle("全部曲风") }
+                item(key = "styles_title") { MusicSectionTitle(m.allStyles) }
                 items(data.styles.chunked(columns), key = { row -> "style_${row.first().id}" }) { row ->
                     TileRow(row, columns) { style ->
                         LaunchedEffect(style.id) { onRequestStyleCover(style.id) }
@@ -153,9 +155,10 @@ private fun MusicPortraitSummary(portrait: StylePortrait) {
                 )
             }
         }
+        val m = S.explore.music
         Icon(
             imageVector = if (expanded) MelodiaIcons.ChevronUp else MelodiaIcons.ChevronDown,
-            contentDescription = if (expanded) "收起画像" else "展开画像",
+            contentDescription = if (expanded) m.collapsePortraitDesc else m.expandPortraitDesc,
             tint = MelodiaColors.TextSecondary,
             modifier = Modifier.padding(start = 6.dp).size(18.dp)
         )

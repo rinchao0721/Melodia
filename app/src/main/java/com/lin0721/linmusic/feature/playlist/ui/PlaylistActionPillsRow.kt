@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.ui.interaction.pressable
 import com.lin0721.linmusic.core.ui.theme.MelodiaPress
 import com.lin0721.linmusic.core.ui.theme.MelodiaSpacing
@@ -47,6 +48,7 @@ fun PlaylistActionPillsRow(
 ) {
     if (!isOwnedPlaylist) return
 
+    val p = S.playlist
     val scrollState = rememberScrollState()
 
     Row(
@@ -61,7 +63,7 @@ fun PlaylistActionPillsRow(
         // 1. 添加音乐
         ActionPill(
             icon = MelodiaIcons.Plus,
-            label = "添加",
+            label = p.addAction,
             enabled = true,
             onClick = onAddMusicClick
         )
@@ -69,7 +71,7 @@ fun PlaylistActionPillsRow(
         // 2. 调整顺序
         ActionPill(
             icon = MelodiaIcons.Sort,
-            label = "编辑",
+            label = p.editAction,
             enabled = !isTracksEmpty,
             onClick = onEditOrderClick
         )
@@ -77,7 +79,7 @@ fun PlaylistActionPillsRow(
         // 3. 切换排序
         ActionPill(
             icon = MelodiaIcons.Filter,
-            label = currentSortOption.label,
+            label = currentSortOption.label(p),
             enabled = !isTracksEmpty,
             onClick = onSortClick
         )
@@ -85,7 +87,7 @@ fun PlaylistActionPillsRow(
         // 4. 编辑信息
         ActionPill(
             icon = MelodiaIcons.Edit,
-            label = "歌单信息",
+            label = p.playlistInfoAction,
             enabled = true,
             onClick = onEditInfoClick
         )

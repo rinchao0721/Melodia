@@ -11,6 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.ui.components.MelodiaDragHandle
 import com.lin0721.linmusic.core.ui.theme.BottomSheetShape
 import com.lin0721.linmusic.core.ui.theme.MelodiaSpacing
@@ -27,6 +28,7 @@ fun PlaylistSortSheet(
     onSortOptionChange: (PlaylistSortOption) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val p = S.playlist
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -43,7 +45,7 @@ fun PlaylistSortSheet(
                 .padding(bottom = MelodiaSpacing.md)
         ) {
             Text(
-                text = "排序方式",
+                text = p.sortSheetTitle,
                 color = MaterialTheme.colorScheme.onSurface,
                 fontSize = 17.sp,
                 fontWeight = FontWeight.Bold,
@@ -61,7 +63,7 @@ fun PlaylistSortSheet(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = option.label,
+                        text = option.label(p),
                         color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                         fontSize = 15.sp
                     )

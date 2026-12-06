@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lin0721.linmusic.LocalBottomOverlayInset
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.ui.components.SecondaryScreenScaffold
 import com.lin0721.linmusic.core.ui.theme.MelodiaColors
 import com.lin0721.linmusic.feature.home.ui.ErrorContent
@@ -54,7 +55,8 @@ fun PodcastToplistScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     LaunchedEffect(viewModel) { viewModel.loadIfNeeded() }
 
-    SecondaryScreenScaffold(title = "播客榜单", onBack = onBack) {
+    val p = S.podcast
+    SecondaryScreenScaffold(title = p.toplistTitle, onBack = onBack) {
         SingleChoiceSegmentedButtonRow(
             modifier = Modifier.fillMaxWidth().padding(horizontal = PodcastEdgePadding, vertical = 8.dp)
         ) {
@@ -72,7 +74,7 @@ fun PodcastToplistScreen(
                         inactiveBorderColor = MelodiaColors.Surface
                     )
                 ) {
-                    Text(text = tab.label, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                    Text(text = p.toplistTabLabel(tab), fontSize = 14.sp, fontWeight = FontWeight.Medium)
                 }
             }
         }
@@ -193,10 +195,11 @@ private fun RankedRadioRow(rank: Int, radio: PodcastRadio, onClick: () -> Unit) 
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+            val p = S.podcast
             val meta = listOfNotNull(
                 radio.djName.takeIf { it.isNotBlank() },
-                radio.programCount.takeIf { it > 0 }?.let { "$it 期" },
-                formatSubCount(radio.subCount).takeIf { it.isNotBlank() }
+                radio.programCount.takeIf { it > 0 }?.let { p.episodeCount(it) },
+                formatSubCount(radio.subCount, p).takeIf { it.isNotBlank() }
             ).joinToString(" · ")
             if (meta.isNotBlank()) {
                 Text(

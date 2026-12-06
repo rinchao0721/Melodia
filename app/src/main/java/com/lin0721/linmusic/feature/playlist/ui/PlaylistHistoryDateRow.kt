@@ -14,6 +14,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.ui.interaction.pressable
 import com.lin0721.linmusic.core.ui.theme.MelodiaColors
 import com.lin0721.linmusic.core.ui.theme.MelodiaPress
@@ -31,6 +32,7 @@ fun PlaylistHistoryDateRow(
     onLoadHistoryDetail: (String) -> Unit,
     onLoadDailyRecommend: () -> Unit
 ) {
+    val p = S.playlist
     val allDates = remember(historyDates) {
         listOf("今天") + historyDates
     }
@@ -46,7 +48,7 @@ fun PlaylistHistoryDateRow(
         this@LazyRow.items(allDates, key = { it }) { date ->
             val isSelected = date == selectedHistoryDate
             val displayText = if (date == "今天") {
-                "今天"
+                p.historyToday
             } else {
                 val parts = date.split("-")
                 if (parts.size == 3) "${parts[1]}/${parts[2]}" else date

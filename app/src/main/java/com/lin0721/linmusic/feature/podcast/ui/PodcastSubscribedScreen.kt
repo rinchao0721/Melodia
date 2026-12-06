@@ -21,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lin0721.linmusic.LocalBottomOverlayInset
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.ui.components.EmptyState
 import com.lin0721.linmusic.core.ui.components.SecondaryScreenScaffold
 import com.lin0721.linmusic.core.ui.theme.rememberMelodiaGridColumns
@@ -40,12 +41,13 @@ fun PodcastSubscribedScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     LaunchedEffect(viewModel) { viewModel.loadIfNeeded() }
 
-    SecondaryScreenScaffold(title = "我的订阅", onBack = onBack, wideLayout = true) {
+    val p = S.podcast
+    SecondaryScreenScaffold(title = p.mySubscriptionsTitle, onBack = onBack, wideLayout = true) {
         when (val state = uiState) {
             PodcastSubscribedUiState.Loading -> LoadingIndicator()
             PodcastSubscribedUiState.NotLoggedIn -> EmptyState(
                 icon = MelodiaIcons.Headphones,
-                title = "登录后查看订阅的电台"
+                title = p.loginToViewSubsTitle
             )
             is PodcastSubscribedUiState.Error -> ErrorContent(message = state.message, onRetry = viewModel::retry)
             is PodcastSubscribedUiState.Success -> SubscribedContent(
@@ -69,11 +71,12 @@ private fun SubscribedContent(
     val listState = rememberLazyListState()
     LoadMoreEffect(listState, enabled = state.hasMore && !state.isLoadingMore, onLoadMore = onLoadMore)
 
+    val p = S.podcast
     if (state.radios.isEmpty()) {
         EmptyState(
             icon = MelodiaIcons.Headphones,
-            title = "还没有订阅的电台",
-            subtitle = "在电台详情页点「订阅」，更新会出现在这里"
+            title = p.emptySubsTitle,
+            subtitle = p.emptySubsSubtitle
         )
         return
     }
@@ -83,7 +86,7 @@ private fun SubscribedContent(
         horizontalArrangement = Arrangement.spacedBy(7.dp)
     ) {
         PodcastSubscribedSort.entries.forEach { sort ->
-            PodcastFilterChip(text = sort.label, selected = state.sort == sort) { onSortSelect(sort) }
+            PodcastFilterChip(text = p.subscribedSortLabel(sort), selected = state.sort == sort) { onSortSelect(sort) }
         }
     }
 

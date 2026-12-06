@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.SubcomposeAsyncImage
 import com.lin0721.linmusic.LocalBottomOverlayInset
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.ui.components.CoverPlaceholder
 import com.lin0721.linmusic.core.ui.components.EmptyState
 import com.lin0721.linmusic.core.ui.components.ErrorState
@@ -117,11 +118,12 @@ fun NewWorksFeedContent(
 
         is NewWorksUiState.Success -> {
             if (uiState.releases.isEmpty()) {
+                val nw = S.explore.newWorks
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     EmptyState(
                         icon = MelodiaIcons.NewBadge,
-                        title = "还没有关注歌手的新作",
-                        subtitle = "多关注几位歌手，新歌会出现在这里"
+                        title = nw.emptyTitle,
+                        subtitle = nw.emptySubtitle
                     )
                 }
                 return
@@ -154,6 +156,7 @@ private fun NewWorksFeedList(
     var optionsRelease by remember { mutableStateOf<NewWorksRelease?>(null) }
     var importRelease by remember { mutableStateOf<NewWorksRelease?>(null) }
 
+    val nw = S.explore.newWorks
     val columns = rememberMelodiaGridColumns(compact = 1, expandedPortrait = 2, expandedLandscape = 3)
     LazyVerticalGrid(
         columns = GridCells.Fixed(columns),
@@ -170,7 +173,7 @@ private fun NewWorksFeedList(
     ) {
         item(key = "title", span = { GridItemSpan(maxLineSpan) }) {
             Text(
-                text = "最新发布",
+                text = nw.latestReleasesTitle,
                 color = MaterialTheme.colorScheme.onSurface,
                 fontSize = 24.sp,
                 fontWeight = FontWeight.ExtraBold,
@@ -273,7 +276,10 @@ private fun ReleaseFeedCard(
         animationSpec = uiSpring(),
         label = "releaseCardColor"
     )
-    val timeText = remember(release.publishTime) { formatRelativeTime(release.publishTime, System.currentTimeMillis()) }
+    val nw = S.explore.newWorks
+    val timeText = remember(release.publishTime, nw) {
+        formatRelativeTime(release.publishTime, System.currentTimeMillis(), strings = nw)
+    }
 
     Column(
         modifier = Modifier
@@ -312,13 +318,13 @@ private fun ReleaseFeedCard(
                 )
             }
             MelodiaIconButton(onClick = onMore) {
-                Icon(MelodiaIcons.MoreVert, contentDescription = "更多", tint = MelodiaColors.OnCoverCard)
+                Icon(MelodiaIcons.MoreVert, contentDescription = nw.moreDesc, tint = MelodiaColors.OnCoverCard)
             }
         }
 
         Spacer(Modifier.height(MelodiaSpacing.md))
         Text(
-            text = release.trackSummary(),
+            text = release.trackSummary(nw),
             color = MelodiaColors.OnCoverCard.copy(alpha = 0.85f),
             fontSize = 13.sp,
             maxLines = 1,
@@ -334,7 +340,7 @@ private fun ReleaseFeedCard(
             MelodiaIconButton(onClick = onAdd) {
                 Icon(
                     imageVector = MelodiaIcons.AddCircle,
-                    contentDescription = "添加到歌单",
+                    contentDescription = nw.addToPlaylistDesc,
                     tint = MelodiaColors.OnCoverCard,
                     modifier = Modifier.size(28.dp)
                 )
@@ -350,7 +356,7 @@ private fun ReleaseFeedCard(
                     isPlaying = playing,
                     tint = MelodiaColors.OnCoverCardInverse,
                     size = 30.dp,
-                    contentDescription = if (playing) "暂停" else "播放"
+                    contentDescription = if (playing) nw.pauseDesc else nw.playDesc
                 )
             }
         }
