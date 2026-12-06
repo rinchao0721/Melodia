@@ -3,8 +3,18 @@ name: CI
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - 'docs/**'
+      - 'site/**'
+      - '**/*.md'
+      - 'LICENSE'
   pull_request:
     branches: [main]
+    paths-ignore:
+      - 'docs/**'
+      - 'site/**'
+      - '**/*.md'
+      - 'LICENSE'
   workflow_dispatch:
 
 # 同一分支上的新推送取消仍在跑的旧任务，避免排队浪费
@@ -28,16 +38,13 @@ jobs:
       - name: 配置 Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      # shared 的测试跑在桌面 JVM 目标上，覆盖网络、加密与仓储层；桌面端依赖 libmpv 的用例在 Linux 上自动跳过
-      - name: 单元测试
-        run: ./gradlew :app:testDebugUnitTest :shared:desktopTest :desktopApp:test --no-daemon
+      # shared 的测试跑在桌面 JVM 目标上，覆盖网络、加密与仓储层；桌面端依赖 libmpv 的用例在 Linux 上自动跳过；桌面端只做编译检查，安装包在发版时由 Windows runner 打
+      - name: 单元测试与桌面端编译
+        run: ./gradlew :app:testDebugUnitTest :shared:desktopTest :desktopApp:test :desktopApp:compileKotlin --no-daemon
 
-      # 桌面端只做编译检查，安装包在发版时由 Windows runner 打
-      - name: 桌面端编译
-        run: ./gradlew :desktopApp:compileKotlin --no-daemon
-
-      # release 构建同时验证 R8 规则：接口或序列化器被误裁时此步会失败
+      # release 构建同时验证 R8 规则（接口或序列化器被误裁时会失败）；仅在合入 main 或手动触发时执行，避免拖慢 PR 反馈
       - name: Release 构建（含 R8）
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
         run: ./gradlew :app:assembleRelease --no-daemon
 
       - name: 上传测试报告
@@ -52,6 +59,7 @@ jobs:
           retention-days: 7
 
       - name: 上传 APK 与混淆映射
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@v4
         with:
           name: release-apk
