@@ -38,6 +38,7 @@ import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import com.lin0721.linmusic.MainActivity
 import com.lin0721.linmusic.R
+import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.player.ACTION_OPEN_PLAYER_PAGE
 import com.lin0721.linmusic.core.ui.theme.CornerLarge
 import com.lin0721.linmusic.core.ui.theme.CornerSmall
@@ -151,9 +152,10 @@ internal fun WidgetIconButton(
 
 @Composable
 internal fun PlayPauseButton(isPlaying: Boolean, tone: WidgetTone, size: Dp = 36.dp) {
+    val system = AppI18n.current.system
     WidgetIconButton(
         icon = if (isPlaying) R.drawable.ic_media_pause else R.drawable.ic_media_play,
-        description = if (isPlaying) "暂停" else "播放",
+        description = if (isPlaying) system.widgetPauseDesc else system.widgetPlayDesc,
         onClick = togglePlayAction(),
         size = size,
         tint = Color(tone.shade),
@@ -163,12 +165,12 @@ internal fun PlayPauseButton(isPlaying: Boolean, tone: WidgetTone, size: Dp = 36
 
 @Composable
 internal fun PreviousButton(size: Dp = 36.dp) {
-    WidgetIconButton(R.drawable.ic_media_previous, "上一首", previousAction(), size)
+    WidgetIconButton(R.drawable.ic_media_previous, AppI18n.current.system.widgetPreviousDesc, previousAction(), size)
 }
 
 @Composable
 internal fun NextButton(size: Dp = 36.dp) {
-    WidgetIconButton(R.drawable.ic_media_next, "下一首", nextAction(), size)
+    WidgetIconButton(R.drawable.ic_media_next, AppI18n.current.system.widgetNextDesc, nextAction(), size)
 }
 
 @Composable

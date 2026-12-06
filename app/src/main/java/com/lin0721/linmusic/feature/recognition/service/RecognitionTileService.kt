@@ -5,6 +5,7 @@ import android.content.Intent
 import android.os.Build
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
+import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.log.AppLogger
 
 private const val TAG = "RecognitionTileService"
@@ -15,6 +16,7 @@ class RecognitionTileService : TileService() {
     override fun onStartListening() {
         super.onStartListening()
         qsTile?.apply {
+            label = AppI18n.current.system.recognitionTileLabel
             state = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) Tile.STATE_INACTIVE else Tile.STATE_UNAVAILABLE
             updateTile()
         }

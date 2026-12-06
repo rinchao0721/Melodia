@@ -26,6 +26,7 @@ import androidx.glance.layout.height
 import androidx.glance.layout.width
 import androidx.glance.unit.ColorProvider
 import com.lin0721.linmusic.R
+import com.lin0721.linmusic.core.i18n.AppI18n
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 
@@ -108,7 +109,7 @@ private fun LargePlayback(snapshot: PlaybackSnapshot, cover: Bitmap?) {
             Column(modifier = GlanceModifier.defaultWeight()) { TrackTexts(snapshot) }
             WidgetIconButton(
                 icon = if (snapshot.liked) R.drawable.ic_favorite else R.drawable.ic_favorite_border,
-                description = if (snapshot.liked) "取消喜欢" else "喜欢",
+                description = if (snapshot.liked) AppI18n.current.system.widgetUnlikeDesc else AppI18n.current.system.widgetLikeDesc,
                 onClick = toggleLikeAction(),
                 size = 32.dp,
                 tint = if (snapshot.liked) Color(snapshot.tone.highlight) else WidgetColors.Primary
@@ -138,9 +139,10 @@ private fun LargePlayback(snapshot: PlaybackSnapshot, cover: Bitmap?) {
 
 @Composable
 private fun TrackTexts(snapshot: PlaybackSnapshot) {
-    WidgetText(snapshot.title.ifBlank { "未在播放" }, bold = true)
+    val system = AppI18n.current.system
+    WidgetText(snapshot.title.ifBlank { system.widgetNotPlaying }, bold = true)
     WidgetText(
-        if (snapshot.hasTrack) snapshot.artist else "点击打开 Melodia",
+        if (snapshot.hasTrack) snapshot.artist else system.widgetTapToOpen,
         size = 12,
         color = WidgetColors.Secondary
     )

@@ -27,6 +27,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import com.lin0721.linmusic.core.i18n.S
+import com.lin0721.linmusic.core.i18n.strings.NavStrings
 import com.lin0721.linmusic.core.preferences.BottomBarItem
 import com.lin0721.linmusic.core.preferences.BottomBarItemSetting
 import com.lin0721.linmusic.core.preferences.BottomBarLayout
@@ -320,7 +322,7 @@ fun MiniPlayerCard(
             if (pluginSpec != null && !pluginSpec.hostContent) BoxWithConstraints(Modifier.fillMaxWidth()) {
                 val pluginLayout = pluginSpec.select(maxWidth.value, isLandscape)
                 val rootHeight = pluginLayout.height?.coerceIn(MIN_PLUGIN_MINI_HEIGHT, MAX_PLUGIN_MINI_HEIGHT)
-                val title = displayedCurrentTrack.title.ifBlank { "未知歌名" }
+                val title = displayedCurrentTrack.title.ifBlank { S.common.unknownTitle }
                 val artist = displayedCurrentTrack.artist
                 val pluginState = rememberMiniPluginState(
                     title = title,
@@ -385,14 +387,14 @@ fun MiniPlayerCard(
                                 node.buttons.forEach { button ->
                                     when (button) {
                                         "previous" -> MelodiaIconButton(onClick = onPrevious) {
-                                            Icon(MelodiaIcons.SkipPrevious, contentDescription = "上一首", tint = MelodiaColors.OnPlayer, modifier = Modifier.size(28.dp * scale))
+                                            Icon(MelodiaIcons.SkipPrevious, contentDescription = S.nav.miniPreviousDesc, tint = MelodiaColors.OnPlayer, modifier = Modifier.size(28.dp * scale))
                                         }
                                         "playPause" -> MelodiaIconButton(onClick = onTogglePlay, style = MelodiaPress.Transport) {
                                             // 参照 SP：播放三角略高于圆圈，切歌最轻
-                            PlayPauseIcon(displayedIsPlaying, MelodiaColors.OnPlayer, size = 31.dp, contentDescription = "播放/暂停")
+                            PlayPauseIcon(displayedIsPlaying, MelodiaColors.OnPlayer, size = 31.dp, contentDescription = S.nav.miniPlayPauseDesc)
                                         }
                                         "next" -> MelodiaIconButton(onClick = onNext) {
-                                            Icon(MelodiaIcons.SkipNext, contentDescription = "下一首", tint = MelodiaColors.OnPlayer, modifier = Modifier.size(28.dp * scale))
+                                            Icon(MelodiaIcons.SkipNext, contentDescription = S.nav.miniNextDesc, tint = MelodiaColors.OnPlayer, modifier = Modifier.size(28.dp * scale))
                                         }
                                     }
                                 }
@@ -430,7 +432,7 @@ fun MiniPlayerCard(
                     MiniPlayerSlidingContent(
                         state = swipeState,
                         currentKey = displayedCurrentTrack.mediaId,
-                        currentTitle = displayedCurrentTrack.title.ifBlank { "未知歌名" },
+                        currentTitle = displayedCurrentTrack.title.ifBlank { S.common.unknownTitle },
                         currentArtist = displayedCurrentTrack.artist,
                         currentCoverUrl = displayedCleanCoverUrl,
                         previousQueueItem = displayedPreviousQueueItem,
@@ -447,7 +449,7 @@ fun MiniPlayerCard(
                             MelodiaIconButton(onClick = onDeviceClick) {
                                 Icon(
                                     imageVector = if (remoteDeviceName != null) MelodiaIcons.Computer else MelodiaIcons.Devices,
-                                    contentDescription = "设备",
+                                    contentDescription = S.nav.miniDeviceDesc,
                                     tint = if (remoteDeviceName != null) MelodiaColors.OnCoverAccent else MelodiaColors.OnPlayer,
                                     modifier = Modifier.size(21.dp)
                                 )
@@ -457,13 +459,13 @@ fun MiniPlayerCard(
                         MiniLikeButton(likeMode, isLiked, onLikeClick)
                         // 播放/暂停按钮
                         MelodiaIconButton(onClick = onTogglePlay, style = MelodiaPress.Transport) {
-                            PlayPauseIcon(displayedIsPlaying, MelodiaColors.OnPlayer, contentDescription = "播放/暂停")
+                            PlayPauseIcon(displayedIsPlaying, MelodiaColors.OnPlayer, contentDescription = S.nav.miniPlayPauseDesc)
                         }
                         // 下一首按钮
                         MelodiaIconButton(onClick = onNext) {
                             Icon(
                                 imageVector = MelodiaIcons.SkipNext,
-                                contentDescription = "下一首",
+                                contentDescription = S.nav.miniNextDesc,
                                 tint = MelodiaColors.OnPlayer,
                                 modifier = Modifier.size(24.dp)
                             )
@@ -520,7 +522,7 @@ private fun MiniLikeButton(
         if (subscribe) {
             Icon(
                 imageVector = if (isLiked) MelodiaIcons.FavoriteFilled else MelodiaIcons.Favorite,
-                contentDescription = "订阅电台",
+                contentDescription = S.nav.miniSubscribeRadioDesc,
                 tint = if (isLiked) MelodiaColors.OnCoverAccent else MelodiaColors.OnPlayer,
                 modifier = Modifier.size(25.dp)
             )
@@ -664,7 +666,7 @@ private fun MiniPlayerContentRow(
     translationXProvider: () -> Float
 ) {
     val thumbUrl = remember(coverUrl) { miniThumbUrl(coverUrl) }
-    val activeDeviceLabel = remoteDeviceName?.let { "在 $it 上播放" } ?: connectedDevice?.let { deviceLabel(it) }
+    val activeDeviceLabel = remoteDeviceName?.let { S.nav.playingOnDevice(it) } ?: connectedDevice?.let { deviceLabel(it) }
     val activeDeviceIcon = when {
         remoteDeviceName != null -> MelodiaIcons.Computer
         connectedDevice != null -> deviceIcon(connectedDevice.type)
@@ -833,23 +835,25 @@ fun MelodiaNavigationBar(
                 ),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            val navStrings = S.nav
             val navItems = if (isLocalMode) {
                 listOf(
-                    Triple("曲库", MelodiaIcons.LocalMusic, Screen.Home),
-                    Triple("歌单", MelodiaIcons.Library, Screen.LocalPlaylists),
-                    Triple("下载", MelodiaIcons.Download, Screen.Downloads),
-                    Triple("我的", MelodiaIcons.Person, Screen.MyProfile)
+                    Triple(navStrings.localTabLibrary, MelodiaIcons.LocalMusic, Screen.Home),
+                    Triple(navStrings.localTabPlaylists, MelodiaIcons.Library, Screen.LocalPlaylists),
+                    Triple(navStrings.localTabDownloads, MelodiaIcons.Download, Screen.Downloads),
+                    Triple(navStrings.localTabMe, MelodiaIcons.Person, Screen.MyProfile)
                 )
             } else {
                 bottomBarLayout.filter { it.visible }.map { setting ->
+                    val label = setting.item.localizedTitle(navStrings)
                     when (setting.item) {
-                        BottomBarItem.HOME -> Triple("主页", MelodiaIcons.Home, Screen.Home)
-                        BottomBarItem.SEARCH -> Triple("搜索", MelodiaIcons.Search, Screen.Search)
-                        BottomBarItem.LIBRARY -> Triple("音乐库", MelodiaIcons.Library, Screen.Library)
-                        BottomBarItem.LOCAL_MUSIC -> Triple("本地音乐", MelodiaIcons.LocalMusic, Screen.LocalMusic)
-                        BottomBarItem.DOWNLOADS -> Triple("下载管理", MelodiaIcons.Download, Screen.Downloads)
-                        BottomBarItem.CLOUD -> Triple("我的云盘", MelodiaIcons.Cloud, Screen.Cloud)
-                        BottomBarItem.PROFILE -> Triple("个人主页", MelodiaIcons.Person, Screen.MyProfile)
+                        BottomBarItem.HOME -> Triple(label, MelodiaIcons.Home, Screen.Home)
+                        BottomBarItem.SEARCH -> Triple(label, MelodiaIcons.Search, Screen.Search)
+                        BottomBarItem.LIBRARY -> Triple(label, MelodiaIcons.Library, Screen.Library)
+                        BottomBarItem.LOCAL_MUSIC -> Triple(label, MelodiaIcons.LocalMusic, Screen.LocalMusic)
+                        BottomBarItem.DOWNLOADS -> Triple(label, MelodiaIcons.Download, Screen.Downloads)
+                        BottomBarItem.CLOUD -> Triple(label, MelodiaIcons.Cloud, Screen.Cloud)
+                        BottomBarItem.PROFILE -> Triple(label, MelodiaIcons.Person, Screen.MyProfile)
                     }
                 }
             }
@@ -887,6 +891,16 @@ fun MelodiaNavigationBar(
             }
         }
     }
+}
+
+internal fun BottomBarItem.localizedTitle(nav: NavStrings): String = when (this) {
+    BottomBarItem.HOME -> nav.tabHome
+    BottomBarItem.SEARCH -> nav.tabSearch
+    BottomBarItem.LIBRARY -> nav.tabLibrary
+    BottomBarItem.LOCAL_MUSIC -> nav.tabLocalMusic
+    BottomBarItem.DOWNLOADS -> nav.tabDownloads
+    BottomBarItem.CLOUD -> nav.tabCloud
+    BottomBarItem.PROFILE -> nav.tabProfile
 }
 
 // 插件迷你条用到的歌词与绑定状态；只在有插件布局时读取，和播放页共用同一个 PlayerViewModel

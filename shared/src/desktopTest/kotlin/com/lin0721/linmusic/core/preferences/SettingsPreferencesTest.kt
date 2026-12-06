@@ -1,5 +1,6 @@
 package com.lin0721.linmusic.core.preferences
 
+import com.lin0721.linmusic.core.i18n.AppLanguage
 import com.lin0721.linmusic.core.lanlink.LanLinkPlaybackMode
 import com.lin0721.linmusic.core.lanlink.LanLinkPlaybackModeState
 import com.lin0721.linmusic.core.player.PersonalFmMode
@@ -151,5 +152,19 @@ class SettingsPreferencesTest {
 
         settings.saveShareImageWithLink(false)
         assertFalse(settings.shareImageWithLink.first())
+    }
+
+    @Test
+    fun appLanguageDefaultsToSystemAndPersists() = runBlocking {
+        assertEquals(AppLanguage.SYSTEM, settings.appLanguage.first())
+
+        settings.setAppLanguage(AppLanguage.EN)
+        assertEquals(AppLanguage.EN, settings.appLanguage.first())
+
+        settings.setAppLanguage(AppLanguage.ZH_CN)
+        assertEquals(AppLanguage.ZH_CN, settings.appLanguage.first())
+
+        settings.setAppLanguage(AppLanguage.SYSTEM)
+        assertEquals(AppLanguage.SYSTEM, settings.appLanguage.first())
     }
 }

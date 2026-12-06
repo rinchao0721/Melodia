@@ -1,0 +1,18 @@
+package com.lin0721.linmusic.core.i18n
+
+import androidx.compose.runtime.Immutable
+import com.lin0721.linmusic.core.i18n.strings.CommonStrings
+import com.lin0721.linmusic.core.i18n.strings.ErrorStrings
+import com.lin0721.linmusic.core.i18n.strings.NavStrings
+import com.lin0721.linmusic.core.i18n.strings.SettingsStrings
+import com.lin0721.linmusic.core.i18n.strings.SystemStrings
+
+// 应用全量强类型字符串表聚合根
+@Immutable
+interface MelodiaStrings {
+    val common: CommonStrings
+    val error: ErrorStrings
+    val nav: NavStrings
+    val settings: SettingsStrings
+    val system: SystemStrings
+}

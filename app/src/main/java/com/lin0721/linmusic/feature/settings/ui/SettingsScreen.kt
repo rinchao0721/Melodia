@@ -42,6 +42,10 @@ import com.lin0721.linmusic.core.ui.theme.LocalUiMotion
 import com.lin0721.linmusic.core.ui.theme.MelodiaColors
 import kotlinx.coroutines.flow.collectLatest
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.lin0721.linmusic.core.i18n.AppI18n
+import com.lin0721.linmusic.core.i18n.S
+import com.lin0721.linmusic.core.i18n.strings.SettingsStrings
+import com.lin0721.linmusic.core.i18n.strings.SettingsSubMenuText
 import com.lin0721.linmusic.core.player.floatinglyric.FloatingLyricRequests
 import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
@@ -63,17 +67,41 @@ import com.lin0721.linmusic.core.ui.icons.FolderOpen
 import com.lin0721.linmusic.feature.localmusic.ui.settings.LocalMusicSettingsContent
 
 // 定义多级菜单类型。sectionTitles 与子页面 SettingsGroupCard 的标题及顺序一致，子页面按下标引用；主菜单预览取前两项
-enum class SettingsSubMenu(val title: String, val sectionTitles: List<String>, val icon: ImageVector) {
-    ACCOUNT("多平台账号", listOf("账号", "酷狗平台设置"), MelodiaIcons.Person),
-    LOCAL_SCAN("扫描设置", listOf("过滤", "扫描目录", "授权文件夹"), MelodiaIcons.FolderOpen),
-    PLAYBACK("播放", listOf("播放参数"), MelodiaIcons.PlayCircleOutline),
-    QUALITY_SOURCES("音质与音源", listOf("默认音质", "播放页显示", "换源基础设置", "社区扩展源", "远程 UNM 服务"), MelodiaIcons.HighQuality),
-    DOWNLOAD_STORAGE("下载与存储", listOf("下载", "存储管理"), MelodiaIcons.Storage),
-    NETWORK("网络设置", listOf("网络连接", "网络访问", "局域网联动"), MelodiaIcons.Wifi),
-    LYRICS("歌词设置", listOf("全屏歌词", "悬浮歌词", "外部与系统歌词", "歌词过滤"), MelodiaIcons.Subtitles),
-    APPEARANCE("外观", listOf("显示", "底部导航栏", "播放页布局", "界面精简"), MelodiaIcons.Palette),
-    SYSTEM("系统与集成", listOf("悬浮与桌面", "设备与集成", "沉浸", "插件"), MelodiaIcons.Plugin),
-    ABOUT("关于", listOf("版本更新", "应用说明与协议", "诊断与日志", "特别感谢"), MelodiaIcons.Info)
+enum class SettingsSubMenu(val icon: ImageVector) {
+    ACCOUNT(MelodiaIcons.Person),
+    LOCAL_SCAN(MelodiaIcons.FolderOpen),
+    PLAYBACK(MelodiaIcons.PlayCircleOutline),
+    QUALITY_SOURCES(MelodiaIcons.HighQuality),
+    DOWNLOAD_STORAGE(MelodiaIcons.Storage),
+    NETWORK(MelodiaIcons.Wifi),
+    LYRICS(MelodiaIcons.Subtitles),
+    APPEARANCE(MelodiaIcons.Palette),
+    SYSTEM(MelodiaIcons.Plugin),
+    ABOUT(MelodiaIcons.Info);
+
+    fun text(strings: SettingsStrings = AppI18n.current.settings): SettingsSubMenuText = when (this) {
+        ACCOUNT -> strings.subMenuAccount
+        LOCAL_SCAN -> strings.subMenuLocalScan
+        PLAYBACK -> strings.subMenuPlayback
+        QUALITY_SOURCES -> strings.subMenuQualitySources
+        DOWNLOAD_STORAGE -> strings.subMenuDownloadStorage
+        NETWORK -> strings.subMenuNetwork
+        LYRICS -> strings.subMenuLyrics
+        APPEARANCE -> strings.subMenuAppearance
+        SYSTEM -> strings.subMenuSystem
+        ABOUT -> strings.subMenuAbout
+    }
+
+    val title: String get() = text().title
+    val sectionTitles: List<String> get() = text().sectionTitles
+
+    @Composable
+    @ReadOnlyComposable
+    fun localizedTitle(): String = text(S.settings).title
+
+    @Composable
+    @ReadOnlyComposable
+    fun localizedSectionTitles(): List<String> = text(S.settings).sectionTitles
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -114,7 +142,7 @@ fun SettingsScreen(
             TopAppBar(
                 title = {
                     Text(
-                        text = activeSubMenu?.title ?: "设置",
+                        text = activeSubMenu?.localizedTitle() ?: S.settings.settingsTitle,
                         fontSize = 20.sp,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onBackground
@@ -132,7 +160,7 @@ fun SettingsScreen(
                     ) {
                         Icon(
                             imageVector = MelodiaIcons.ArrowBack,
-                            contentDescription = "返回",
+                            contentDescription = S.common.back,
                             tint = MaterialTheme.colorScheme.onBackground
                         )
                     }
@@ -207,8 +235,11 @@ private fun MainSettingsMenu(
 ) {
     val isLoggedIn by viewModel.isLoggedIn.collectAsStateWithLifecycle()
     val localMode by viewModel.isLocalMode.collectAsStateWithLifecycle()
+    val settingsStrings = S.settings
     var query by rememberSaveable { mutableStateOf("") }
-    val results = remember(query, localMode) { SettingsSearchIndex.search(query, localMode) }
+    val results = remember(query, localMode, settingsStrings) {
+        SettingsSearchIndex.search(query, localMode, settingsStrings)
+    }
 
     LazyColumn(
         modifier = Modifier
@@ -221,7 +252,7 @@ private fun MainSettingsMenu(
             PlaceholderTextField(
                 value = query,
                 onValueChange = { query = it },
-                placeholder = "搜索设置",
+                placeholder = settingsStrings.searchPlaceholder,
                 modifier = Modifier.padding(horizontal = 0.dp),
                 containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
             )
@@ -231,7 +262,7 @@ private fun MainSettingsMenu(
             if (results.isEmpty()) {
                 item {
                     Text(
-                        text = "没有找到相关设置",
+                        text = settingsStrings.searchNoResult,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         fontSize = 13.sp,
                         modifier = Modifier.padding(MelodiaSpacing.xs)
@@ -241,7 +272,7 @@ private fun MainSettingsMenu(
                 items(results) { entry ->
                     SettingsRow(
                         title = entry.title,
-                        subtitle = "${entry.subMenu.title} · ${entry.section}",
+                        subtitle = "${entry.subMenu.text(settingsStrings).title} · ${entry.section}",
                         onClick = { onNavigate(entry.subMenu) }
                     )
                 }
@@ -253,7 +284,7 @@ private fun MainSettingsMenu(
         item {
             Column(modifier = Modifier.fillMaxWidth()) {
                 Text(
-                    text = "常规设置",
+                    text = settingsStrings.generalSettingsGroup,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
@@ -262,8 +293,8 @@ private fun MainSettingsMenu(
                 SettingsPlatformFilter.visibleSubMenus(localMode).forEach { item ->
                     SettingsMainMenuRow(
                         icon = item.icon,
-                        title = item.title,
-                        subtitle = SettingsPlatformFilter.subtitle(item, localMode),
+                        title = item.text(settingsStrings).title,
+                        subtitle = SettingsPlatformFilter.subtitle(item, localMode, settingsStrings),
                         onClick = { onNavigate(item) }
                     )
                 }
@@ -304,7 +335,7 @@ private fun MainSettingsMenu(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "退出当前账户",
+                            text = settingsStrings.logoutCurrentAccount,
                             color = MelodiaColors.AccentText,
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold

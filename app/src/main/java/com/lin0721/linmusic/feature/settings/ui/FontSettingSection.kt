@@ -49,6 +49,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lin0721.linmusic.core.i18n.AppI18n
+import com.lin0721.linmusic.core.i18n.S
+import com.lin0721.linmusic.core.i18n.strings.SettingsStrings
 import com.lin0721.linmusic.core.ui.components.MelodiaButton
 import com.lin0721.linmusic.core.ui.components.MelodiaDragHandle
 import com.lin0721.linmusic.core.ui.components.MelodiaOutlinedButton
@@ -86,6 +89,8 @@ fun FontSettingSection(
     store: FontStore,
     onSelectRoleFont: (FontRole, String) -> Unit
 ) {
+    val strings = S.settings
+    val common = S.common
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var installedFonts by remember { mutableStateOf<List<FontEntry>>(emptyList()) }
@@ -105,13 +110,14 @@ fun FontSettingSection(
     ) { uris ->
         if (uris.isEmpty()) return@rememberLauncherForActivityResult
         scope.launch {
+            val currentStrings = AppI18n.current.settings
             val result = withContext(Dispatchers.IO) {
-                importFontUris(context, store, uris)
+                importFontUris(context, store, uris, currentStrings)
             }
             repository.invalidate()
             installedFonts = withContext(Dispatchers.IO) { repository.listInstalledFonts() }
             if (result.imported.isNotEmpty()) {
-                ToastManager.showToast("已导入 ${result.imported.size} 个字体")
+                ToastManager.showToast(currentStrings.fontImportedToast(result.imported.size))
             }
             if (result.failures.isNotEmpty()) {
                 importErrorMessage = result.failures.joinToString("\n") { "${it.fileName}: ${it.reason}" }
@@ -131,15 +137,17 @@ fun FontSettingSection(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Text("字体", color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp)
+                Text(strings.fontTitle, color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp)
                 Text(
-                    text = "当前全局：${resolveFontDisplayName(settings.globalFontId, importedFonts, isGlobal = true)}",
+                    text = strings.fontCurrentGlobal(
+                        resolveFontDisplayName(settings.globalFontId, importedFonts, isGlobal = true, strings = strings)
+                    ),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 12.sp
                 )
             }
             MelodiaOutlinedButton(onClick = { showManageSheet = true }) {
-                Text("管理字体", fontSize = 12.sp)
+                Text(strings.fontManage, fontSize = 12.sp)
             }
         }
 
@@ -160,13 +168,13 @@ fun FontSettingSection(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "按用途单独设置",
+                text = strings.fontPerRole,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Medium
             )
             Text(
-                text = if (roleExpanded) "收起" else "展开",
+                text = if (roleExpanded) common.collapse else common.expand,
                 color = MaterialTheme.colorScheme.primary,
                 fontSize = 12.sp
             )
@@ -178,7 +186,9 @@ fun FontSettingSection(
                     val currentId = settings.fontIdFor(role)
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
-                            text = "${role.label}：${resolveFontDisplayName(currentId, importedFonts, isGlobal = false)}",
+                            text = "${fontRoleLabel(role, strings)}: ${
+                                resolveFontDisplayName(currentId, importedFonts, isGlobal = false, strings = strings)
+                            }",
                             color = MaterialTheme.colorScheme.onSurface,
                             fontSize = 13.sp
                         )
@@ -217,7 +227,7 @@ fun FontSettingSection(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "字体管理",
+                        text = strings.fontManageTitle,
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
@@ -225,13 +235,13 @@ fun FontSettingSection(
                     MelodiaButton(
                         onClick = { importLauncher.launch(arrayOf("*/*")) }
                     ) {
-                        Text("导入字体", fontSize = 13.sp)
+                        Text(strings.fontImport, fontSize = 13.sp)
                     }
                 }
 
                 if (importedFonts.isEmpty()) {
                     Text(
-                        text = "暂无已导入字体，支持多选 .ttf / .otf 文件并按家族名自动归组。",
+                        text = strings.fontEmpty,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         fontSize = 13.sp,
                         modifier = Modifier.padding(vertical = 12.dp)
@@ -266,8 +276,8 @@ fun FontSettingSection(
                                             overflow = TextOverflow.Ellipsis
                                         )
                                         val tags = buildList {
-                                            add("${entry.faces.size} 个字面")
-                                            if (entry.hasChinese) add("含中文")
+                                            add(strings.fontFaceCount(entry.faces.size))
+                                            if (entry.hasChinese) add(strings.fontHasChinese)
                                         }.joinToString(" · ")
                                         Text(
                                             text = tags,
@@ -284,17 +294,17 @@ fun FontSettingSection(
                                                     resetDeletedFontReferences(entry.id, settings, onSelectRoleFont)
                                                     repository.invalidate()
                                                     installedFonts = withContext(Dispatchers.IO) { repository.listInstalledFonts() }
-                                                    ToastManager.showToast("已删除「${entry.name}」")
+                                                    ToastManager.showToast(AppI18n.current.settings.fontDeletedToast(entry.name))
                                                 }
                                             }
                                         }
                                     ) {
-                                        Text("删除", color = MaterialTheme.colorScheme.error, fontSize = 13.sp)
+                                        Text(common.delete, color = MaterialTheme.colorScheme.error, fontSize = 13.sp)
                                     }
                                 }
                                 HorizontalDivider(color = MelodiaColors.Divider)
                                 Text(
-                                    text = "Aa 永和九年 0123",
+                                    text = strings.fontPreviewSample,
                                     fontFamily = previewFamily ?: FontFamily.Default,
                                     fontSize = 16.sp,
                                     color = MaterialTheme.colorScheme.onSurface
@@ -311,14 +321,14 @@ fun FontSettingSection(
     importErrorMessage?.let { message ->
         AlertDialog(
             onDismissRequest = { importErrorMessage = null },
-            title = { Text("部分字体导入失败") },
+            title = { Text(strings.fontImportPartialFailedTitle) },
             text = { Text(message, fontSize = 13.sp) },
             confirmButton = {
                 MelodiaTextButton(
                     onClick = { importErrorMessage = null },
                     colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.primary)
                 ) {
-                    Text("确定", fontWeight = FontWeight.Bold)
+                    Text(common.confirm, fontWeight = FontWeight.Bold)
                 }
             },
             containerColor = MaterialTheme.colorScheme.surface,
@@ -336,12 +346,13 @@ private fun FontChoiceChips(
     importedFonts: List<FontEntry>,
     onSelect: (String) -> Unit
 ) {
+    val strings = S.settings
     val options = buildList {
-        if (includeSkinOption) add(FONT_ID_SKIN to "跟随皮肤")
-        if (includeFollowOption) add(FONT_ID_FOLLOW to "跟随全局")
-        add(FONT_ID_BUILTIN_FIGTREE to "Figtree")
-        add(FONT_ID_BUILTIN_DEFAULT to "系统默认")
-        add(FONT_ID_BUILTIN_MONOSPACE to "等宽")
+        if (includeSkinOption) add(FONT_ID_SKIN to strings.fontFollowSkin)
+        if (includeFollowOption) add(FONT_ID_FOLLOW to strings.fontFollowGlobal)
+        add(FONT_ID_BUILTIN_FIGTREE to strings.fontFigtree)
+        add(FONT_ID_BUILTIN_DEFAULT to strings.fontSystemDefault)
+        add(FONT_ID_BUILTIN_MONOSPACE to strings.fontMonospace)
         importedFonts.forEach { add(it.id to it.name) }
     }
     FlowRow(
@@ -358,17 +369,25 @@ private fun FontChoiceChips(
     }
 }
 
+private fun fontRoleLabel(role: FontRole, strings: SettingsStrings): String = when (role) {
+    FontRole.GLOBAL -> strings.fontRoleGlobal
+    FontRole.TITLE -> strings.fontRoleTitle
+    FontRole.LYRICS -> strings.fontRoleLyrics
+    FontRole.NUMBERS -> strings.fontRoleNumbers
+}
+
 private fun resolveFontDisplayName(
     fontId: String,
     importedFonts: List<FontEntry>,
-    isGlobal: Boolean
+    isGlobal: Boolean,
+    strings: SettingsStrings
 ): String = when (fontId) {
-    FONT_ID_SKIN -> if (isGlobal) "跟随皮肤" else "跟随全局"
-    FONT_ID_FOLLOW -> "跟随全局"
-    FONT_ID_BUILTIN_FIGTREE -> "Figtree"
-    FONT_ID_BUILTIN_DEFAULT -> "系统默认"
-    FONT_ID_BUILTIN_MONOSPACE -> "等宽"
-    else -> importedFonts.firstOrNull { it.id == fontId }?.name ?: "默认"
+    FONT_ID_SKIN -> if (isGlobal) strings.fontFollowSkin else strings.fontFollowGlobal
+    FONT_ID_FOLLOW -> strings.fontFollowGlobal
+    FONT_ID_BUILTIN_FIGTREE -> strings.fontFigtree
+    FONT_ID_BUILTIN_DEFAULT -> strings.fontSystemDefault
+    FONT_ID_BUILTIN_MONOSPACE -> strings.fontMonospace
+    else -> importedFonts.firstOrNull { it.id == fontId }?.name ?: strings.fontFallbackDefault
 }
 
 private fun resetDeletedFontReferences(
@@ -385,11 +404,12 @@ private fun resetDeletedFontReferences(
 private fun importFontUris(
     context: Context,
     store: FontStore,
-    uris: List<Uri>
+    uris: List<Uri>,
+    strings: SettingsStrings
 ): FontImportResult {
     val tempDir = File(context.cacheDir, "font_import_${UUID.randomUUID()}")
     if (!tempDir.mkdirs()) {
-        return FontImportResult(emptyList(), listOf(FontImportFailure("", "无法创建临时目录")))
+        return FontImportResult(emptyList(), listOf(FontImportFailure("", strings.fontImportCreateTempDirFailed)))
     }
     val copiedFiles = mutableListOf<File>()
     val failures = mutableListOf<FontImportFailure>()
@@ -401,18 +421,18 @@ private fun importFontUris(
             try {
                 val input = context.contentResolver.openInputStream(uri)
                 if (input == null) {
-                    failures += FontImportFailure(fileName, "无法读取文件")
+                    failures += FontImportFailure(fileName, strings.fontImportCannotReadFile)
                     continue
                 }
                 // 超限的文件只拷到上限多一字节，交给字体库按体积拒绝
                 val copied = input.use { source ->
                     target.outputStream().use { output -> copyLimited(source, output, MAX_FONT_FILE_BYTES + 1) }
                 }
-                if (copied > 0) copiedFiles += target else failures += FontImportFailure(fileName, "文件为空")
+                if (copied > 0) copiedFiles += target else failures += FontImportFailure(fileName, strings.fontImportEmptyFile)
             } catch (e: IOException) {
-                failures += FontImportFailure(fileName, "读取失败：${e.message}")
+                failures += FontImportFailure(fileName, strings.fontImportReadFailed(e.message.orEmpty()))
             } catch (e: SecurityException) {
-                failures += FontImportFailure(fileName, "没有读取权限")
+                failures += FontImportFailure(fileName, strings.fontImportNoPermission)
             }
         }
         val result = store.importFiles(copiedFiles)

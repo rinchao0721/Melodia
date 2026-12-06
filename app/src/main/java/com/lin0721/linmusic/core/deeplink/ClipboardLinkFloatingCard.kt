@@ -72,6 +72,8 @@ import com.lin0721.linmusic.core.ui.icons.Close
 import com.lin0721.linmusic.core.ui.icons.PlaylistAdd
 import com.lin0721.linmusic.core.ui.icons.Album
 import com.lin0721.linmusic.core.ui.icons.MusicNote
+import com.lin0721.linmusic.core.i18n.S
+import com.lin0721.linmusic.core.i18n.strings.CommonStrings
 import com.lin0721.linmusic.core.ui.components.platformScopedLabel
 import com.lin0721.linmusic.core.source.MusicPlatform
 
@@ -111,26 +113,28 @@ fun ClipboardLinkFloatingCard(
                 }
             }
 
+            val common = S.common
             val preview = (previewState as? LinkPreviewState.Ready)?.preview
             val target = link.target
             val isSong = target.isSongTarget
             val isCircle = preview?.isCircleCover ?: (target is SongLinkTarget.Artist)
             val cardShape = RoundedCornerShape(InfoCardRadius)
             val externalTarget = target as? SongLinkTarget.ExternalSong
+            val typeLabel = target.localizedTypeLabel(common)
             val titleText = when {
                 preview != null -> preview.title
                 previewState is LinkPreviewState.Loading ->
-                    externalTarget?.title?.takeIf { it.isNotBlank() } ?: "正在读取${target.typeLabel}信息…"
+                    externalTarget?.title?.takeIf { it.isNotBlank() } ?: common.clipboardLoadingTitle(typeLabel)
                 externalTarget != null ->
-                    externalTarget.title?.takeIf { it.isNotBlank() } ?: platformScopedLabel(externalTarget.platform, target.typeLabel)
-                else -> platformScopedLabel(MusicPlatform.NETEASE, target.typeLabel)
+                    externalTarget.title?.takeIf { it.isNotBlank() } ?: platformScopedLabel(externalTarget.platform, typeLabel)
+                else -> platformScopedLabel(MusicPlatform.NETEASE, typeLabel)
             }
             val subtitleText = when {
                 preview != null && preview.subtitle.isNotBlank() -> preview.subtitle
                 previewState is LinkPreviewState.Loading ->
-                    externalTarget?.artist?.takeIf { it.isNotBlank() } ?: "正在解析…"
+                    externalTarget?.artist?.takeIf { it.isNotBlank() } ?: common.clipboardResolvingSubtitle
                 externalTarget != null && !externalTarget.artist.isNullOrBlank() -> externalTarget.artist!!
-                else -> "点击${if (isSong) "插播" else "打开"}"
+                else -> if (isSong) common.clipboardTapToPlay else common.clipboardTapToOpen
             }
 
             Box(
@@ -205,7 +209,7 @@ fun ClipboardLinkFloatingCard(
                         ) {
                             Icon(
                                 imageVector = MelodiaIcons.PlaylistAdd,
-                                contentDescription = "下一首播放",
+                                contentDescription = common.clipboardPlayNext,
                                 tint = MelodiaColors.TextPrimary,
                                 modifier = Modifier.size(20.dp)
                             )
@@ -225,7 +229,7 @@ fun ClipboardLinkFloatingCard(
                             .height(32.dp)
                     ) {
                         Text(
-                            text = if (isSong) "插播" else "打开",
+                            text = if (isSong) common.clipboardPlayNow else common.open,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold
                         )
@@ -237,7 +241,7 @@ fun ClipboardLinkFloatingCard(
                     ) {
                         Icon(
                             imageVector = MelodiaIcons.Close,
-                            contentDescription = "关闭",
+                            contentDescription = common.close,
                             tint = MelodiaColors.TextSecondary,
                             modifier = Modifier.size(16.dp)
                         )
@@ -246,6 +250,13 @@ fun ClipboardLinkFloatingCard(
             }
         }
     }
+}
+
+private fun SongLinkTarget.localizedTypeLabel(common: CommonStrings): String = when (this) {
+    is SongLinkTarget.Song,
+    is SongLinkTarget.ExternalSong -> common.linkTypeSong
+    is SongLinkTarget.Playlist -> if (isAlbum) common.linkTypeAlbum else common.linkTypePlaylist
+    is SongLinkTarget.Artist -> common.linkTypeArtist
 }
 
 @Composable

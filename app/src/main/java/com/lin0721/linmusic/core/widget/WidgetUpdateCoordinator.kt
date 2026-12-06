@@ -2,6 +2,7 @@ package com.lin0721.linmusic.core.widget
 
 import android.content.Context
 import androidx.glance.GlanceId
+import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.log.AppLogger
 import com.lin0721.linmusic.core.player.CurrentTrackLike
 import com.lin0721.linmusic.core.player.LyricsResolver
@@ -127,12 +128,27 @@ class WidgetUpdateCoordinator(
 
     suspend fun previewPlayback(): PlaybackSnapshot = withContext(Dispatchers.Main.immediate) {
         val snapshot = latestPlayback ?: restoredPlayback()
-        if (snapshot.hasTrack) withArtwork(snapshot) else PlaybackSnapshot(title = "歌曲名称", artist = "歌手")
+        if (snapshot.hasTrack) {
+            withArtwork(snapshot)
+        } else {
+            val system = AppI18n.current.system
+            PlaybackSnapshot(title = system.widgetPreviewTrackTitle, artist = system.widgetPreviewSongArtist)
+        }
     }
 
     suspend fun previewLyric(): LyricSnapshot = withContext(Dispatchers.Main.immediate) {
         val snapshot = latestLyric ?: restoredLyric()
-        if (snapshot.hasTrack) snapshot else LyricSnapshot(title = "歌曲名称", artist = "歌手", current = "当前歌词", next = "下一句歌词")
+        if (snapshot.hasTrack) {
+            snapshot
+        } else {
+            val system = AppI18n.current.system
+            LyricSnapshot(
+                title = system.widgetPreviewTrackTitle,
+                artist = system.widgetPreviewSongArtist,
+                current = system.widgetPreviewCurrentLyric,
+                next = system.widgetPreviewNextLyric
+            )
+        }
     }
 
     private suspend fun observePlayback() {
@@ -267,7 +283,7 @@ class WidgetUpdateCoordinator(
 
     private fun lyricOf(track: NowPlaying, isPlaying: Boolean, lines: List<LyricLine>, index: Int): LyricSnapshot {
         val base = LyricSnapshot(title = track.title, artist = track.artist, isPlaying = isPlaying)
-        if (lines.isEmpty()) return base.copy(current = track.title, next = "暂无歌词")
+        if (lines.isEmpty()) return base.copy(current = track.title, next = AppI18n.current.system.widgetNoLyrics)
         if (index !in lines.indices) return base.copy(current = track.title, next = textAt(lines, 0))
         return base.copy(
             previous = textAt(lines, index - 1),

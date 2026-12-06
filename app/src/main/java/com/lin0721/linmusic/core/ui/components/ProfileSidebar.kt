@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lin0721.linmusic.core.auth.StoredAccount
 import com.lin0721.linmusic.core.auth.UserProfile
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.platform.AccountId
 import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.core.ui.badge.DraggableUnreadBadge
@@ -130,34 +131,35 @@ fun ProfileSidebar(
 
         Spacer(modifier = Modifier.height(MelodiaSpacing.sm))
 
+        val navStrings = S.nav
         // 菜单区。每项跳二级页，收起抽屉由调用方负责
         SidebarMenuItem(
             icon = MelodiaIcons.History,
-            title = "最近播放",
+            title = navStrings.sidebarRecentPlay,
             onClick = withAccess(canOpenRecentPlay, onNavigateToRecentPlay)
         )
         if (showListenDataEntry) {
             SidebarMenuItem(
                 icon = MelodiaIcons.Insights,
-                title = "听歌数据",
+                title = navStrings.sidebarListenData,
                 onClick = withLogin(onNavigateToListenData)
             )
         }
         SidebarMenuItem(
             icon = MelodiaIcons.Cloud,
-            title = "我的云盘",
+            title = navStrings.sidebarCloud,
             onClick = withAccess(canOpenCloud, onNavigateToCloud)
         )
         if (!isLocalMode) {
             SidebarMenuItem(
                 icon = MelodiaIcons.Download,
-                title = "下载管理",
+                title = navStrings.sidebarDownloads,
                 onClick = withLogin(onNavigateToDownloads)
             )
         }
         SidebarMenuItem(
             icon = MelodiaIcons.Settings,
-            title = "设置和隐私",
+            title = navStrings.sidebarSettings,
             onClick = onNavigateToSettings
         )
 
@@ -201,22 +203,24 @@ private fun AccountCard(
         animationSpec = uiTween(ContentSwitchDurationMs, easing = FastOutSlowInEasing),
         label = "AccountCardArrow"
     )
+    val commonStrings = S.common
+    val navStrings = S.nav
     val current = remember(allAccounts, currentAccountId, isLocalMode) {
         if (isLocalMode) null else allAccounts.firstOrNull { it.accountId == currentAccountId }
     }
     val hasAccounts = allAccounts.isNotEmpty()
     val title = when {
-        isLocalMode -> "本地账户"
-        current != null -> current.displayName()
-        hasAccounts -> "网易云 · 游客"
-        else -> "未登录"
+        isLocalMode -> commonStrings.localAccount
+        current != null -> current.displayName(commonStrings)
+        hasAccounts -> commonStrings.neteaseGuest
+        else -> navStrings.sidebarNotLoggedIn
     }
     val subtitle = when {
-        isLocalMode -> "点击切换账号"
-        current?.platform == MusicPlatform.NETEASE -> "查看个人资料"
-        current != null -> current.platform.displayName
-        hasAccounts -> "点击切换账号"
-        else -> "点击登录"
+        isLocalMode -> navStrings.sidebarTapToSwitchAccount
+        current?.platform == MusicPlatform.NETEASE -> navStrings.sidebarViewProfile
+        current != null -> PlatformBrand.fullName(current.platform, commonStrings)
+        hasAccounts -> navStrings.sidebarTapToSwitchAccount
+        else -> navStrings.sidebarTapToLogin
     }
 
     Column(
@@ -267,7 +271,7 @@ private fun AccountCard(
             MelodiaIconButton(onClick = { expanded = !expanded }) {
                 Icon(
                     imageVector = MelodiaIcons.ChevronDown,
-                    contentDescription = if (expanded) "收起账户列表" else "展开账户列表",
+                    contentDescription = if (expanded) navStrings.sidebarCollapseAccountsDesc else navStrings.sidebarExpandAccountsDesc,
                     tint = MelodiaColors.TextSecondary,
                     modifier = Modifier.rotate(arrowRotation)
                 )
@@ -315,6 +319,7 @@ private fun MessageSection(
     onOpenMessages: () -> Unit,
     onOpenPrivateChat: (uid: Long) -> Unit
 ) {
+    val navStrings = S.nav
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -324,7 +329,7 @@ private fun MessageSection(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
-            text = "消息",
+            text = navStrings.sidebarMessages,
             color = MelodiaColors.TextPrimary,
             fontSize = 16.sp,
             fontWeight = FontWeight.SemiBold
@@ -347,10 +352,10 @@ private fun MessageSection(
     }
 
     val hint = when {
-        !isLoggedIn -> "登录后查看私信"
+        !isLoggedIn -> navStrings.sidebarLoginForMessages
         preview.items.isNotEmpty() -> null
-        preview.failed -> "私信加载失败，稍后再试"
-        preview.loaded -> "暂无私信"
+        preview.failed -> navStrings.sidebarMessagesLoadFailed
+        preview.loaded -> navStrings.sidebarNoMessages
         else -> null
     }
     if (hint != null) {

@@ -3,7 +3,11 @@ package com.lin0721.linmusic
 import android.app.Application
 import android.app.NotificationManager
 import android.content.ComponentCallbacks2
-import androidx.work.Configuration
+import android.content.ComponentName
+import android.content.res.Configuration
+import android.service.quicksettings.TileService
+import androidx.glance.appwidget.updateAll
+import androidx.work.Configuration as WorkConfiguration
 import androidx.work.WorkManager
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
@@ -12,6 +16,8 @@ import coil3.memory.MemoryCache
 import coil3.request.crossfade
 import com.lin0721.linmusic.core.download.DownloadWorkerFactory
 import com.lin0721.linmusic.core.AppEnvironment
+import com.lin0721.linmusic.core.i18n.AppI18n
+import com.lin0721.linmusic.core.i18n.AppLanguage
 import com.lin0721.linmusic.core.log.AppLogger
 import com.lin0721.linmusic.core.log.CrashHandler
 import com.lin0721.linmusic.core.log.init
@@ -28,7 +34,11 @@ import com.lin0721.linmusic.core.ui.components.ToastManager
 import com.lin0721.linmusic.core.update.UpdateChecker
 import com.lin0721.linmusic.core.vehicle.LeapmotorMediaClaim
 import com.lin0721.linmusic.core.vehicle.LeapmotorSteeringControl
+import com.lin0721.linmusic.core.widget.DailyWidget
+import com.lin0721.linmusic.core.widget.LyricWidget
+import com.lin0721.linmusic.core.widget.PlaybackWidget
 import com.lin0721.linmusic.core.widget.WidgetAvailabilityController
+import com.lin0721.linmusic.core.widget.WidgetUpdateCoordinator
 import com.lin0721.linmusic.di.widgetModule
 import com.lin0721.linmusic.di.downloadModule
 import com.lin0721.linmusic.di.kugouModule
@@ -47,13 +57,17 @@ import com.lin0721.linmusic.core.plugin.PluginHostInfo
 import com.lin0721.linmusic.core.plugin.PluginRepository
 import com.lin0721.linmusic.di.updateModule
 import com.lin0721.linmusic.di.viewModelModule
+import com.lin0721.linmusic.feature.recognition.service.RecognitionTileService
 import com.lin0721.linmusic.feature.source.plugin.LxPluginEngine
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import okio.Path.Companion.toOkioPath
 import org.koin.android.ext.koin.androidContext
 import org.koin.android.ext.koin.androidLogger
@@ -61,6 +75,7 @@ import org.koin.android.ext.android.inject
 import org.koin.core.context.startKoin
 import org.koin.core.logger.Level
 import java.io.File
+import java.util.Locale
 
 class MelodiaApplication : Application() {
 
@@ -76,6 +91,11 @@ class MelodiaApplication : Application() {
     private val mediaRouteCoordinator: LanLinkMediaRouteCoordinator by inject()
     private val dlnaCastManager: com.lin0721.linmusic.core.dlna.DlnaCastManager by inject()
     private val widgetAvailabilityController: WidgetAvailabilityController by inject()
+    private val widgetUpdateCoordinator: WidgetUpdateCoordinator by inject()
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    @Volatile
+    private var currentAppLanguage: AppLanguage = AppLanguage.SYSTEM
 
     override fun onCreate() {
         super.onCreate()
@@ -119,6 +139,20 @@ class MelodiaApplication : Application() {
             )
         }
 
+        // Koin 启动后立即同步初始化全局语言，确保首个界面及后台组件读取一致
+        currentAppLanguage = runCatching {
+            runBlocking { settingsPreferences.appLanguage.first() }
+        }.getOrDefault(AppLanguage.SYSTEM)
+        AppI18n.update(currentAppLanguage, currentSystemLanguageTag())
+
+        // 持续监听语言偏好变更并联动刷新桌面小组件与快捷磁贴
+        appScope.launch {
+            settingsPreferences.appLanguage.collect { language ->
+                currentAppLanguage = language
+                applyLanguageUpdate(language, currentSystemLanguageTag(), refreshSystemUi = true)
+            }
+        }
+
         // 异步预加载已保存启用的 LX 音源插件
         val lxPluginManager: LxPluginManager by inject()
         CoroutineScope(Dispatchers.IO).launch {
@@ -134,7 +168,7 @@ class MelodiaApplication : Application() {
         // 初始化 WorkManager 并注入自定义 WorkerFactory
         WorkManager.initialize(
             this,
-            Configuration.Builder()
+            WorkConfiguration.Builder()
                 .setWorkerFactory(downloadWorkerFactory)
                 .build()
         )
@@ -200,6 +234,38 @@ class MelodiaApplication : Application() {
         }
         // 旧版内置下载遗留的更新通知渠道
         getSystemService(NotificationManager::class.java)?.deleteNotificationChannel(LEGACY_UPDATE_CHANNEL_ID)
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        val systemTag = newConfig.locales.get(0)?.toLanguageTag() ?: Locale.getDefault().toLanguageTag()
+        applyLanguageUpdate(currentAppLanguage, systemTag, refreshSystemUi = true)
+    }
+
+    private fun currentSystemLanguageTag(): String =
+        resources.configuration.locales.get(0)?.toLanguageTag() ?: Locale.getDefault().toLanguageTag()
+
+    private fun applyLanguageUpdate(
+        language: AppLanguage,
+        systemLanguageTag: String,
+        refreshSystemUi: Boolean
+    ) {
+        val previous = AppI18n.currentLanguage
+        val resolved = AppI18n.update(language, systemLanguageTag)
+        if (refreshSystemUi && resolved != previous) {
+            widgetUpdateCoordinator.onWidgetsChanged()
+            appScope.launch {
+                runCatching { PlaybackWidget().updateAll(this@MelodiaApplication) }
+                runCatching { LyricWidget().updateAll(this@MelodiaApplication) }
+                runCatching { DailyWidget().updateAll(this@MelodiaApplication) }
+            }
+            runCatching {
+                TileService.requestListeningState(
+                    this,
+                    ComponentName(this, RecognitionTileService::class.java)
+                )
+            }
+        }
     }
 
     @Suppress("DEPRECATION")

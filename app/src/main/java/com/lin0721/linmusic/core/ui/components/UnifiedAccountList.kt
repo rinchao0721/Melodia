@@ -48,6 +48,9 @@ import coil3.compose.AsyncImage
 import com.lin0721.linmusic.core.auth.AccountSwitcher
 import com.lin0721.linmusic.core.auth.StoredAccount
 import com.lin0721.linmusic.core.auth.UserPreferences
+import com.lin0721.linmusic.core.i18n.AppI18n
+import com.lin0721.linmusic.core.i18n.S
+import com.lin0721.linmusic.core.i18n.strings.CommonStrings
 import com.lin0721.linmusic.core.platform.AccountId
 import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.core.ui.icons.Check
@@ -71,9 +74,15 @@ internal object PlatformBrand {
         else -> NeteaseRed
     }
 
-    fun label(platform: MusicPlatform): String = when (platform) {
-        MusicPlatform.KUGOU -> "酷狗"
-        else -> "网易云"
+    fun label(platform: MusicPlatform, common: CommonStrings = AppI18n.current.common): String = when (platform) {
+        MusicPlatform.KUGOU -> common.platformKugou
+        else -> common.platformNetease
+    }
+
+    fun fullName(platform: MusicPlatform, common: CommonStrings = AppI18n.current.common): String = when (platform) {
+        MusicPlatform.KUGOU -> common.platformKugouFull
+        MusicPlatform.NETEASE -> common.platformNeteaseFull
+        else -> platform.displayName
     }
 }
 
@@ -81,8 +90,8 @@ internal object PlatformBrand {
 internal fun requiresQueueClearConfirm(currentPlatform: MusicPlatform, targetPlatform: MusicPlatform): Boolean =
     currentPlatform != targetPlatform
 
-internal fun StoredAccount.displayName(): String =
-    nickname.ifBlank { "${PlatformBrand.label(platform)}用户 $effectivePlatformUid" }
+internal fun StoredAccount.displayName(common: CommonStrings = AppI18n.current.common): String =
+    nickname.ifBlank { common.platformUserFallback(PlatformBrand.label(platform, common), effectivePlatformUid) }
 
 // 网易图片走缩略参数，其他平台原样
 internal fun accountAvatarModel(account: StoredAccount?): String? {
@@ -142,20 +151,21 @@ class AccountSwitchController internal constructor(
 
     private fun execute(target: PendingAccountSwitch) {
         scope.launch {
+            val common = AppI18n.current.common
             when (target) {
                 is PendingAccountSwitch.ToAccount -> {
                     if (accountSwitcher.switchToAccount(target.account.accountId)) {
-                        ToastManager.showToast("已切换至 ${target.account.displayName()}")
+                        ToastManager.showToast(common.switchedToAccount(target.account.displayName(common)))
                     }
                 }
                 PendingAccountSwitch.ToGuest -> {
                     if (accountSwitcher.browseAsGuest()) {
-                        ToastManager.showToast("已切换为网易云游客")
+                        ToastManager.showToast(common.switchedToNeteaseGuest)
                     }
                 }
                 PendingAccountSwitch.ToLocal -> {
                     if (accountSwitcher.enterLocalMode()) {
-                        ToastManager.showToast("已进入本地模式")
+                        ToastManager.showToast(common.enteredLocalMode)
                     }
                 }
             }
@@ -177,26 +187,28 @@ fun rememberAccountSwitchController(): AccountSwitchController {
 @Composable
 fun AccountSwitchConfirmDialog(controller: AccountSwitchController) {
     val target = controller.pending ?: return
+    val common = S.common
     val targetName = when (target) {
-        is PendingAccountSwitch.ToAccount -> "${PlatformBrand.label(target.account.platform)} · ${target.account.displayName()}"
-        PendingAccountSwitch.ToGuest -> "网易云 · 游客"
-        PendingAccountSwitch.ToLocal -> "本地模式"
+        is PendingAccountSwitch.ToAccount ->
+            "${PlatformBrand.label(target.account.platform, common)} · ${target.account.displayName(common)}"
+        PendingAccountSwitch.ToGuest -> common.neteaseGuest
+        PendingAccountSwitch.ToLocal -> common.localMode
     }
     AlertDialog(
         onDismissRequest = controller::cancel,
-        title = { Text("切换到 $targetName", color = MelodiaColors.TextPrimary, fontWeight = FontWeight.Bold) },
-        text = { Text("切换后将清空当前播放队列", color = MelodiaColors.TextSecondary, fontSize = 14.sp) },
+        title = { Text(common.switchAccountTitle(targetName), color = MelodiaColors.TextPrimary, fontWeight = FontWeight.Bold) },
+        text = { Text(common.switchAccountMessage, color = MelodiaColors.TextSecondary, fontSize = 14.sp) },
         confirmButton = {
             MelodiaTextButton(
                 onClick = controller::confirm,
                 colors = ButtonDefaults.textButtonColors(contentColor = MelodiaColors.Accent)
             ) {
-                Text("切换", fontWeight = FontWeight.Bold)
+                Text(common.switchAction, fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {
             MelodiaTextButton(onClick = controller::cancel) {
-                Text("取消", color = MelodiaColors.TextPrimary)
+                Text(common.cancel, color = MelodiaColors.TextPrimary)
             }
         },
         containerColor = MelodiaColors.Surface,
@@ -212,6 +224,7 @@ fun AddAccountPlatformSheet(
     onDismiss: () -> Unit,
     onPick: (MusicPlatform) -> Unit
 ) {
+    val common = S.common
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -227,7 +240,7 @@ fun AddAccountPlatformSheet(
                 .padding(bottom = MelodiaSpacing.lg)
         ) {
             Text(
-                text = "添加账号",
+                text = common.addAccount,
                 color = MelodiaColors.TextPrimary,
                 fontSize = 20.sp,
                 fontWeight = FontWeight.ExtraBold,
@@ -251,7 +264,7 @@ fun AddAccountPlatformSheet(
                     )
                     Spacer(modifier = Modifier.width(MelodiaSpacing.md))
                     Text(
-                        text = "登录${platform.displayName}",
+                        text = common.loginPlatform(PlatformBrand.fullName(platform, common)),
                         color = MelodiaColors.TextPrimary,
                         fontSize = 16.sp
                     )
@@ -327,11 +340,12 @@ fun UnifiedAccountList(
     rowPadding: PaddingValues = PaddingValues(horizontal = MelodiaSpacing.md),
     onLogout: ((StoredAccount) -> Unit)? = null
 ) {
+    val common = S.common
     Column(modifier = modifier.fillMaxWidth()) {
         if (showGuestEntry) {
             UnifiedAccountRow(
                 avatar = { PlatformAccountAvatar(account = null, size = avatarSize, platform = MusicPlatform.NETEASE) },
-                title = "网易云 · 游客",
+                title = common.neteaseGuest,
                 subtitle = null,
                 // 本地模式下 currentAccountId 同样为 null
                 isCurrent = currentAccountId == null && !isLocalCurrent,
@@ -343,8 +357,8 @@ fun UnifiedAccountList(
             val isCurrent = !isLocalCurrent && account.accountId == currentAccountId
             UnifiedAccountRow(
                 avatar = { PlatformAccountAvatar(account = account, size = avatarSize) },
-                title = account.displayName(),
-                subtitle = PlatformBrand.label(account.platform),
+                title = account.displayName(common),
+                subtitle = PlatformBrand.label(account.platform, common),
                 isCurrent = isCurrent,
                 rowPadding = rowPadding,
                 onClick = { if (!isCurrent) onSelectAccount(account) },
@@ -354,7 +368,7 @@ fun UnifiedAccountList(
                             onClick = { logout(account) },
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
                         ) {
-                            Text("退出", fontSize = 12.sp, color = MelodiaColors.AccentText)
+                            Text(common.logoutShort, fontSize = 12.sp, color = MelodiaColors.AccentText)
                         }
                     }
                 }
@@ -363,8 +377,8 @@ fun UnifiedAccountList(
         if (showLocalEntry) {
             UnifiedAccountRow(
                 avatar = { AccountIconAvatar(MelodiaIcons.LocalMusic, avatarSize) },
-                title = "本地账户",
-                subtitle = "本机音乐",
+                title = common.localAccount,
+                subtitle = common.localMusicSubtitle,
                 isCurrent = isLocalCurrent,
                 rowPadding = rowPadding,
                 onClick = { if (!isLocalCurrent) onSelectLocal() }
@@ -372,7 +386,7 @@ fun UnifiedAccountList(
         }
         UnifiedAccountRow(
             avatar = { AccountIconAvatar(MelodiaIcons.Plus, avatarSize) },
-            title = "添加账号",
+            title = common.addAccount,
             subtitle = null,
             isCurrent = false,
             rowPadding = rowPadding,
@@ -441,7 +455,7 @@ private fun UnifiedAccountRow(
         if (isCurrent) {
             Icon(
                 imageVector = MelodiaIcons.Check,
-                contentDescription = "当前账号",
+                contentDescription = S.common.currentAccountDesc,
                 tint = MelodiaColors.AccentText,
                 modifier = Modifier.size(20.dp)
             )

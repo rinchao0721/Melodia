@@ -23,6 +23,7 @@ import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.height
 import androidx.glance.layout.padding
 import androidx.glance.layout.width
+import com.lin0721.linmusic.core.i18n.AppI18n
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 
@@ -107,10 +108,10 @@ private fun LargeLyric(snapshot: LyricSnapshot) {
     }
 }
 
-private fun currentLine(snapshot: LyricSnapshot): String = snapshot.current.ifBlank { "未在播放" }
+private fun currentLine(snapshot: LyricSnapshot): String = snapshot.current.ifBlank { AppI18n.current.system.widgetNotPlaying }
 
 private fun songLine(snapshot: LyricSnapshot): String = when {
-    !snapshot.hasTrack -> "Melodia"
+    !snapshot.hasTrack -> AppI18n.current.common.appName
     snapshot.artist.isBlank() -> snapshot.title
     else -> "${snapshot.title} · ${snapshot.artist}"
 }

@@ -50,19 +50,23 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lin0721.linmusic.core.i18n.S
+import com.lin0721.linmusic.core.i18n.strings.CommonStrings
+import com.lin0721.linmusic.core.i18n.strings.SettingsStrings
 import com.lin0721.linmusic.core.preferences.ThemeSettings
 import com.lin0721.linmusic.core.ui.components.MelodiaButton
 import com.lin0721.linmusic.core.ui.components.MelodiaDragHandle
 import com.lin0721.linmusic.core.ui.components.MelodiaOutlinedButton
 import com.lin0721.linmusic.core.ui.components.MelodiaTextButton
 import com.lin0721.linmusic.core.ui.skin.BUILTIN_SKIN_ID
+import com.lin0721.linmusic.core.ui.skin.CoverGroup
+import com.lin0721.linmusic.core.ui.skin.CoverSource
 import com.lin0721.linmusic.core.ui.skin.PaletteToken
 import com.lin0721.linmusic.core.ui.skin.Skin
 import com.lin0721.linmusic.core.ui.skin.SkinImportStep
 import com.lin0721.linmusic.core.ui.skin.SkinMode
 import com.lin0721.linmusic.core.ui.skin.SkinRepository
 import com.lin0721.linmusic.core.ui.skin.StagedSkin
-import com.lin0721.linmusic.core.ui.skin.coverSummary
 import com.lin0721.linmusic.core.ui.skin.rememberSkinSettingsController
 import com.lin0721.linmusic.core.ui.skin.resolveSkinPalette
 import com.lin0721.linmusic.core.ui.skin.skinExportFileName
@@ -84,6 +88,8 @@ private const val MAX_REPORT_LINES = 8
 // 皮肤设置：默认、预设与已安装皮肤横向卡片 + 导入导出；导入先在底部弹窗预览再确认
 @Composable
 fun SkinSettingSection(settings: ThemeSettings, repository: SkinRepository) {
+    val strings = S.settings
+    val common = S.common
     val controller = rememberSkinSettingsController(repository)
     val installed by controller.installed.collectAsState()
     val presets by controller.presets.collectAsState()
@@ -113,22 +119,22 @@ fun SkinSettingSection(settings: ThemeSettings, repository: SkinRepository) {
     LaunchedEffect(repository) { controller.refresh() }
     LaunchedEffect(controller.exportMessage) {
         controller.exportMessage?.let {
-            Toast.makeText(context, it, Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, localizedSkinMessage(it, common), Toast.LENGTH_SHORT).show()
             controller.dismissExportMessage()
         }
     }
 
     Column(modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
-        Text("皮肤（实验性）", color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp)
-        Text("导入皮肤包，更换配色、背景图与样式", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+        Text(strings.skinTitle, color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp)
+        Text(strings.skinSubtitle, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
         LazyRow(
             modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             item(key = BUILTIN_SKIN_ID) {
                 SkinCard(
-                    name = "默认",
-                    subtitle = "内置主题",
+                    name = strings.skinDefaultName,
+                    subtitle = strings.skinDefaultSubtitle,
                     skin = null,
                     settings = settings,
                     isDark = isDark,
@@ -140,7 +146,7 @@ fun SkinSettingSection(settings: ThemeSettings, repository: SkinRepository) {
             items(visiblePresets, key = { it.id }) { skin ->
                 SkinCard(
                     name = skin.name,
-                    subtitle = "预设",
+                    subtitle = strings.skinPresetSubtitle,
                     skin = skin,
                     settings = settings,
                     isDark = isDark,
@@ -152,7 +158,7 @@ fun SkinSettingSection(settings: ThemeSettings, repository: SkinRepository) {
             items(visibleInstalled, key = { it.id }) { skin ->
                 SkinCard(
                     name = skin.name,
-                    subtitle = skin.author ?: "未署名",
+                    subtitle = skin.author ?: strings.skinUnknownAuthor,
                     skin = skin,
                     settings = settings,
                     isDark = isDark,
@@ -172,13 +178,16 @@ fun SkinSettingSection(settings: ThemeSettings, repository: SkinRepository) {
                 enabled = controller.step != SkinImportStep.Working,
                 modifier = Modifier.weight(1f)
             ) {
-                Text(if (controller.step == SkinImportStep.Working) "正在读取…" else "导入皮肤", color = MelodiaColors.TextPrimary)
+                Text(
+                    if (controller.step == SkinImportStep.Working) strings.skinImporting else strings.skinImport,
+                    color = MelodiaColors.TextPrimary
+                )
             }
             MelodiaOutlinedButton(
                 onClick = { exportLauncher.launch(skinExportFileName(activeSkin)) },
                 modifier = Modifier.weight(1f)
             ) {
-                Text("导出当前主题", color = MelodiaColors.TextPrimary)
+                Text(strings.skinExportCurrent, color = MelodiaColors.TextPrimary)
             }
         }
     }
@@ -193,11 +202,11 @@ fun SkinSettingSection(settings: ThemeSettings, repository: SkinRepository) {
         )
         is SkinImportStep.Failed -> AlertDialog(
             onDismissRequest = controller::dismissFailure,
-            title = { Text("无法导入皮肤", fontSize = 18.sp, fontWeight = FontWeight.Bold) },
-            text = { Text(step.message, color = MaterialTheme.colorScheme.onSurfaceVariant) },
+            title = { Text(strings.skinImportFailedTitle, fontSize = 18.sp, fontWeight = FontWeight.Bold) },
+            text = { Text(localizedSkinMessage(step.message, common), color = MaterialTheme.colorScheme.onSurfaceVariant) },
             confirmButton = {
                 MelodiaTextButton(onClick = controller::dismissFailure) {
-                    Text("知道了", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                    Text(common.gotIt, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                 }
             },
             containerColor = MaterialTheme.colorScheme.surface,
@@ -207,19 +216,19 @@ fun SkinSettingSection(settings: ThemeSettings, repository: SkinRepository) {
     }
 
     deleteTarget?.let { skin ->
-        val hint = if (skin.id == activeSkin?.id) "，删除后恢复默认主题" else ""
+        val hint = if (skin.id == activeSkin?.id) strings.skinDeleteActiveHint else ""
         AlertDialog(
             onDismissRequest = { deleteTarget = null },
-            title = { Text("删除皮肤", fontSize = 18.sp, fontWeight = FontWeight.Bold) },
-            text = { Text("确定删除「${skin.name}」吗$hint？", color = MaterialTheme.colorScheme.onSurfaceVariant) },
+            title = { Text(strings.skinDeleteTitle, fontSize = 18.sp, fontWeight = FontWeight.Bold) },
+            text = { Text(strings.skinDeleteConfirm(skin.name, hint), color = MaterialTheme.colorScheme.onSurfaceVariant) },
             confirmButton = {
                 MelodiaTextButton(onClick = {
                     deleteTarget = null
                     controller.delete(skin.id)
-                }) { Text("删除", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold) }
+                }) { Text(common.delete, color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold) }
             },
             dismissButton = {
-                MelodiaTextButton(onClick = { deleteTarget = null }) { Text("取消", color = MaterialTheme.colorScheme.onSurface) }
+                MelodiaTextButton(onClick = { deleteTarget = null }) { Text(common.cancel, color = MaterialTheme.colorScheme.onSurface) }
             },
             containerColor = MaterialTheme.colorScheme.surface,
             shape = MaterialTheme.shapes.medium
@@ -269,7 +278,7 @@ private fun SkinCard(
                 modifier = Modifier.align(Alignment.TopEnd).padding(4.dp).size(24.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    Icon(MelodiaIcons.Close, contentDescription = "删除皮肤", tint = MelodiaColors.TextPrimary, modifier = Modifier.size(14.dp))
+                    Icon(MelodiaIcons.Close, contentDescription = S.settings.skinDeleteDesc, tint = MelodiaColors.TextPrimary, modifier = Modifier.size(14.dp))
                 }
             }
         }
@@ -288,7 +297,7 @@ private fun SkinThumb(skin: Skin?, settings: ThemeSettings, isDark: Boolean, mod
 @Composable
 private fun SkinLockHints(skin: Skin, isDark: Boolean) {
     val hints = buildList {
-        if (PaletteToken.ACCENT in skin.colors(isDark)) add("当前皮肤指定了主色，选择自定义颜色可覆盖")
+        if (PaletteToken.ACCENT in skin.colors(isDark)) add(S.settings.skinLockAccentHint)
     }
     hints.forEach { Text(it, color = MelodiaColors.TextTertiary, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp)) }
 }
@@ -302,6 +311,8 @@ private fun SkinPreviewSheet(
     onCancel: () -> Unit,
     onConfirm: (replace: Boolean) -> Unit
 ) {
+    val strings = S.settings
+    val common = S.common
     val skin = staged.skin
     ModalBottomSheet(
         onDismissRequest = onCancel,
@@ -319,7 +330,7 @@ private fun SkinPreviewSheet(
                 .padding(bottom = MelodiaSpacing.md)
         ) {
             Text(skin.name, color = MelodiaColors.TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-            val meta = listOfNotNull(skin.author, skin.version?.let { "版本 $it" }).joinToString(" · ")
+            val meta = listOfNotNull(skin.author, skin.version?.let { strings.skinVersion(it) }).joinToString(" · ")
             if (meta.isNotEmpty()) Text(meta, color = MelodiaColors.TextSecondary, fontSize = 13.sp)
             Row(
                 modifier = Modifier.fillMaxWidth().padding(top = 16.dp).height(SkinThumbHeight + 16.dp),
@@ -334,21 +345,26 @@ private fun SkinPreviewSheet(
             val features = buildList {
                 add(
                     when {
-                        skin.modes.size == 2 -> "支持深色与浅色"
-                        SkinMode.DARK in skin.modes -> "仅深色，只在深色模式下可选"
-                        else -> "仅浅色，只在浅色模式下可选"
+                        skin.modes.size == 2 -> strings.skinSupportsBothModes
+                        SkinMode.DARK in skin.modes -> strings.skinDarkOnly
+                        else -> strings.skinLightOnly
                     }
                 )
-                if (skin.background != null) add("包含背景图")
-                if (skin.layouts != null) add("包含播放器布局（后续版本生效）")
-            coverSummary(skin)?.let(::add)
+                if (skin.background != null) add(strings.skinIncludesBackdrop)
+                if (skin.layouts != null) add(strings.skinIncludesLayouts)
+                localizedCoverSummary(skin, strings)?.let(::add)
             }
-            Text(features.joinToString("；"), color = MelodiaColors.TextSecondary, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp))
-            ReportSection("已自动修正对比度", staged.fixDescriptions)
-            ReportSection("提示", staged.warnings)
+            Text(
+                features.joinToString(strings.listSeparator),
+                color = MelodiaColors.TextSecondary,
+                fontSize = 13.sp,
+                modifier = Modifier.padding(top = 12.dp)
+            )
+            ReportSection(strings.skinContrastFixedTitle, staged.fixDescriptions)
+            ReportSection(strings.skinWarningsTitle, staged.warnings)
             if (conflict) {
                 Text(
-                    "已安装同一皮肤，可覆盖原有版本或另存为新皮肤",
+                    strings.skinConflictMessage,
                     color = MelodiaColors.TextPrimary,
                     fontSize = 13.sp,
                     modifier = Modifier.padding(top = 12.dp)
@@ -360,11 +376,11 @@ private fun SkinPreviewSheet(
             ) {
                 if (conflict) {
                     MelodiaOutlinedButton(onClick = { onConfirm(false) }, modifier = Modifier.weight(1f)) {
-                        Text("另存为新皮肤", color = MelodiaColors.TextPrimary)
+                        Text(strings.skinSaveAsNew, color = MelodiaColors.TextPrimary)
                     }
                 } else {
                     MelodiaTextButton(onClick = onCancel, modifier = Modifier.weight(1f)) {
-                        Text("取消", color = MelodiaColors.TextPrimary)
+                        Text(common.cancel, color = MelodiaColors.TextPrimary)
                     }
                 }
                 MelodiaButton(
@@ -372,7 +388,7 @@ private fun SkinPreviewSheet(
                     colors = ButtonDefaults.buttonColors(containerColor = MelodiaColors.Accent, contentColor = MelodiaColors.OnAccent),
                     modifier = Modifier.weight(1f)
                 ) {
-                    Text(if (conflict) "覆盖并应用" else "导入并应用", fontWeight = FontWeight.Bold)
+                    Text(if (conflict) strings.skinReplaceAndApply else strings.skinImportAndApply, fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -384,5 +400,32 @@ private fun ReportSection(title: String, lines: List<String>) {
     if (lines.isEmpty()) return
     Text(title, color = MelodiaColors.TextTertiary, fontSize = 12.sp, modifier = Modifier.padding(top = 14.dp, bottom = 4.dp))
     lines.take(MAX_REPORT_LINES).forEach { Text(it, color = MelodiaColors.TextSecondary, fontSize = 13.sp) }
-    if (lines.size > MAX_REPORT_LINES) Text("等共 ${lines.size} 项", color = MelodiaColors.TextTertiary, fontSize = 12.sp)
+    if (lines.size > MAX_REPORT_LINES) Text(S.settings.skinMoreReportItems(lines.size), color = MelodiaColors.TextTertiary, fontSize = 12.sp)
+}
+
+private fun localizedCoverSummary(skin: Skin, strings: SettingsStrings): String? {
+    val labels = mapOf(
+        CoverGroup.HEADER to strings.skinCoverHeader,
+        CoverGroup.CARDS to strings.skinCoverCards,
+        CoverGroup.PLAYER to strings.skinCoverPlayer
+    )
+    val parts = CoverGroup.entries.mapNotNull { group ->
+        when (skin.cover.rule(group).source) {
+            CoverSource.COVER -> null
+            CoverSource.COLOR -> strings.skinCoverFixedColor(labels.getValue(group))
+            CoverSource.BACKDROP -> if (skin.background != null) strings.skinCoverBackdrop(labels.getValue(group)) else null
+        }
+    }
+    return parts.takeIf { it.isNotEmpty() }?.joinToString(strings.listSeparator)
+}
+
+private fun localizedSkinMessage(raw: String, common: CommonStrings): String = when (raw) {
+    "无法打开所选文件" -> common.skinCannotOpenFile
+    "没有读取所选文件的权限" -> common.skinNoReadPermission
+    "安装皮肤失败" -> common.skinInstallFailed
+    "无法写入所选位置" -> common.skinCannotWriteFile
+    "没有写入所选位置的权限" -> common.skinNoWritePermission
+    "已导出当前主题" -> common.skinExported
+    "导出失败" -> common.skinExportFailed
+    else -> raw
 }

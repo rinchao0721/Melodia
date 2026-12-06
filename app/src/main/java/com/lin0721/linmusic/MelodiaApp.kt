@@ -146,6 +146,8 @@ import com.lin0721.linmusic.core.auth.UserPreferences
 import com.lin0721.linmusic.feature.message.ui.PrivateConversationPreviewStore
 import com.lin0721.linmusic.core.auth.AccountSwitchReason
 import com.lin0721.linmusic.core.auth.SessionMonitor
+import com.lin0721.linmusic.core.i18n.AppI18n
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.core.lanlink.PlaybackTarget
 import com.lin0721.linmusic.core.lanlink.LanLinkAndroidClient
@@ -419,9 +421,9 @@ fun MelodiaApp() {
         sessionMonitor.expiredNotices.collect { notice ->
             val nextProfile = notice.nextProfile
             if (nextProfile != null) {
-                ToastManager.showToast("当前账户登录已过期，已切换至 ${nextProfile.nickname}")
+                ToastManager.showToast(AppI18n.current.common.accountExpiredSwitched(nextProfile.nickname))
             } else {
-                ToastManager.showToast("登录已过期，请重新登录")
+                ToastManager.showToast(AppI18n.current.common.accountExpiredRelogin)
                 sidebarLoginAddAccount = false
                 showSidebarLoginSheet = true
             }
@@ -432,9 +434,13 @@ fun MelodiaApp() {
             if (notice.platform == MusicPlatform.KUGOU) {
                 val nextAccount = notice.nextAccount
                 if (nextAccount != null) {
-                    ToastManager.showToast("酷狗账号登录已过期，已切换至 ${nextAccount.nickname.ifBlank { nextAccount.effectivePlatformUid }}")
+                    ToastManager.showToast(
+                        AppI18n.current.common.kugouExpiredSwitched(
+                            nextAccount.nickname.ifBlank { nextAccount.effectivePlatformUid }
+                        )
+                    )
                 } else {
-                    ToastManager.showToast("酷狗账号登录已过期，请重新登录")
+                    ToastManager.showToast(AppI18n.current.common.kugouExpiredRelogin)
                     showKugouLoginSheet = true
                 }
             }
@@ -722,10 +728,10 @@ fun MelodiaApp() {
                 is SongLinkTarget.Song -> {
                     val track = playbackRepository.getSongDetail(target.id).first().getOrNull()
                     if (track == null) {
-                        ToastManager.showToast("这首歌打不开，可能已下架")
+                        ToastManager.showToast(AppI18n.current.common.songUnavailable)
                         return@collect
                     }
-                    viewModel.playerManager.playLinkTrack(track, "链接")
+                    viewModel.playerManager.playLinkTrack(track, AppI18n.current.common.linkSourceLabel)
                     if (currentUsePanel) {
                         openPanel()
                     } else {
@@ -735,10 +741,10 @@ fun MelodiaApp() {
                 is SongLinkTarget.ExternalSong -> {
                     val item = linkPreviewResolver.resolve(target)?.queueItem ?: target.toFallbackQueueItem()
                     if (item == null) {
-                        ToastManager.showToast("暂不支持该链接或链接已失效")
+                        ToastManager.showToast(AppI18n.current.common.unsupportedOrExpiredLink)
                         return@collect
                     }
-                    viewModel.playerManager.playLinkQueueItem(item, "链接")
+                    viewModel.playerManager.playLinkQueueItem(item, AppI18n.current.common.linkSourceLabel)
                     if (currentUsePanel) {
                         openPanel()
                     } else {
@@ -1499,7 +1505,11 @@ fun MelodiaApp() {
                 onLoginSuccess = { account ->
                     showKugouLoginSheet = false
                     kugouLoginAddAccount = false
-                    ToastManager.showToast("已登录酷狗：${account.nickname.ifBlank { account.effectivePlatformUid }}")
+                    ToastManager.showToast(
+                        AppI18n.current.common.kugouLoggedInToast(
+                            account.nickname.ifBlank { account.effectivePlatformUid }
+                        )
+                    )
                 }
             )
         }
@@ -1532,7 +1542,7 @@ fun MelodiaApp() {
                     is SongLinkTarget.Song -> {
                         val readyTrack = readyPreview?.track
                         if (readyTrack != null) {
-                            viewModel.playerManager.playLinkTrack(readyTrack, "链接")
+                            viewModel.playerManager.playLinkTrack(readyTrack, AppI18n.current.common.linkSourceLabel)
                             if (currentUsePanel) openPanel() else playerSheet.animateTo(true, 0f)
                         } else {
                             songLinkRequests.request(target)
@@ -1542,7 +1552,7 @@ fun MelodiaApp() {
                         val item = readyPreview?.queueItem
                             ?: if (clipboardPreviewState is LinkPreviewState.Loading) null else target.toFallbackQueueItem()
                         if (item != null) {
-                            viewModel.playerManager.playLinkQueueItem(item, "链接")
+                            viewModel.playerManager.playLinkQueueItem(item, AppI18n.current.common.linkSourceLabel)
                             if (currentUsePanel) openPanel() else playerSheet.animateTo(true, 0f)
                         } else {
                             songLinkRequests.request(target)
@@ -1692,14 +1702,15 @@ private fun FfmpegInstallPromptDialog(
     onDownloadOrRetry: () -> Unit,
     onCancel: () -> Unit
 ) {
+    val common = S.common
     val isDownloading = componentState is FfmpegComponentState.Downloading
-    val sizeSuffix = catalogInfo.remoteSizeBytes?.let { "（约 ${formatComponentSize(it)}）" }.orEmpty()
+    val sizeText = catalogInfo.remoteSizeBytes?.let(::formatComponentSize)
 
     AlertDialog(
         onDismissRequest = { if (!isDownloading) onCancel() },
         title = {
             Text(
-                text = "需要下载解码组件",
+                text = common.ffmpegDialogTitle,
                 color = MelodiaColors.TextPrimary,
                 fontWeight = FontWeight.Bold
             )
@@ -1707,7 +1718,7 @@ private fun FfmpegInstallPromptDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = "这首歌是 ${prompt.codecLabel} 编码，需要下载 ffmpeg 解码组件${sizeSuffix}才能播放",
+                    text = common.ffmpegDialogMessage(prompt.codecLabel, sizeText),
                     color = MelodiaColors.TextSecondary,
                     fontSize = 14.sp,
                     lineHeight = 20.sp
@@ -1721,14 +1732,18 @@ private fun FfmpegInstallPromptDialog(
                                 modifier = Modifier.fillMaxWidth()
                             )
                             Text(
-                                text = "正在下载… ${(progress * 100).toInt()}%（${formatComponentSize(componentState.downloadedBytes)} / ${formatComponentSize(componentState.totalBytes)}）",
+                                text = common.ffmpegDownloadingProgress(
+                                    (progress * 100).toInt(),
+                                    formatComponentSize(componentState.downloadedBytes),
+                                    formatComponentSize(componentState.totalBytes)
+                                ),
                                 color = MelodiaColors.TextSecondary,
                                 fontSize = 12.sp
                             )
                         } else {
                             LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                             Text(
-                                text = "正在连接下载服务器…",
+                                text = common.ffmpegConnecting,
                                 color = MelodiaColors.TextSecondary,
                                 fontSize = 12.sp
                             )
@@ -1752,9 +1767,9 @@ private fun FfmpegInstallPromptDialog(
                 onClick = onDownloadOrRetry
             ) {
                 val actionText = when (componentState) {
-                    is FfmpegComponentState.Downloading -> "下载中…"
-                    is FfmpegComponentState.Failed -> "重试"
-                    else -> "下载"
+                    is FfmpegComponentState.Downloading -> common.downloading
+                    is FfmpegComponentState.Failed -> common.retry
+                    else -> common.download
                 }
                 Text(
                     text = actionText,
@@ -1765,7 +1780,7 @@ private fun FfmpegInstallPromptDialog(
         },
         dismissButton = {
             MelodiaTextButton(onClick = onCancel) {
-                Text("取消", color = MaterialTheme.colorScheme.onSurface)
+                Text(common.cancel, color = MaterialTheme.colorScheme.onSurface)
             }
         },
         containerColor = MaterialTheme.colorScheme.surface,
