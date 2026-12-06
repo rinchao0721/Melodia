@@ -303,6 +303,27 @@ internal fun NowPlayingMoreMenu(
             }
         }
 
+        if (podcast.isPodcast && songId != null && songId > 0L) {
+            DownloadQualitySubMenu(
+                label = "下载节目",
+                onDismissParent = onDismiss,
+                onSelectQuality = { level ->
+                    playerViewModel.downloadCurrentSong(
+                        songId = songId,
+                        songName = track.title,
+                        artistName = track.artist,
+                        albumName = podcast.radioName,
+                        coverUrl = track.artworkUri,
+                        albumYear = 0,
+                        level = level,
+                        isPodcast = true,
+                        radioId = podcast.radioId
+                    )
+                }
+            )
+            MenuDivider()
+        }
+
         if (cloud) {
             MenuItem("一起听", icon = MelodiaIcons.Group, onClick = {
                 onDismiss()
