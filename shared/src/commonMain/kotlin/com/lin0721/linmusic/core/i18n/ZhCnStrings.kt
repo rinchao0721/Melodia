@@ -15,6 +15,7 @@ import com.lin0721.linmusic.core.i18n.strings.SettingsDetailStrings
 import com.lin0721.linmusic.core.i18n.strings.SettingsSearchEntryText
 import com.lin0721.linmusic.core.i18n.strings.SettingsStrings
 import com.lin0721.linmusic.core.i18n.strings.SettingsSubMenuText
+import com.lin0721.linmusic.core.i18n.strings.SocialStrings
 import com.lin0721.linmusic.core.i18n.strings.SystemStrings
 
 object ZhCnStrings : MelodiaStrings {
@@ -28,6 +29,7 @@ object ZhCnStrings : MelodiaStrings {
     override val podcast: PodcastStrings = ZhCnPodcastStrings
     override val explore: ExploreStrings = ZhCnExploreStrings
     override val player: PlayerStrings = ZhCnPlayerStrings
+    override val social: SocialStrings = ZhCnSocialStrings
 
     override val common: CommonStrings = object : CommonStrings {
         override val appName = "Melodia"

@@ -3,6 +3,7 @@ package com.lin0721.linmusic.feature.listentogether.ui
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.lin0721.linmusic.core.auth.UserPreferences
+import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.listentogether.ListenTogetherSession
 import com.lin0721.linmusic.core.listentogether.ListenTogetherState
 import com.lin0721.linmusic.core.listentogether.RoomTrackResolver
@@ -106,7 +107,7 @@ class ListenTogetherViewModel(
             controller.nowPlaying.value?.songId?.takeIf { it > 0L }
         }
         if (current == null) {
-            _messages.tryEmit("请先播放一首网易云歌曲再发起一起听")
+            _messages.tryEmit(AppI18n.current.social.listenTogether.toastPlayNeteaseFirst)
             return
         }
         val ids = listOf(current)
@@ -126,7 +127,7 @@ class ListenTogetherViewModel(
         if (_busy.value) return
         val target = ListenTogetherInvite.parse(text)
         if (target == null) {
-            _messages.tryEmit("未识别到邀请内容，请粘贴完整的邀请文案")
+            _messages.tryEmit(AppI18n.current.social.listenTogether.toastInvalidInviteText)
             return
         }
         joinInviteInternal(target.roomId, target.inviterId, emitToast = true)
@@ -141,7 +142,7 @@ class ListenTogetherViewModel(
         if (_busy.value) return
         val id = roomId.trim()
         if (id.isEmpty() || inviterId < 0L) {
-            _joinEvents.tryEmit(JoinInviteEvent.Failed("无效的邀请信息"))
+            _joinEvents.tryEmit(JoinInviteEvent.Failed(AppI18n.current.social.listenTogether.errorInvalidInvite))
             return
         }
         viewModelScope.launch {
@@ -166,7 +167,7 @@ class ListenTogetherViewModel(
     private fun joinInviteInternal(roomId: String, inviterId: Long, emitToast: Boolean) {
         val id = roomId.trim()
         if (id.isEmpty() || inviterId < 0L) {
-            val msg = "无效的邀请信息"
+            val msg = AppI18n.current.social.listenTogether.errorInvalidInvite
             _joinEvents.tryEmit(JoinInviteEvent.Failed(msg))
             if (emitToast) _messages.tryEmit(msg)
             return
@@ -186,7 +187,7 @@ class ListenTogetherViewModel(
                 session.joinRoom(id, inviterId)
                     .onSuccess {
                         _joinEvents.tryEmit(JoinInviteEvent.Joined(inviterId))
-                        if (emitToast) _messages.tryEmit("已加入，将跟随房主播放")
+                        if (emitToast) _messages.tryEmit(AppI18n.current.social.listenTogether.toastJoinedFollowing)
                     }
                     .onFailure {
                         val msg = it.toUserMessage(resourceProvider)
@@ -224,13 +225,17 @@ class ListenTogetherViewModel(
     // 把歌曲追加到房间队列末尾，任何成员都可点歌
     fun addToRoomQueue(songIds: List<Long>, onResult: (String) -> Unit = { _messages.tryEmit(it) }) {
         if (!session.state.value.active) return
+        val s = AppI18n.current.social.listenTogether
         if (songIds.isNotEmpty() && songIds.none { it > 0L }) {
-            onResult("一起听仅支持网易云音乐曲目，无法添加非网易歌曲")
+            onResult(s.toastOnlyNeteaseTracksAddable)
             return
         }
         viewModelScope.launch {
             session.addToRoomQueue(songIds)
-                .onSuccess { added -> onResult(if (added > 0) "已添加到一起听队列" else "歌曲已在一起听队列中") }
+                .onSuccess { added ->
+                    val latest = AppI18n.current.social.listenTogether
+                    onResult(if (added > 0) latest.toastAddedToRoomQueue else latest.toastAlreadyInRoomQueue)
+                }
                 .onFailure { onResult(it.toUserMessage(resourceProvider)) }
         }
     }

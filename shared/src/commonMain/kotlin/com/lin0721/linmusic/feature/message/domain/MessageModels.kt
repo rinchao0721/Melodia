@@ -1,5 +1,7 @@
 package com.lin0721.linmusic.feature.message.domain
 
+import com.lin0721.linmusic.core.i18n.AppI18n
+import com.lin0721.linmusic.core.i18n.strings.MessageStrings
 import com.lin0721.linmusic.core.share.ShareCardMessage
 
 data class MessageUser(
@@ -82,12 +84,18 @@ data class PrivateConversation(
     val unreadCount: Int
 )
 
-enum class PrivateCardKind(val label: String) {
-    Song("单曲"),
-    Playlist("歌单"),
-    Album("专辑"),
-    Mv("MV"),
-    General("分享")
+enum class PrivateCardKind {
+    Song,
+    Playlist,
+    Album,
+    Mv,
+    General;
+
+    val label: String
+        get() = localizedLabel()
+
+    fun localizedLabel(strings: MessageStrings = AppI18n.current.social.message): String =
+        strings.cardKindLabel(this)
 }
 
 data class PrivateCard(

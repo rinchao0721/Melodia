@@ -3,6 +3,8 @@ package com.lin0721.linmusic.feature.message.ui
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.lin0721.linmusic.core.auth.UserPreferences
+import com.lin0721.linmusic.core.i18n.AppI18n
+import com.lin0721.linmusic.core.i18n.MelodiaStrings
 import com.lin0721.linmusic.core.network.ResourceProvider
 import com.lin0721.linmusic.core.network.toUserMessage
 import com.lin0721.linmusic.feature.message.data.MessageRepository
@@ -59,6 +61,7 @@ class ShareToFriendViewModel(
 
     private val _uiState = MutableStateFlow<ShareToFriendUiState>(ShareToFriendUiState.Idle)
     val uiState: StateFlow<ShareToFriendUiState> = _uiState.asStateFlow()
+    private var errorResolver: ((MelodiaStrings) -> String)? = null
 
     private val _toastEvent = MutableSharedFlow<String>()
     val toastEvent: SharedFlow<String> = _toastEvent.asSharedFlow()
@@ -70,6 +73,18 @@ class ShareToFriendViewModel(
     private var selfUid = 0L
     private var followOffset = 0
 
+    init {
+        viewModelScope.launch {
+            AppI18n.stringsFlow.collect { strings ->
+                errorResolver?.let { resolver ->
+                    if (_uiState.value is ShareToFriendUiState.Error) {
+                        _uiState.value = ShareToFriendUiState.Error(resolver(strings))
+                    }
+                }
+            }
+        }
+    }
+
     fun loadIfNeeded() {
         val state = _uiState.value
         if (state is ShareToFriendUiState.Idle || state is ShareToFriendUiState.Error) {
@@ -78,12 +93,15 @@ class ShareToFriendViewModel(
     }
 
     fun refresh() {
+        errorResolver = null
         _uiState.value = ShareToFriendUiState.Loading
         followOffset = 0
         viewModelScope.launch {
             val uid = userPreferences.userProfile.first()?.uid ?: 0L
             if (uid <= 0L) {
-                _uiState.value = ShareToFriendUiState.Error("请先登录")
+                val resolver: (MelodiaStrings) -> String = { it.social.message.loginRequiredError }
+                errorResolver = resolver
+                _uiState.value = ShareToFriendUiState.Error(resolver(AppI18n.current))
                 return@launch
             }
             selfUid = uid
@@ -97,6 +115,7 @@ class ShareToFriendViewModel(
             val followsResult = followsDeferred.await()
             if (conversationsResult.isFailure && followsResult.isFailure) {
                 val error = conversationsResult.exceptionOrNull() ?: followsResult.exceptionOrNull()!!
+                errorResolver = null
                 _uiState.value = ShareToFriendUiState.Error(error.toUserMessage(resourceProvider))
                 return@launch
             }
@@ -108,6 +127,7 @@ class ShareToFriendViewModel(
                 .map { MessageUser(it.uid, it.nickname, it.avatarUrl) }
                 .distinctBy { it.uid }
             followOffset = follows.size
+            errorResolver = null
             _uiState.value = ShareToFriendUiState.Ready(
                 recentUsers = recent,
                 followUsers = follows,
@@ -147,12 +167,13 @@ class ShareToFriendViewModel(
 
     fun shareSong(userId: Long, songId: Long, songName: String, note: String = "") {
         if (userId <= 0L) return
+        val s = AppI18n.current.social.message
         if (songId <= 0L) {
-            viewModelScope.launch { _toastEvent.emit("仅支持分享网易云歌曲") }
+            viewModelScope.launch { _toastEvent.emit(s.toastOnlyNeteaseSongShareable) }
             return
         }
         val content = note.trim().ifEmpty {
-            if (songName.isNotBlank()) "分享单曲：$songName" else "分享单曲"
+            if (songName.isNotBlank()) s.shareSongMessage(songName) else s.shareSongFallback
         }
         sendToRecipient(userId) {
             messageRepository.sendPrivateSong(userId = userId, songId = songId, text = content)

@@ -11,6 +11,8 @@ fun playSourceText(playContext: String?, podcastRadioName: String): Pair<String,
         "每日推荐" -> p.playingFromPrefix to p.sourceDailyRecommend
         "历史日推" -> p.playingFromPrefix to p.sourceDailyHistory
         "听歌排行" -> p.playingFromPrefix to AppI18n.current.playlist.listenRankTitle
+        "听歌数据" -> p.playingFromPrefix to AppI18n.current.social.listenData.title
+        "私信" -> p.playingFromPrefix to AppI18n.current.social.message.title
         "音乐新作" -> p.playingFromPrefix to AppI18n.current.explore.newWorks.sourceName
         "最近播放" -> p.playingFromPrefix to AppI18n.current.explore.recent.title
         "style_favourite" -> p.playingFromPrefix to AppI18n.current.explore.music.favouriteInStyle

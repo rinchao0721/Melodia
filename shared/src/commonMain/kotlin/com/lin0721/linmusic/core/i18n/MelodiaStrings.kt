@@ -14,6 +14,7 @@ import com.lin0721.linmusic.core.i18n.strings.PodcastStrings
 import com.lin0721.linmusic.core.i18n.strings.SearchStrings
 import com.lin0721.linmusic.core.i18n.strings.SettingsDetailStrings
 import com.lin0721.linmusic.core.i18n.strings.SettingsStrings
+import com.lin0721.linmusic.core.i18n.strings.SocialStrings
 import com.lin0721.linmusic.core.i18n.strings.SystemStrings
 
 // 应用全量强类型字符串表聚合根
@@ -32,5 +33,6 @@ interface MelodiaStrings {
     val podcast: PodcastStrings
     val explore: ExploreStrings
     val player: PlayerStrings
+    val social: SocialStrings
     val system: SystemStrings
 }

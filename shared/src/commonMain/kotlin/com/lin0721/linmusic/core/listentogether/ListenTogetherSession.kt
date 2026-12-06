@@ -1,5 +1,7 @@
 package com.lin0721.linmusic.core.listentogether
 
+import com.lin0721.linmusic.core.i18n.AppI18n
+import com.lin0721.linmusic.core.i18n.MelodiaStrings
 import com.lin0721.linmusic.core.listentogether.data.ListenTogetherRepository
 import com.lin0721.linmusic.core.listentogether.domain.FollowAction
 import com.lin0721.linmusic.core.listentogether.domain.FollowKind
@@ -85,10 +87,21 @@ class ListenTogetherSession(
 
     private val _state = MutableStateFlow(ListenTogetherState())
     val state: StateFlow<ListenTogetherState> = _state.asStateFlow()
+    private var messageResolver: ((MelodiaStrings) -> String)? = null
 
     private val mutex = Mutex()
     private var loopJob: Job? = null
     private var watchJob: Job? = null
+
+    init {
+        scope.launch {
+            AppI18n.stringsFlow.collect { strings ->
+                messageResolver?.let { resolver ->
+                    _state.update { it.copy(message = resolver(strings)) }
+                }
+            }
+        }
+    }
 
     private var selfId = 0L
     private var tick = 0
@@ -110,7 +123,9 @@ class ListenTogetherSession(
 
     suspend fun createRoom(seedSongIds: List<Long>): Result<ListenTogetherRoom> {
         val ids = seedSongIds.filter { it > 0L }.distinct()
-        if (ids.isEmpty()) return Result.failure(IllegalArgumentException("没有可同步的网易云歌曲"))
+        if (ids.isEmpty()) {
+            return Result.failure(IllegalArgumentException(AppI18n.current.social.listenTogether.errorNoSyncableSongs))
+        }
         val room = repository.createRoom(ids).first().getOrElse { return Result.failure(it) }
         leftRoomId = null
         start(room, isHost = true, uid = selfUserId())
@@ -120,7 +135,7 @@ class ListenTogetherSession(
     suspend fun createRoomFromTracks(items: List<QueueItem>): Result<ListenTogetherRoom> {
         val ids = filterSupportedSongIds(items)
         if (ids.isEmpty()) {
-            return Result.failure(IllegalArgumentException("一起听仅支持网易云音乐曲目，当前没有可同步的网易云歌曲"))
+            return Result.failure(IllegalArgumentException(AppI18n.current.social.listenTogether.errorNoSyncableNeteaseSongs))
         }
         return createRoom(ids)
     }
@@ -128,7 +143,7 @@ class ListenTogetherSession(
     suspend fun addTracksToRoomQueue(items: List<QueueItem>): Result<Int> {
         val ids = filterSupportedSongIds(items)
         if (items.isNotEmpty() && ids.isEmpty()) {
-            return Result.failure(IllegalArgumentException("一起听仅支持网易云音乐曲目，无法添加非网易歌曲"))
+            return Result.failure(IllegalArgumentException(AppI18n.current.social.listenTogether.toastOnlyNeteaseTracksAddable))
         }
         return addToRoomQueue(ids)
     }
@@ -136,7 +151,11 @@ class ListenTogetherSession(
     // 先校验房间可加入，再接受邀请
     suspend fun joinRoom(roomId: String, inviterId: Long): Result<ListenTogetherRoom> {
         val check = repository.checkRoom(roomId).first().getOrElse { return Result.failure(it) }
-        if (!check.joinable) return Result.failure(IllegalStateException(check.message ?: "房间已无法加入"))
+        if (!check.joinable) {
+            return Result.failure(
+                IllegalStateException(check.message ?: AppI18n.current.social.listenTogether.errorRoomUnavailable)
+            )
+        }
         val room = repository.acceptInvitation(roomId, inviterId).first().getOrElse { return Result.failure(it) }
         leftRoomId = null
         val uid = selfUserId()
@@ -177,17 +196,18 @@ class ListenTogetherSession(
      * 返回实际新增的数量；已在房间队列中的歌不重复添加。
      */
     suspend fun addToRoomQueue(songIds: List<Long>): Result<Int> {
-        val roomId = _state.value.roomId ?: return Result.failure(IllegalStateException("当前不在一起听房间"))
+        val s = AppI18n.current.social.listenTogether
+        val roomId = _state.value.roomId ?: return Result.failure(IllegalStateException(s.errorNotInRoom))
         return mutex.withLock {
             val latest = repository.playback(roomId).first().getOrElse { return@withLock Result.failure(it) }
             val existing = latest?.songIds ?: _state.value.roomSongIds
             val added = songIds.filter { it > 0L && it !in existing }.distinct()
             if (added.isEmpty()) return@withLock Result.success(0)
-            if (selfId <= 0L) return@withLock Result.failure(IllegalStateException("未登录"))
+            if (selfId <= 0L) return@withLock Result.failure(IllegalStateException(s.errorNotLoggedIn))
             val ids = existing + added
             val accepted = repository.reportPlaylist(roomId, selfId, playlistVersion + 1, ids, 0).first()
                 .getOrElse { return@withLock Result.failure(it) }
-            if (!accepted) return@withLock Result.failure(IllegalStateException("房间队列未被服务端接受"))
+            if (!accepted) return@withLock Result.failure(IllegalStateException(s.errorQueueRejected))
             playlistVersion += 1
             _state.update { it.copy(roomSongIds = ids) }
             Result.success(added.size)
@@ -195,6 +215,17 @@ class ListenTogetherSession(
     }
 
     fun stop(message: String? = null) {
+        messageResolver = null
+        stopInternal(message)
+    }
+
+    private fun stopWithLocalized(resolver: (MelodiaStrings) -> String) {
+        messageResolver = resolver
+        stopInternal(resolver(AppI18n.current))
+    }
+
+    private fun stopInternal(message: String?) {
+        unsupportedTrackNoticeActive = false
         loopJob?.cancel()
         loopJob = null
         watchJob?.cancel()
@@ -240,10 +271,12 @@ class ListenTogetherSession(
                 // 异常必须记录，否则表现为「不跟随」而无从排查
                 AppLogger.w(TAG, "轮询失败 ${failures + 1}/$MAX_CONSECUTIVE_FAILURES", e)
                 if (++failures >= MAX_CONSECUTIVE_FAILURES) {
-                    stop("网络异常，已退出一起听")
+                    stopWithLocalized { it.social.listenTogether.errorNetworkLeft }
                     return
                 }
-                _state.update { it.copy(message = "连接不稳定，重试中") }
+                val resolver: (MelodiaStrings) -> String = { it.social.listenTogether.statusUnstableRetrying }
+                messageResolver = resolver
+                _state.update { it.copy(message = resolver(AppI18n.current)) }
             }
             delay(POLL_INTERVAL_MS)
         }
@@ -253,7 +286,7 @@ class ListenTogetherSession(
         if (tick++ % STATUS_EVERY_TICKS == 0) {
             val status = repository.status().first().getOrThrow()
             if (!status.inRoom) {
-                stop("房间已结束")
+                stopWithLocalized { it.social.listenTogether.statusRoomEnded }
                 return
             }
             status.room?.let { room ->
@@ -261,6 +294,7 @@ class ListenTogetherSession(
             }
         }
         val playback = repository.playback(roomId).first().getOrThrow()
+        messageResolver = null
         _state.update { it.copy(roomSongIds = playback?.songIds ?: it.roomSongIds, message = null) }
         playback?.command?.let { logCommand(it, isHost, playback.songIds.size) }
 
@@ -411,15 +445,22 @@ class ListenTogetherSession(
         return songId != null && songId <= 0L
     }
 
+    private var unsupportedTrackNoticeActive = false
+
     private suspend fun reportIfChanged(roomId: String) {
         if (!reportEnabled || now() < suppressReportUntil) return
         if (isCurrentTrackUnsupported()) {
-            if (_state.value.message != UNSUPPORTED_TRACK_MESSAGE) {
-                _state.update { it.copy(message = UNSUPPORTED_TRACK_MESSAGE) }
+            if (!unsupportedTrackNoticeActive) {
+                unsupportedTrackNoticeActive = true
+                val resolver: (MelodiaStrings) -> String = { it.social.listenTogether.unsupportedTrackSkipped }
+                messageResolver = resolver
+                _state.update { it.copy(message = resolver(AppI18n.current)) }
             }
             return
         }
-        if (_state.value.message == UNSUPPORTED_TRACK_MESSAGE) {
+        if (unsupportedTrackNoticeActive) {
+            unsupportedTrackNoticeActive = false
+            messageResolver = null
             _state.update { it.copy(message = null) }
         }
         if (rejectCooldown > 0) {
