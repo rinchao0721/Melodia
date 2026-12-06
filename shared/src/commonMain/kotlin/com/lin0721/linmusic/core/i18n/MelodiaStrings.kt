@@ -3,7 +3,11 @@ package com.lin0721.linmusic.core.i18n
 import androidx.compose.runtime.Immutable
 import com.lin0721.linmusic.core.i18n.strings.CommonStrings
 import com.lin0721.linmusic.core.i18n.strings.ErrorStrings
+import com.lin0721.linmusic.core.i18n.strings.HomeStrings
+import com.lin0721.linmusic.core.i18n.strings.LibraryStrings
 import com.lin0721.linmusic.core.i18n.strings.NavStrings
+import com.lin0721.linmusic.core.i18n.strings.SearchStrings
+import com.lin0721.linmusic.core.i18n.strings.SettingsDetailStrings
 import com.lin0721.linmusic.core.i18n.strings.SettingsStrings
 import com.lin0721.linmusic.core.i18n.strings.SystemStrings
 
@@ -14,5 +18,9 @@ interface MelodiaStrings {
     val error: ErrorStrings
     val nav: NavStrings
     val settings: SettingsStrings
+    val settingsDetail: SettingsDetailStrings
+    val home: HomeStrings
+    val library: LibraryStrings
+    val search: SearchStrings
     val system: SystemStrings
 }

@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.log.AppLogger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -78,11 +79,11 @@ class PluginSettingsController(
                 withContext(Dispatchers.IO) { open() }
             } catch (e: IOException) {
                 AppLogger.w(TAG, "打开插件文件失败", e)
-                step = PluginImportStep.Failed("无法打开所选文件")
+                step = PluginImportStep.Failed(AppI18n.current.settingsDetail.plugins.ctrlOpenFileFailed)
                 return@launch
             } catch (e: SecurityException) {
                 AppLogger.w(TAG, "没有读取插件文件的权限", e)
-                step = PluginImportStep.Failed("没有读取所选文件的权限")
+                step = PluginImportStep.Failed(AppI18n.current.settingsDetail.plugins.ctrlNoReadPermission)
                 return@launch
             }
             if (input == null) {
@@ -120,7 +121,7 @@ class PluginSettingsController(
     fun installFromCatalog(entry: PluginCatalogEntry) {
         if (step == PluginImportStep.Working) return
         if (entry.isNative && !repository.nativeAllowed.value) {
-            step = PluginImportStep.Failed("这是原生插件，请先开启「允许原生插件」")
+            step = PluginImportStep.Failed(AppI18n.current.settingsDetail.plugins.ctrlNativeNotEnabled)
             return
         }
         scope.launch {
@@ -141,7 +142,7 @@ class PluginSettingsController(
                 repository.stage(withContext(Dispatchers.IO) { file.inputStream() }, entry.download.url.substringAfterLast('/'))
             } catch (e: IOException) {
                 AppLogger.w(TAG, "打开下载的插件包失败", e)
-                PluginStageResult.Failure("无法读取下载的插件包")
+                PluginStageResult.Failure(AppI18n.current.settingsDetail.plugins.ctrlReadDownloadedFailed)
             } finally {
                 withContext(Dispatchers.IO) { file.delete() }
             }
@@ -163,8 +164,13 @@ class PluginSettingsController(
     fun rollback(plugin: InstalledPlugin) {
         scope.launch {
             val restored = repository.rollback(plugin.id)
-            val restart = if (restored?.manifest?.kind == PluginKind.NATIVE) "，重启后生效" else ""
-            message = if (restored != null) "已回退到 v${restored.manifest?.version ?: plugin.previousVersion}$restart" else "回退失败"
+            val p = AppI18n.current.settingsDetail.plugins
+            val restart = if (restored?.manifest?.kind == PluginKind.NATIVE) p.ctrlRollbackRestartSuffix else ""
+            message = if (restored != null) {
+                p.ctrlRolledBack(restored.manifest?.version ?: plugin.previousVersion.orEmpty(), restart)
+            } else {
+                p.ctrlRollbackFailed
+            }
         }
     }
 
@@ -173,12 +179,17 @@ class PluginSettingsController(
         scope.launch {
             step = PluginImportStep.Working
             val plugin = repository.install(preview.staged)
+            val p = AppI18n.current.settingsDetail.plugins
             if (plugin == null) {
-                step = PluginImportStep.Failed("安装插件失败")
+                step = PluginImportStep.Failed(p.ctrlInstallFailed)
             } else {
                 step = PluginImportStep.Idle
-                val restart = if (plugin.manifest?.kind == PluginKind.NATIVE) "，重启后生效" else ""
-                message = (if (preview.existing != null) "已升级「${plugin.name}」" else "已安装并启用「${plugin.name}」") + restart
+                val restart = if (plugin.manifest?.kind == PluginKind.NATIVE) p.ctrlRollbackRestartSuffix else ""
+                message = if (preview.existing != null) {
+                    p.ctrlUpgraded(plugin.name, restart)
+                } else {
+                    p.ctrlInstalled(plugin.name, restart)
+                }
             }
         }
     }
@@ -208,16 +219,17 @@ class PluginSettingsController(
     // open 在 IO 线程调用，返回 null 视为用户取消
     fun export(plugin: InstalledPlugin, open: suspend () -> OutputStream?) {
         scope.launch {
+            val p = AppI18n.current.settingsDetail.plugins
             val output = try {
                 withContext(Dispatchers.IO) { open() }
             } catch (e: IOException) {
                 AppLogger.w(TAG, "创建导出文件失败", e)
-                null.also { message = "无法写入所选位置" }
+                null.also { message = p.ctrlWriteLocationFailed }
             } catch (e: SecurityException) {
                 AppLogger.w(TAG, "没有写入导出文件的权限", e)
-                null.also { message = "没有写入所选位置的权限" }
+                null.also { message = p.ctrlNoWritePermission }
             } ?: return@launch
-            message = if (repository.export(plugin.id, output)) "已导出「${plugin.name}」" else "导出失败"
+            message = if (repository.export(plugin.id, output)) p.ctrlExported(plugin.name) else p.ctrlExportFailed
         }
     }
 
@@ -236,26 +248,27 @@ fun pluginExportFileName(plugin: InstalledPlugin): String = "${plugin.id}.$PLUGI
 
 // 导入预览里的高风险提示
 fun pluginRiskWarning(manifest: PluginManifest): String? = when {
-    manifest.kind == PluginKind.NATIVE -> "这是原生插件，等同于运行任意程序：上面的权限只是声明，无法真正限制它。只安装你信任的插件"
-    PluginPermission.NETEASE_WRITE in manifest.permissions -> "这个插件可以修改你的网易云账号，只安装你信任的插件"
+    manifest.kind == PluginKind.NATIVE -> AppI18n.current.settingsDetail.plugins.ctrlRiskNative
+    PluginPermission.NETEASE_WRITE in manifest.permissions -> AppI18n.current.settingsDetail.plugins.ctrlRiskNeteaseWrite
     else -> null
 }
 
 // 列表与预览里的能力摘要
 fun pluginFeatureSummary(manifest: PluginManifest): String {
     val contributes = manifest.contributes
+    val p = AppI18n.current.settingsDetail.plugins
     return buildList {
-        if (contributes.playerLayouts.isNotEmpty()) add("播放器布局 ${contributes.playerLayouts.size} 处")
-        if (contributes.pages.isNotEmpty()) add("页面 ${contributes.pages.size} 个")
-        if (contributes.audioSources.isNotEmpty()) add("音源 ${contributes.audioSources.size} 个")
-        if (contributes.lyricsSources.isNotEmpty()) add("歌词源 ${contributes.lyricsSources.size} 个")
-        if (contributes.events.isNotEmpty()) add("播放事件")
-        if (contributes.commands.isNotEmpty()) add("命令 ${contributes.commands.size} 个")
-        if (contributes.settings.isNotEmpty()) add("设置 ${contributes.settings.size} 项")
-        if (contributes.contentSources.isNotEmpty()) add("内容源 ${contributes.contentSources.size} 个")
-        if (contributes.downloadSources.isNotEmpty()) add("下载源 ${contributes.downloadSources.size} 个")
-        if (contributes.backdrops.isNotEmpty()) add("动态背景 ${contributes.backdrops.size} 个")
-    }.joinToString("、")
+        if (contributes.playerLayouts.isNotEmpty()) add(p.featPlayerLayouts(contributes.playerLayouts.size))
+        if (contributes.pages.isNotEmpty()) add(p.featPages(contributes.pages.size))
+        if (contributes.audioSources.isNotEmpty()) add(p.featAudioSources(contributes.audioSources.size))
+        if (contributes.lyricsSources.isNotEmpty()) add(p.featLyricsSources(contributes.lyricsSources.size))
+        if (contributes.events.isNotEmpty()) add(p.featEvents)
+        if (contributes.commands.isNotEmpty()) add(p.featCommands(contributes.commands.size))
+        if (contributes.settings.isNotEmpty()) add(p.featSettings(contributes.settings.size))
+        if (contributes.contentSources.isNotEmpty()) add(p.featContentSources(contributes.contentSources.size))
+        if (contributes.downloadSources.isNotEmpty()) add(p.featDownloadSources(contributes.downloadSources.size))
+        if (contributes.backdrops.isNotEmpty()) add(p.featBackdrops(contributes.backdrops.size))
+    }.joinToString(AppI18n.current.settings.listSeparator)
 }
 
 
@@ -264,25 +277,29 @@ data class PluginStatusLine(val text: String, val isError: Boolean)
 // 插件列表里的状态说明
 fun pluginStatusLine(plugin: InstalledPlugin, status: PluginRuntimeStatus?): PluginStatusLine {
     val manifest = plugin.manifest
+    val p = AppI18n.current.settingsDetail.plugins
     return when {
-        manifest == null || plugin.loadError != null -> PluginStatusLine("无法加载：${plugin.loadError ?: "清单无效"}", true)
-        plugin.missingPermissions.isNotEmpty() -> PluginStatusLine("有未确认的权限，重新导入插件后才能启用", true)
-        !plugin.state.enabled -> PluginStatusLine(plugin.state.disabledReason ?: "已停用", plugin.state.disabledReason != null)
-        manifest.kind == PluginKind.NATIVE && status == null -> PluginStatusLine("重启后生效", false)
-        manifest.kind == PluginKind.SANDBOX && !manifest.contributes.needsScript -> PluginStatusLine("已启用", false)
-        status?.running == true && status.lastError != null -> PluginStatusLine("运行中，最近一次出错：${status.lastError}", true)
-        status?.running == true -> PluginStatusLine("运行中", false)
+        manifest == null || plugin.loadError != null ->
+            PluginStatusLine(p.statusLoadFailed(plugin.loadError ?: p.statusInvalidManifest), true)
+        plugin.missingPermissions.isNotEmpty() -> PluginStatusLine(p.statusMissingPermissions, true)
+        !plugin.state.enabled -> PluginStatusLine(plugin.state.disabledReason ?: p.statusDisabledDefault, plugin.state.disabledReason != null)
+        manifest.kind == PluginKind.NATIVE && status == null -> PluginStatusLine(p.statusRestartRequired, false)
+        manifest.kind == PluginKind.SANDBOX && !manifest.contributes.needsScript -> PluginStatusLine(p.statusEnabled, false)
+        status?.running == true && status.lastError != null -> PluginStatusLine(p.statusRunningError(status.lastError), true)
+        status?.running == true -> PluginStatusLine(p.statusRunning, false)
         status?.lastError != null -> PluginStatusLine(status.lastError, true)
-        else -> PluginStatusLine("正在启动", false)
+        else -> PluginStatusLine(p.statusStarting, false)
     }
 }
 
 // 布局来源选项；choice 为 null 表示自动选最近启用的插件
 data class PlayerLayoutOption(val choice: String?, val label: String)
 
-fun backdropOptions(state: BackdropState): List<PlayerLayoutOption> =
-    listOf(PlayerLayoutOption(null, "自动（最近启用的插件）"), PlayerLayoutOption(LAYOUT_CHOICE_DEFAULT, "不使用")) +
+fun backdropOptions(state: BackdropState): List<PlayerLayoutOption> {
+    val p = AppI18n.current.settingsDetail.plugins
+    return listOf(PlayerLayoutOption(null, p.layoutAutoOption), PlayerLayoutOption(LAYOUT_CHOICE_DEFAULT, p.layoutDisabledOption)) +
         state.candidates.map { PlayerLayoutOption(it.key, "${it.pluginName} · ${it.entry.name}") }
+}
 
 fun currentBackdropOption(state: BackdropState): PlayerLayoutOption {
     val options = backdropOptions(state)
@@ -293,14 +310,18 @@ fun currentBackdropOption(state: BackdropState): PlayerLayoutOption {
 fun layoutAreasWithCandidates(state: PlayerLayoutState, platformPrefix: String): List<PlayerLayoutArea> =
     PlayerLayoutArea.entries.filter { it.key.startsWith(platformPrefix) && !state.candidates[it].isNullOrEmpty() }
 
-fun playerLayoutOptions(area: PlayerLayoutArea, state: PlayerLayoutState): List<PlayerLayoutOption> =
-    listOf(PlayerLayoutOption(null, "自动（最近启用的插件）"), PlayerLayoutOption(LAYOUT_CHOICE_DEFAULT, "内置布局")) +
+fun playerLayoutOptions(area: PlayerLayoutArea, state: PlayerLayoutState): List<PlayerLayoutOption> {
+    val p = AppI18n.current.settingsDetail.plugins
+    return listOf(PlayerLayoutOption(null, p.layoutAutoOption), PlayerLayoutOption(LAYOUT_CHOICE_DEFAULT, p.layoutBuiltinOption)) +
         state.candidates[area].orEmpty().map { PlayerLayoutOption(it.id, it.name) }
+}
 
 fun currentPlayerLayoutOption(area: PlayerLayoutArea, state: PlayerLayoutState): PlayerLayoutOption {
     val options = playerLayoutOptions(area, state)
     return options.firstOrNull { it.choice != null && it.choice == state.choices[area] } ?: options.first()
 }
 
-fun playerLayoutSummary(area: PlayerLayoutArea, state: PlayerLayoutState): String =
-    state.active[area]?.let { "正在使用「${it.pluginName}」的布局" } ?: "正在使用内置布局"
+fun playerLayoutSummary(area: PlayerLayoutArea, state: PlayerLayoutState): String {
+    val p = AppI18n.current.settingsDetail.plugins
+    return state.active[area]?.let { p.activePluginLayout(it.pluginName) } ?: p.activeBuiltinLayout
+}

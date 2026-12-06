@@ -1,5 +1,6 @@
 package com.lin0721.linmusic.core.source
 
+import com.lin0721.linmusic.core.i18n.AppI18n
 import kotlinx.coroutines.flow.first
 import java.util.UUID
 
@@ -47,12 +48,12 @@ class LxPluginManager(
         val duplicates: List<ImportCheckResult.Duplicate>,
         val failures: List<String>
     ) {
-        fun summary(): String {
-            val parts = mutableListOf("导入 ${imported.size} 个")
-            if (duplicates.isNotEmpty()) parts += "重名 ${duplicates.size} 个待确认"
-            if (failures.isNotEmpty()) parts += "失败 ${failures.size} 个"
-            return parts.joinToString("，")
-        }
+        fun summary(): String =
+            AppI18n.current.settingsDetail.qualitySources.lxBatchSummary(
+                imported.size,
+                duplicates.size,
+                failures.size
+            )
     }
 
     // 逐个校验并导入压缩包里选中的脚本

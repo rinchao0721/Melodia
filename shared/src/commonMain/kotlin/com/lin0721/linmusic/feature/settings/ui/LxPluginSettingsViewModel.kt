@@ -2,6 +2,7 @@ package com.lin0721.linmusic.feature.settings.ui
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.source.ArchiveScript
 import com.lin0721.linmusic.core.source.LxPluginInfo
 import com.lin0721.linmusic.core.source.LxPluginItem
@@ -55,7 +56,9 @@ class LxPluginSettingsViewModel(
         val content = manager.resolveScriptContent(input)
         if (content.isFailure) {
             return LxPluginManager.ImportCheckResult.Failure(
-                "下载远程脚本失败：${content.exceptionOrNull()?.message.orEmpty()}"
+                AppI18n.current.settingsDetail.qualitySources.lxDownloadFailed(
+                    content.exceptionOrNull()?.message.orEmpty()
+                )
             )
         }
         return manager.precheckAndImport(content.getOrThrow())
@@ -84,10 +87,13 @@ class LxPluginSettingsViewModel(
             try {
                 val batch = manager.importScripts(scripts)
                 _pendingDuplicates.update { it + batch.duplicates }
+                val qs = AppI18n.current.settingsDetail.qualitySources
                 _messages.emit(batch.summary())
-                batch.failures.firstOrNull()?.let { _messages.emit("插件解析失败：$it") }
+                batch.failures.firstOrNull()?.let { _messages.emit(qs.pluginParseFailedToast(it)) }
             } catch (e: Exception) {
-                _messages.emit("导入异常：${e.message}")
+                _messages.emit(
+                    AppI18n.current.settingsDetail.qualitySources.importExceptionToast(e.message.orEmpty())
+                )
             } finally {
                 _importing.value = false
             }
@@ -100,7 +106,11 @@ class LxPluginSettingsViewModel(
         _pendingDuplicates.update { it.drop(1) }
         viewModelScope.launch {
             manager.confirmImport(dup.newInfo, dup.rawScript, if (overwrite) dup.existing.id else null)
-            _messages.emit(if (overwrite) "已覆盖更新插件：${dup.newInfo.name}" else "已作为新插件添加：${dup.newInfo.name}")
+            val qs = AppI18n.current.settingsDetail.qualitySources
+            _messages.emit(
+                if (overwrite) qs.duplicateOverwrittenToast(dup.newInfo.name)
+                else qs.duplicateAddedAsCopyToast(dup.newInfo.name)
+            )
         }
     }
 

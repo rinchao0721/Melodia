@@ -3,6 +3,7 @@ package com.lin0721.linmusic.feature.home.ui
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.lin0721.linmusic.core.auth.UserPreferences
+import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.model.Track
 import com.lin0721.linmusic.core.network.AppError
 import com.lin0721.linmusic.core.network.ResourceProvider
@@ -424,20 +425,20 @@ class DailyRecommendViewModel(
     fun addAllToQueue() {
         val (songs, _) = activeSongsAndContext() ?: return
         playerManager.appendToQueue(songs.map { it.toQueueItem() })
-        viewModelScope.launch { _toastEvent.emit("已添加到播放列表") }
+        viewModelScope.launch { _toastEvent.emit(AppI18n.current.home.dailyToastAddedToQueue) }
     }
 
     fun playAllNext() {
         val (songs, _) = activeSongsAndContext() ?: return
         playerManager.addToPlayNext(songs.map { it.toQueueItem() })
-        viewModelScope.launch { _toastEvent.emit("已添加至下一首播放") }
+        viewModelScope.launch { _toastEvent.emit(AppI18n.current.home.toastAddedToPlayNext) }
     }
 
     fun dislike(songId: Long) {
         viewModelScope.launch {
             homeRepository.dislikeDailySong(songId).first().fold(
                 onSuccess = {
-                    _toastEvent.emit("已减少此类推荐")
+                    _toastEvent.emit(AppI18n.current.home.dailyToastDislikedSimilar)
                     removeSongFromCurrentState(songId)
                 },
                 onFailure = { err ->

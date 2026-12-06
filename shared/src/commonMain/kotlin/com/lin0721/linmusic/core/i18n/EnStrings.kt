@@ -2,13 +2,22 @@ package com.lin0721.linmusic.core.i18n
 
 import com.lin0721.linmusic.core.i18n.strings.CommonStrings
 import com.lin0721.linmusic.core.i18n.strings.ErrorStrings
+import com.lin0721.linmusic.core.i18n.strings.HomeStrings
+import com.lin0721.linmusic.core.i18n.strings.LibraryStrings
 import com.lin0721.linmusic.core.i18n.strings.NavStrings
+import com.lin0721.linmusic.core.i18n.strings.SearchStrings
+import com.lin0721.linmusic.core.i18n.strings.SettingsDetailStrings
 import com.lin0721.linmusic.core.i18n.strings.SettingsSearchEntryText
 import com.lin0721.linmusic.core.i18n.strings.SettingsStrings
 import com.lin0721.linmusic.core.i18n.strings.SettingsSubMenuText
 import com.lin0721.linmusic.core.i18n.strings.SystemStrings
 
 object EnStrings : MelodiaStrings {
+
+    override val settingsDetail: SettingsDetailStrings = EnSettingsDetailStrings
+    override val home: HomeStrings = EnHomeStrings
+    override val library: LibraryStrings = EnLibraryStrings
+    override val search: SearchStrings = EnSearchStrings
 
     override val common: CommonStrings = object : CommonStrings {
         override val appName = "Melodia"
