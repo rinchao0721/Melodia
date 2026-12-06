@@ -225,7 +225,7 @@ class PlayerViewModel(
     ) {
         viewModelScope.launch {
             val currentItem = playerManager.currentQueueItem.value
-                ?.takeIf { songId <= 0L || it.songId == songId }
+                ?.takeIf { songId == 0L || it.songId == songId }
                 ?: playerManager.queue.value.firstOrNull { it.songId == songId }
             val kugouItem = currentItem?.takeIf { !isPodcast && it.effectivePlatform == MusicPlatform.KUGOU }
             if (kugouItem != null) {

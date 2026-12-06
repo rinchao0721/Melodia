@@ -1416,7 +1416,7 @@ class LibraryViewModel(
         val neteaseId = entityId.toLongOrNull()?.takeIf { it > 0L }
             ?: (if (isAlbum) AlbumId.parseOrNull(entityId)?.neteaseIdOrNull() else PlaylistId.parseOrNull(entityId)?.neteaseIdOrNull())
         if (neteaseId != null) {
-            downloadNeteaseCollection(neteaseId, isAlbum, level, batchTag, batchLabel = entityId)
+            downloadNeteaseCollection(neteaseId, isAlbum, level, batchTag, batchLabel = "")
             return
         }
         viewModelScope.launch {

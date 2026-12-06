@@ -1453,8 +1453,7 @@ class SearchViewModel(
                     if (kugouTracks.isNotEmpty()) {
                         songQualityCache?.prefetchTracks(MusicPlatform.KUGOU, kugouTracks)
                     }
-                    val (mappedItems, newEntityIds) = mapUnifiedSearchItems(page.items)
-                    val newTrackIds = kugouTracks.associate { it.toDisplayTrack().id to it.id }
+                    val (mappedItems, newEntityIds, newTrackIds) = mapUnifiedSearchItems(page.items)
                     val previous = if (isLoadMore) stateFlow.value as? SearchResultsUiState.Success else null
                     val currentItems = if (previous != null) {
                         val existingKeys = previous.items.mapTo(hashSetOf()) { it.stableKey }
@@ -1491,7 +1490,7 @@ class SearchViewModel(
 
     private fun mapUnifiedSearchItems(
         items: List<UnifiedSearchResultItem>
-    ): Pair<List<SearchResultItem>, Map<String, String>> {
+    ): Triple<List<SearchResultItem>, Map<String, String>, Map<Long, TrackId>> {
         val mapped = ArrayList<SearchResultItem>(items.size)
         val entityIds = LinkedHashMap<String, String>(items.size)
         val unifiedAdditions = LinkedHashMap<Long, UnifiedTrack>()
@@ -1561,7 +1560,7 @@ class SearchViewModel(
         if (unifiedAdditions.isNotEmpty()) {
             _unifiedTracks.update { it + unifiedAdditions }
         }
-        return mapped to entityIds
+        return Triple(mapped, entityIds, unifiedAdditions.mapValues { it.value.id })
     }
 
     fun clearHistory() {
