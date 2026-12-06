@@ -15,8 +15,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -26,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -70,6 +71,7 @@ import com.lin0721.linmusic.desktop.ui.track.PlatformBadge
 import com.lin0721.linmusic.desktop.ui.components.Cover
 import com.lin0721.linmusic.desktop.ui.components.DesktopDialog
 import com.lin0721.linmusic.desktop.ui.components.DesktopMenu
+import com.lin0721.linmusic.desktop.ui.components.DesktopTooltip
 import com.lin0721.linmusic.desktop.ui.components.DialogButton
 import com.lin0721.linmusic.desktop.ui.components.HoverReveal
 import com.lin0721.linmusic.desktop.ui.components.HoverScrollbarBox
@@ -100,6 +102,7 @@ import com.lin0721.linmusic.core.ui.icons.Drag
 import com.lin0721.linmusic.core.ui.icons.Link
 import com.lin0721.linmusic.core.ui.icons.PlaylistAdd
 import com.lin0721.linmusic.core.ui.icons.Share
+import com.lin0721.linmusic.core.ui.icons.Sort
 
 private val HeaderButtonSize = 32.dp
 private val RowButtonSize = 28.dp
@@ -126,6 +129,7 @@ fun PlayQueuePanel(
     val isIntelligence = playContext == PlaybackController.CONTEXT_INTELLIGENCE
     val singleTrackContext = isRoaming || isPersonalFm
     var showClearConfirm by remember { mutableStateOf(false) }
+    var reverseRevision by remember { mutableIntStateOf(0) }
 
     val currentItem = queue.getOrNull(currentIndex)
     val sourceDestination = remember(playSource, playContext, currentItem, singleTrackContext, isIntelligence) {
@@ -139,7 +143,8 @@ fun PlayQueuePanel(
         !singleTrackContext && !isIntelligence && it != PlaybackController.CONTEXT_PODCAST
     }
 
-    val listState = rememberLazyListState()
+    // 翻转队列时重建 LazyListState，配合 key(reverseRevision) 彻底清理旧 animateItem 退场残留层
+    val listState = remember(reverseRevision) { LazyListState() }
     val scope = rememberCoroutineScope()
     val hasCurrent = currentIndex in queue.indices
     val upcomingStart = currentIndex + 1
@@ -147,13 +152,6 @@ fun PlayQueuePanel(
     val playedBlockCount = if (!singleTrackContext && currentIndex > 0) 1 + currentIndex else 0
     val currentBlockCount = if (hasCurrent) 2 else 0
     val upcomingFirstLazyIndex = playedBlockCount + currentBlockCount + 1
-    val reorder = rememberQueueReorderState(
-        listState = listState,
-        upcomingStart = upcomingStart,
-        queueSize = queue.size,
-        upcomingFirstLazyIndex = upcomingFirstLazyIndex,
-        onMove = controller::moveInQueue
-    )
 
     // 同一首歌可能重复入队，按出现次数区分 key
     val upcomingKeys = remember(queue, upcomingStart) {
@@ -165,15 +163,12 @@ fun PlayQueuePanel(
         }
     }
 
-    LaunchedEffect(currentIndex, singleTrackContext) {
+    LaunchedEffect(currentIndex, singleTrackContext, reverseRevision) {
         if (singleTrackContext) {
             listState.scrollToItem(0)
         } else if (hasCurrent) {
             listState.scrollToItem(if (currentIndex > 0) currentIndex + 1 else 0)
         }
-    }
-    LaunchedEffect(reorder.isDragging) {
-        if (reorder.isDragging) reorder.runEdgeScroll()
     }
 
     val navigator = LocalDesktopNavigator.current
@@ -245,7 +240,12 @@ fun PlayQueuePanel(
         QueueHeader(
             queueSize = queue.size,
             showCount = !isPersonalFm,
+            showReverse = !isPersonalFm && !isRoaming && !isIntelligence && queue.size > 1,
             showClear = !isPersonalFm && queue.size > 1,
+            onReverse = {
+                controller.reverseQueue()
+                reverseRevision++
+            },
             onClear = { showClearConfirm = true },
             onClose = onClose,
             modifier = Modifier.padding(horizontal = 16.dp)
@@ -264,95 +264,107 @@ fun PlayQueuePanel(
                 modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp)
             )
         }
-        HoverScrollbarBox(listState, Modifier.weight(1f).padding(top = 8.dp)) {
-            LazyColumn(
-                state = listState,
-                // 拖动期间滚动完全交给边缘自动滚屏接管
-                userScrollEnabled = !reorder.isDragging,
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 8.dp, end = 8.dp, bottom = 8.dp)
-            ) {
-                if (!singleTrackContext && currentIndex > 0) {
-                    item(key = "header_played") { SectionLabel("已播放") }
-                    itemsIndexed(
-                        items = queue.subList(0, currentIndex),
-                        key = { index, item -> "played_${item.songId}_$index" }
-                    ) { index, item ->
-                        QueueRow(
-                            item = item,
-                            isCurrent = false,
-                            isPlayed = true,
-                            canDrag = false,
-                            canRemove = queue.size > 1,
-                            dragging = false,
-                            offsetY = 0f,
-                            onPlay = { controller.playAtIndex(index) },
-                            onPlayNext = {
-                                controller.addToPlayNext(listOf(item))
-                                navigator.showMessage("已添加至下一首播放")
-                            },
-                            actions = actions,
-                            onRemove = { controller.removeFromQueue(index) },
-                            modifier = if (LocalUiMotion.current.enabled) Modifier.animateItem() else Modifier
-                        )
+        key(reverseRevision) {
+            val reorder = rememberQueueReorderState(
+                listState = listState,
+                upcomingStart = upcomingStart,
+                queueSize = queue.size,
+                upcomingFirstLazyIndex = upcomingFirstLazyIndex,
+                onMove = controller::moveInQueue
+            )
+            LaunchedEffect(reorder.isDragging) {
+                if (reorder.isDragging) reorder.runEdgeScroll()
+            }
+            HoverScrollbarBox(listState, Modifier.weight(1f).padding(top = 8.dp)) {
+                LazyColumn(
+                    state = listState,
+                    // 拖动期间滚动完全交给边缘自动滚屏接管
+                    userScrollEnabled = !reorder.isDragging,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = 8.dp, end = 8.dp, bottom = 8.dp)
+                ) {
+                    if (!singleTrackContext && currentIndex > 0) {
+                        item(key = "header_played") { SectionLabel("已播放") }
+                        itemsIndexed(
+                            items = queue.subList(0, currentIndex),
+                            key = { index, item -> "played_${item.songId}_$index" }
+                        ) { index, item ->
+                            QueueRow(
+                                item = item,
+                                isCurrent = false,
+                                isPlayed = true,
+                                canDrag = false,
+                                canRemove = queue.size > 1,
+                                dragging = false,
+                                offsetY = 0f,
+                                onPlay = { controller.playAtIndex(index) },
+                                onPlayNext = {
+                                    controller.addToPlayNext(listOf(item))
+                                    navigator.showMessage("已添加至下一首播放")
+                                },
+                                actions = actions,
+                                onRemove = { controller.removeFromQueue(index) },
+                                modifier = if (LocalUiMotion.current.enabled) Modifier.animateItem() else Modifier
+                            )
+                        }
                     }
-                }
 
-                if (hasCurrent) {
-                    item(key = "header_current") { SectionLabel("正在播放") }
-                    item(key = "current_${queue[currentIndex].songId}") {
-                        val currentItem = queue[currentIndex]
-                        QueueRow(
-                            item = currentItem,
-                            isCurrent = true,
-                            isPlayed = false,
-                            canDrag = false,
-                            canRemove = !singleTrackContext && queue.size > 1,
-                            dragging = false,
-                            offsetY = 0f,
-                            onPlay = { controller.playAtIndex(currentIndex) },
-                            onPlayNext = {
-                                controller.addToPlayNext(listOf(currentItem))
-                                navigator.showMessage("已添加至下一首播放")
-                            },
-                            actions = actions,
-                            onRemove = { controller.removeFromQueue(currentIndex) }
-                        )
+                    if (hasCurrent) {
+                        item(key = "header_current") { SectionLabel("正在播放") }
+                        item(key = "current_${queue[currentIndex].songId}") {
+                            val currentItem = queue[currentIndex]
+                            QueueRow(
+                                item = currentItem,
+                                isCurrent = true,
+                                isPlayed = false,
+                                canDrag = false,
+                                canRemove = !singleTrackContext && queue.size > 1,
+                                dragging = false,
+                                offsetY = 0f,
+                                onPlay = { controller.playAtIndex(currentIndex) },
+                                onPlayNext = {
+                                    controller.addToPlayNext(listOf(currentItem))
+                                    navigator.showMessage("已添加至下一首播放")
+                                },
+                                actions = actions,
+                                onRemove = { controller.removeFromQueue(currentIndex) }
+                            )
+                        }
                     }
-                }
 
-                if (!singleTrackContext && upcomingStart < queue.size) {
-                    item(key = "header_upcoming") {
-                        SectionLabel("接下来播放")
-                    }
-                    itemsIndexed(
-                        items = queue.subList(upcomingStart, queue.size),
-                        key = { index, item -> upcomingKeys.getOrElse(index) { "upcoming_${item.songId}_$index" } }
-                    ) { index, item ->
-                        val actualIndex = upcomingStart + index
-                        val dragging = reorder.draggedIndex == actualIndex
-                        val settling = reorder.settlingIndex == actualIndex
-                        QueueRow(
-                            item = item,
-                            isCurrent = false,
-                            isPlayed = false,
-                            canDrag = true,
-                            canRemove = true,
-                            dragging = dragging,
-                            offsetY = reorder.offsetOf(actualIndex),
-                            onPlay = { controller.playAtIndex(actualIndex) },
-                            onPlayNext = {
-                                controller.addToPlayNext(listOf(item))
-                                navigator.showMessage("已添加至下一首播放")
-                            },
-                            actions = actions,
-                            onRemove = { controller.removeFromQueue(actualIndex) },
-                            onDragStart = { reorder.start(actualIndex) },
-                            onDrag = { delta -> reorder.drag(actualIndex, delta) },
-                            onDragEnd = { reorder.end(actualIndex, scope) },
-                            // 抬起中的行自己负责位移，交给 animateItem 会和手动 translationY 打架
-                            modifier = if (dragging || settling) Modifier.zIndex(1f) else Modifier.animateItem()
-                        )
+                    if (!singleTrackContext && upcomingStart < queue.size) {
+                        item(key = "header_upcoming") {
+                            SectionLabel("接下来播放")
+                        }
+                        itemsIndexed(
+                            items = queue.subList(upcomingStart, queue.size),
+                            key = { index, item -> upcomingKeys.getOrElse(index) { "upcoming_${item.songId}_$index" } }
+                        ) { index, item ->
+                            val actualIndex = upcomingStart + index
+                            val dragging = reorder.draggedIndex == actualIndex
+                            val settling = reorder.settlingIndex == actualIndex
+                            QueueRow(
+                                item = item,
+                                isCurrent = false,
+                                isPlayed = false,
+                                canDrag = true,
+                                canRemove = true,
+                                dragging = dragging,
+                                offsetY = reorder.offsetOf(actualIndex),
+                                onPlay = { controller.playAtIndex(actualIndex) },
+                                onPlayNext = {
+                                    controller.addToPlayNext(listOf(item))
+                                    navigator.showMessage("已添加至下一首播放")
+                                },
+                                actions = actions,
+                                onRemove = { controller.removeFromQueue(actualIndex) },
+                                onDragStart = { reorder.start(actualIndex) },
+                                onDrag = { delta -> reorder.drag(actualIndex, delta) },
+                                onDragEnd = { reorder.end(actualIndex, scope) },
+                                // 抬起中的行自己负责位移，交给 animateItem 会和手动 translationY 打架
+                                modifier = if (dragging || settling) Modifier.zIndex(1f) else Modifier.animateItem()
+                            )
+                        }
                     }
                 }
             }
@@ -364,7 +376,9 @@ fun PlayQueuePanel(
 private fun QueueHeader(
     queueSize: Int,
     showCount: Boolean,
+    showReverse: Boolean,
     showClear: Boolean,
+    onReverse: () -> Unit,
     onClear: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier
@@ -372,6 +386,13 @@ private fun QueueHeader(
     OverlayPanelHeader("播放队列", "关闭播放队列", onClose, modifier) {
         if (showCount) {
             Text("共 $queueSize 首", color = DesktopColors.TextGray, fontSize = 12.sp)
+        }
+        if (showReverse) {
+            DesktopTooltip("正/倒序切换") {
+                IconButton(onClick = onReverse, modifier = Modifier.padding(start = 4.dp).size(HeaderButtonSize)) {
+                    Icon(MelodiaIcons.Sort, "正/倒序切换", tint = DesktopColors.TextGray, modifier = Modifier.size(20.dp))
+                }
+            }
         }
         if (showClear) {
             IconButton(onClick = onClear, modifier = Modifier.padding(start = 4.dp).size(HeaderButtonSize)) {

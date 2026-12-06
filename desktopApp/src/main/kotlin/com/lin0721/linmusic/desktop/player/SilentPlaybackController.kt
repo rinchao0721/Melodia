@@ -6,6 +6,7 @@ import com.lin0721.linmusic.core.player.PlayMode
 import com.lin0721.linmusic.core.player.PlaySource
 import com.lin0721.linmusic.core.player.PlaybackController
 import com.lin0721.linmusic.core.player.QueueItem
+import com.lin0721.linmusic.core.player.SimilarRoamingController
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -173,6 +174,24 @@ class SilentPlaybackController : DesktopPlaybackController {
         items.add(to, items.removeAt(from))
         _queue.value = items
         _currentIndex.value = items.indexOfFirst { it.songId == currentId }
+        refreshNeighbours()
+    }
+
+    override fun reverseQueue() {
+        val ctx = _playContext.value
+        if (ctx == PlaybackController.CONTEXT_PERSONAL_FM ||
+            ctx == SimilarRoamingController.CONTEXT_ROAMING ||
+            ctx == PlaybackController.CONTEXT_INTELLIGENCE
+        ) return
+        val items = _queue.value
+        if (items.size <= 1) return
+        val reversed = items.reversed()
+        val cur = _currentIndex.value
+        _queue.value = reversed
+        _currentIndex.value = if (cur in reversed.indices) reversed.lastIndex - cur else cur
+        if (_playMode.value == PlayMode.SHUFFLE) {
+            _playMode.value = PlayMode.LIST_LOOP
+        }
         refreshNeighbours()
     }
 

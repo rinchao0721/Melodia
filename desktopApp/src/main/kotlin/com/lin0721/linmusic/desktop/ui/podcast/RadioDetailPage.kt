@@ -173,8 +173,8 @@ private fun RadioDetailContent(
                         modifier = Modifier.padding(horizontal = 12.dp).padding(bottom = 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        OutlineChip("最新优先", !state.sortAscending) { viewModel.setSortAscending(false) }
-                        OutlineChip("最早优先", state.sortAscending) { viewModel.setSortAscending(true) }
+                        OutlineChip("最新 · 倒序", !state.sortAscending) { viewModel.setSortAscending(false) }
+                        OutlineChip("最早 · 正序", state.sortAscending) { viewModel.setSortAscending(true) }
                     }
                 }
                 if (state.isReloadingPrograms) {
