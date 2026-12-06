@@ -21,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lin0721.linmusic.LocalBottomOverlayInset
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.ui.components.EmptyState
 import com.lin0721.linmusic.core.ui.components.ErrorState
 import com.lin0721.linmusic.core.ui.components.FilterChipsRow
@@ -53,21 +54,24 @@ fun MessageScreen(
         if (isLoggedIn == true) viewModel.ensureLoaded(selectedTab)
     }
 
-    SecondaryScreenScaffold(title = "消息", onBack = onBack) {
+    val m = S.social.message
+    val tabTitles = remember(m) { MessageTab.entries.map { it.localizedTitle(m) } }
+
+    SecondaryScreenScaffold(title = m.title, onBack = onBack) {
         when (isLoggedIn) {
             null -> Unit
 
             false -> Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 EmptyState(
                     icon = MelodiaIcons.Messages,
-                    title = "请先登录",
-                    subtitle = "登录后查看私信、通知、@我与评论回复"
+                    title = m.loginRequiredTitle,
+                    subtitle = m.loginRequiredSubtitle
                 )
             }
 
             true -> {
                 FilterChipsRow(
-                    items = MessageTab.entries.map { it.title },
+                    items = tabTitles,
                     selectedIndex = selectedTab.ordinal,
                     onSelected = { viewModel.selectTab(MessageTab.entries[it]) },
                     badges = if (privateUnreadCount > 0) {
@@ -86,7 +90,7 @@ fun MessageScreen(
                 when (selectedTab) {
                     MessageTab.PRIVATE -> MessageList(
                         pager = viewModel.privatePager,
-                        emptyTitle = "还没有私信",
+                        emptyTitle = m.emptyPrivateTitle,
                         itemKey = { it.user.uid }
                     ) { item ->
                         PrivateConversationRow(
@@ -98,19 +102,19 @@ fun MessageScreen(
 
                     MessageTab.NOTICE -> MessageList(
                         pager = viewModel.noticePager,
-                        emptyTitle = "还没有通知",
+                        emptyTitle = m.emptyNoticeTitle,
                         itemKey = { it.id }
                     ) { item -> NoticeRow(item, songNames, onUserClick) }
 
                     MessageTab.FORWARD -> MessageList(
                         pager = viewModel.forwardPager,
-                        emptyTitle = "还没有人@你",
+                        emptyTitle = m.emptyForwardTitle,
                         itemKey = { it.key }
                     ) { item -> ForwardMessageRow(item, onUserClick) }
 
                     MessageTab.COMMENT -> MessageList(
                         pager = viewModel.commentPager,
-                        emptyTitle = "还没有收到评论回复",
+                        emptyTitle = m.emptyCommentTitle,
                         itemKey = { it.commentId }
                     ) { item -> CommentMessageRow(item, onUserClick) }
                 }

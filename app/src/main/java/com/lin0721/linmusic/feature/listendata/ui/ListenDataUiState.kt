@@ -1,16 +1,24 @@
 package com.lin0721.linmusic.feature.listendata.ui
 
+import com.lin0721.linmusic.core.i18n.strings.ListenDataStrings
 import com.lin0721.linmusic.feature.listendata.domain.ListenReport
 import com.lin0721.linmusic.feature.listendata.domain.SongRank
 import com.lin0721.linmusic.feature.listendata.domain.TodaySong
 import com.lin0721.linmusic.feature.listendata.domain.YearStat
 
 // 四个时间范围。今日与年度的数据源和周月完全不同，页面结构随之变化
-enum class ListenTab(val label: String) {
-    TODAY("今日"),
-    WEEK("本周"),
-    MONTH("本月"),
-    YEAR("年度")
+enum class ListenTab {
+    TODAY,
+    WEEK,
+    MONTH,
+    YEAR;
+
+    fun localizedLabel(strings: ListenDataStrings): String = when (this) {
+        TODAY -> strings.tabToday
+        WEEK -> strings.tabWeek
+        MONTH -> strings.tabMonth
+        YEAR -> strings.tabYear
+    }
 }
 
 // 当前 Tab 的内容。累计时长跨 Tab 共用，放在外层状态里

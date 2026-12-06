@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import com.lin0721.linmusic.LocalBottomOverlayInset
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.ui.components.EmptyState
 import com.lin0721.linmusic.core.ui.components.ErrorState
 import com.lin0721.linmusic.core.ui.components.SecondaryScreenScaffold
@@ -64,7 +65,8 @@ fun FollowListScreen(
         viewModel.toastEvent.collect { ToastManager.showToast(it) }
     }
 
-    val title = if (mode == FollowListMode.FOLLOWS) "关注" else "粉丝"
+    val p = S.social.profile
+    val title = p.followListTitle(mode)
 
     SecondaryScreenScaffold(
         title = title,
@@ -103,7 +105,7 @@ fun FollowListScreen(
                     ) {
                         EmptyState(
                             icon = MelodiaIcons.Group,
-                            title = if (mode == FollowListMode.FOLLOWS) "还没有关注任何人" else "还没有粉丝关注"
+                            title = if (mode == FollowListMode.FOLLOWS) p.emptyFollowsTitle else p.emptyFollowersTitle
                         )
                     }
                 } else {

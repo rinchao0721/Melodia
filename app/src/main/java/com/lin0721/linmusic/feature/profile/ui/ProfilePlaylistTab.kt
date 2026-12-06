@@ -27,6 +27,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import com.lin0721.linmusic.core.i18n.S
+import com.lin0721.linmusic.core.i18n.strings.ProfileStrings
 import com.lin0721.linmusic.core.ui.components.EmptyState
 import com.lin0721.linmusic.core.ui.theme.MelodiaColors
 import com.lin0721.linmusic.core.ui.theme.MelodiaSpacing
@@ -38,6 +40,7 @@ import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
 fun LazyListScope.profilePlaylistItems(
     playlists: List<ProfilePlaylistInfo>,
     isLoading: Boolean,
+    strings: ProfileStrings,
     onPlaylistClick: (id: Long) -> Unit
 ) {
     if (playlists.isEmpty()) {
@@ -47,7 +50,7 @@ fun LazyListScope.profilePlaylistItems(
                     CircularProgressIndicator(color = MaterialTheme.colorScheme.primary, modifier = Modifier.size(32.dp))
                 }
             } else {
-                EmptyState(icon = MelodiaIcons.Library, title = "暂无歌单")
+                EmptyState(icon = MelodiaIcons.Library, title = strings.emptyPlaylistsTitle)
             }
         }
         return
@@ -105,8 +108,9 @@ private fun ProfilePlaylistRow(
                 overflow = TextOverflow.Ellipsis
             )
             Spacer(modifier = Modifier.height(2.dp))
+            val p = S.social.profile
             Text(
-                text = if (playlist.trackCount > 0) "${playlist.trackCount}首" else playlist.creatorName,
+                text = if (playlist.trackCount > 0) p.playlistTrackCount(playlist.trackCount) else playlist.creatorName,
                 color = MelodiaColors.TextSecondary,
                 fontSize = 12.sp,
                 maxLines = 1,

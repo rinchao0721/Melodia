@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.ui.theme.MelodiaColors
 import org.koin.androidx.compose.koinViewModel
 import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
@@ -78,6 +79,6 @@ fun ListenTogetherCoverBadge(
             .background(if (state.message != null) MelodiaColors.TextTertiary else MelodiaColors.Success),
         contentAlignment = Alignment.Center
     ) {
-        Icon(MelodiaIcons.Group, contentDescription = "一起听中", tint = MelodiaColors.OnPlayer, modifier = Modifier.size(size * 0.65f))
+        Icon(MelodiaIcons.Group, contentDescription = S.social.listenTogether.activeBadgeDesc, tint = MelodiaColors.OnPlayer, modifier = Modifier.size(size * 0.65f))
     }
 }

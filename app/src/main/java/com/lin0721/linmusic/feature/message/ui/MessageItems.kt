@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -28,6 +29,8 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import com.lin0721.linmusic.core.i18n.S
+import com.lin0721.linmusic.core.i18n.strings.MessageStrings
 import com.lin0721.linmusic.core.ui.badge.DraggableUnreadBadge
 import com.lin0721.linmusic.core.ui.interaction.pressable
 import com.lin0721.linmusic.core.ui.theme.MelodiaColors
@@ -38,6 +41,7 @@ import com.lin0721.linmusic.feature.message.domain.CommentMessage
 import com.lin0721.linmusic.feature.message.domain.ForwardMessage
 import com.lin0721.linmusic.feature.message.domain.MessageUser
 import com.lin0721.linmusic.feature.message.domain.NoticeItem
+import com.lin0721.linmusic.feature.message.domain.PrivateCardKind
 import com.lin0721.linmusic.feature.message.domain.PrivateConversation
 import com.lin0721.linmusic.core.ui.components.platformScopedLabel
 import com.lin0721.linmusic.core.source.MusicPlatform
@@ -72,8 +76,9 @@ private fun MessageRowFrame(
         Spacer(modifier = Modifier.width(12.dp))
 
         Column(modifier = Modifier.weight(1f)) {
+            val m = S.social.message
             Text(
-                text = user?.nickname?.takeIf { it.isNotBlank() } ?: platformScopedLabel(MusicPlatform.NETEASE, "用户"),
+                text = user?.nickname?.takeIf { it.isNotBlank() } ?: platformScopedLabel(MusicPlatform.NETEASE, m.userFallbackLabel),
                 color = MelodiaColors.TextPrimary,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Medium,
@@ -140,9 +145,10 @@ fun CommentMessageRow(
     item: CommentMessage,
     onUserClick: (Long) -> Unit
 ) {
+    val m = S.social.message
     MessageRowFrame(
         user = item.user,
-        action = "回复了你的评论",
+        action = m.actionRepliedComment,
         time = item.time,
         onUserClick = onUserClick
     ) {
@@ -161,9 +167,10 @@ fun ForwardMessageRow(
     item: ForwardMessage,
     onUserClick: (Long) -> Unit
 ) {
+    val m = S.social.message
     MessageRowFrame(
         user = item.user,
-        action = "@了你",
+        action = m.actionMentionedYou,
         time = item.time,
         onUserClick = onUserClick
     ) {
@@ -177,10 +184,11 @@ fun NoticeRow(
     songNames: Map<Long, String>,
     onUserClick: (Long) -> Unit
 ) {
+    val m = S.social.message
     when (item) {
         is NoticeItem.CommentLike -> MessageRowFrame(
             user = item.user,
-            action = "赞了你的评论",
+            action = m.actionLikedComment,
             time = item.time,
             onUserClick = onUserClick
         ) {
@@ -190,7 +198,7 @@ fun NoticeRow(
 
         is NoticeItem.EventLike -> MessageRowFrame(
             user = item.user,
-            action = "赞了你的动态",
+            action = m.actionLikedEvent,
             time = item.time,
             onUserClick = onUserClick
         ) {
@@ -199,13 +207,13 @@ fun NoticeRow(
 
         is NoticeItem.PlaylistCollected -> MessageRowFrame(
             user = item.user,
-            action = "收藏了你的歌单",
+            action = m.actionCollectedPlaylist,
             time = item.time,
             onUserClick = onUserClick
         ) {
             val summary = listOfNotNull(
                 item.playlistName.takeIf { it.isNotBlank() }?.let { "《$it》" },
-                item.trackCount.takeIf { it > 0 }?.let { "共 $it 首" }
+                item.trackCount.takeIf { it > 0 }?.let { m.playlistTrackCount(it) }
             ).joinToString(" · ")
             if (summary.isNotBlank()) MessageContentText(summary)
         }
@@ -216,8 +224,9 @@ fun NoticeRow(
 
 @Composable
 private fun UnsupportedNoticeRow(time: Long) {
+    val m = S.social.message
     Text(
-        text = listOf("暂不支持的消息类型", formatUploadedAt(time)).filter { it.isNotBlank() }.joinToString(" · "),
+        text = listOf(m.unsupportedNoticeType, formatUploadedAt(time)).filter { it.isNotBlank() }.joinToString(" · "),
         color = MelodiaColors.TextSecondary,
         fontSize = 13.sp,
         modifier = Modifier
@@ -232,7 +241,8 @@ fun PrivateConversationRow(
     onClick: () -> Unit,
     onDismissUnread: () -> Unit = {}
 ) {
-    val summary = formatPrivateSummary(item.lastMessage)
+    val m = S.social.message
+    val summary = remember(item.lastMessage, m) { formatPrivateSummary(item.lastMessage, m) }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -259,7 +269,7 @@ fun PrivateConversationRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
-                    text = item.user.nickname.takeIf { it.isNotBlank() } ?: platformScopedLabel(MusicPlatform.NETEASE, "用户"),
+                    text = item.user.nickname.takeIf { it.isNotBlank() } ?: platformScopedLabel(MusicPlatform.NETEASE, m.userFallbackLabel),
                     color = MelodiaColors.TextPrimary,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Medium,
@@ -318,18 +328,25 @@ fun PrivateConversationRow(
 
 private data class PrivateSummary(val isShare: Boolean, val text: String)
 
-private val shareSummaryPrefixes = listOf(
-    "分享单曲" to "单曲",
-    "分享歌单" to "歌单",
-    "分享专辑" to "专辑",
-    "分享MV" to "MV",
-    "分享分享" to "分享"
+private val shareSummaryRules = listOf(
+    "分享单曲" to PrivateCardKind.Song,
+    "Shared song" to PrivateCardKind.Song,
+    "Shared Song" to PrivateCardKind.Song,
+    "分享歌单" to PrivateCardKind.Playlist,
+    "Shared Playlist" to PrivateCardKind.Playlist,
+    "分享专辑" to PrivateCardKind.Album,
+    "Shared Album" to PrivateCardKind.Album,
+    "分享MV" to PrivateCardKind.Mv,
+    "Shared MV" to PrivateCardKind.Mv,
+    "分享分享" to PrivateCardKind.General,
+    "Shared Share" to PrivateCardKind.General
 )
 
-private fun formatPrivateSummary(raw: String?): PrivateSummary {
+private fun formatPrivateSummary(raw: String?, strings: MessageStrings): PrivateSummary {
     val trimmed = raw?.trim().orEmpty()
-    if (trimmed.isEmpty()) return PrivateSummary(isShare = false, text = "暂无消息")
-    for ((prefix, label) in shareSummaryPrefixes) {
+    if (trimmed.isEmpty()) return PrivateSummary(isShare = false, text = strings.noMessagesSummary)
+    for ((prefix, kind) in shareSummaryRules) {
+        val label = strings.cardKindLabel(kind)
         if (trimmed == prefix) {
             return PrivateSummary(isShare = true, text = "[$label]")
         }
