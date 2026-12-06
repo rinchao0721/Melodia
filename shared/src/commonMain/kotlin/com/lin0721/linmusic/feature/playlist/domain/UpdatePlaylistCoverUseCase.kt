@@ -1,5 +1,6 @@
 package com.lin0721.linmusic.feature.playlist.domain
 
+import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.feature.cloud.data.CloudUploadApi
 import com.lin0721.linmusic.feature.cloud.data.NosTokenRequest
 import com.lin0721.linmusic.feature.cloud.upload.NosUploadClient
@@ -30,12 +31,13 @@ class UpdatePlaylistCoverUseCase(
             )
         )
         val tokenResult = tokenResponse.result
+        val strings = AppI18n.current.playlist
         if (!tokenResponse.isSuccess || tokenResult == null) {
-            error("获取封面上传凭证失败")
+            error(strings.coverUploadTokenFailed)
         }
 
         val uploadHost = nosUploadClient.fetchUploadHosts(COVER_BUCKET).firstOrNull()
-            ?: error("未获取到可用的封面上传地址")
+            ?: error(strings.coverUploadHostNotFound)
 
         nosUploadClient.uploadBytes(
             host = uploadHost,
@@ -53,7 +55,7 @@ class UpdatePlaylistCoverUseCase(
         // 拿它去登记会绑错资源，取不到宁可直接失败
         val coverImgId = tokenResult.docId
         if (coverImgId <= 0) {
-            error("封面上传成功但未获取到图片 ID")
+            error(strings.coverUploadMissingDocId)
         }
 
         // 登记接口会下发带扩展名的最终地址，直接用它，不要拿 objectKey 自行拼

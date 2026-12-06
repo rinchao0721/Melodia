@@ -2,6 +2,7 @@ package com.lin0721.linmusic.feature.music.ui
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.log.AppLogger
 import com.lin0721.linmusic.core.model.Track
 import com.lin0721.linmusic.core.network.AppString
@@ -240,7 +241,7 @@ class StyleDetailViewModel(
         val queue = songs.map { track ->
             QueueItem(track.id, track.name, track.ar.joinToString("/") { it.name }, track.al.picUrl)
         }
-        val styleName = data.head?.name ?: "曲风"
+        val styleName = data.head?.name ?: AppI18n.current.explore.music.styleEyebrow
         playbackController.playQueue(queue, index.coerceIn(queue.indices), playContext = "style_$styleName")
     }
 

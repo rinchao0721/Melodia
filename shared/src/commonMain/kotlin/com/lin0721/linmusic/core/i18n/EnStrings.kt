@@ -1,11 +1,15 @@
 package com.lin0721.linmusic.core.i18n
 
+import com.lin0721.linmusic.core.i18n.strings.ArtistStrings
 import com.lin0721.linmusic.core.i18n.strings.CommonStrings
 import com.lin0721.linmusic.core.i18n.strings.ErrorStrings
+import com.lin0721.linmusic.core.i18n.strings.ExploreStrings
 import com.lin0721.linmusic.core.i18n.strings.HomeStrings
 import com.lin0721.linmusic.core.i18n.strings.LibraryStrings
 import com.lin0721.linmusic.core.i18n.strings.NavStrings
 import com.lin0721.linmusic.core.i18n.strings.PlayerStrings
+import com.lin0721.linmusic.core.i18n.strings.PlaylistStrings
+import com.lin0721.linmusic.core.i18n.strings.PodcastStrings
 import com.lin0721.linmusic.core.i18n.strings.SearchStrings
 import com.lin0721.linmusic.core.i18n.strings.SettingsDetailStrings
 import com.lin0721.linmusic.core.i18n.strings.SettingsSearchEntryText
@@ -19,6 +23,10 @@ object EnStrings : MelodiaStrings {
     override val home: HomeStrings = EnHomeStrings
     override val library: LibraryStrings = EnLibraryStrings
     override val search: SearchStrings = EnSearchStrings
+    override val playlist: PlaylistStrings = EnPlaylistStrings
+    override val artist: ArtistStrings = EnArtistStrings
+    override val podcast: PodcastStrings = EnPodcastStrings
+    override val explore: ExploreStrings = EnExploreStrings
     override val player: PlayerStrings = EnPlayerStrings
 
     override val common: CommonStrings = object : CommonStrings {
@@ -122,6 +130,30 @@ object EnStrings : MelodiaStrings {
 
         override fun onboardingAccountLimitReached(maxAccounts: Int) =
             "You can sign in to at most $maxAccounts accounts"
+
+        override fun batchDownloadResult(
+            enqueuedCount: Int,
+            skippedCount: Int,
+            queuedCount: Int,
+            isPodcast: Boolean
+        ): String {
+            fun nounFor(count: Int) = when {
+                isPodcast && count == 1 -> "episode"
+                isPodcast -> "episodes"
+                count == 1 -> "song"
+                else -> "songs"
+            }
+            val pluralNoun = if (isPodcast) "episodes" else "songs"
+            val notes = buildList {
+                if (skippedCount > 0) add("$skippedCount already downloaded")
+                if (queuedCount > 0) add("$queuedCount already queued")
+            }.joinToString(", ")
+            return when {
+                enqueuedCount == 0 && notes.isNotEmpty() -> "No $pluralNoun to download: $notes"
+                notes.isNotEmpty() -> "Queued $enqueuedCount ${nounFor(enqueuedCount)} for download ($notes)"
+                else -> "Queued $enqueuedCount ${nounFor(enqueuedCount)} for download"
+            }
+        }
     }
 
     override val error: ErrorStrings = object : ErrorStrings {

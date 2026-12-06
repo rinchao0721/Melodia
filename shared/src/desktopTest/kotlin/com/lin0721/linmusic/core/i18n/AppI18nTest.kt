@@ -1,8 +1,11 @@
 package com.lin0721.linmusic.core.i18n
 
+import com.lin0721.linmusic.core.download.BatchEnqueueResult
+import com.lin0721.linmusic.core.download.toToastMessage
 import com.lin0721.linmusic.core.model.QualityBadge
 import com.lin0721.linmusic.core.player.PersonalFmMode
 import com.lin0721.linmusic.core.player.PlayMode
+import com.lin0721.linmusic.core.player.playSourceText
 import com.lin0721.linmusic.core.player.floatinglyric.FloatingLyricAlign
 import com.lin0721.linmusic.core.player.floatinglyric.FloatingLyricSecondary
 import com.lin0721.linmusic.core.preferences.FullPlayerCard
@@ -10,6 +13,11 @@ import com.lin0721.linmusic.core.preferences.PlayerButton
 import com.lin0721.linmusic.core.share.ShareCardKind
 import com.lin0721.linmusic.core.share.ShareCardStyle
 import com.lin0721.linmusic.core.source.MusicPlatform
+import com.lin0721.linmusic.feature.music.domain.StyleSort
+import com.lin0721.linmusic.feature.playlist.presentation.PlaylistSortKey
+import com.lin0721.linmusic.feature.podcast.ui.PodcastSubscribedSort
+import com.lin0721.linmusic.feature.podcast.ui.PodcastToplistTab
+import com.lin0721.linmusic.feature.recent.ui.RecentTab
 import com.lin0721.linmusic.feature.search.domain.SearchType
 import com.lin0721.linmusic.feature.search.ui.KugouSearchType
 import kotlinx.coroutines.flow.first
@@ -107,6 +115,12 @@ class AppI18nTest {
             assertAllStringGettersNonBlank("home", bundle.home)
             assertAllStringGettersNonBlank("library", bundle.library)
             assertAllStringGettersNonBlank("search", bundle.search)
+            assertAllStringGettersNonBlank("playlist", bundle.playlist)
+            assertAllStringGettersNonBlank("artist", bundle.artist)
+            assertAllStringGettersNonBlank("podcast", bundle.podcast)
+            assertAllStringGettersNonBlank("explore.music", bundle.explore.music)
+            assertAllStringGettersNonBlank("explore.newWorks", bundle.explore.newWorks)
+            assertAllStringGettersNonBlank("explore.recent", bundle.explore.recent)
             assertAllStringGettersNonBlank("player.core", bundle.player.core)
             assertAllStringGettersNonBlank("player.lyrics", bundle.player.lyrics)
             assertAllStringGettersNonBlank("player.queue", bundle.player.queue)
@@ -119,6 +133,8 @@ class AppI18nTest {
             assertEquals("English", bundle.settings.languageEn)
             assertEquals(7, bundle.home.dailyCalendarWeekHeaders.size)
             assertTrue(bundle.home.dailyCalendarWeekHeaders.all { it.isNotBlank() })
+            assertEquals(7, bundle.explore.recent.weekdayNames.size)
+            assertTrue(bundle.explore.recent.weekdayNames.all { it.isNotBlank() })
         }
 
         // 英文表除简体中文母语选项外不应混入中文字符
@@ -135,6 +151,12 @@ class AppI18nTest {
         assertNoUnexpectedCjk("home", EnStrings.home)
         assertNoUnexpectedCjk("library", EnStrings.library)
         assertNoUnexpectedCjk("search", EnStrings.search)
+        assertNoUnexpectedCjk("playlist", EnStrings.playlist)
+        assertNoUnexpectedCjk("artist", EnStrings.artist)
+        assertNoUnexpectedCjk("podcast", EnStrings.podcast)
+        assertNoUnexpectedCjk("explore.music", EnStrings.explore.music)
+        assertNoUnexpectedCjk("explore.newWorks", EnStrings.explore.newWorks)
+        assertNoUnexpectedCjk("explore.recent", EnStrings.explore.recent)
         assertNoUnexpectedCjk("player.core", EnStrings.player.core)
         assertNoUnexpectedCjk("player.lyrics", EnStrings.player.lyrics)
         assertNoUnexpectedCjk("player.queue", EnStrings.player.queue)
@@ -142,6 +164,7 @@ class AppI18nTest {
         assertNoUnexpectedCjk("player.share", EnStrings.player.share)
         assertNoUnexpectedCjk("system", EnStrings.system)
         assertTrue(EnStrings.home.dailyCalendarWeekHeaders.none { containsCjk(it) })
+        assertTrue(EnStrings.explore.recent.weekdayNames.none { containsCjk(it) })
 
         // 基本英文文案校验
         assertEquals("Settings", EnStrings.settings.settingsTitle)
@@ -311,10 +334,97 @@ class AppI18nTest {
                 assertTrue(s.player.share.shareCardStyleLabel(style).isNotBlank())
             }
             assertTrue(s.player.share.selectedLyricLinesCount(3).contains("3"))
+
+            assertTrue(s.common.batchDownloadResult(2, 1, 1, isPodcast = false).contains("2"))
+            assertTrue(s.common.batchDownloadResult(0, 2, 0, isPodcast = true).contains("2"))
+
+            PlaylistSortKey.entries.forEach { key ->
+                assertTrue(s.playlist.sortKeyLabel(key).isNotBlank())
+            }
+            assertTrue(s.playlist.totalDurationHoursMinutes(1, 20).contains("20"))
+            assertTrue(s.playlist.totalDurationMinutes(12).contains("12"))
+            assertTrue(s.playlist.totalDurationSeconds(30).contains("30"))
+            assertTrue(s.playlist.addedDate(2026, 12, 7).contains("2026"))
+            assertTrue(s.playlist.historyFullDate(2026, 12, 7).contains("2026"))
+            assertTrue(s.playlist.formatCompactPlayCount(120_000L).isNotBlank())
+            assertTrue(s.playlist.trackCountSummary(10, "12K").contains("10"))
+            assertTrue(s.playlist.playTimesCount(5).contains("5"))
+            assertTrue(s.playlist.shareTitle("Playlist").contains("Playlist"))
+            assertTrue(s.playlist.batchCountSupporting(4).contains("4"))
+            assertTrue(s.playlist.batchRemoveConfirmMessage(4).contains("4"))
+            assertTrue(s.playlist.songCountShort(4).contains("4"))
+            assertTrue(s.playlist.toggleSubscribeTitle(true, "Album").contains("Album"))
+            assertTrue(s.playlist.downloadResourceTitle("Album").contains("Album"))
+            assertTrue(s.playlist.deletePlaylistConfirmMessage("Mix").contains("Mix"))
+            assertTrue(s.playlist.artistWithName("ArtistA").contains("ArtistA"))
+            assertTrue(s.playlist.albumWithName("AlbumA").contains("AlbumA"))
+            assertTrue(s.playlist.unsupportedEntityError("bad:1").contains("bad:1"))
+            assertTrue(s.playlist.toastAddedPlayNext(3, 1).contains("3"))
+            assertTrue(s.playlist.toastAddedTracksToPlaylist(3).contains("3"))
+            assertTrue(s.playlist.toastCreatedPlaylistAndAdded(3).contains("3"))
+            assertTrue(s.playlist.toastBatchLikeResult(2, 1).contains("2"))
+            assertTrue(s.playlist.toastRemovedTracksFromPlaylist(2).contains("2"))
+            assertTrue(s.playlist.toastAddedToQueue(5).contains("5"))
+            assertTrue(s.playlist.toastImportedTracks(5).contains("5"))
+            assertTrue(s.playlist.toastCreatedAndImportedTracks(5).contains("5"))
+            assertTrue(s.playlist.toastSubscribedChanged(true, isAlbum = true).isNotBlank())
+            assertTrue(s.playlist.toastNameUpdatedDescFailed("err").contains("err"))
+            assertTrue(s.playlist.toastDescUpdatedNameFailed("err").contains("err"))
+
+            assertTrue(s.artist.aboutArtistTitle("Singer").contains("Singer"))
+            assertTrue(s.artist.listenersCount("12K").contains("12K"))
+            assertTrue(s.artist.formatFansCount(25_000L).isNotBlank())
+            assertTrue(s.artist.albumSongCount(8).contains("8"))
+            assertTrue(s.artist.errorInvalidArtistId("bad:2").contains("bad:2"))
+
+            PodcastSubscribedSort.entries.forEach { sort ->
+                assertTrue(s.podcast.subscribedSortLabel(sort).isNotBlank())
+            }
+            PodcastToplistTab.entries.forEach { tab ->
+                assertTrue(s.podcast.toplistTabLabel(tab).isNotBlank())
+            }
+            assertTrue(s.podcast.episodeCount(9).contains("9"))
+            assertTrue(s.podcast.selectedEpisodesCount(3).contains("3"))
+            assertTrue(s.podcast.presetFirstEpisodes(10).contains("10"))
+            assertTrue(s.podcast.presetLoadedEpisodes(20).contains("20"))
+            assertTrue(s.podcast.presetAllEpisodes(50).contains("50"))
+            assertTrue(s.podcast.rangeSelectDialogHint("Newest", 50).contains("50"))
+            assertTrue(s.podcast.toastRangeStartExceedsTotal(50).contains("50"))
+            assertTrue(s.podcast.toastRangeSelectedPartial(1, 10, 10).contains("10"))
+            assertTrue(s.podcast.toastRangeSelected(1, 10, 10).contains("10"))
+            assertTrue(s.podcast.toastAddedEpisodesPlayNext(4).contains("4"))
+            assertTrue(s.podcast.toastDownloadStarted("Ep1").contains("Ep1"))
+            assertTrue(s.podcast.formatListenerCount(12_345L).isNotBlank())
+            assertTrue(s.podcast.formatSubCount(12_345L).isNotBlank())
+            assertTrue(s.podcast.formatRemaining(90 * 60_000L).isNotBlank())
+
+            StyleSort.entries.forEach { sort ->
+                assertTrue(s.explore.music.sortLabel(sort).isNotBlank())
+            }
+            assertTrue(s.explore.music.artistSongCount(6).contains("6"))
+            assertTrue(s.explore.music.formatStylePlayCount(120_000L).isNotBlank())
+            assertTrue(s.explore.music.styleSongCount("100").contains("100"))
+            assertTrue(s.explore.music.styleArtistCount("20").contains("20"))
+
+            assertTrue(s.explore.newWorks.shareTitle("Album").contains("Album"))
+            assertTrue(s.explore.newWorks.timeMinutesAgo(5).contains("5"))
+            assertTrue(s.explore.newWorks.timeHoursAgo(2).contains("2"))
+            assertTrue(s.explore.newWorks.timeDaysAgo(3).contains("3"))
+            assertTrue(s.explore.newWorks.trackCountPrefix(4).contains("4"))
+            assertTrue(s.explore.newWorks.toastAddedTracksToPlaylist(4).contains("4"))
+            assertTrue(s.explore.newWorks.toastCreatedPlaylistAndAdded(4).contains("4"))
+
+            RecentTab.entries.forEach { tab ->
+                assertTrue(s.explore.recent.tabLabel(tab).isNotBlank())
+            }
+            assertTrue(s.explore.recent.emptyTitle("Songs").isNotBlank())
+            assertTrue(s.explore.recent.formatDayHeader(2026, 12, 7, 1).contains("7"))
         }
 
         // 英文参数化文案同样不应包含意外中文字符
         val enOutputs = buildList {
+            add(EnStrings.common.batchDownloadResult(2, 1, 1, isPodcast = false))
+            add(EnStrings.common.batchDownloadResult(0, 2, 0, isPodcast = true))
             QualityBadge.entries.forEach { add(EnStrings.settingsDetail.qualitySources.qualityBadgeLabel(it)) }
             add(EnStrings.settingsDetail.qualitySources.qualityDisplayName("lossless"))
             add(EnStrings.settingsDetail.qualitySources.lxBatchSummary(2, 1, 1))
@@ -352,10 +462,93 @@ class AppI18nTest {
             ShareCardKind.entries.forEach { add(EnStrings.player.share.shareCardKindLabel(it)) }
             ShareCardStyle.entries.forEach { add(EnStrings.player.share.shareCardStyleLabel(it)) }
             add(EnStrings.player.share.selectedLyricLinesCount(3))
+
+            PlaylistSortKey.entries.forEach { add(EnStrings.playlist.sortKeyLabel(it)) }
+            add(EnStrings.playlist.totalDurationHoursMinutes(1, 20))
+            add(EnStrings.playlist.totalDurationMinutes(12))
+            add(EnStrings.playlist.totalDurationSeconds(30))
+            add(EnStrings.playlist.addedDate(2026, 12, 7))
+            add(EnStrings.playlist.historyFullDate(2026, 12, 7))
+            add(EnStrings.playlist.formatCompactPlayCount(120_000L))
+            add(EnStrings.playlist.trackCountSummary(10, "12K"))
+            add(EnStrings.playlist.playTimesCount(5))
+            add(EnStrings.playlist.shareTitle("Playlist"))
+            add(EnStrings.playlist.batchCountSupporting(4))
+            add(EnStrings.playlist.batchRemoveConfirmMessage(4))
+            add(EnStrings.playlist.songCountShort(4))
+            add(EnStrings.playlist.toggleSubscribeTitle(true, "Album"))
+            add(EnStrings.playlist.downloadResourceTitle("Album"))
+            add(EnStrings.playlist.deletePlaylistConfirmMessage("Mix"))
+            add(EnStrings.playlist.artistWithName("ArtistA"))
+            add(EnStrings.playlist.albumWithName("AlbumA"))
+            add(EnStrings.playlist.unsupportedEntityError("bad:1"))
+            add(EnStrings.playlist.toastAddedPlayNext(3, 1))
+            add(EnStrings.playlist.toastAddedTracksToPlaylist(3))
+            add(EnStrings.playlist.toastCreatedPlaylistAndAdded(3))
+            add(EnStrings.playlist.toastBatchLikeResult(2, 1))
+            add(EnStrings.playlist.toastRemovedTracksFromPlaylist(2))
+            add(EnStrings.playlist.toastAddedToQueue(5))
+            add(EnStrings.playlist.toastImportedTracks(5))
+            add(EnStrings.playlist.toastCreatedAndImportedTracks(5))
+            add(EnStrings.playlist.toastSubscribedChanged(true, isAlbum = true))
+            add(EnStrings.playlist.toastNameUpdatedDescFailed("err"))
+            add(EnStrings.playlist.toastDescUpdatedNameFailed("err"))
+
+            add(EnStrings.artist.aboutArtistTitle("Singer"))
+            add(EnStrings.artist.listenersCount("12K"))
+            add(EnStrings.artist.formatFansCount(25_000L))
+            add(EnStrings.artist.albumSongCount(8))
+            add(EnStrings.artist.errorInvalidArtistId("bad:2"))
+
+            PodcastSubscribedSort.entries.forEach { add(EnStrings.podcast.subscribedSortLabel(it)) }
+            PodcastToplistTab.entries.forEach { add(EnStrings.podcast.toplistTabLabel(it)) }
+            add(EnStrings.podcast.episodeCount(9))
+            add(EnStrings.podcast.selectedEpisodesCount(3))
+            add(EnStrings.podcast.presetFirstEpisodes(10))
+            add(EnStrings.podcast.presetLoadedEpisodes(20))
+            add(EnStrings.podcast.presetAllEpisodes(50))
+            add(EnStrings.podcast.rangeSelectDialogHint("Newest", 50))
+            add(EnStrings.podcast.toastRangeStartExceedsTotal(50))
+            add(EnStrings.podcast.toastRangeSelectedPartial(1, 10, 10))
+            add(EnStrings.podcast.toastRangeSelected(1, 10, 10))
+            add(EnStrings.podcast.toastAddedEpisodesPlayNext(4))
+            add(EnStrings.podcast.toastDownloadStarted("Ep1"))
+            add(EnStrings.podcast.formatListenerCount(12_345L))
+            add(EnStrings.podcast.formatSubCount(12_345L))
+            add(EnStrings.podcast.formatRemaining(90 * 60_000L))
+
+            StyleSort.entries.forEach { add(EnStrings.explore.music.sortLabel(it)) }
+            add(EnStrings.explore.music.artistSongCount(6))
+            add(EnStrings.explore.music.formatStylePlayCount(120_000L))
+            add(EnStrings.explore.music.styleSongCount("100"))
+            add(EnStrings.explore.music.styleArtistCount("20"))
+
+            add(EnStrings.explore.newWorks.shareTitle("Album"))
+            add(EnStrings.explore.newWorks.timeMinutesAgo(5))
+            add(EnStrings.explore.newWorks.timeHoursAgo(2))
+            add(EnStrings.explore.newWorks.timeDaysAgo(3))
+            add(EnStrings.explore.newWorks.trackCountPrefix(4))
+            add(EnStrings.explore.newWorks.toastAddedTracksToPlaylist(4))
+            add(EnStrings.explore.newWorks.toastCreatedPlaylistAndAdded(4))
+
+            RecentTab.entries.forEach { add(EnStrings.explore.recent.tabLabel(it)) }
+            add(EnStrings.explore.recent.emptyTitle("Songs"))
+            add(EnStrings.explore.recent.formatDayHeader(2026, 12, 7, 1))
+            add(EnStrings.explore.recent.formatDayHeader(null, 3, 2, 0))
         }
         enOutputs.forEach { output ->
             assertFalse("Unexpected CJK in parameterized English output: $output", containsCjk(output))
         }
+
+        // 播放来源键在英文下应映射到英文文案，不泄露中文键名
+        AppI18n.update(AppLanguage.EN)
+        listOf("音乐新作", "最近播放", "听歌排行", "style_favourite", "style_曲风").forEach { key ->
+            val (prefix, name) = playSourceText(key, "")
+            assertFalse("Unexpected CJK prefix for $key: $prefix", containsCjk(prefix))
+            assertFalse("Unexpected CJK name for $key: $name", name != null && containsCjk(name))
+        }
+        assertFalse(containsCjk(BatchEnqueueResult(2, 1, 1).toToastMessage()))
+        assertFalse(containsCjk(BatchEnqueueResult(2, 1, 1).toToastMessage(isPodcast = true)))
     }
 
     private fun assertAllStringGettersNonBlank(sectionName: String, instance: Any) {
