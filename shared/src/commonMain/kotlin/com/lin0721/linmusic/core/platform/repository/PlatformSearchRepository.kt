@@ -30,6 +30,7 @@ enum class UnifiedSearchType {
     PLAYLIST,
     RADIO,
     PROGRAM,
+    LYRIC,
     COMPLEX
 }
 
@@ -37,6 +38,14 @@ sealed interface UnifiedSearchResultItem {
     val platform: MusicPlatform
 
     data class SongItem(val track: UnifiedTrack) : UnifiedSearchResultItem {
+        override val platform: MusicPlatform get() = track.platform
+    }
+
+    data class LyricItem(
+        val track: UnifiedTrack,
+        val matchedLyric: String,
+        val highlightText: String = ""
+    ) : UnifiedSearchResultItem {
         override val platform: MusicPlatform get() = track.platform
     }
 
@@ -152,6 +161,7 @@ class NeteasePlatformSearchRepository(
             UnifiedSearchType.PLAYLIST -> SearchType.PLAYLIST
             UnifiedSearchType.RADIO -> SearchType.RADIO
             UnifiedSearchType.PROGRAM -> SearchType.PROGRAM
+            UnifiedSearchType.LYRIC -> SearchType.LYRIC
         }
         return searchRepository.search(keyword, neteaseType, offset, limit).map { result ->
             result.map { page ->
@@ -173,7 +183,11 @@ class NeteasePlatformSearchRepository(
                             )
                             is SearchResultItem.RadioItem -> UnifiedSearchResultItem.RadioItem(item.radio)
                             is SearchResultItem.ProgramItem -> UnifiedSearchResultItem.ProgramItem(item.program)
-                            is SearchResultItem.LyricItem -> UnifiedSearchResultItem.SongItem(item.track.toUnified())
+                            is SearchResultItem.LyricItem -> UnifiedSearchResultItem.LyricItem(
+                                track = item.track.toUnified(),
+                                matchedLyric = item.matchedLyric,
+                                highlightText = item.highlightText
+                            )
                         }
                     },
                     totalCount = page.totalCount,
@@ -299,6 +313,7 @@ class KugouPlatformSearchRepository(
             UnifiedSearchType.ALBUM -> KugouSearchType.ALBUM
             UnifiedSearchType.ARTIST -> KugouSearchType.AUTHOR
             UnifiedSearchType.PLAYLIST -> KugouSearchType.SPECIAL
+            UnifiedSearchType.LYRIC -> KugouSearchType.LYRIC
             UnifiedSearchType.RADIO,
             UnifiedSearchType.PROGRAM -> {
                 emit(Result.failure(UnsupportedOperationException("酷狗不支持播客/电台搜索")))
@@ -326,7 +341,11 @@ class KugouPlatformSearchRepository(
                         UnifiedSearchResultItem.PlaylistItem(it.toUnifiedPlaylist())
                     }
                     KugouSearchType.LYRIC -> pageResult.lyrics.map {
-                        UnifiedSearchResultItem.SongItem(it.track.toUnifiedTrack())
+                        UnifiedSearchResultItem.LyricItem(
+                            track = it.track.toUnifiedTrack(),
+                            matchedLyric = it.lyricSnippet,
+                            highlightText = keyword
+                        )
                     }
                     KugouSearchType.MV -> emptyList()
                 }

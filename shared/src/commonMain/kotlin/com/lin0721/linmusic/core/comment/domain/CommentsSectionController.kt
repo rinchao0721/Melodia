@@ -177,7 +177,7 @@ class CommentsSectionController(
                             canReply = platform == MusicPlatform.NETEASE || platform == MusicPlatform.KUGOU,
                             canDelete = platform == MusicPlatform.NETEASE || platform == MusicPlatform.KUGOU,
                             supportsFloor = platform == MusicPlatform.NETEASE || platform == MusicPlatform.KUGOU,
-                            supportsSort = platform == MusicPlatform.NETEASE
+                            supportsSort = platform == MusicPlatform.NETEASE || platform == MusicPlatform.KUGOU
                         )
                         _commentsState.value = newState
                         sortCache[sortType] = TabCacheEntry(state = newState, pageNo = pageNo)

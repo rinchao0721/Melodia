@@ -166,6 +166,10 @@ class SongQualityCache(
         if (ids.isNotEmpty()) prefetchIds(ids)
     }
 
+    suspend fun prefetchTracks(platform: MusicPlatform, tracks: Collection<UnifiedTrack>) {
+        prefetchTracks(tracks.filter { it.platform == platform })
+    }
+
     suspend fun prefetchTracks(tracks: Collection<UnifiedTrack>) {
         val known = tracks.mapNotNull { track ->
             val level = track.maxQuality?.neteaseCode?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
