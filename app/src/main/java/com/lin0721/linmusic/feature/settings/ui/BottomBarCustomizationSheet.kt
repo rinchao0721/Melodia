@@ -26,12 +26,14 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.preferences.BottomBarItem
 import com.lin0721.linmusic.core.preferences.BottomBarItemSetting
 import com.lin0721.linmusic.core.preferences.BottomBarLayout
 import com.lin0721.linmusic.core.ui.components.MelodiaButton
 import com.lin0721.linmusic.core.ui.components.MelodiaDragHandle
 import com.lin0721.linmusic.core.ui.components.MelodiaSwitch
+import com.lin0721.linmusic.core.ui.components.localizedTitle
 import com.lin0721.linmusic.core.ui.theme.BottomSheetShape
 import com.lin0721.linmusic.core.ui.theme.MelodiaColors
 import com.lin0721.linmusic.core.ui.theme.MelodiaSpacing
@@ -103,6 +105,8 @@ fun BottomBarCustomizationSheet(
         if (items != layout) currentOnLayoutChange(items)
     }
 
+    val settingsStrings = S.settings
+    val commonStrings = S.common
     val visibleCount = items.count { it.visible }
 
     ModalBottomSheet(
@@ -121,7 +125,7 @@ fun BottomBarCustomizationSheet(
                 .padding(bottom = MelodiaSpacing.lg)
         ) {
             Text(
-                text = "底栏自定义",
+                text = settingsStrings.bottomBarSheetTitle,
                 color = MaterialTheme.colorScheme.onSurface,
                 fontSize = 20.sp,
                 fontWeight = FontWeight.ExtraBold
@@ -136,13 +140,13 @@ fun BottomBarCustomizationSheet(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "仅显示图标",
+                        text = settingsStrings.bottomBarIconOnlyTitle,
                         color = MaterialTheme.colorScheme.onSurface,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Medium
                     )
                     Text(
-                        text = "隐藏底栏各个选项的文字标签",
+                        text = settingsStrings.bottomBarIconOnlySubtitle,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         fontSize = 12.sp
                     )
@@ -159,7 +163,7 @@ fun BottomBarCustomizationSheet(
             )
 
             Text(
-                text = "长按拖动调整顺序，可配置 2~5 个底栏项目",
+                text = settingsStrings.bottomBarDragHint,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontSize = 13.sp,
                 modifier = Modifier.padding(top = 4.dp, bottom = MelodiaSpacing.sm)
@@ -206,7 +210,7 @@ fun BottomBarCustomizationSheet(
                     },
                     enabled = draggedItem == null && (items != BottomBarLayout.DEFAULT || iconOnly)
                 ) {
-                    Text("恢复默认")
+                    Text(commonStrings.resetToDefault)
                 }
             }
         }
@@ -284,7 +288,7 @@ private fun BottomBarItemEditorRow(
         )
         Spacer(modifier = Modifier.width(MelodiaSpacing.sm))
         Text(
-            text = setting.item.title,
+            text = setting.item.localizedTitle(S.nav),
             color = if (setting.visible) MaterialTheme.colorScheme.onSurface
             else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
             fontSize = 15.sp,

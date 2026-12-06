@@ -52,6 +52,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lin0721.linmusic.core.i18n.S
+import com.lin0721.linmusic.core.i18n.strings.SettingsStrings
 import com.lin0721.linmusic.core.preferences.ThemeMode
 import com.lin0721.linmusic.core.preferences.ThemeSettings
 import com.lin0721.linmusic.core.ui.components.MelodiaButton
@@ -80,11 +82,29 @@ private val ModeThumbHeight = 72.dp
 private val SwatchSize = 36.dp
 private val CardShape = RoundedCornerShape(12.dp)
 
-private val ModeLabels = mapOf(
-    ThemeMode.DARK to "深色",
-    ThemeMode.LIGHT to "浅色",
-    ThemeMode.SYSTEM to "跟随系统"
-)
+private fun themeModeLabel(mode: ThemeMode, strings: SettingsStrings): String = when (mode) {
+    ThemeMode.DARK -> strings.themeModeDark
+    ThemeMode.LIGHT -> strings.themeModeLight
+    ThemeMode.SYSTEM -> strings.themeModeSystem
+}
+
+private fun accentDisplayName(
+    accentId: String,
+    isDark: Boolean,
+    fallback: String,
+    strings: SettingsStrings
+): String = when (accentId) {
+    ThemeAccents.DEFAULT_ID -> strings.accentNeteaseRed
+    "coral" -> strings.accentCoral
+    "amber" -> strings.accentAmber
+    "green" -> if (isDark) strings.accentGreen else strings.accentLightGreen
+    "sky" -> strings.accentSky
+    "violet" -> if (isDark) strings.accentViolet else strings.accentLightViolet
+    "orange" -> strings.accentOrange
+    "blue" -> strings.accentBlue
+    "rose" -> strings.accentRose
+    else -> fallback
+}
 
 // 主题设置：模式缩略图卡片 + 当前模式的主色色块；跟随系统时深浅两套主色分两行
 @Composable
@@ -94,6 +114,7 @@ fun ThemeSettingSection(
     onAccentChange: (isDark: Boolean, accentId: String) -> Unit,
     onCustomColorChange: (isDark: Boolean, hex: String) -> Unit
 ) {
+    val strings = S.settings
     var pickerFor by rememberSaveable { mutableStateOf<Boolean?>(null) }
     val darkDynamic = rememberDynamicAccent(isDark = true)
     val lightDynamic = rememberDynamicAccent(isDark = false)
@@ -104,8 +125,8 @@ fun ThemeSettingSection(
     val systemDark = isSystemInDarkTheme()
 
     Column(modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
-        Text("主题（实验性）", color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp)
-        Text("切换深浅模式与主色，立即生效", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+        Text(strings.themeTitle, color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp)
+        Text(strings.themeSubtitle, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
         Row(
             modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -113,6 +134,7 @@ fun ThemeSettingSection(
             ThemeMode.entries.forEach { mode ->
                 ModeCard(
                     mode = mode,
+                    label = themeModeLabel(mode, strings),
                     darkAccent = darkAccent,
                     lightAccent = lightAccent,
                     selected = settings.mode == mode,
@@ -125,9 +147,9 @@ fun ThemeSettingSection(
             }
         }
         val rows = when (settings.mode) {
-            ThemeMode.DARK -> listOf(true to "主色")
-            ThemeMode.LIGHT -> listOf(false to "主色")
-            ThemeMode.SYSTEM -> listOf(true to "深色主色", false to "浅色主色")
+            ThemeMode.DARK -> listOf(true to strings.accentLabel)
+            ThemeMode.LIGHT -> listOf(false to strings.accentLabel)
+            ThemeMode.SYSTEM -> listOf(true to strings.darkAccentLabel, false to strings.lightAccentLabel)
         }
         rows.forEach { (isDark, label) ->
             AccentRow(
@@ -173,6 +195,7 @@ private fun rememberDynamicAccent(isDark: Boolean): Color? {
 @Composable
 private fun ModeCard(
     mode: ThemeMode,
+    label: String,
     darkAccent: Color,
     lightAccent: Color,
     selected: Boolean,
@@ -208,7 +231,7 @@ private fun ModeCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = ModeLabels.getValue(mode),
+                    text = label,
                     color = MaterialTheme.colorScheme.onSurface,
                     fontSize = 13.sp,
                     modifier = Modifier.weight(1f)
@@ -245,12 +268,16 @@ private fun AccentRow(
     onSelect: (String) -> Unit,
     onEditCustom: () -> Unit
 ) {
+    val strings = S.settings
     val presets = ThemeAccents.presets(isDark)
+    val firstPresetLabel = accentDisplayName(presets.first().id, isDark, presets.first().label, strings)
     val custom = customHex?.let(::parseRgbHex)
     val selectedLabel = when (selectedId) {
-        ThemeAccents.CUSTOM_ID -> if (custom != null) "自定义" else presets.first().label
-        ThemeAccents.DYNAMIC_ID -> if (dynamicColor != null) "系统动态色" else presets.first().label
-        else -> presets.firstOrNull { it.id == selectedId }?.label ?: presets.first().label
+        ThemeAccents.CUSTOM_ID -> if (custom != null) strings.accentCustom else firstPresetLabel
+        ThemeAccents.DYNAMIC_ID -> if (dynamicColor != null) strings.accentDynamic else firstPresetLabel
+        else -> presets.firstOrNull { it.id == selectedId }
+            ?.let { accentDisplayName(it.id, isDark, it.label, strings) }
+            ?: firstPresetLabel
     }
     Column(modifier = Modifier.padding(top = 16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -266,13 +293,14 @@ private fun AccentRow(
                 DynamicSwatch(dynamicColor, selected = selectedId == ThemeAccents.DYNAMIC_ID) { onSelect(ThemeAccents.DYNAMIC_ID) }
             }
             presets.forEach { accent ->
-                AccentSwatch(accent.color, accent.label, selected = selectedId == accent.id) { onSelect(accent.id) }
+                val accentName = accentDisplayName(accent.id, isDark, accent.label, strings)
+                AccentSwatch(accent.color, accentName, selected = selectedId == accent.id) { onSelect(accent.id) }
             }
             if (custom == null) {
                 AddCustomSwatch(onEditCustom)
             } else {
                 Box {
-                    AccentSwatch(custom, "自定义", selected = selectedId == ThemeAccents.CUSTOM_ID) { onSelect(ThemeAccents.CUSTOM_ID) }
+                    AccentSwatch(custom, strings.accentCustom, selected = selectedId == ThemeAccents.CUSTOM_ID) { onSelect(ThemeAccents.CUSTOM_ID) }
                     EditBadge(onEditCustom, Modifier.align(Alignment.BottomEnd).offset(x = 6.dp, y = 6.dp))
                 }
             }
@@ -282,6 +310,7 @@ private fun AccentRow(
 
 @Composable
 private fun AccentSwatch(color: Color, description: String, selected: Boolean, onClick: () -> Unit) {
+    val strings = S.settings
     Surface(
         onClick = onClick,
         shape = CircleShape,
@@ -290,13 +319,14 @@ private fun AccentSwatch(color: Color, description: String, selected: Boolean, o
         modifier = Modifier.size(SwatchSize)
     ) {
         Box(contentAlignment = Alignment.Center) {
-            if (selected) Icon(MelodiaIcons.Check, contentDescription = "$description，已选中", tint = contentColorOn(color), modifier = Modifier.size(18.dp))
+            if (selected) Icon(MelodiaIcons.Check, contentDescription = strings.accentSelectedDesc(description), tint = contentColorOn(color), modifier = Modifier.size(18.dp))
         }
     }
 }
 
 @Composable
 private fun DynamicSwatch(color: Color, selected: Boolean, onClick: () -> Unit) {
+    val strings = S.settings
     Surface(
         onClick = onClick,
         shape = CircleShape,
@@ -311,7 +341,7 @@ private fun DynamicSwatch(color: Color, selected: Boolean, onClick: () -> Unit) 
         Box(contentAlignment = Alignment.Center) {
             Icon(
                 imageVector = if (selected) MelodiaIcons.Check else MelodiaIcons.Sparkle,
-                contentDescription = if (selected) "系统动态色，已选中" else "系统动态色",
+                contentDescription = if (selected) strings.dynamicSelectedDesc else strings.accentDynamic,
                 tint = contentColorOn(color),
                 modifier = Modifier.size(if (selected) 18.dp else 16.dp)
             )
@@ -329,7 +359,7 @@ private fun AddCustomSwatch(onClick: () -> Unit) {
         modifier = Modifier.size(SwatchSize)
     ) {
         Box(contentAlignment = Alignment.Center) {
-            Icon(MelodiaIcons.Plus, contentDescription = "添加自定义主色", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+            Icon(MelodiaIcons.Plus, contentDescription = S.settings.addCustomAccentDesc, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
         }
     }
 }
@@ -344,7 +374,7 @@ private fun EditBadge(onClick: () -> Unit, modifier: Modifier) {
         modifier = modifier.size(20.dp)
     ) {
         Box(contentAlignment = Alignment.Center) {
-            Icon(MelodiaIcons.Edit, contentDescription = "修改自定义主色", tint = MelodiaColors.TextPrimary, modifier = Modifier.size(12.dp))
+            Icon(MelodiaIcons.Edit, contentDescription = S.settings.editCustomAccentDesc, tint = MelodiaColors.TextPrimary, modifier = Modifier.size(12.dp))
         }
     }
 }
@@ -352,6 +382,8 @@ private fun EditBadge(onClick: () -> Unit, modifier: Modifier) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun CustomAccentSheet(isDark: Boolean, initial: Color, onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
+    val strings = S.settings
+    val common = S.common
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val state = remember { ColorPickerState(initial) }
     val background = MelodiaPalettes.of(isDark).pane
@@ -372,7 +404,7 @@ private fun CustomAccentSheet(isDark: Boolean, initial: Color, onDismiss: () -> 
                 .padding(bottom = MelodiaSpacing.md)
         ) {
             Text(
-                text = if (isDark) "自定义深色主色" else "自定义浅色主色",
+                text = if (isDark) strings.customDarkAccentTitle else strings.customLightAccentTitle,
                 color = MaterialTheme.colorScheme.onSurface,
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold
@@ -399,18 +431,18 @@ private fun CustomAccentSheet(isDark: Boolean, initial: Color, onDismiss: () -> 
                     modifier = Modifier.weight(1f).padding(start = 16.dp)
                 )
             }
-            GradientSlider("色相", state.hsv.hue / 360f, state.hueTrack(), state.color) { state.updateHue(it * 360f) }
-            GradientSlider("饱和度", state.hsv.saturation, state.saturationTrack(), state.color, state::updateSaturation)
-            GradientSlider("明度", state.hsv.value, state.valueTrack(), state.color, state::updateValue)
+            GradientSlider(strings.colorHue, state.hsv.hue / 360f, state.hueTrack(), state.color) { state.updateHue(it * 360f) }
+            GradientSlider(strings.colorSaturation, state.hsv.saturation, state.saturationTrack(), state.color, state::updateSaturation)
+            GradientSlider(strings.colorBrightness, state.hsv.value, state.valueTrack(), state.color, state::updateValue)
             when {
                 !state.isHexValid -> Text(
-                    "请输入 #RRGGBB 格式的颜色",
+                    strings.invalidHexHint,
                     color = MelodiaColors.Error,
                     fontSize = 12.sp,
                     modifier = Modifier.padding(top = 12.dp)
                 )
                 lowContrast -> Text(
-                    "该颜色与背景对比度较低，按钮和图标可能不易看清",
+                    strings.lowContrastHint,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 12.sp,
                     modifier = Modifier.padding(top = 12.dp)
@@ -421,7 +453,7 @@ private fun CustomAccentSheet(isDark: Boolean, initial: Color, onDismiss: () -> 
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 MelodiaTextButton(onClick = onDismiss, modifier = Modifier.weight(1f)) {
-                    Text("取消", color = MelodiaColors.TextPrimary)
+                    Text(common.cancel, color = MelodiaColors.TextPrimary)
                 }
                 MelodiaButton(
                     onClick = { onConfirm(state.hexText) },
@@ -429,7 +461,7 @@ private fun CustomAccentSheet(isDark: Boolean, initial: Color, onDismiss: () -> 
                     colors = ButtonDefaults.buttonColors(containerColor = MelodiaColors.Accent, contentColor = MelodiaColors.OnAccent),
                     modifier = Modifier.weight(1f)
                 ) {
-                    Text("确定", fontWeight = FontWeight.Bold)
+                    Text(common.confirm, fontWeight = FontWeight.Bold)
                 }
             }
         }

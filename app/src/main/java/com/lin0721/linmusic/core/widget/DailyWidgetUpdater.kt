@@ -3,6 +3,7 @@ package com.lin0721.linmusic.core.widget
 import android.content.Context
 import androidx.glance.GlanceId
 import com.lin0721.linmusic.core.auth.UserPreferences
+import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.log.AppLogger
 import com.lin0721.linmusic.feature.home.data.HomeRepository
 import java.io.File
@@ -59,10 +60,15 @@ class DailyWidgetUpdater(
         }
     }
 
-    suspend fun preview(): DailySnapshot = load()?.takeIf { it.songs.isNotEmpty() } ?: DailySnapshot(
-        day = recommendDay(),
-        songs = List(DAILY_WIDGET_SONGS) { DailySongItem(id = it.toLong(), title = "推荐歌曲", artist = "歌手") }
-    )
+    suspend fun preview(): DailySnapshot = load()?.takeIf { it.songs.isNotEmpty() } ?: run {
+        val system = AppI18n.current.system
+        DailySnapshot(
+            day = recommendDay(),
+            songs = List(DAILY_WIDGET_SONGS) {
+                DailySongItem(id = it.toLong(), title = system.widgetPreviewSongTitle, artist = system.widgetPreviewSongArtist)
+            }
+        )
+    }
 
     suspend fun refreshIfStale() {
         if (!isWidgetPlaced(context, DailyWidgetReceiver::class.java)) return

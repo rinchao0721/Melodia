@@ -27,7 +27,12 @@ import androidx.compose.ui.platform.LocalUriHandler
 import com.lin0721.linmusic.core.preferences.ThemeMode
 import com.lin0721.linmusic.core.preferences.ThemeSettings
 import com.lin0721.linmusic.core.ui.skin.SkinImageCodec
+import com.lin0721.linmusic.core.i18n.AppI18n
+import com.lin0721.linmusic.core.i18n.AppLanguage
+import com.lin0721.linmusic.core.i18n.LocalStrings
 import com.lin0721.linmusic.core.ui.font.FontRepository
+import com.lin0721.linmusic.core.ui.font.FontRole
+import java.util.Locale
 import com.lin0721.linmusic.core.ui.skin.SkinRepository
 import com.lin0721.linmusic.core.ui.skin.ActiveSkin
 import com.lin0721.linmusic.core.ui.skin.withBackdrop
@@ -125,6 +130,11 @@ class MainActivity : ComponentActivity() {
     // 覆盖配置里的 dp 尺寸是创建时的快照，旋转等配置变化后会过期，重建以按新配置重新换算
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
+        val systemTag = newConfig.locales.get(0)?.toLanguageTag() ?: Locale.getDefault().toLanguageTag()
+        lifecycleScope.launch {
+            val language = runCatching { settingsPreferences.appLanguage.first() }.getOrDefault(AppLanguage.SYSTEM)
+            AppI18n.update(language, systemTag)
+        }
         if (appliedUiScalePercent != UiScale.DEFAULT_PERCENT) recreate()
     }
 
@@ -171,6 +181,7 @@ class MainActivity : ComponentActivity() {
         val initialSkin = runCatching { runBlocking { skinRepository.load(initialThemeSettings.skinId(initialDark), initialDark) } }.getOrNull()
 
         setContent {
+            val currentStrings by AppI18n.stringsFlow.collectAsState()
             val themeSettings by settingsPreferences.themeSettings.collectAsState(initial = initialThemeSettings)
             val onboardingCompleted by remember {
                 userPreferences.onboardingCompleted.map<Boolean, Boolean?> { it }
@@ -191,16 +202,28 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(Unit) { pluginCommands.notices.messages.collect(ToastManager::showToast) }
             LaunchedEffect(Unit) {
                 fontRepository.fallbackEvents.collect { event ->
-                    ToastManager.showToast("${event.role.label}字体「${event.fontName ?: event.fontId}」${event.reason}，已回退")
+                    val strings = AppI18n.current
+                    val roleLabel = when (event.role) {
+                        FontRole.GLOBAL -> strings.settings.fontRoleGlobal
+                        FontRole.TITLE -> strings.settings.fontRoleTitle
+                        FontRole.LYRICS -> strings.settings.fontRoleLyrics
+                        FontRole.NUMBERS -> strings.settings.fontRoleNumbers
+                    }
+                    ToastManager.showToast(
+                        strings.common.fontFallbackToast(roleLabel, event.fontName ?: event.fontId, event.reason)
+                    )
                 }
             }
             val uriHandler = LocalUriHandler.current
             LaunchedEffect(Unit) {
                 pluginCommands.links.opens.collect { url ->
-                    runCatching { uriHandler.openUri(url) }.onFailure { ToastManager.showToast("无法打开浏览器") }
+                    runCatching { uriHandler.openUri(url) }.onFailure {
+                        ToastManager.showToast(AppI18n.current.common.cannotOpenBrowser)
+                    }
                 }
             }
             CompositionLocalProvider(
+                LocalStrings provides currentStrings,
                 LocalCurrentAccountPlatform provides currentAccountPlatform,
                 LocalUiMotion provides uiMotion,
                 LocalPredictiveBackEnabled provides isPredictiveBackEnabled,
@@ -288,7 +311,7 @@ class MainActivity : ComponentActivity() {
         }
         val shortLink = NeteaseLink.shortLink(text)
         if (shortLink == null) {
-            ToastManager.showToast("暂不支持该链接或链接已失效")
+            ToastManager.showToast(AppI18n.current.common.unsupportedOrExpiredLink)
             return
         }
         lifecycleScope.launch {
@@ -300,7 +323,7 @@ class MainActivity : ComponentActivity() {
                 }
                 songLinkRequests.request(target)
             } else {
-                ToastManager.showToast("暂不支持该链接或链接已失效")
+                ToastManager.showToast(AppI18n.current.common.unsupportedOrExpiredLink)
             }
         }
     }
@@ -396,7 +419,7 @@ class MainActivity : ComponentActivity() {
         }
         android.widget.Toast.makeText(
             this,
-            "请开启悬浮窗权限以显示桌面歌词",
+            AppI18n.current.common.overlayPermissionRequiredForDesktopLyric,
             android.widget.Toast.LENGTH_LONG
         ).show()
         startActivity(

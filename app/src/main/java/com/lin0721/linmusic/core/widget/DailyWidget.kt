@@ -34,8 +34,11 @@ import androidx.glance.layout.size
 import androidx.glance.layout.width
 import androidx.glance.unit.ColorProvider
 import com.lin0721.linmusic.R
+import com.lin0721.linmusic.core.i18n.AppI18n
+import com.lin0721.linmusic.core.i18n.ResolvedLanguage
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
+import java.util.Locale
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 
@@ -103,21 +106,22 @@ private fun SmallDaily(snapshot: DailySnapshot, covers: WidgetCoverStore) {
     Column(modifier = GlanceModifier.fillMaxSize()) {
         CoverCollage(snapshot, covers, collage)
         Spacer(GlanceModifier.defaultWeight())
-        WidgetText("每日推荐", size = 13, bold = true)
+        WidgetText(AppI18n.current.system.widgetDailyLabel, size = 13, bold = true)
         WidgetText(dateLabel(snapshot.day), size = 11, color = WidgetColors.Secondary)
     }
 }
 
 @Composable
 private fun MediumDaily(snapshot: DailySnapshot, covers: WidgetCoverStore) {
+    val system = AppI18n.current.system
     Column(modifier = GlanceModifier.fillMaxSize()) {
         Row(modifier = GlanceModifier.fillMaxWidth().defaultWeight(), verticalAlignment = Alignment.CenterVertically) {
             CoverCollage(snapshot, covers, 52.dp)
             Spacer(GlanceModifier.width(10.dp))
             Column(modifier = GlanceModifier.defaultWeight()) {
                 if (snapshot.songs.isEmpty()) {
-                    WidgetText("每日推荐", size = 13, bold = true)
-                    WidgetText("点击下方按钮开始播放", size = 12, color = WidgetColors.Secondary)
+                    WidgetText(system.widgetDailyLabel, size = 13, bold = true)
+                    WidgetText(system.widgetTapButtonsToPlay, size = 12, color = WidgetColors.Secondary)
                 } else {
                     snapshot.songs.take(MEDIUM_ROWS).forEach { song ->
                         WidgetText(songLine(song), GlanceModifier.fillMaxWidth(), size = 12)
@@ -131,18 +135,19 @@ private fun MediumDaily(snapshot: DailySnapshot, covers: WidgetCoverStore) {
 
 @Composable
 private fun LargeDaily(snapshot: DailySnapshot, covers: WidgetCoverStore) {
+    val system = AppI18n.current.system
     Column(modifier = GlanceModifier.fillMaxSize()) {
         Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             CoverCollage(snapshot, covers, 48.dp)
             Spacer(GlanceModifier.width(10.dp))
             Column(modifier = GlanceModifier.defaultWeight()) {
-                WidgetText("每日推荐", size = 15, bold = true)
+                WidgetText(system.widgetDailyLabel, size = 15, bold = true)
                 WidgetText(dateLabel(snapshot.day), size = 12, color = WidgetColors.Secondary)
             }
         }
         Column(modifier = GlanceModifier.fillMaxWidth().defaultWeight(), verticalAlignment = Alignment.CenterVertically) {
             if (snapshot.songs.isEmpty()) {
-                WidgetText("点击下方按钮开始播放", size = 12, color = WidgetColors.Secondary)
+                WidgetText(system.widgetTapButtonsToPlay, size = 12, color = WidgetColors.Secondary)
             }
             snapshot.songs.take(DAILY_WIDGET_SONGS).forEach { song ->
                 Row(
@@ -176,13 +181,14 @@ private fun CoverCollage(snapshot: DailySnapshot, covers: WidgetCoverStore, size
 
 @Composable
 private fun DailyButtons() {
+    val system = AppI18n.current.system
     val colors = ButtonDefaults.buttonColors(
         backgroundColor = ColorProvider(WidgetColors.Chip),
         contentColor = ColorProvider(WidgetColors.Primary)
     )
     Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         FilledButton(
-            text = "播放日推",
+            text = system.widgetDailyPlay,
             onClick = playDailyAction(),
             icon = ImageProvider(R.drawable.ic_media_play),
             modifier = GlanceModifier.defaultWeight(),
@@ -191,7 +197,7 @@ private fun DailyButtons() {
         )
         Spacer(GlanceModifier.width(8.dp))
         FilledButton(
-            text = "心动模式",
+            text = system.widgetDailyHeart,
             onClick = heartModeAction(),
             icon = ImageProvider(R.drawable.ic_heart_mode),
             modifier = GlanceModifier.defaultWeight(),
@@ -204,5 +210,8 @@ private fun DailyButtons() {
 private fun songLine(song: DailySongItem): String =
     if (song.artist.isBlank()) song.title else "${song.title} - ${song.artist}"
 
-private fun dateLabel(day: String): String =
-    runCatching { LocalDate.parse(day).format(DateTimeFormatter.ofPattern("M月d日")) }.getOrDefault("")
+private fun dateLabel(day: String): String {
+    val locale = if (AppI18n.currentLanguage == ResolvedLanguage.EN) Locale.ENGLISH else Locale.SIMPLIFIED_CHINESE
+    val pattern = AppI18n.current.system.widgetDailyDatePattern
+    return runCatching { LocalDate.parse(day).format(DateTimeFormatter.ofPattern(pattern, locale)) }.getOrDefault("")
+}

@@ -1,0 +1,19 @@
+<resources>
+    <string name="app_name">Melodia</string>
+
+    <string name="app_error_network">Network connection failed. Check your connection and try again.</string>
+    <string name="app_error_risk_control">Network is busy. Please try again later.</string>
+    <string name="app_error_unauthorized">Please sign in first.</string>
+    <string name="app_error_parse">Failed to parse data.</string>
+    <string name="app_error_biz_default">Operation failed. Please try again.</string>
+    <string name="recognition_tile_label">Identify</string>
+
+    <string name="widget_playback_label">Playback Controls</string>
+    <string name="widget_playback_description">Control playback from your home screen</string>
+    <string name="widget_lyric_label">Lyrics</string>
+    <string name="widget_lyric_description">Display current lyrics on your home screen</string>
+    <string name="widget_daily_label">Daily Picks</string>
+    <string name="widget_daily_description">NetEase Daily Picks and Heartbeat Mode</string>
+    <string name="widget_daily_play">Play Daily</string>
+    <string name="widget_daily_heart">Heartbeat</string>
+</resources>

@@ -128,6 +128,10 @@ interface SettingsStrings {
     val fontRoleTitle: String
     val fontRoleLyrics: String
     val fontRoleNumbers: String
+    val fontImportCreateTempDirFailed: String
+    val fontImportCannotReadFile: String
+    val fontImportEmptyFile: String
+    val fontImportNoPermission: String
 
     // 外观：显示、底栏、播放页布局、界面精简
     val uiScaleTitle: String
@@ -202,6 +206,7 @@ interface SettingsStrings {
     fun fontFaceCount(count: Int): String
     fun fontImportedToast(count: Int): String
     fun fontDeletedToast(name: String): String
+    fun fontImportReadFailed(reason: String): String
     fun bottomBarCustomizationSubtitle(enabledItems: String): String
     fun playerPageModeTitle(modeLabel: String): String
     fun playerModeSideSubtitle(positionLabel: String): String

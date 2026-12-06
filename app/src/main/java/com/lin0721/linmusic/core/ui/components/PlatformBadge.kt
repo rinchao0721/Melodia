@@ -19,15 +19,28 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lin0721.linmusic.core.i18n.AppI18n
+import com.lin0721.linmusic.core.i18n.ResolvedLanguage
+import com.lin0721.linmusic.core.i18n.S
+import com.lin0721.linmusic.core.i18n.strings.CommonStrings
 import com.lin0721.linmusic.core.source.MusicPlatform
 
 // 当前账号所在平台，内容平台与它相同时不显示平台标识
 val LocalCurrentAccountPlatform = compositionLocalOf { MusicPlatform.NETEASE }
 
+internal fun MusicPlatform.localizedBadgeName(common: CommonStrings): String = when (this) {
+    MusicPlatform.NETEASE -> common.platformNetease
+    MusicPlatform.KUGOU -> common.platformKugou
+    else -> badgeName
+}
+
 // 内容平台与当前账号平台不同时才带平台名前缀
 @Composable
-fun platformScopedLabel(platform: MusicPlatform, label: String): String =
-    if (showsPlatformBadge(platform)) "${platform.badgeName}$label" else label
+fun platformScopedLabel(platform: MusicPlatform, label: String): String {
+    if (!showsPlatformBadge(platform)) return label
+    val prefix = platform.localizedBadgeName(S.common)
+    return if (AppI18n.currentLanguage == ResolvedLanguage.EN) "$prefix $label" else "$prefix$label"
+}
 
 @Composable
 fun showsPlatformBadge(platform: MusicPlatform?): Boolean =

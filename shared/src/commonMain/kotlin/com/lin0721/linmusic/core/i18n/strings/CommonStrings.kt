@@ -54,9 +54,11 @@ interface CommonStrings {
     val addAccount: String
     val neteaseGuest: String
     val localAccount: String
+    val localMode: String
     val localMusicSubtitle: String
     val logoutShort: String
     val currentAccountDesc: String
+    val onboardingLoginFailed: String
 
     val platformNetease: String
     val platformKugou: String
@@ -82,4 +84,5 @@ interface CommonStrings {
     fun switchedToAccount(name: String): String
     fun switchAccountTitle(targetName: String): String
     fun loginPlatform(platformName: String): String
+    fun onboardingAccountLimitReached(maxAccounts: Int): String
 }

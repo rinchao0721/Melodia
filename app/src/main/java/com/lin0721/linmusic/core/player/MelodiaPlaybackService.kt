@@ -50,6 +50,7 @@ import androidx.media3.session.SessionResult
 import com.lin0721.linmusic.MainActivity
 import com.lin0721.linmusic.R
 import com.lin0721.linmusic.core.auth.UserPreferences
+import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.lanlink.ConnectedPeerInfo
 import com.lin0721.linmusic.core.lanlink.LanLinkAndroidClient
 import com.lin0721.linmusic.core.lanlink.PlaybackTarget
@@ -87,9 +88,7 @@ private const val TAG = "MelodiaPlaybackService"
 private const val NOTIFICATION_ID = 1001
 private const val CONNECTED_NOTIFICATION_ID = 1002
 private const val PLAYBACK_CHANNEL_ID = "melodia_playback_channel"
-private const val PLAYBACK_CHANNEL_NAME = "正在播放"
 private const val CONNECTED_CHANNEL_ID = "melodia_lanlink_connected"
-private const val CONNECTED_CHANNEL_NAME = "局域网联动保持连接"
 private const val ACTION_TOGGLE_LIKE = "ACTION_TOGGLE_LIKE"
 private const val ACTION_TRASH_FM = "ACTION_TRASH_FM"
 private const val ACTION_TOGGLE_PLAY_MODE = "ACTION_TOGGLE_PLAY_MODE"
@@ -203,31 +202,27 @@ class MelodiaPlaybackService : MediaSessionService() {
 
     private fun ensureNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val system = AppI18n.current.system
             val manager = getSystemService(NotificationManager::class.java)
-            if (manager?.getNotificationChannel(PLAYBACK_CHANNEL_ID) == null) {
-                val channel = NotificationChannel(
-                    PLAYBACK_CHANNEL_ID,
-                    PLAYBACK_CHANNEL_NAME,
-                    NotificationManager.IMPORTANCE_LOW
-                ).apply {
-                    description = "控制正在播放的音乐"
-                    setShowBadge(false)
-                }
-                manager?.createNotificationChannel(channel)
+            val playbackChannel = NotificationChannel(
+                PLAYBACK_CHANNEL_ID,
+                system.playbackChannelName,
+                NotificationManager.IMPORTANCE_LOW
+            ).apply {
+                description = system.playbackChannelDesc
+                setShowBadge(false)
             }
-            if (manager?.getNotificationChannel(CONNECTED_CHANNEL_ID) == null) {
-                val channel = NotificationChannel(
-                    CONNECTED_CHANNEL_ID,
-                    CONNECTED_CHANNEL_NAME,
-                    NotificationManager.IMPORTANCE_MIN
-                ).apply {
-                    description = "保持局域网联动后台连接"
-                    setSound(null, null)
-                    enableVibration(false)
-                    setShowBadge(false)
-                }
-                manager?.createNotificationChannel(channel)
+            val connectedChannel = NotificationChannel(
+                CONNECTED_CHANNEL_ID,
+                system.lanLinkChannelName,
+                NotificationManager.IMPORTANCE_MIN
+            ).apply {
+                description = system.lanLinkChannelDesc
+                setSound(null, null)
+                enableVibration(false)
+                setShowBadge(false)
             }
+            manager?.createNotificationChannels(listOf(playbackChannel, connectedChannel))
         }
     }
 
@@ -268,6 +263,22 @@ class MelodiaPlaybackService : MediaSessionService() {
 
         ensureNotificationChannel()
         setMediaNotificationProvider(MelodiaNotificationProvider())
+
+        // 语言切换时即时刷新通知渠道、自定义按钮与通知栏文案
+        serviceScope.launch {
+            AppI18n.stringsFlow.collect {
+                ensureNotificationChannel()
+                updateMediaSessionButtons()
+                triggerNotificationUpdate()
+                if (isKeepaliveForegroundActive) {
+                    val peerName = currentKeepalivePeerName.orEmpty()
+                    getSystemService(NotificationManager::class.java)?.notify(
+                        CONNECTED_NOTIFICATION_ID,
+                        buildConnectedKeepaliveNotification(peerName)
+                    )
+                }
+            }
+        }
 
         serviceScope.launch {
             currentTrackLike.liked.collect { snapshot ->
@@ -798,11 +809,12 @@ class MelodiaPlaybackService : MediaSessionService() {
     }
 
     private fun buildConnectedKeepaliveNotification(peerName: String): Notification {
-        val displayName = peerName.ifBlank { "桌面端" }
+        val system = AppI18n.current.system
+        val displayName = peerName.ifBlank { system.lanLinkDefaultPeerName }
         return NotificationCompat.Builder(this, CONNECTED_CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(getString(R.string.app_name))
-            .setContentText("已连接 $displayName")
+            .setContentText(system.lanLinkConnectedText(displayName))
             .setContentIntent(sessionActivityPendingIntent)
             .setPriority(NotificationCompat.PRIORITY_MIN)
             .setSilent(true)
@@ -912,16 +924,22 @@ class MelodiaPlaybackService : MediaSessionService() {
             isPodcast = isPodcast
         )
 
-    private fun playModePresentation(): Pair<Int, String> = when (currentPlayMode) {
-        PlayMode.LIST_LOOP -> R.drawable.ic_repeat to "列表循环"
-        PlayMode.SINGLE_LOOP -> R.drawable.ic_repeat_one to "单曲循环"
-        PlayMode.SHUFFLE -> R.drawable.ic_shuffle to "随机播放"
+    private fun playModePresentation(): Pair<Int, String> {
+        val system = AppI18n.current.system
+        return when (currentPlayMode) {
+            PlayMode.LIST_LOOP -> R.drawable.ic_repeat to system.notificationModeListLoop
+            PlayMode.SINGLE_LOOP -> R.drawable.ic_repeat_one to system.notificationModeSingleLoop
+            PlayMode.SHUFFLE -> R.drawable.ic_shuffle to system.notificationModeShuffle
+        }
     }
 
-    private fun desktopLyricPresentation(): Pair<Int, String> = when {
-        isFloatingLyricLocked -> R.drawable.ic_lock_open to "解锁歌词"
-        isShowDesktopLrc -> R.drawable.ic_desktop_lyric to "关闭悬浮歌词"
-        else -> R.drawable.ic_desktop_lyric to "开启悬浮歌词"
+    private fun desktopLyricPresentation(): Pair<Int, String> {
+        val system = AppI18n.current.system
+        return when {
+            isFloatingLyricLocked -> R.drawable.ic_lock_open to system.notificationDesktopLrcUnlock
+            isShowDesktopLrc -> R.drawable.ic_desktop_lyric to system.notificationDesktopLrcClose
+            else -> R.drawable.ic_desktop_lyric to system.notificationDesktopLrcOpen
+        }
     }
 
     @OptIn(UnstableApi::class)
@@ -929,12 +947,13 @@ class MelodiaPlaybackService : MediaSessionService() {
         button: NotificationButton,
         slotIndex: Int
     ): CommandButton {
+        val system = AppI18n.current.system
         val builder = when (button) {
             NotificationButton.LIKE -> {
                 val songId = (mediaSession?.player ?: player)?.currentMediaItem?.mediaId?.toLongOrNull() ?: -1L
                 val isLiked = isCurrentLiked(songId)
                 val icon = if (isLiked) CommandButton.ICON_HEART_FILLED else CommandButton.ICON_HEART_UNFILLED
-                val displayName = if (isLiked) "取消喜欢" else "喜欢"
+                val displayName = if (isLiked) system.notificationUnlike else system.notificationLike
                 CommandButton.Builder(icon)
                     .setSessionCommand(SessionCommand(ACTION_TOGGLE_LIKE, Bundle()))
                     .setDisplayName(displayName)
@@ -942,7 +961,7 @@ class MelodiaPlaybackService : MediaSessionService() {
             NotificationButton.DISLIKE -> CommandButton.Builder(CommandButton.ICON_UNDEFINED)
                 .setCustomIconResId(R.drawable.ic_thumb_down)
                 .setSessionCommand(SessionCommand(ACTION_TRASH_FM, Bundle()))
-                .setDisplayName("不喜欢")
+                .setDisplayName(system.notificationDislike)
             NotificationButton.PLAY_MODE -> {
                 val (iconRes, title) = playModePresentation()
                 CommandButton.Builder(CommandButton.ICON_UNDEFINED)
@@ -960,25 +979,25 @@ class MelodiaPlaybackService : MediaSessionService() {
             NotificationButton.SLEEP_TIMER -> CommandButton.Builder(CommandButton.ICON_UNDEFINED)
                 .setCustomIconResId(R.drawable.ic_sleep_timer)
                 .setSessionCommand(SessionCommand(ACTION_OPEN_SLEEP_TIMER, Bundle()))
-                .setDisplayName("定时关闭")
+                .setDisplayName(system.notificationSleepTimer)
             NotificationButton.CLOSE_APP -> CommandButton.Builder(CommandButton.ICON_UNDEFINED)
                 .setCustomIconResId(R.drawable.ic_close)
                 .setSessionCommand(SessionCommand(ACTION_CLOSE_APP, Bundle()))
-                .setDisplayName("关闭")
+                .setDisplayName(system.notificationCloseApp)
             NotificationButton.SEEK_BACK -> CommandButton.Builder(CommandButton.ICON_UNDEFINED)
                 .setCustomIconResId(R.drawable.ic_replay_15)
                 .setSessionCommand(SessionCommand(ACTION_SEEK_BACK_15, Bundle()))
-                .setDisplayName("快退 15 秒")
+                .setDisplayName(system.notificationSeekBack)
             NotificationButton.SEEK_FORWARD -> CommandButton.Builder(CommandButton.ICON_UNDEFINED)
                 .setCustomIconResId(R.drawable.ic_forward_15)
                 .setSessionCommand(SessionCommand(ACTION_SEEK_FORWARD_15, Bundle()))
-                .setDisplayName("快进 15 秒")
+                .setDisplayName(system.notificationSeekForward)
             NotificationButton.HEART_MODE -> {
                 val active = routingPlaybackController.intelligencePreferred.value
                 CommandButton.Builder(CommandButton.ICON_UNDEFINED)
                     .setCustomIconResId(if (active) R.drawable.ic_heart_mode_filled else R.drawable.ic_heart_mode)
                     .setSessionCommand(SessionCommand(ACTION_TOGGLE_HEART_MODE, Bundle()))
-                    .setDisplayName(if (active) "关闭心动模式" else "心动模式")
+                    .setDisplayName(if (active) system.notificationHeartModeClose else system.notificationHeartMode)
             }
         }
 
@@ -1052,7 +1071,11 @@ class MelodiaPlaybackService : MediaSessionService() {
             serviceScope.launch { settingsPreferences.saveShowDesktopLrc(true) }
             runCatching { startService(Intent(this, FloatingLyricService::class.java)) }
         } else {
-            Toast.makeText(this, "请开启悬浮窗权限以显示桌面歌词", Toast.LENGTH_LONG).show()
+            Toast.makeText(
+                this,
+                AppI18n.current.common.overlayPermissionRequiredForDesktopLyric,
+                Toast.LENGTH_LONG
+            ).show()
             runCatching {
                 startActivity(
                     Intent(
@@ -1307,9 +1330,10 @@ class MelodiaPlaybackService : MediaSessionService() {
             val artist = metadata?.artist?.toString() ?: ""
             val subtitle = metadata?.subtitle?.toString()?.takeIf { it.isNotBlank() }
 
+            val system = AppI18n.current.system
             val isPlaying = session.player.isPlaying
             val playPauseIconRes = if (isPlaying) R.drawable.ic_media_pause else R.drawable.ic_media_play
-            val playPauseTitle = if (isPlaying) "暂停" else "播放"
+            val playPauseTitle = if (isPlaying) system.notificationPause else system.notificationPlay
 
             val playPauseAction = actionFactory.createMediaAction(
                 session,
@@ -1320,7 +1344,7 @@ class MelodiaPlaybackService : MediaSessionService() {
             val nextAction = actionFactory.createMediaAction(
                 session,
                 IconCompat.createWithResource(this@MelodiaPlaybackService, R.drawable.ic_media_next),
-                "下一首",
+                system.notificationNext,
                 Player.COMMAND_SEEK_TO_NEXT
             )
 
@@ -1340,7 +1364,7 @@ class MelodiaPlaybackService : MediaSessionService() {
                 val prevAction = actionFactory.createMediaAction(
                     session,
                     IconCompat.createWithResource(this@MelodiaPlaybackService, R.drawable.ic_media_previous),
-                    "上一首",
+                    system.notificationPrevious,
                     Player.COMMAND_SEEK_TO_PREVIOUS
                 )
                 builder.addAction(prevAction)
@@ -1359,14 +1383,14 @@ class MelodiaPlaybackService : MediaSessionService() {
                             this@MelodiaPlaybackService,
                             if (isLiked) R.drawable.ic_favorite else R.drawable.ic_favorite_border
                         ),
-                        if (isLiked) "取消喜欢" else "喜欢",
+                        if (isLiked) system.notificationUnlike else system.notificationLike,
                         ACTION_TOGGLE_LIKE,
                         Bundle.EMPTY
                     )
                     NotificationButton.DISLIKE -> actionFactory.createCustomAction(
                         session,
                         IconCompat.createWithResource(this@MelodiaPlaybackService, R.drawable.ic_thumb_down),
-                        "不喜欢",
+                        system.notificationDislike,
                         ACTION_TRASH_FM,
                         Bundle.EMPTY
                     )
@@ -1393,27 +1417,27 @@ class MelodiaPlaybackService : MediaSessionService() {
                     // 定时关闭直接用 Activity PendingIntent，避开 Android 12+ 通知跳板限制
                     NotificationButton.SLEEP_TIMER -> NotificationCompat.Action.Builder(
                         R.drawable.ic_sleep_timer,
-                        "定时关闭",
+                        system.notificationSleepTimer,
                         createSleepTimerActivityPendingIntent()
                     ).build()
                     NotificationButton.CLOSE_APP -> actionFactory.createCustomAction(
                         session,
                         IconCompat.createWithResource(this@MelodiaPlaybackService, R.drawable.ic_close),
-                        "关闭",
+                        system.notificationCloseApp,
                         ACTION_CLOSE_APP,
                         Bundle.EMPTY
                     )
                     NotificationButton.SEEK_BACK -> actionFactory.createCustomAction(
                         session,
                         IconCompat.createWithResource(this@MelodiaPlaybackService, R.drawable.ic_replay_15),
-                        "快退 15 秒",
+                        system.notificationSeekBack,
                         ACTION_SEEK_BACK_15,
                         Bundle.EMPTY
                     )
                     NotificationButton.SEEK_FORWARD -> actionFactory.createCustomAction(
                         session,
                         IconCompat.createWithResource(this@MelodiaPlaybackService, R.drawable.ic_forward_15),
-                        "快进 15 秒",
+                        system.notificationSeekForward,
                         ACTION_SEEK_FORWARD_15,
                         Bundle.EMPTY
                     )
@@ -1425,7 +1449,7 @@ class MelodiaPlaybackService : MediaSessionService() {
                                 this@MelodiaPlaybackService,
                                 if (active) R.drawable.ic_heart_mode_filled else R.drawable.ic_heart_mode
                             ),
-                            if (active) "关闭心动模式" else "心动模式",
+                            if (active) system.notificationHeartModeClose else system.notificationHeartMode,
                             ACTION_TOGGLE_HEART_MODE,
                             Bundle.EMPTY
                         )
@@ -1467,7 +1491,10 @@ class MelodiaPlaybackService : MediaSessionService() {
         ): Boolean = false
 
         override fun getNotificationChannelInfo(): MediaNotification.Provider.NotificationChannelInfo =
-            MediaNotification.Provider.NotificationChannelInfo(PLAYBACK_CHANNEL_ID, PLAYBACK_CHANNEL_NAME)
+            MediaNotification.Provider.NotificationChannelInfo(
+                PLAYBACK_CHANNEL_ID,
+                AppI18n.current.system.playbackChannelName
+            )
     }
 }
 

@@ -6,21 +6,37 @@ import com.lin0721.linmusic.core.auth.AccountSwitcher
 import com.lin0721.linmusic.core.auth.LoginSyncResult
 import com.lin0721.linmusic.core.auth.SyncProfileAfterLoginUseCase
 import com.lin0721.linmusic.core.auth.UserPreferences
+import com.lin0721.linmusic.core.i18n.AppI18n
+import com.lin0721.linmusic.core.i18n.AppLanguage
 import com.lin0721.linmusic.core.onboarding.OnboardingCoverSource
+import com.lin0721.linmusic.core.preferences.SettingsPreferences
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 class OnboardingViewModel(
     private val userPreferences: UserPreferences,
     private val accountSwitcher: AccountSwitcher,
     private val coverSource: OnboardingCoverSource,
-    private val syncProfileAfterLoginUseCase: SyncProfileAfterLoginUseCase
+    private val syncProfileAfterLoginUseCase: SyncProfileAfterLoginUseCase,
+    private val settingsPreferences: SettingsPreferences
 ) : ViewModel() {
+
+    val appLanguage: StateFlow<AppLanguage> = settingsPreferences.appLanguage.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = AppLanguage.SYSTEM
+    )
+
+    fun setAppLanguage(language: AppLanguage) {
+        viewModelScope.launch { settingsPreferences.setAppLanguage(language) }
+    }
 
     // 为空时界面退回渐变色块
     private val _covers = MutableStateFlow<List<String>>(emptyList())
@@ -60,8 +76,10 @@ class OnboardingViewModel(
             try {
                 when (syncProfileAfterLoginUseCase.syncAccount(cookies)) {
                     is LoginSyncResult.Success -> userPreferences.setOnboardingCompleted()
-                    LoginSyncResult.LimitReached -> _toastEvent.emit("最多只能登录 ${UserPreferences.MAX_ACCOUNTS} 个账户")
-                    LoginSyncResult.Failed -> _toastEvent.emit("登录失败，会话无效或网络异常，请重试")
+                    LoginSyncResult.LimitReached -> _toastEvent.emit(
+                        AppI18n.current.common.onboardingAccountLimitReached(UserPreferences.MAX_ACCOUNTS)
+                    )
+                    LoginSyncResult.Failed -> _toastEvent.emit(AppI18n.current.common.onboardingLoginFailed)
                 }
             } finally {
                 _busy.value = false

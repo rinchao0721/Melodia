@@ -60,9 +60,11 @@ object EnStrings : MelodiaStrings {
         override val addAccount = "Add Account"
         override val neteaseGuest = "NetEase · Guest"
         override val localAccount = "Local Account"
+        override val localMode = "Local Mode"
         override val localMusicSubtitle = "On-device music"
         override val logoutShort = "Sign Out"
         override val currentAccountDesc = "Current account"
+        override val onboardingLoginFailed = "Sign in failed. Invalid session or network error."
 
         override val platformNetease = "NetEase"
         override val platformKugou = "Kugou"
@@ -106,6 +108,9 @@ object EnStrings : MelodiaStrings {
         override fun switchAccountTitle(targetName: String) = "Switch to $targetName"
 
         override fun loginPlatform(platformName: String) = "Sign in to $platformName"
+
+        override fun onboardingAccountLimitReached(maxAccounts: Int) =
+            "You can sign in to at most $maxAccounts accounts"
     }
 
     override val error: ErrorStrings = object : ErrorStrings {
@@ -273,6 +278,10 @@ object EnStrings : MelodiaStrings {
         override val fontRoleTitle = "Title"
         override val fontRoleLyrics = "Lyrics"
         override val fontRoleNumbers = "Numbers"
+        override val fontImportCreateTempDirFailed = "Failed to create temporary folder"
+        override val fontImportCannotReadFile = "Unable to read file"
+        override val fontImportEmptyFile = "File is empty"
+        override val fontImportNoPermission = "No read permission"
 
         override val uiScaleTitle = "UI Scale"
         override val uiScaleSubtitle = "Scale the interface globally. Applies on release and reloads the UI."
@@ -453,6 +462,8 @@ object EnStrings : MelodiaStrings {
 
         override fun fontDeletedToast(name: String) = "Deleted \"$name\""
 
+        override fun fontImportReadFailed(reason: String) = "Read failed: $reason"
+
         override fun bottomBarCustomizationSubtitle(enabledItems: String) = "Enabled: $enabledItems"
 
         override fun playerPageModeTitle(modeLabel: String) = "Player Mode: $modeLabel"
@@ -487,6 +498,15 @@ object EnStrings : MelodiaStrings {
         override val widgetDailyDatePattern = "MMM d"
         override val widgetPreviewSongTitle = "Recommended Song"
         override val widgetPreviewSongArtist = "Artist"
+        override val widgetPreviewTrackTitle = "Song Title"
+        override val widgetPreviewCurrentLyric = "Current lyric"
+        override val widgetPreviewNextLyric = "Next lyric"
+        override val widgetNoLyrics = "No lyrics"
+        override val widgetNoPlayableTrack = "No playable track"
+        override val widgetLoginNeteaseFirst = "Please sign in with NetEase first"
+        override val widgetDailyEmpty = "No Daily Picks available"
+        override val widgetActionTimeout = "Request timed out. Please try again."
+        override val widgetHeartModeFailed = "Failed to start Heartbeat Mode"
 
         override val recognitionTileLabel = "Identify"
         override val recognitionProgressChannelName = "Song Recognition Progress"
@@ -548,5 +568,7 @@ object EnStrings : MelodiaStrings {
             "No match after $rounds rounds. Try again during a chorus."
 
         override fun lanLinkConnectedText(peerName: String) = "Connected to $peerName"
+
+        override fun widgetHeartModeStarted(songName: String) = "Heartbeat Mode started from \"$songName\""
     }
 }

@@ -25,6 +25,15 @@ interface SystemStrings {
     val widgetDailyDatePattern: String
     val widgetPreviewSongTitle: String
     val widgetPreviewSongArtist: String
+    val widgetPreviewTrackTitle: String
+    val widgetPreviewCurrentLyric: String
+    val widgetPreviewNextLyric: String
+    val widgetNoLyrics: String
+    val widgetNoPlayableTrack: String
+    val widgetLoginNeteaseFirst: String
+    val widgetDailyEmpty: String
+    val widgetActionTimeout: String
+    val widgetHeartModeFailed: String
 
     val recognitionTileLabel: String
     val recognitionProgressChannelName: String
@@ -77,4 +86,5 @@ interface SystemStrings {
     fun recognitionPlayFrom(position: String): String
     fun recognitionNotFoundMultiRound(rounds: Int): String
     fun lanLinkConnectedText(peerName: String): String
+    fun widgetHeartModeStarted(songName: String): String
 }

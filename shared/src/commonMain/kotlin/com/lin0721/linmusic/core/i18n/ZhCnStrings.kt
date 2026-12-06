@@ -60,9 +60,11 @@ object ZhCnStrings : MelodiaStrings {
         override val addAccount = "添加账号"
         override val neteaseGuest = "网易云 · 游客"
         override val localAccount = "本地账户"
+        override val localMode = "本地模式"
         override val localMusicSubtitle = "本机音乐"
         override val logoutShort = "退出"
         override val currentAccountDesc = "当前账号"
+        override val onboardingLoginFailed = "登录失败，会话无效或网络异常，请重试"
 
         override val platformNetease = "网易云"
         override val platformKugou = "酷狗"
@@ -106,6 +108,8 @@ object ZhCnStrings : MelodiaStrings {
         override fun switchAccountTitle(targetName: String) = "切换到 $targetName"
 
         override fun loginPlatform(platformName: String) = "登录$platformName"
+
+        override fun onboardingAccountLimitReached(maxAccounts: Int) = "最多只能登录 $maxAccounts 个账户"
     }
 
     override val error: ErrorStrings = object : ErrorStrings {
@@ -272,6 +276,10 @@ object ZhCnStrings : MelodiaStrings {
         override val fontRoleTitle = "标题"
         override val fontRoleLyrics = "歌词"
         override val fontRoleNumbers = "数字"
+        override val fontImportCreateTempDirFailed = "无法创建临时目录"
+        override val fontImportCannotReadFile = "无法读取文件"
+        override val fontImportEmptyFile = "文件为空"
+        override val fontImportNoPermission = "没有读取权限"
 
         override val uiScaleTitle = "界面缩放"
         override val uiScaleSubtitle = "整体缩放界面，松手后生效，界面会重新加载一次"
@@ -452,6 +460,8 @@ object ZhCnStrings : MelodiaStrings {
 
         override fun fontDeletedToast(name: String) = "已删除「$name」"
 
+        override fun fontImportReadFailed(reason: String) = "读取失败：$reason"
+
         override fun bottomBarCustomizationSubtitle(enabledItems: String) = "当前启用：$enabledItems"
 
         override fun playerPageModeTitle(modeLabel: String) = "播放页模式：$modeLabel"
@@ -486,6 +496,15 @@ object ZhCnStrings : MelodiaStrings {
         override val widgetDailyDatePattern = "M月d日"
         override val widgetPreviewSongTitle = "推荐歌曲"
         override val widgetPreviewSongArtist = "歌手"
+        override val widgetPreviewTrackTitle = "歌曲名称"
+        override val widgetPreviewCurrentLyric = "当前歌词"
+        override val widgetPreviewNextLyric = "下一句歌词"
+        override val widgetNoLyrics = "暂无歌词"
+        override val widgetNoPlayableTrack = "没有可播放的歌曲"
+        override val widgetLoginNeteaseFirst = "请先登录网易云账号"
+        override val widgetDailyEmpty = "每日推荐暂无歌曲"
+        override val widgetActionTimeout = "操作超时，请稍后重试"
+        override val widgetHeartModeFailed = "获取心动推荐失败"
 
         override val recognitionTileLabel = "识曲"
         override val recognitionProgressChannelName = "识曲进度"
@@ -547,5 +566,7 @@ object ZhCnStrings : MelodiaStrings {
             "录了 $rounds 轮都没有匹配结果，换一段副歌再试试"
 
         override fun lanLinkConnectedText(peerName: String) = "已连接 $peerName"
+
+        override fun widgetHeartModeStarted(songName: String) = "已从《$songName》开启心动模式"
     }
 }

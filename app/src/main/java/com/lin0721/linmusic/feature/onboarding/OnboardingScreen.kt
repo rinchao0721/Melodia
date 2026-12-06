@@ -22,9 +22,12 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -49,6 +52,8 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import com.lin0721.linmusic.R
+import com.lin0721.linmusic.core.i18n.AppLanguage
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.ui.components.KugouLoginBottomSheet
 import com.lin0721.linmusic.core.ui.components.LoginBottomSheet
 import com.lin0721.linmusic.core.ui.components.MelodiaButton
@@ -57,7 +62,10 @@ import com.lin0721.linmusic.core.ui.components.MelodiaTextButton
 import com.lin0721.linmusic.core.ui.components.PlatformBrand
 import com.lin0721.linmusic.core.ui.components.ToastManager
 import com.lin0721.linmusic.core.ui.components.WebViewLoginScreen
+import com.lin0721.linmusic.core.ui.icons.Globe
+import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
 import com.lin0721.linmusic.core.ui.theme.MelodiaSpacing
+import com.lin0721.linmusic.feature.settings.ui.LanguagePickerSheet
 import org.koin.androidx.compose.koinViewModel
 
 private const val GridColumns = 6
@@ -82,11 +90,21 @@ fun OnboardingScreen() {
     val viewModel: OnboardingViewModel = koinViewModel()
     val covers by viewModel.covers.collectAsStateWithLifecycle()
     val busy by viewModel.busy.collectAsStateWithLifecycle()
+    val appLanguage by viewModel.appLanguage.collectAsStateWithLifecycle()
+    val navStrings = S.nav
+    val settingsStrings = S.settings
+    val commonStrings = S.common
 
     var showPlatformStep by rememberSaveable { mutableStateOf(false) }
     var showNeteaseLogin by rememberSaveable { mutableStateOf(false) }
     var showNeteaseWebLogin by rememberSaveable { mutableStateOf(false) }
     var showKugouLogin by rememberSaveable { mutableStateOf(false) }
+    var showLanguageSheet by rememberSaveable { mutableStateOf(false) }
+    val languageButtonLabel = when (appLanguage) {
+        AppLanguage.SYSTEM -> settingsStrings.languageTitle
+        AppLanguage.ZH_CN -> settingsStrings.languageZhCn
+        AppLanguage.EN -> settingsStrings.languageEn
+    }
 
     BackHandler(enabled = showPlatformStep) {
         showPlatformStep = false
@@ -114,6 +132,24 @@ fun OnboardingScreen() {
                 )
         )
 
+        MelodiaTextButton(
+            onClick = { showLanguageSheet = true },
+            enabled = !busy,
+            colors = ButtonDefaults.textButtonColors(contentColor = Color.White),
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .statusBarsPadding()
+                .padding(horizontal = MelodiaSpacing.md, vertical = MelodiaSpacing.xs)
+        ) {
+            Icon(
+                imageVector = MelodiaIcons.Globe,
+                contentDescription = settingsStrings.languageTitle,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(text = languageButtonLabel, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+        }
+
         Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -126,14 +162,14 @@ fun OnboardingScreen() {
         ) {
             Image(
                 painter = painterResource(R.drawable.ic_app_logo),
-                contentDescription = "Melodia",
+                contentDescription = commonStrings.appName,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .size(56.dp)
                     .clip(CircleShape)
             )
             Text(
-                text = "欢迎来到\nMelodia 的世界",
+                text = navStrings.onboardingWelcome,
                 color = Color.White,
                 fontSize = 28.sp,
                 lineHeight = 34.sp,
@@ -162,7 +198,7 @@ fun OnboardingScreen() {
                                 .fillMaxWidth()
                                 .height(50.dp)
                         ) {
-                            Text(text = "在线", fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                            Text(text = navStrings.onboardingOnline, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                         }
                         MelodiaOutlinedButton(
                             onClick = viewModel::enterLocalMode,
@@ -175,7 +211,7 @@ fun OnboardingScreen() {
                                 .fillMaxWidth()
                                 .height(50.dp)
                         ) {
-                            Text(text = "本地", fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                            Text(text = navStrings.onboardingLocal, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                         }
                     } else {
                         MelodiaButton(
@@ -188,7 +224,7 @@ fun OnboardingScreen() {
                                 .fillMaxWidth()
                                 .height(50.dp)
                         ) {
-                            PillLabel(text = "登录网易云音乐", dotColor = PlatformBrand.NeteaseRed)
+                            PillLabel(text = navStrings.onboardingLoginNetease, dotColor = PlatformBrand.NeteaseRed)
                         }
                         MelodiaOutlinedButton(
                             onClick = { showKugouLogin = true },
@@ -201,14 +237,14 @@ fun OnboardingScreen() {
                                 .fillMaxWidth()
                                 .height(50.dp)
                         ) {
-                            PillLabel(text = "登录酷狗音乐", dotColor = PlatformBrand.KugouBlue)
+                            PillLabel(text = navStrings.onboardingLoginKugou, dotColor = PlatformBrand.KugouBlue)
                         }
                         MelodiaTextButton(
                             onClick = { showPlatformStep = false },
                             enabled = !busy,
                             colors = ButtonDefaults.textButtonColors(contentColor = Color.White)
                         ) {
-                            Text(text = "返回", fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                            Text(text = navStrings.onboardingBack, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -248,6 +284,14 @@ fun OnboardingScreen() {
                 showKugouLogin = false
                 viewModel.onKugouLoggedIn()
             }
+        )
+    }
+
+    if (showLanguageSheet) {
+        LanguagePickerSheet(
+            selected = appLanguage,
+            onSelect = viewModel::setAppLanguage,
+            onDismiss = { showLanguageSheet = false }
         )
     }
 }
