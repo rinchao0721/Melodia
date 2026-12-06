@@ -75,7 +75,7 @@ import com.lin0721.linmusic.core.player.QueueItem
 import com.lin0721.linmusic.core.player.RecentFmTrack
 import com.lin0721.linmusic.core.librarystore.RecentStore
 import com.lin0721.linmusic.core.librarystore.RecentStoreKey
-import com.lin0721.linmusic.core.librarystore.mergeOrderedByKey
+import com.lin0721.linmusic.core.librarystore.mergeOrderedIfEqual
 import com.lin0721.linmusic.core.platform.PlaylistId
 import com.lin0721.linmusic.core.platform.UnifiedAlbum
 import com.lin0721.linmusic.core.platform.UnifiedTrack
@@ -282,7 +282,7 @@ class HomeViewModel(
                             val latest = snapshot.data?.playlists ?: return@collect
                             val current = _uiState.value as? HomeUiState.Success ?: return@collect
                             if (current.data.browsePlatform != MusicPlatform.NETEASE) return@collect
-                            val merged = mergeOrderedByKey(current.data.recentPlaylists, latest) { it.id }
+                            val merged = mergeOrderedIfEqual(current.data.recentPlaylists, latest) { it.id }
                             if (merged != current.data.recentPlaylists) {
                                 _uiState.value = HomeUiState.Success(current.data.copy(recentPlaylists = merged))
                             }

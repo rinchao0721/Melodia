@@ -268,4 +268,40 @@ class RecentStoreTest {
         job.cancel()
         coordinator.close()
     }
+
+    @Test
+    fun `重复播放已缓存曲目或歌单专辑时刷新播放时间且未变项仍保留引用`() = runBlocking {
+        val oldSongs = listOf(recentSong(2L, playTime = 2000L), recentSong(1L, playTime = 1000L))
+        val newSongs = listOf(
+            recentSong(1L, playTime = 5000L).copy(playedAtText = "18:00"),
+            recentSong(2L, playTime = 2000L)
+        )
+        val oldPlaylists = listOf(recentPlaylist(10L, playTime = 1000L))
+        val newPlaylists = listOf(recentPlaylist(10L, playTime = 4000L).copy(playedAtText = "17:00"))
+        val oldAlbums = listOf(recentAlbum(100L, playTime = 1000L))
+        val newAlbums = listOf(recentAlbum(100L, playTime = 3000L).copy(playedAtText = "16:00"))
+
+        val merged = mergeRecentContent(
+            old = RecentContent(
+                platform = MusicPlatform.NETEASE,
+                songs = oldSongs,
+                playlists = oldPlaylists,
+                albums = oldAlbums
+            ),
+            new = RecentContent(
+                platform = MusicPlatform.NETEASE,
+                songs = newSongs,
+                playlists = newPlaylists,
+                albums = newAlbums
+            )
+        )
+
+        assertEquals(listOf(5000L, 2000L), merged.songs.map { it.playTime })
+        assertEquals("18:00", merged.songs[0].playedAtText)
+        assertSame(oldSongs[0], merged.songs[1])
+        assertEquals(4000L, merged.playlists[0].playTime)
+        assertEquals("17:00", merged.playlists[0].playedAtText)
+        assertEquals(3000L, merged.albums[0].playTime)
+        assertEquals("16:00", merged.albums[0].playedAtText)
+    }
 }
