@@ -6,6 +6,7 @@ import com.lin0721.linmusic.core.i18n.strings.CloudStrings
 import com.lin0721.linmusic.core.i18n.strings.CommonStrings
 import com.lin0721.linmusic.core.i18n.strings.ConnectivityStrings
 import com.lin0721.linmusic.core.i18n.strings.CoreUiStrings
+import com.lin0721.linmusic.core.i18n.strings.DesktopStrings
 import com.lin0721.linmusic.core.i18n.strings.DownloadStrings
 import com.lin0721.linmusic.core.i18n.strings.ErrorStrings
 import com.lin0721.linmusic.core.i18n.strings.ExploreStrings
@@ -46,6 +47,7 @@ object ZhCnStrings : MelodiaStrings {
     override val connectivity: ConnectivityStrings = ZhCnConnectivityStrings
     override val auth: AuthUiStrings = ZhCnAuthUiStrings
     override val coreUi: CoreUiStrings = ZhCnCoreUiStrings
+    override val desktop: DesktopStrings = ZhCnDesktopStrings
 
     override val common: CommonStrings = object : CommonStrings {
         override val appName = "Melodia"
