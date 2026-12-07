@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.lerp
 
 // 双端共用的界面语义色。层级：画布 windowBackground → 面板 pane → 面板内卡片 cardSurface → 浮层 popupSurface；
 // surface / surfaceLight 是控件底，fieldOnCanvas 是直接放在画布上的输入框与圆形按钮底。
@@ -143,6 +144,48 @@ object MelodiaPalettes {
     )
 
     fun of(isDark: Boolean): MelodiaPalette = if (isDark) dark else light
+}
+
+// 逐色插值两套色板，非颜色字段取目标侧
+fun lerp(start: MelodiaPalette, stop: MelodiaPalette, fraction: Float): MelodiaPalette {
+    val t = fraction.coerceIn(0f, 1f)
+    if (t <= 0f) return start
+    if (t >= 1f) return stop
+    return MelodiaPalette(
+        isDark = stop.isDark,
+        windowBackground = lerp(start.windowBackground, stop.windowBackground, t),
+        pane = lerp(start.pane, stop.pane, t),
+        surface = lerp(start.surface, stop.surface, t),
+        cardSurface = lerp(start.cardSurface, stop.cardSurface, t),
+        popupSurface = lerp(start.popupSurface, stop.popupSurface, t),
+        surfaceLight = lerp(start.surfaceLight, stop.surfaceLight, t),
+        fieldOnCanvas = lerp(start.fieldOnCanvas, stop.fieldOnCanvas, t),
+        fieldOnCanvasHover = lerp(start.fieldOnCanvasHover, stop.fieldOnCanvasHover, t),
+        coverPlaceholder = lerp(start.coverPlaceholder, stop.coverPlaceholder, t),
+        textPrimary = lerp(start.textPrimary, stop.textPrimary, t),
+        textSecondary = lerp(start.textSecondary, stop.textSecondary, t),
+        textTertiary = lerp(start.textTertiary, stop.textTertiary, t),
+        textDisabled = lerp(start.textDisabled, stop.textDisabled, t),
+        inverseText = lerp(start.inverseText, stop.inverseText, t),
+        overlay = lerp(start.overlay, stop.overlay, t),
+        hover = lerp(start.hover, stop.hover, t),
+        pressed = lerp(start.pressed, stop.pressed, t),
+        selected = lerp(start.selected, stop.selected, t),
+        fill = lerp(start.fill, stop.fill, t),
+        divider = lerp(start.divider, stop.divider, t),
+        outline = lerp(start.outline, stop.outline, t),
+        scrim = lerp(start.scrim, stop.scrim, t),
+        shadowAmbient = lerp(start.shadowAmbient, stop.shadowAmbient, t),
+        shadowSpot = lerp(start.shadowSpot, stop.shadowSpot, t),
+        success = lerp(start.success, stop.success, t),
+        vip = lerp(start.vip, stop.vip, t),
+        error = lerp(start.error, stop.error, t),
+        accent = lerp(start.accent, stop.accent, t),
+        onAccent = lerp(start.onAccent, stop.onAccent, t),
+        accentText = lerp(start.accentText, stop.accentText, t),
+        accentContainer = lerp(start.accentContainer, stop.accentContainer, t),
+        backdrop = stop.backdrop
+    )
 }
 
 val LocalMelodiaPalette = staticCompositionLocalOf { MelodiaPalettes.dark }

@@ -166,4 +166,22 @@ class ThemeColorTest {
         assertNull(coverDeepTone(Color(0xFF808080)))
         assertTrue(coverWashTint(Color(0xFF808080)).toHsl().saturation < 0.01f)
     }
+
+    @Test
+    fun `MelodiaPalette逐色插值且非颜色字段取目标侧`() {
+        val start = MelodiaPalettes.light.copy(backdrop = PaneBackdrop(dim = 0.2f, paneOpacity = 0.8f))
+        val stop = MelodiaPalettes.dark.copy(backdrop = null)
+
+        assertEquals(start, lerp(start, stop, 0f))
+        assertEquals(start, lerp(start, stop, -0.5f))
+        assertEquals(stop, lerp(start, stop, 1f))
+        assertEquals(stop, lerp(start, stop, 1.5f))
+
+        val mid = lerp(start, stop, 0.5f)
+        assertTrue(mid.isDark)
+        assertNull(mid.backdrop)
+        assertEquals(androidx.compose.ui.graphics.lerp(start.pane, stop.pane, 0.5f), mid.pane)
+        assertEquals(androidx.compose.ui.graphics.lerp(start.textPrimary, stop.textPrimary, 0.5f), mid.textPrimary)
+        assertTrue(mid.pane.red in stop.pane.red..start.pane.red)
+    }
 }

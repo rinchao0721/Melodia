@@ -41,6 +41,7 @@ import com.lin0721.linmusic.feature.player.data.SongDynamicCoverResponse
 import com.lin0721.linmusic.feature.player.data.SongWikiSummaryRequest
 import com.lin0721.linmusic.feature.player.data.SongWikiSummaryResponse
 import com.lin0721.linmusic.feature.player.domain.SongWikiData
+import com.lin0721.linmusic.feature.player.ui.DYNAMIC_COVER_TIMEOUT_MS
 import com.lin0721.linmusic.feature.player.ui.PlayerViewModel
 import com.lin0721.linmusic.feature.player.ui.isNeteaseDynamicCoverCandidate
 import com.lin0721.linmusic.core.playlistexternal.ExternalSongLikes
@@ -68,6 +69,7 @@ import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -174,7 +176,7 @@ class PlayerDynamicCoverTest {
     }
 
     @Test
-    fun `PlayerViewModel开关关闭时不请求且切歌先置null并缓存结果`() = runTest(scheduler) {
+    fun `PlayerViewModel开关关闭时不请求且切歌保留旧视频并缓存结果`() = runTest(scheduler) {
         val settings = SettingsPreferences(PreferencesStores.get(File(tempDir, "settings.preferences_pb")))
         val userPrefs = UserPreferences(PreferencesStores.get(File(tempDir, "user.preferences_pb")))
         userPrefs.saveUserProfile(UserProfile(uid = 1001L, nickname = "Tester", avatarUrl = ""))
@@ -203,6 +205,10 @@ class PlayerDynamicCoverTest {
         }
 
         val vm = createViewModel(settings, userPrefs, controller, playerRepo)
+        val emittedUrls = mutableListOf<String?>()
+        val collectJob = launch {
+            vm.dynamicCoverUrl.collect { emittedUrls += it }
+        }
         advanceUntilIdle()
 
         // 1. 默认开关关：切歌不请求
@@ -217,13 +223,15 @@ class PlayerDynamicCoverTest {
         assertEquals("https://vod.example.com/10.mp4", vm.dynamicCoverUrl.value)
         assertEquals(listOf(10L), calls)
 
-        // 3. 切到歌曲 20：请求未返回前先置 null，返回后更新
+        // 3. 切到歌曲 20：请求未返回前保留上一首视频，返回后直接替换且中间不置空
+        emittedUrls.clear()
         controller.play(QueueItem(20L, "Song20", "Artist", ""))
         scheduler.runCurrent()
-        assertNull(vm.dynamicCoverUrl.value)
+        assertEquals("https://vod.example.com/10.mp4", vm.dynamicCoverUrl.value)
         deferred2.complete(Result.success("https://vod.example.com/20.mp4"))
         advanceUntilIdle()
         assertEquals("https://vod.example.com/20.mp4", vm.dynamicCoverUrl.value)
+        assertFalse(emittedUrls.contains(null))
 
         // 4. 切回歌曲 10：命中缓存，不重复请求
         controller.play(QueueItem(10L, "Song10", "Artist", ""))
@@ -231,7 +239,7 @@ class PlayerDynamicCoverTest {
         assertEquals("https://vod.example.com/10.mp4", vm.dynamicCoverUrl.value)
         assertEquals(listOf(10L, 20L), calls)
 
-        // 5. 歌曲 30 首次请求失败保持 null，不缓存失败，切回可重试成功
+        // 5. 歌曲 30 首次请求失败置 null，不缓存失败，切回可重试成功
         controller.play(QueueItem(30L, "Song30", "Artist", ""))
         advanceUntilIdle()
         assertNull(vm.dynamicCoverUrl.value)
@@ -247,11 +255,18 @@ class PlayerDynamicCoverTest {
         assertNull(vm.dynamicCoverUrl.value)
         assertEquals(listOf(10L, 20L, 30L, 40L, 30L), calls)
 
-        // 6. 播客与本地歌曲不请求
+        // 6. 播客与本地歌曲不请求，且从有视频曲目切换过去时立即置空
+        controller.play(QueueItem(10L, "Song10", "Artist", ""))
+        advanceUntilIdle()
+        assertEquals("https://vod.example.com/10.mp4", vm.dynamicCoverUrl.value)
         controller.play(QueueItem(50L, "Podcast50", "Host", "", radioId = 88L), PlaybackController.CONTEXT_PODCAST)
+        scheduler.runCurrent()
+        assertNull(vm.dynamicCoverUrl.value)
+        controller.play(QueueItem(10L, "Song10", "Artist", ""))
         advanceUntilIdle()
+        assertEquals("https://vod.example.com/10.mp4", vm.dynamicCoverUrl.value)
         controller.play(QueueItem(-5L, "Local", "Artist", "", localUri = "file:///local.mp3"))
-        advanceUntilIdle()
+        scheduler.runCurrent()
         assertNull(vm.dynamicCoverUrl.value)
         assertEquals(listOf(10L, 20L, 30L, 40L, 30L), calls)
 
@@ -262,6 +277,157 @@ class PlayerDynamicCoverTest {
         vm.toggleDynamicCover(false)
         settleSetting(settings, false)
         assertNull(vm.dynamicCoverUrl.value)
+
+        collectJob.cancel()
+    }
+
+    @Test
+    fun `切歌请求超过1500ms未返回先置空且连切重置超时`() = runTest(scheduler) {
+        val settings = SettingsPreferences(PreferencesStores.get(File(tempDir, "settings_timeout.preferences_pb")))
+        val userPrefs = UserPreferences(PreferencesStores.get(File(tempDir, "user_timeout.preferences_pb")))
+        userPrefs.saveUserProfile(UserProfile(uid = 1001L, nickname = "Tester", avatarUrl = ""))
+        withContext(Dispatchers.Default) { userPrefs.userProfile.first { it?.uid == 1001L } }
+
+        val controller = FakeController()
+        val deferred2 = CompletableDeferred<Result<String?>>()
+        val deferred3 = CompletableDeferred<Result<String?>>()
+        val deferred4 = CompletableDeferred<Result<String?>>()
+        val calls40 = mutableListOf<Long>()
+        val playerRepo = object : PlayerRepository {
+            override fun getSongDetail(songId: Long): Flow<Result<Track>> = emptyFlow()
+            override fun getSongDetails(songIds: List<Long>): Flow<Result<List<Track>>> = emptyFlow()
+            override fun getSongWiki(songId: Long): Flow<Result<SongWikiData>> = emptyFlow()
+            override fun getChorusStartTime(songId: Long): Flow<Result<Long?>> = flowOf(Result.success(null))
+            override fun getDynamicCover(songId: Long): Flow<Result<String?>> = flow {
+                when (songId) {
+                    10L -> emit(Result.success("https://vod.example.com/10.mp4"))
+                    20L -> emit(deferred2.await())
+                    30L -> emit(deferred3.await())
+                    40L -> {
+                        calls40 += songId
+                        emit(deferred4.await())
+                    }
+                    else -> emit(Result.success(null))
+                }
+            }
+        }
+
+        val vm = createViewModel(settings, userPrefs, controller, playerRepo)
+        advanceUntilIdle()
+        controller.play(QueueItem(10L, "Song10", "Artist", ""))
+        vm.toggleDynamicCover(true)
+        settleSetting(settings, true)
+        assertEquals("https://vod.example.com/10.mp4", vm.dynamicCoverUrl.value)
+
+        // 切到歌曲 20，1499ms 内仍保留旧视频，满 1500ms 后置空
+        controller.play(QueueItem(20L, "Song20", "Artist", ""))
+        scheduler.runCurrent()
+        assertEquals("https://vod.example.com/10.mp4", vm.dynamicCoverUrl.value)
+        scheduler.advanceTimeBy(DYNAMIC_COVER_TIMEOUT_MS - 1L)
+        scheduler.runCurrent()
+        assertEquals("https://vod.example.com/10.mp4", vm.dynamicCoverUrl.value)
+        scheduler.advanceTimeBy(1L)
+        scheduler.runCurrent()
+        assertNull(vm.dynamicCoverUrl.value)
+
+        // 超时后新结果到达仍可正常恢复展示并写入缓存
+        deferred2.complete(Result.success("https://vod.example.com/20.mp4"))
+        advanceUntilIdle()
+        assertEquals("https://vod.example.com/20.mp4", vm.dynamicCoverUrl.value)
+
+        // 连切两首未缓存歌曲时取消上一首的超时计时，新歌重新按 1500ms 计时
+        controller.play(QueueItem(30L, "Song30", "Artist", ""))
+        scheduler.advanceTimeBy(1000L)
+        scheduler.runCurrent()
+        assertEquals("https://vod.example.com/20.mp4", vm.dynamicCoverUrl.value)
+
+        controller.play(QueueItem(40L, "Song40", "Artist", ""))
+        scheduler.advanceTimeBy(500L)
+        scheduler.runCurrent()
+        // 距 30 开始已 1500ms，但 40 仅过了 500ms，仍保留旧视频
+        assertEquals("https://vod.example.com/20.mp4", vm.dynamicCoverUrl.value)
+        scheduler.advanceTimeBy(DYNAMIC_COVER_TIMEOUT_MS - 500L)
+        scheduler.runCurrent()
+        assertNull(vm.dynamicCoverUrl.value)
+        assertEquals(listOf(40L), calls40)
+        deferred4.complete(Result.success(null))
+        advanceUntilIdle()
+    }
+
+    @Test
+    fun `账号切换与外部平台及开关关闭立即置空`() = runTest(scheduler) {
+        val settings = SettingsPreferences(PreferencesStores.get(File(tempDir, "settings_guard.preferences_pb")))
+        val userPrefs = UserPreferences(PreferencesStores.get(File(tempDir, "user_guard.preferences_pb")))
+        userPrefs.saveUserProfile(UserProfile(uid = 1001L, nickname = "UserA", avatarUrl = ""))
+        withContext(Dispatchers.Default) { userPrefs.userProfile.first { it?.uid == 1001L } }
+
+        val controller = FakeController()
+        val calls = mutableListOf<Long>()
+        val playerRepo = object : PlayerRepository {
+            override fun getSongDetail(songId: Long): Flow<Result<Track>> = emptyFlow()
+            override fun getSongDetails(songIds: List<Long>): Flow<Result<List<Track>>> = emptyFlow()
+            override fun getSongWiki(songId: Long): Flow<Result<SongWikiData>> = emptyFlow()
+            override fun getChorusStartTime(songId: Long): Flow<Result<Long?>> = flowOf(Result.success(null))
+            override fun getDynamicCover(songId: Long): Flow<Result<String?>> = flow {
+                calls += songId
+                emit(Result.success("https://vod.example.com/$songId.mp4"))
+            }
+        }
+
+        val vm = createViewModel(settings, userPrefs, controller, playerRepo)
+        controller.play(QueueItem(10L, "Song10", "Artist", ""))
+        vm.toggleDynamicCover(true)
+        settleSetting(settings, true)
+        assertEquals("https://vod.example.com/10.mp4", vm.dynamicCoverUrl.value)
+
+        // 切到外部平台歌曲立即置空
+        controller.play(
+            QueueItem(
+                songId = 20L,
+                title = "QQSong",
+                artist = "Artist",
+                coverUrl = "",
+                external = ExternalTrack(id = "qq20", name = "QQSong", artists = "Artist", platform = MusicPlatform.QQ)
+            )
+        )
+        scheduler.runCurrent()
+        assertNull(vm.dynamicCoverUrl.value)
+
+        // 恢复网易歌曲后切换账号：立即置空并清空缓存
+        controller.play(QueueItem(10L, "Song10", "Artist", ""))
+        advanceUntilIdle()
+        assertEquals("https://vod.example.com/10.mp4", vm.dynamicCoverUrl.value)
+        userPrefs.saveUserProfile(UserProfile(uid = 2002L, nickname = "UserB", avatarUrl = ""))
+        withContext(Dispatchers.Default) { userPrefs.userProfile.first { it?.uid == 2002L } }
+        scheduler.runCurrent()
+        // 新账号重新请求歌曲 10（说明缓存已清空），且未命中缓存不会保留旧账号结果
+        advanceUntilIdle()
+        assertEquals(listOf(10L, 10L), calls)
+
+        // 请求阻塞时关闭开关也立即置空
+        val pendingDeferred = CompletableDeferred<Result<String?>>()
+        val slowRepo = object : PlayerRepository by playerRepo {
+            override fun getDynamicCover(songId: Long): Flow<Result<String?>> = flow {
+                if (songId == 99L) emit(pendingDeferred.await())
+                else emit(Result.success("https://vod.example.com/$songId.mp4"))
+            }
+        }
+        val vmSlow = createViewModel(settings, userPrefs, controller, slowRepo)
+        controller.play(QueueItem(10L, "Song10", "Artist", ""))
+        advanceUntilIdle()
+        assertEquals("https://vod.example.com/10.mp4", vmSlow.dynamicCoverUrl.value)
+
+        controller.play(QueueItem(99L, "Song99", "Artist", ""))
+        scheduler.runCurrent()
+        assertEquals("https://vod.example.com/10.mp4", vmSlow.dynamicCoverUrl.value)
+
+        vmSlow.toggleDynamicCover(false)
+        withContext(Dispatchers.Default) { settings.dynamicCoverEnabled.first { !it } }
+        scheduler.runCurrent()
+        assertNull(vmSlow.dynamicCoverUrl.value)
+        pendingDeferred.complete(Result.success("https://vod.example.com/99.mp4"))
+        advanceUntilIdle()
+        assertNull(vmSlow.dynamicCoverUrl.value)
     }
 
     // DataStore 在真实线程落盘，需先等写入可见再推进测试调度器

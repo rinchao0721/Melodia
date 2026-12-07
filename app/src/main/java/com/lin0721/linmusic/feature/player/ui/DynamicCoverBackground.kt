@@ -4,7 +4,6 @@ import android.graphics.Matrix
 import android.view.TextureView
 import android.view.View
 import androidx.annotation.OptIn
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -34,18 +33,18 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import com.lin0721.linmusic.core.log.AppLogger
 import com.lin0721.linmusic.core.ui.theme.MelodiaColors
-import com.lin0721.linmusic.core.ui.theme.uiTween
 
 private const val TAG = "DynamicCoverBackground"
 
-// 播放页动态封面视频背景：独立静音循环 ExoPlayer，首帧就绪后淡入并叠加底部暗色渐变
+// 播放页动态封面视频背景：独立静音循环 ExoPlayer，透明度由外部过渡进度驱动并叠加底部暗色渐变
 @OptIn(UnstableApi::class)
 @Composable
 fun DynamicCoverBackground(
     videoUrl: String?,
     shouldPlay: Boolean,
     onVideoReadyChanged: (Boolean) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    alphaProvider: () -> Float = { 1f }
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -118,13 +117,14 @@ fun DynamicCoverBackground(
     val currentEffectivePlay by rememberUpdatedState(effectivePlay)
 
     LaunchedEffect(exoPlayer, videoUrl) {
-        isFirstFrameRendered = false
         hasError = false
-        latestVideoSize = VideoSize.UNKNOWN
         if (videoUrl.isNullOrBlank()) {
+            isFirstFrameRendered = false
+            latestVideoSize = VideoSize.UNKNOWN
             exoPlayer.stop()
             exoPlayer.clearMediaItems()
         } else {
+            // 换源时不复位首帧就绪状态，让 TextureView 保留上一帧直至新首帧到达
             exoPlayer.setMediaItem(MediaItem.fromUri(videoUrl))
             exoPlayer.prepare()
             exoPlayer.playWhenReady = currentEffectivePlay
@@ -146,15 +146,10 @@ fun DynamicCoverBackground(
         }
     }
 
-    val fadeAlpha by animateFloatAsState(
-        targetValue = if (isVideoReady) 1f else 0f,
-        animationSpec = uiTween(durationMillis = if (isVideoReady) 450 else 180),
-        label = "dynamic_cover_alpha"
-    )
     val scrimBase = MelodiaColors.Scrim
 
     Box(
-        modifier = modifier.graphicsLayer { alpha = fadeAlpha }
+        modifier = modifier.graphicsLayer { alpha = alphaProvider().coerceIn(0f, 1f) }
     ) {
         AndroidView(
             factory = { textureView },

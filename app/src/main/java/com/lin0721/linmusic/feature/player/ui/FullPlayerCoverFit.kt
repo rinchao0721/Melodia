@@ -39,10 +39,12 @@ private val AnchorProbeStep = 48.dp
 fun rememberCoverFitInsetPx(
     listState: LazyListState,
     enabled: Boolean,
-    bottomReservePx: Float = 0f
+    bottomReservePx: Float = 0f,
+    paused: Boolean = false
 ): Float {
     var insetPx by remember { mutableFloatStateOf(lastSettledInsetPx) }
     if (!enabled) return 0f
+    if (paused) return insetPx
 
     val density = LocalDensity.current
     LaunchedEffect(listState, density, bottomReservePx) {

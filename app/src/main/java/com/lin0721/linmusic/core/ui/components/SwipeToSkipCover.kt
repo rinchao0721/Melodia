@@ -276,7 +276,8 @@ fun SwipeToSkipCover(
     onCancelPending: () -> Boolean = { false },
     // 队列当前位置，判断切歌是否还在途中；为空时不做冻结
     queueTarget: SwipeQueueTarget? = null,
-    onLongClick: ((CoverPreviewBounds?) -> Unit)? = null
+    onLongClick: ((CoverPreviewBounds?) -> Unit)? = null,
+    gesturesEnabled: Boolean = true
 ) {
     val motion = LocalUiMotion.current
     val scope = rememberCoroutineScope()
@@ -396,7 +397,7 @@ fun SwipeToSkipCover(
             }
             .onSizeChanged { containerWidthPx = it.width.toFloat() }
             .then(
-                if (containerWidthPx > 0f && (canSwipeToPrevious || canSwipeToNext)) {
+                if (gesturesEnabled && containerWidthPx > 0f && (canSwipeToPrevious || canSwipeToNext)) {
                     Modifier.draggable(
                         orientation = Orientation.Horizontal,
                         state = rememberDraggableState { delta ->
@@ -459,7 +460,7 @@ fun SwipeToSkipCover(
                 }
             )
             .then(
-                if (onLongClick != null) {
+                if (gesturesEnabled && onLongClick != null) {
                     Modifier.pointerInput(Unit) {
                         detectTapGestures(
                             onLongPress = {

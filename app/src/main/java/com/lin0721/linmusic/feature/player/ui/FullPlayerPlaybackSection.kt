@@ -10,13 +10,15 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 import com.lin0721.linmusic.core.ui.components.CoverPreviewBounds
 import com.lin0721.linmusic.core.ui.components.SwipeQueueTarget
 import com.lin0721.linmusic.core.ui.theme.uiTween
@@ -108,11 +110,11 @@ fun LazyListScope.fullPlayerPlaybackSection(
     onCommentsClick: () -> Unit = {},
     onLyricsClick: () -> Unit = {},
     onDislikeNotSupported: () -> Unit = {},
-    hasDynamicCover: Boolean = false,
-    dynamicCoverSpacerHeight: Dp = 0.dp,
-    coverSlotOverrideHeight: Dp = Dp.Unspecified,
+    dynamicCoverProgressProvider: () -> Float = { 0f },
+    dynamicCoverSlotHeightPxProvider: () -> Int = { -1 },
+    viewportCoordinatesProvider: () -> LayoutCoordinates? = { null },
+    staticCoverInteractive: Boolean = true,
     onSourceBarHeightChanged: (Int) -> Unit = {},
-    onStaticCoverAreaHeightChanged: (Int) -> Unit = {},
     onSongInfoHeightChanged: (Int) -> Unit = {},
     onMiniLyricHeightChanged: (Int) -> Unit = {},
     onProgressHeightChanged: (Int) -> Unit = {},
@@ -120,9 +122,22 @@ fun LazyListScope.fullPlayerPlaybackSection(
     onActionsHeightChanged: (Int) -> Unit = {}
 ) {
     fun fillGapItem(index: Int) {
-        val gapHeight = fillGap ?: (if (itemGap > 0.dp) itemGap else null) ?: return
+        if (fillGap == null && itemGap <= 0.dp) return
         item(key = "$FullPlayerFillGapKeyPrefix$index") {
-            Spacer(modifier = Modifier.height(gapHeight))
+            Spacer(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .layout { measurable, constraints ->
+                        val p = dynamicCoverProgressProvider().coerceIn(0f, 1f)
+                        val staticPx = (fillGap ?: itemGap).roundToPx()
+                        val dynamicPx = itemGap.roundToPx()
+                        val heightPx = (staticPx + (dynamicPx - staticPx) * p).roundToInt().coerceAtLeast(0)
+                        val placeable = measurable.measure(constraints.copy(minHeight = heightPx, maxHeight = heightPx))
+                        layout(placeable.width, heightPx) {
+                            placeable.placeRelative(0, 0)
+                        }
+                    }
+            )
         }
     }
 
@@ -149,11 +164,11 @@ fun LazyListScope.fullPlayerPlaybackSection(
                 onPlaylistClick = onPlaylistClick,
                 onCancelSwipe = onCancelSwipe,
                 onCoverLongClick = onCoverLongClick,
-                hasDynamicCover = hasDynamicCover,
-                dynamicCoverSpacerHeight = dynamicCoverSpacerHeight,
-                coverSlotOverrideHeight = coverSlotOverrideHeight,
-                onSourceBarHeightChanged = onSourceBarHeightChanged,
-                onStaticCoverAreaHeightChanged = onStaticCoverAreaHeightChanged
+                dynamicCoverProgressProvider = dynamicCoverProgressProvider,
+                dynamicCoverSlotHeightPxProvider = dynamicCoverSlotHeightPxProvider,
+                viewportCoordinatesProvider = viewportCoordinatesProvider,
+                staticCoverInteractive = staticCoverInteractive,
+                onSourceBarHeightChanged = onSourceBarHeightChanged
             )
         }
     }
@@ -282,7 +297,19 @@ fun LazyListScope.fullPlayerPlaybackSection(
 
     if (fillGap != null) {
         item(key = "${FullPlayerFillGapKeyPrefix}tail") {
-            Spacer(modifier = Modifier.height(fillTail))
+            Spacer(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .layout { measurable, constraints ->
+                        val p = dynamicCoverProgressProvider().coerceIn(0f, 1f)
+                        val tailPx = fillTail.roundToPx()
+                        val heightPx = (tailPx * (1f - p)).roundToInt().coerceAtLeast(0)
+                        val placeable = measurable.measure(constraints.copy(minHeight = heightPx, maxHeight = heightPx))
+                        layout(placeable.width, heightPx) {
+                            placeable.placeRelative(0, 0)
+                        }
+                    }
+            )
         }
     }
 }

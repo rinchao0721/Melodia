@@ -49,6 +49,7 @@ import com.lin0721.linmusic.core.player.QueueItem
 import com.lin0721.linmusic.feature.player.domain.SongWikiData
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -391,24 +392,44 @@ class PlayerViewModel(
                     if (uid != dynamicCoverCachedUid) {
                         dynamicCoverCache.clear()
                         dynamicCoverCachedUid = uid
+                        _dynamicCoverUrl.value = null
                     }
-                    _dynamicCoverUrl.value = null
-                    if (!enabled || songId <= 0L) return@collectLatest
+                    if (!enabled || songId <= 0L) {
+                        _dynamicCoverUrl.value = null
+                        return@collectLatest
+                    }
                     val currentItem = playerManager.currentQueueItem.value?.takeIf { it.songId == songId }
                         ?: playerManager.queue.value.firstOrNull { it.songId == songId }
                     if (!isNeteaseDynamicCoverCandidate(songId, currentItem, playerManager.playContext.value)) {
+                        _dynamicCoverUrl.value = null
                         return@collectLatest
                     }
                     if (dynamicCoverCache.containsKey(songId)) {
                         _dynamicCoverUrl.value = dynamicCoverCache[songId]
                         return@collectLatest
                     }
-                    playerRepository.getDynamicCover(songId).collect { result ->
-                        result.onSuccess { url ->
-                            dynamicCoverCache[songId] = url
-                            _dynamicCoverUrl.value = url
-                        }.onFailure {
-                            _dynamicCoverUrl.value = null
+                    // 切歌请求未命中缓存时先保留上一首视频，超时未返回再置空以免旧视频长时间滞留
+                    coroutineScope {
+                        val timeoutJob = if (_dynamicCoverUrl.value != null) {
+                            launch {
+                                delay(DYNAMIC_COVER_TIMEOUT_MS)
+                                _dynamicCoverUrl.value = null
+                            }
+                        } else {
+                            null
+                        }
+                        try {
+                            playerRepository.getDynamicCover(songId).collect { result ->
+                                timeoutJob?.cancel()
+                                result.onSuccess { url ->
+                                    dynamicCoverCache[songId] = url
+                                    _dynamicCoverUrl.value = url
+                                }.onFailure {
+                                    _dynamicCoverUrl.value = null
+                                }
+                            }
+                        } finally {
+                            timeoutJob?.cancel()
                         }
                     }
                 }
@@ -1193,6 +1214,8 @@ class PlayerViewModel(
         playerManager.disablePersonalFm()
     }
 }
+
+internal const val DYNAMIC_COVER_TIMEOUT_MS = 1500L
 
 // 仅网易云在线歌曲允许请求动态封面，排除播客、本地及外部平台曲目
 internal fun isNeteaseDynamicCoverCandidate(
