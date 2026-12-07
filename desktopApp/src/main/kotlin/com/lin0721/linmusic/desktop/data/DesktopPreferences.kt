@@ -29,6 +29,16 @@ enum class LibraryMode { RAIL, DEFAULT, EXPANDED }
 // 音乐库条目的显示方式
 enum class LibraryViewMode { COMPACT_LIST, LIST, SMALL_GRID, LARGE_GRID }
 
+// 首帧启动快照：一次 DataStore 读取集中提供窗口与布局初始参数
+data class DesktopStartupSnapshot(
+    val savedWindow: SavedWindow = SavedWindow(bounds = null, maximized = false),
+    val renderBackend: RenderBackend = RenderBackend.AUTO,
+    val libraryMode: LibraryMode = LibraryMode.DEFAULT,
+    val libraryViewMode: LibraryViewMode = LibraryViewMode.LIST,
+    val libraryWidthDp: Float? = null,
+    val nowPlayingWidthDp: Float? = null
+)
+
 // 桌面端独有设置；快捷键以 “动作=修饰键:键码” 分号拼接存储，空值表示用户已清除该键
 class DesktopPreferences(private val dataStore: DataStore<Preferences>) {
 
@@ -195,13 +205,9 @@ class DesktopPreferences(private val dataStore: DataStore<Preferences>) {
 
     val nowPlayingPanelOpen: Flow<Boolean> = dataStore.data.map { it[KEY_NOW_PLAYING_OPEN] ?: true }.distinctUntilChanged()
 
-    val libraryMode: Flow<LibraryMode> = dataStore.data.map { prefs ->
-        prefs[KEY_LIBRARY_MODE]?.let { name -> LibraryMode.entries.firstOrNull { it.name == name } } ?: LibraryMode.DEFAULT
-    }.distinctUntilChanged()
+    val libraryMode: Flow<LibraryMode> = dataStore.data.map(::parseLibraryMode).distinctUntilChanged()
 
-    val libraryViewMode: Flow<LibraryViewMode> = dataStore.data.map { prefs ->
-        prefs[KEY_LIBRARY_VIEW_MODE]?.let { name -> LibraryViewMode.entries.firstOrNull { it.name == name } } ?: LibraryViewMode.LIST
-    }.distinctUntilChanged()
+    val libraryViewMode: Flow<LibraryViewMode> = dataStore.data.map(::parseLibraryViewMode).distinctUntilChanged()
 
     val libraryShortcuts: Flow<List<LibraryShortcutSetting>> =
         dataStore.data.map { LibraryShortcutLayout.decode(it[KEY_LIBRARY_SHORTCUTS]) }.distinctUntilChanged()
@@ -307,12 +313,29 @@ class DesktopPreferences(private val dataStore: DataStore<Preferences>) {
         dataStore.edit { it[KEY_NOW_PLAYING_WIDTH] = widthDp }
     }
 
-    suspend fun loadWindow(): SavedWindow = dataStore.data.first().let { prefs ->
-        SavedWindow(
-            bounds = prefs[KEY_WINDOW_BOUNDS]?.let(WindowBounds::decode),
-            maximized = prefs[KEY_WINDOW_MAXIMIZED] ?: false
+    suspend fun loadStartupSnapshot(): DesktopStartupSnapshot = dataStore.data.first().let { prefs ->
+        DesktopStartupSnapshot(
+            savedWindow = parseSavedWindow(prefs),
+            renderBackend = RenderBackend.fromName(prefs[KEY_RENDER_BACKEND]),
+            libraryMode = parseLibraryMode(prefs),
+            libraryViewMode = parseLibraryViewMode(prefs),
+            libraryWidthDp = prefs[KEY_LIBRARY_WIDTH],
+            nowPlayingWidthDp = prefs[KEY_NOW_PLAYING_WIDTH]
         )
     }
+
+    suspend fun loadWindow(): SavedWindow = dataStore.data.first().let(::parseSavedWindow)
+
+    private fun parseLibraryMode(prefs: Preferences): LibraryMode =
+        prefs[KEY_LIBRARY_MODE]?.let { name -> LibraryMode.entries.firstOrNull { it.name == name } } ?: LibraryMode.DEFAULT
+
+    private fun parseLibraryViewMode(prefs: Preferences): LibraryViewMode =
+        prefs[KEY_LIBRARY_VIEW_MODE]?.let { name -> LibraryViewMode.entries.firstOrNull { it.name == name } } ?: LibraryViewMode.LIST
+
+    private fun parseSavedWindow(prefs: Preferences): SavedWindow = SavedWindow(
+        bounds = prefs[KEY_WINDOW_BOUNDS]?.let(WindowBounds::decode),
+        maximized = prefs[KEY_WINDOW_MAXIMIZED] ?: false
+    )
 
     // bounds 为 null 时保留已存的浮动位置与大小
     suspend fun saveWindow(bounds: WindowBounds?, maximized: Boolean) {

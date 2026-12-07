@@ -3,10 +3,12 @@ package com.lin0721.linmusic.desktop.player
 import com.lin0721.linmusic.core.log.AppLogger
 import com.lin0721.linmusic.core.player.CrossfadePolicy
 import com.lin0721.linmusic.core.player.LoudnessPolicy
+import com.lin0721.linmusic.desktop.player.mpv.LibMpv
 import com.lin0721.linmusic.desktop.player.mpv.MpvGainFilter
 import com.lin0721.linmusic.desktop.player.mpv.MpvAudioInfo
 import com.lin0721.linmusic.desktop.player.mpv.MpvEngine
 import java.io.File
+import java.util.concurrent.CountDownLatch
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -127,6 +129,13 @@ internal class MpvEnginePair(
         }
     }
 
+    // 构造期立即校验 libmpv 可用性以保留 SilentPlaybackController 回退，实例创建放到后台线程预热
+    private val mpv: LibMpv = LibMpv.load()
+    private val activeInitLatch = CountDownLatch(1)
+    private val stateLock = Any()
+    @Volatile private var initError: Throwable? = null
+    @Volatile private var released = false
+
     // 初始化期间事件线程可能先于赋值回调，视为非主引擎丢弃
     @Volatile private var active: Slot? = null
     private var spare: Slot? = null
@@ -140,13 +149,44 @@ internal class MpvEnginePair(
     private var deviceName: String? = null
 
     // 独占时设备只能被一个实例打开，不创建备用引擎
+    @Volatile
     var exclusive = false
         private set
 
-    private val activeSlot: Slot get() = checkNotNull(active)
+    private val activeSlot: Slot get() = awaitActiveSlot()
 
     init {
-        active = newSlot()
+        Thread({
+            try {
+                val slot = newSlot()
+                var releaseNow = false
+                synchronized(stateLock) {
+                    if (released) {
+                        releaseNow = true
+                    } else {
+                        slot.engine.setVolume(userVolume)
+                        if (exclusive) slot.engine.setExclusive(true)
+                        deviceName?.let { slot.engine.setAudioDevice(it) }
+                        active = slot
+                    }
+                }
+                if (releaseNow) slot.engine.release()
+            } catch (e: Throwable) {
+                initError = e
+                AppLogger.e(TAG, "mpv 主引擎异步初始化失败", e)
+            } finally {
+                activeInitLatch.countDown()
+            }
+        }, "mpv-init").apply {
+            isDaemon = true
+            start()
+        }
+    }
+
+    private fun awaitActiveSlot(): Slot {
+        activeInitLatch.await()
+        initError?.let { throw it }
+        return checkNotNull(active)
     }
 
     val isFading: Boolean get() = rampJob != null || fadeInJob != null
@@ -161,7 +201,7 @@ internal class MpvEnginePair(
 
     private fun newSlot(): Slot {
         val slot = Slot()
-        slot.engine = MpvEngine(slot, engineOptions)
+        slot.engine = MpvEngine.createWith(slot, engineOptions, mpv)
         return slot
     }
 
@@ -195,7 +235,7 @@ internal class MpvEnginePair(
 
     // 播放中修正主引擎增益；gainDb 为空时移除滤镜
     fun setTrackGain(gainDb: Double?) {
-        val slot = activeSlot
+        val slot = active ?: if (gainDb == null) return else awaitActiveSlot()
         gainJob?.cancel()
         gainJob = null
         if (gainDb == null) {
@@ -248,18 +288,23 @@ internal class MpvEnginePair(
     }
 
     fun setVolume(percent: Int) {
-        userVolume = percent.toDouble()
+        val targetVolume = percent.toDouble()
         // 用户手动调音量时立即结束启动淡入
         cancelFadeIn(restoreVolume = false)
-        if (rampJob == null) activeSlot.engine.setVolume(userVolume)
+        val slot = synchronized(stateLock) {
+            userVolume = targetVolume
+            active
+        }
+        if (slot != null && rampJob == null) slot.engine.setVolume(targetVolume)
     }
 
     fun audioDevices(): List<AudioDevice> = activeSlot.engine.audioDevices()
 
     fun setAudioDevice(name: String): Boolean {
-        val ok = activeSlot.engine.setAudioDevice(name)
+        val slot = activeSlot
+        val ok = slot.engine.setAudioDevice(name)
         if (ok) {
-            deviceName = name
+            synchronized(stateLock) { deviceName = name }
             spare?.engine?.setAudioDevice(name)
         }
         return ok
@@ -267,16 +312,19 @@ internal class MpvEnginePair(
 
     // 开启时收尾淡化并释放备用引擎，暂停或预载中的备用引擎同样占着设备
     fun setExclusive(enabled: Boolean) {
-        exclusive = enabled
+        val slot = synchronized(stateLock) {
+            exclusive = enabled
+            active
+        }
         if (enabled) {
             reset()
-            spare?.let { slot ->
+            spare?.let { spareSlot ->
                 spare = null
-                slot.discardRecord()
-                scope.launch(Dispatchers.IO) { slot.engine.release() }
+                spareSlot.discardRecord()
+                scope.launch(Dispatchers.IO) { spareSlot.engine.release() }
             }
         }
-        activeSlot.engine.setExclusive(enabled)
+        slot?.engine?.setExclusive(enabled)
     }
 
     // 静音预载并停在 startMs，失败返回 false；从中途起播的录制必然不完整，不应传 record
@@ -363,7 +411,7 @@ internal class MpvEnginePair(
         pendingFadeInMs = 0L
         fadeInJob?.cancel()
         fadeInJob = null
-        if (restoreVolume) activeSlot.engine.setVolume(userVolume)
+        if (restoreVolume) active?.engine?.setVolume(userVolume)
     }
 
     // 等功率交叉；录制缓存时渐出引擎多等它读完再停止
@@ -395,12 +443,16 @@ internal class MpvEnginePair(
         spareArmed = false
         spare?.discardRecord()
         spare?.engine?.stop()
-        activeSlot.engine.setVolume(userVolume)
+        active?.engine?.setVolume(userVolume)
     }
 
     fun release() {
+        synchronized(stateLock) {
+            released = true
+        }
+        activeInitLatch.await()
         reset()
-        activeSlot.engine.release()
+        active?.engine?.release()
         spare?.engine?.release()
     }
 }
