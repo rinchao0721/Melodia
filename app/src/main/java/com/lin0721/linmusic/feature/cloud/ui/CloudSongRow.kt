@@ -30,6 +30,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.SubcomposeAsyncImage
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.ui.components.CoverPlaceholder
 import com.lin0721.linmusic.core.ui.components.MelodiaIconButton
 import com.lin0721.linmusic.core.ui.interaction.pressable
@@ -87,7 +88,7 @@ fun CloudSongRow(
             )
             if (song.isUnmatched) {
                 Text(
-                    text = "未识别",
+                    text = S.cloud.unrecognizedBadge,
                     color = contentColorOn(MelodiaColors.Vip),
                     fontSize = 9.sp,
                     modifier = Modifier
@@ -120,7 +121,7 @@ fun CloudSongRow(
             MelodiaIconButton(onClick = onOptionsClick) {
                 Icon(
                     imageVector = MelodiaIcons.MoreVert,
-                    contentDescription = "更多操作",
+                    contentDescription = S.cloud.moreActionsDesc,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }

@@ -13,6 +13,7 @@ import androidx.annotation.ChecksSdkIntAtLeast
 import androidx.annotation.RequiresApi
 import com.lin0721.linmusic.MainActivity
 import com.lin0721.linmusic.R
+import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.log.AppLogger
 
 class FluidCloudLyricNotifier(private val context: Context) {
@@ -21,7 +22,6 @@ class FluidCloudLyricNotifier(private val context: Context) {
         private const val TAG = "FluidCloudLyricNotifier"
         private const val NOTIFICATION_ID = 1002
         private const val CHANNEL_ID = "melodia_fluid_cloud_lyric_channel"
-        private const val CHANNEL_NAME = "状态栏歌词"
         // 进程被杀后通知不会自动移除，用超时兜底
         private const val STALE_TIMEOUT_MS = 10 * 60 * 1000L
         // compileSdk 36 未暴露 Settings.ACTION_MANAGE_APP_PROMOTED_NOTIFICATIONS
@@ -119,13 +119,22 @@ class FluidCloudLyricNotifier(private val context: Context) {
 
     private fun ensureChannel() {
         val manager = notificationManager ?: return
-        if (manager.getNotificationChannel(CHANNEL_ID) != null) return
+        val lyricsStrings = AppI18n.current.player.lyrics
+        val existing = manager.getNotificationChannel(CHANNEL_ID)
+        if (existing != null) {
+            if (existing.name != lyricsStrings.statusBarLyricChannelName || existing.description != lyricsStrings.statusBarLyricChannelDesc) {
+                existing.name = lyricsStrings.statusBarLyricChannelName
+                existing.description = lyricsStrings.statusBarLyricChannelDesc
+                manager.createNotificationChannel(existing)
+            }
+            return
+        }
         val channel = NotificationChannel(
             CHANNEL_ID,
-            CHANNEL_NAME,
+            lyricsStrings.statusBarLyricChannelName,
             NotificationManager.IMPORTANCE_LOW
         ).apply {
-            description = "在状态栏胶囊中显示当前歌词"
+            description = lyricsStrings.statusBarLyricChannelDesc
             setShowBadge(false)
             setSound(null, null)
             enableVibration(false)

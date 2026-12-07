@@ -30,6 +30,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.ui.components.EmptyState
 import com.lin0721.linmusic.core.ui.components.MelodiaButton
 import com.lin0721.linmusic.core.ui.components.MelodiaTextButton
@@ -57,18 +58,19 @@ internal fun RecognitionHistoryPage(
     onRemove: (String) -> Unit,
     onClear: () -> Unit
 ) {
+    val recognition = S.recognition
     var confirmClear by rememberSaveable { mutableStateOf(false) }
-    val sections = remember(history) {
+    val sections = remember(history, recognition) {
         groupRecognitionHistory(history, System.currentTimeMillis(), ZoneId.systemDefault())
     }
 
     SecondaryScreenScaffold(
-        title = "识别历史",
+        title = recognition.historyTitle,
         onBack = onBack,
         actions = {
             if (history.isNotEmpty()) {
                 MelodiaTextButton(onClick = { confirmClear = true }) {
-                    Text(text = "清空", color = MelodiaColors.TextSecondary, fontSize = 15.sp)
+                    Text(text = recognition.clearHistoryButton, color = MelodiaColors.TextSecondary, fontSize = 15.sp)
                 }
             }
         }
@@ -76,8 +78,8 @@ internal fun RecognitionHistoryPage(
         if (sections.isEmpty()) {
             EmptyState(
                 icon = MelodiaIcons.History,
-                title = "还没有识别记录",
-                subtitle = "识别成功的歌曲会保存在这里"
+                title = recognition.historyEmptyTitle,
+                subtitle = recognition.historyEmptySubtitle
             )
         } else {
             HistoryList(sections = sections, nowPlaying = nowPlaying, onPlay = onPlay, onRemove = onRemove)
@@ -87,8 +89,8 @@ internal fun RecognitionHistoryPage(
     if (confirmClear) {
         AlertDialog(
             onDismissRequest = { confirmClear = false },
-            title = { Text("清空识别历史", color = MelodiaColors.TextPrimary, fontWeight = FontWeight.Bold) },
-            text = { Text("确定要清空全部 ${history.size} 条识别记录吗？", color = MelodiaColors.TextSecondary, fontSize = 14.sp) },
+            title = { Text(recognition.clearHistoryDialogTitle, color = MelodiaColors.TextPrimary, fontWeight = FontWeight.Bold) },
+            text = { Text(recognition.clearHistoryDialogMessage(history.size), color = MelodiaColors.TextSecondary, fontSize = 14.sp) },
             confirmButton = {
                 MelodiaTextButton(
                     onClick = {
@@ -97,12 +99,12 @@ internal fun RecognitionHistoryPage(
                     },
                     colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
                 ) {
-                    Text("是的", fontWeight = FontWeight.Bold)
+                    Text(recognition.clearHistoryConfirmYes, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
                 MelodiaTextButton(onClick = { confirmClear = false }) {
-                    Text("取消", color = MaterialTheme.colorScheme.onSurface)
+                    Text(S.common.cancel, color = MaterialTheme.colorScheme.onSurface)
                 }
             },
             containerColor = MaterialTheme.colorScheme.surface,
@@ -140,7 +142,7 @@ private fun HistoryList(
         }
         item(key = "footer") {
             Text(
-                text = "只保存识别成功的记录，最多 $MAX_RECOGNITION_HISTORY 条 · 左滑删除单条",
+                text = S.recognition.historyFooterNote(MAX_RECOGNITION_HISTORY),
                 color = MelodiaColors.TextSecondary,
                 fontSize = 12.sp,
                 textAlign = TextAlign.Center,
@@ -199,7 +201,7 @@ private fun HistoryRow(
                 ) {
                     Icon(
                         MelodiaIcons.Play,
-                        contentDescription = "从 $positionText 播放 ${entry.title}",
+                        contentDescription = S.recognition.playCandidateFromDesc(positionText, entry.title),
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(Modifier.width(MelodiaSpacing.xs))

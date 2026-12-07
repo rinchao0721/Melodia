@@ -6,6 +6,7 @@ import android.media.RoutingSessionInfo
 import android.os.Build
 import android.os.Bundle
 import androidx.annotation.RequiresApi
+import com.lin0721.linmusic.core.i18n.AppI18n
 import org.koin.android.ext.android.inject
 
 // 系统媒体路由提供服务：将已连接的局域网桌面端作为远程输出设备暴露给系统（API 30+）
@@ -131,7 +132,7 @@ class LanLinkMediaRoute2ProviderService : MediaRoute2ProviderService(), LanLinkM
             .addFeature(MediaRoute2Info.FEATURE_REMOTE_PLAYBACK)
             .addFeature(MediaRoute2Info.FEATURE_REMOTE_AUDIO_PLAYBACK)
             .setConnectionState(MediaRoute2Info.CONNECTION_STATE_CONNECTED)
-            .setDescription("Melodia 局域网联动")
+            .setDescription(AppI18n.current.connectivity.lanLinkRouteDescription)
             .setVolumeHandling(MediaRoute2Info.PLAYBACK_VOLUME_VARIABLE)
             .setVolumeMax(LanLinkRemoteVolume.MAX_STEPS)
             .setVolume(snapshot.volumeStep)

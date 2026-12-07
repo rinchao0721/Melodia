@@ -4,6 +4,7 @@ import android.content.Context
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.provider.OpenableColumns
+import com.lin0721.linmusic.core.i18n.AppI18n
 import java.io.IOException
 import java.io.InputStream
 
@@ -31,7 +32,7 @@ class UriUploadSource(
     }
 
     override fun openStream(): InputStream =
-        context.contentResolver.openInputStream(uri) ?: throw IOException("无法打开文件")
+        context.contentResolver.openInputStream(uri) ?: throw IOException(AppI18n.current.cloud.uploadErrorOpenFile)
 
     override fun readMetadata(): LocalAudioMetadata {
         val retriever = MediaMetadataRetriever()

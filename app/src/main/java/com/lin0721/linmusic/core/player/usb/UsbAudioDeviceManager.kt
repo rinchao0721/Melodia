@@ -14,6 +14,7 @@ import android.os.Looper
 import android.widget.Toast
 import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
+import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.log.AppLogger
 import java.util.concurrent.CopyOnWriteArraySet
 import kotlin.math.log10
@@ -166,11 +167,12 @@ class UsbAudioDeviceManager(context: Context) : ExclusiveVolumeControl {
     internal fun reportFallback(reason: UsbFallbackReason, sampleRate: Int = 0) {
         val key = "$reason:$sampleRate"
         synchronized(lock) { if (!reported.add(key)) return }
+        val audio = AppI18n.current.player.audio
         val message = when (reason) {
-            UsbFallbackReason.NO_PERMISSION -> "未获得 USB 授权，使用系统输出"
-            UsbFallbackReason.NOT_SUPPORTED -> "该 USB 设备不支持独占输出，使用系统输出"
-            UsbFallbackReason.OPEN_FAILED, UsbFallbackReason.START_FAILED -> "无法接管 USB 设备，使用系统输出"
-            UsbFallbackReason.UNSUPPORTED_FORMAT -> "USB 设备不支持 ${formatRate(sampleRate)}，这首歌使用系统输出"
+            UsbFallbackReason.NO_PERMISSION -> audio.usbFallbackNoPermission
+            UsbFallbackReason.NOT_SUPPORTED -> audio.usbFallbackNotSupported
+            UsbFallbackReason.OPEN_FAILED, UsbFallbackReason.START_FAILED -> audio.usbFallbackOpenFailed
+            UsbFallbackReason.UNSUPPORTED_FORMAT -> audio.usbFallbackUnsupportedFormat(formatRate(sampleRate))
         }
         main.post { Toast.makeText(appContext, message, Toast.LENGTH_SHORT).show() }
     }

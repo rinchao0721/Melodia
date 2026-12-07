@@ -1,6 +1,7 @@
 package com.lin0721.linmusic.core.player
 
 import androidx.media3.common.PlaybackException
+import com.lin0721.linmusic.core.i18n.AppI18n
 import java.net.URI
 
 private val NETEASE_HOST_SUFFIXES = listOf("126.net", "163.com", "netease.com")
@@ -24,4 +25,5 @@ fun thirdPartySourceUnreachableHost(errorCode: Int, sourceUri: String?): String?
     return host
 }
 
-fun formatSourceUnreachableMessage(host: String): String = "音源服务器无响应（$host）"
+fun formatSourceUnreachableMessage(host: String): String =
+    AppI18n.current.player.core.sourceUnreachableMessage(host)

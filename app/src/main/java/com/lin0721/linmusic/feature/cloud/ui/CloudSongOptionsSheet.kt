@@ -30,6 +30,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.SubcomposeAsyncImage
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.ui.components.CoverPlaceholder
 import com.lin0721.linmusic.core.ui.components.MelodiaDragHandle
 import com.lin0721.linmusic.core.ui.theme.BottomSheetShape
@@ -132,7 +133,7 @@ fun CloudSongOptionsSheet(
                     tint = if (isLiked) MaterialTheme.colorScheme.primary else MelodiaColors.TextPrimary.copy(alpha = 0.7f)
                 )
                 Text(
-                    text = if (isLiked) "取消喜欢" else "喜欢",
+                    text = if (isLiked) S.cloud.actionUnlike else S.cloud.actionLike,
                     color = MelodiaColors.TextPrimary,
                     fontSize = 15.sp,
                     modifier = Modifier.padding(start = 16.dp)
@@ -153,7 +154,7 @@ fun CloudSongOptionsSheet(
             ) {
                 Icon(MelodiaIcons.PlaylistAdd, contentDescription = null, tint = MelodiaColors.TextPrimary.copy(alpha = 0.7f))
                 Text(
-                    text = "添加到歌单",
+                    text = S.cloud.actionAddToPlaylist,
                     color = MelodiaColors.TextPrimary,
                     fontSize = 15.sp,
                     modifier = Modifier.padding(start = 16.dp)
@@ -174,7 +175,7 @@ fun CloudSongOptionsSheet(
             ) {
                 Icon(MelodiaIcons.Refresh, contentDescription = null, tint = MelodiaColors.TextPrimary.copy(alpha = 0.7f))
                 Text(
-                    text = "重新匹配",
+                    text = S.cloud.actionMatch,
                     color = MelodiaColors.TextPrimary,
                     fontSize = 15.sp,
                     modifier = Modifier.padding(start = 16.dp)
@@ -195,7 +196,7 @@ fun CloudSongOptionsSheet(
             ) {
                 Icon(MelodiaIcons.Delete, contentDescription = null, tint = MelodiaColors.Accent)
                 Text(
-                    text = "删除",
+                    text = S.cloud.actionDelete,
                     color = MelodiaColors.AccentText,
                     fontSize = 15.sp,
                     modifier = Modifier.padding(start = 16.dp)

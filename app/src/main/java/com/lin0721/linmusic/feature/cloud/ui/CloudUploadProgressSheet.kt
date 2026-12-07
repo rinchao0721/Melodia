@@ -27,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.ui.components.MelodiaDragHandle
 import com.lin0721.linmusic.core.ui.interaction.pressable
 import com.lin0721.linmusic.core.ui.theme.BottomSheetShape
@@ -72,13 +73,13 @@ fun CloudUploadProgressSheet(
                 .padding(bottom = MelodiaSpacing.md)
         ) {
             Text(
-                text = "正在上传",
+                text = S.cloud.uploadingTitle,
                 color = MelodiaColors.TextPrimary,
                 fontSize = 16.sp,
                 modifier = Modifier.padding(bottom = 2.dp)
             )
             Text(
-                text = "$doneCount / $total 完成",
+                text = S.cloud.uploadProgressCount(doneCount, total),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontSize = 12.sp
             )
@@ -185,7 +186,7 @@ private fun UploadTaskRow(task: UploadTask, onRetry: () -> Unit) {
             ) {
                 Icon(
                     MelodiaIcons.Refresh,
-                    contentDescription = "重试",
+                    contentDescription = S.cloud.retryDesc,
                     tint = MelodiaColors.TextPrimary,
                     modifier = Modifier.size(18.dp)
                 )

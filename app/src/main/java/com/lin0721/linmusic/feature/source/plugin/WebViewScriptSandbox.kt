@@ -11,6 +11,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebStorage
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.log.AppLogger
 import com.lin0721.linmusic.core.plugin.ScriptHost
 import com.lin0721.linmusic.core.plugin.ScriptSandbox
@@ -98,7 +99,7 @@ class WebViewScriptSandbox internal constructor(
 
     // 间接 eval 在全局作用域执行，同时能捕获同步抛出的错误并经回调带回
     override suspend fun evaluate(script: String): Result<Unit> {
-        if (closed) return Result.failure(IllegalStateException("沙盒已关闭"))
+        if (closed) return Result.failure(IllegalStateException(AppI18n.current.source.sandboxClosed))
         val wrapped = "(function(){try{(0,eval)(${JsonPrimitive(script)});return null;}" +
             "catch(e){return String((e&&e.stack)||e);}})()"
         val raw = withTimeoutOrNull(EVALUATE_TIMEOUT_MS) {
@@ -107,7 +108,7 @@ class WebViewScriptSandbox internal constructor(
                     webView.evaluateJavascript(wrapped) { value -> if (continuation.isActive) continuation.resume(value) }
                 }
             }
-        } ?: return Result.failure(Exception("脚本执行超时"))
+        } ?: return Result.failure(Exception(AppI18n.current.source.scriptExecutionTimeout))
         val error = try {
             (Json.parseToJsonElement(raw) as? JsonPrimitive)?.takeIf { it.isString }?.content
         } catch (e: SerializationException) {

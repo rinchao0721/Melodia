@@ -30,6 +30,8 @@ import com.lin0721.linmusic.core.auth.KugouLoginViewModel
 import com.lin0721.linmusic.core.auth.KugouPhoneLoginState
 import com.lin0721.linmusic.core.auth.KugouQrState
 import com.lin0721.linmusic.core.auth.StoredAccount
+import com.lin0721.linmusic.core.i18n.S
+import com.lin0721.linmusic.core.i18n.strings.AuthUiStrings
 import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
 import com.lin0721.linmusic.core.ui.icons.Phone
 import com.lin0721.linmusic.core.ui.icons.QrCode
@@ -38,9 +40,14 @@ import com.lin0721.linmusic.core.ui.theme.MelodiaColors
 import com.lin0721.linmusic.core.ui.theme.MelodiaSpacing
 import org.koin.androidx.compose.koinViewModel
 
-private enum class KugouLoginTab(val label: String) {
-    QR("扫码登录"),
-    PHONE("手机验证码")
+private enum class KugouLoginTab {
+    QR,
+    PHONE;
+
+    fun label(auth: AuthUiStrings): String = when (this) {
+        QR -> auth.kugouTabQr
+        PHONE -> auth.kugouTabPhone
+    }
 }
 
 // 酷狗音乐登录底部弹窗：支持二维码扫码与手机短信验证码登录，风控时引导一键切至扫码登录
@@ -89,6 +96,7 @@ fun KugouLoginBottomSheet(
         shape = BottomSheetShape,
         dragHandle = { MelodiaDragHandle() }
     ) {
+        val auth = S.auth
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -98,14 +106,14 @@ fun KugouLoginBottomSheet(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
-                text = if (addAccount) "添加酷狗账号" else "登录酷狗音乐",
+                text = if (addAccount) auth.kugouAddAccountTitle else auth.kugouLoginTitle,
                 fontSize = 22.sp,
                 fontWeight = FontWeight.ExtraBold,
                 color = MelodiaColors.TextPrimary
             )
             Spacer(modifier = Modifier.height(6.dp))
             Text(
-                text = "酷狗账号会话独立维护，不会影响当前网易云登录与播放",
+                text = auth.kugouSessionIsolationHint,
                 fontSize = 12.sp,
                 color = MelodiaColors.HintText
             )
@@ -141,7 +149,7 @@ fun KugouLoginBottomSheet(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = tab.label,
+                            text = tab.label(auth),
                             fontSize = 13.sp,
                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                             color = if (selected) MelodiaColors.TextPrimary else MelodiaColors.HintText
@@ -185,6 +193,7 @@ private fun KugouQrLoginContent(
     viewModel: KugouLoginViewModel,
     onLoginSuccess: (StoredAccount) -> Unit
 ) {
+    val auth = S.auth
     val qrState by viewModel.qrState.collectAsStateWithLifecycle()
 
     Box(
@@ -199,7 +208,7 @@ private fun KugouQrLoginContent(
                 val bitmap = remember(s.qrMatrix) { s.qrMatrix.toImageBitmap() }
                 Image(
                     bitmap = bitmap,
-                    contentDescription = "酷狗登录二维码",
+                    contentDescription = auth.kugouQrCodeDesc,
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(12.dp)
@@ -209,7 +218,7 @@ private fun KugouQrLoginContent(
                 val bitmap = remember(s.qrMatrix) { s.qrMatrix.toImageBitmap() }
                 Image(
                     bitmap = bitmap,
-                    contentDescription = "酷狗登录二维码",
+                    contentDescription = auth.kugouQrCodeDesc,
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(12.dp)
@@ -219,7 +228,7 @@ private fun KugouQrLoginContent(
             }
             is KugouQrState.Expired, is KugouQrState.Error -> {
                 MelodiaTextButton(onClick = { viewModel.startQrLogin(onLoginSuccess) }) {
-                    Text("点击刷新二维码", color = MelodiaColors.AccentText, fontWeight = FontWeight.Bold)
+                    Text(auth.kugouTapRefreshQr, color = MelodiaColors.AccentText, fontWeight = FontWeight.Bold)
                 }
             }
             else -> CircularProgressIndicator(color = MelodiaColors.Accent)
@@ -229,14 +238,14 @@ private fun KugouQrLoginContent(
     Spacer(modifier = Modifier.height(MelodiaSpacing.md))
 
     val statusText = when (val s = qrState) {
-        KugouQrState.Idle, KugouQrState.Loading -> "正在生成酷狗二维码..."
-        is KugouQrState.WaitingScan -> "请使用酷狗音乐 App 扫码登录"
+        KugouQrState.Idle, KugouQrState.Loading -> auth.kugouQrGenerating
+        is KugouQrState.WaitingScan -> auth.kugouQrWaitingScan
         is KugouQrState.Confirming -> {
             val name = s.nickname?.takeIf { it.isNotBlank() }
-            if (name != null) "已扫描（$name），请在手机上确认登录" else "扫描成功，请在手机上确认登录"
+            if (name != null) auth.kugouQrConfirmingWithName(name) else auth.kugouQrConfirmingFallback
         }
-        KugouQrState.Expired -> "二维码已过期，请刷新重试"
-        is KugouQrState.Success -> "登录成功：${s.account.nickname.ifBlank { s.account.effectivePlatformUid }}"
+        KugouQrState.Expired -> auth.kugouQrExpiredRefresh
+        is KugouQrState.Success -> auth.kugouQrSuccess(s.account.nickname.ifBlank { s.account.effectivePlatformUid })
         is KugouQrState.Error -> s.message
     }
 
@@ -249,7 +258,7 @@ private fun KugouQrLoginContent(
     if (qrState is KugouQrState.Expired || qrState is KugouQrState.Error) {
         Spacer(modifier = Modifier.height(MelodiaSpacing.sm))
         MelodiaTextButton(onClick = { viewModel.startQrLogin(onLoginSuccess) }) {
-            Text("重新获取二维码", color = MelodiaColors.AccentText, fontWeight = FontWeight.Bold)
+            Text(auth.kugouRetryGetQr, color = MelodiaColors.AccentText, fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -260,6 +269,7 @@ private fun KugouPhoneLoginContent(
     onLoginSuccess: (StoredAccount) -> Unit,
     onSwitchToQr: () -> Unit
 ) {
+    val auth = S.auth
     val phoneState by viewModel.phoneState.collectAsStateWithLifecycle()
     val countdownSec by viewModel.captchaCountdownSec.collectAsStateWithLifecycle()
 
@@ -274,7 +284,7 @@ private fun KugouPhoneLoginContent(
             mobile = it.filter(Char::isDigit).take(15)
             if (phoneState is KugouPhoneLoginState.Error) viewModel.resetPhoneState()
         },
-        placeholder = "请输入酷狗绑定手机号",
+        placeholder = auth.kugouPhonePlaceholder,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone)
     )
 
@@ -291,7 +301,7 @@ private fun KugouPhoneLoginContent(
                 code = it.filter(Char::isDigit).take(8)
                 if (phoneState is KugouPhoneLoginState.Error) viewModel.resetPhoneState()
             },
-            placeholder = "短信验证码",
+            placeholder = auth.kugouSmsCodePlaceholder,
             modifier = Modifier.weight(1f),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
         )
@@ -303,9 +313,9 @@ private fun KugouPhoneLoginContent(
             modifier = Modifier.height(44.dp)
         ) {
             val btnText = when {
-                phoneState is KugouPhoneLoginState.SendingCaptcha -> "发送中…"
+                phoneState is KugouPhoneLoginState.SendingCaptcha -> auth.kugouSendingCaptcha
                 countdownSec > 0 -> "${countdownSec}s"
-                else -> "获取验证码"
+                else -> auth.kugouGetCaptcha
             }
             Text(text = btnText, fontSize = 13.sp, color = MelodiaColors.TextPrimary)
         }
@@ -316,7 +326,7 @@ private fun KugouPhoneLoginContent(
     when (val s = phoneState) {
         KugouPhoneLoginState.CaptchaSent -> {
             Text(
-                text = "验证码已发送，请留意短信",
+                text = auth.kugouCaptchaSentHint,
                 fontSize = 12.sp,
                 color = MelodiaColors.HintText,
                 modifier = Modifier.fillMaxWidth()
@@ -337,7 +347,7 @@ private fun KugouPhoneLoginContent(
                     shape = RoundedCornerShape(12.dp),
                     border = BorderStroke(1.dp, MelodiaColors.Accent.copy(alpha = 0.6f))
                 ) {
-                    Text("改用扫码登录", color = MelodiaColors.AccentText, fontWeight = FontWeight.Bold)
+                    Text(auth.kugouSwitchToQrButton, color = MelodiaColors.AccentText, fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -363,7 +373,7 @@ private fun KugouPhoneLoginContent(
             )
         } else {
             Text(
-                text = "登录酷狗",
+                text = auth.kugouLoginButton,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Bold,
                 color = MelodiaColors.OnAccent

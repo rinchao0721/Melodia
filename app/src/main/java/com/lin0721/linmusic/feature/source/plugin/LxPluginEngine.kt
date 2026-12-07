@@ -1,6 +1,7 @@
 package com.lin0721.linmusic.feature.source.plugin
 
 import android.os.SystemClock
+import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.log.AppLogger
 import com.lin0721.linmusic.core.plugin.ScriptSandbox
 import com.lin0721.linmusic.core.plugin.ScriptSandboxFactory
@@ -66,7 +67,7 @@ class LxPluginEngine(private val factory: ScriptSandboxFactory) : LxPluginRuntim
             if (script.isNotBlank()) {
                 Result.success(script)
             } else {
-                Result.failure(Exception("脚本内容为空"))
+                Result.failure(Exception(AppI18n.current.source.scriptContentEmpty))
             }
         } catch (e: Exception) {
             AppLogger.e(TAG, "下载远程脚本失败: $url", e)

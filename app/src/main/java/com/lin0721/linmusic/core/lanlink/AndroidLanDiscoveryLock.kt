@@ -3,6 +3,7 @@ package com.lin0721.linmusic.core.lanlink
 import android.content.Context
 import android.net.wifi.WifiManager
 import android.os.Build
+import com.lin0721.linmusic.core.i18n.AppI18n
 
 // 仅在 UDP 发现期间持有多播锁，结束后立即释放以避免增加耗电
 class AndroidLanDiscoveryLock(context: Context) : LanDiscoveryLock {
@@ -35,5 +36,5 @@ fun androidDeviceDisplayName(): String {
         model.startsWith(manufacturer, ignoreCase = true) -> model
         else -> "$manufacturer $model"
     }
-    return combined.ifBlank { "Android 设备" }
+    return combined.ifBlank { AppI18n.current.connectivity.defaultAndroidDeviceName }
 }

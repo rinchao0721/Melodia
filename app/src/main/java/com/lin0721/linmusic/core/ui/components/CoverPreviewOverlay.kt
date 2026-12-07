@@ -67,6 +67,8 @@ import coil3.request.ImageRequest
 import coil3.request.allowHardware
 import coil3.size.Size as CoilSize
 import coil3.toBitmap
+import com.lin0721.linmusic.core.i18n.AppI18n
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.ui.icons.Download
 import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
 import com.lin0721.linmusic.core.ui.theme.LocalUiMotion
@@ -233,7 +235,7 @@ private fun CoverPreviewContent(
                         ?: if (currentHighRes != currentReq.url) decodeCoverBitmap(context, currentReq.url) else null
                 }
                 if (bitmap == null) {
-                    ToastManager.showToast("保存失败，请稍后重试")
+                    ToastManager.showToast(AppI18n.current.coreUi.saveImageFailedRetryToast)
                     return@launch
                 }
                 val saved = ShareCardImages.saveToGallery(
@@ -241,11 +243,13 @@ private fun CoverPreviewContent(
                     bitmap = bitmap,
                     baseName = sanitizeCoverFileName(currentReq.title)
                 )
-                ToastManager.showToast(if (saved) "已保存到相册" else "保存失败，请稍后重试")
+                ToastManager.showToast(
+                    if (saved) AppI18n.current.player.share.savedToGalleryToast else AppI18n.current.coreUi.saveImageFailedRetryToast
+                )
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                ToastManager.showToast("保存失败，请稍后重试")
+                ToastManager.showToast(AppI18n.current.coreUi.saveImageFailedRetryToast)
             } finally {
                 isSaving = false
             }
@@ -258,7 +262,7 @@ private fun CoverPreviewContent(
         if (granted) {
             performSave()
         } else {
-            ToastManager.showToast("需要存储权限才能保存图片")
+            ToastManager.showToast(AppI18n.current.coreUi.storagePermissionRequiredForImageToast)
         }
     }
 
@@ -476,7 +480,7 @@ private fun CoverPreviewContent(
                                 .apply { if (!needDualLayer) size(CoilSize.ORIGINAL) }
                                 .build()
                         },
-                        contentDescription = request.title.ifBlank { "封面预览" },
+                        contentDescription = request.title.ifBlank { S.coreUi.coverPreviewDesc },
                         contentScale = ContentScale.Crop,
                         onState = { painterState ->
                             when (painterState) {
@@ -570,7 +574,7 @@ private fun CoverPreviewContent(
                     strokeWidth = 2.dp
                 )
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("保存中...", fontWeight = FontWeight.Bold)
+                Text(S.coreUi.savingLabel, fontWeight = FontWeight.Bold)
             } else {
                 Icon(
                     imageVector = MelodiaIcons.Download,
@@ -578,7 +582,7 @@ private fun CoverPreviewContent(
                     modifier = Modifier.size(18.dp)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("保存图片", fontWeight = FontWeight.Bold)
+                Text(S.coreUi.saveImageButton, fontWeight = FontWeight.Bold)
             }
         }
     }
