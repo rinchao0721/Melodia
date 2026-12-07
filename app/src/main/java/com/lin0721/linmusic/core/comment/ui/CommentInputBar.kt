@@ -48,7 +48,7 @@ import com.lin0721.linmusic.core.ui.interaction.pressable
 import com.lin0721.linmusic.core.ui.theme.MelodiaColors
 import com.lin0721.linmusic.core.ui.theme.MelodiaPress
 import com.lin0721.linmusic.core.ui.theme.MelodiaSpacing
-import com.lin0721.linmusic.core.ui.theme.LocalMelodiaSystemBarsConsumed
+import com.lin0721.linmusic.core.ui.theme.LocalMelodiaNavigationBarConsumed
 import com.lin0721.linmusic.core.ui.theme.melodiaNavigationBarBottomPadding
 import com.lin0721.linmusic.core.ui.theme.paneBackdrop
 import com.lin0721.linmusic.core.ui.theme.uiEnter
@@ -96,7 +96,7 @@ fun CommentInputBar(
     val bottomPadding = if (imeBottom > 0) {
         val imePadding = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
         // 外层卡片已让出手势条时，键盘高度里这一截不在卡片内，需扣掉
-        if (LocalMelodiaSystemBarsConsumed.current) {
+        if (LocalMelodiaNavigationBarConsumed.current) {
             (imePadding - WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()).coerceAtLeast(0.dp)
         } else {
             imePadding

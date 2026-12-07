@@ -167,7 +167,8 @@ import com.lin0721.linmusic.core.ui.theme.PanelFullscreenSpec
 import com.lin0721.linmusic.core.ui.theme.PanelRiseSpec
 import com.lin0721.linmusic.core.ui.theme.rememberMelodiaPlayerPanelWidth
 import com.lin0721.linmusic.core.ui.theme.ProvideMelodiaContentSizeClass
-import com.lin0721.linmusic.core.ui.theme.LocalMelodiaSystemBarsConsumed
+import com.lin0721.linmusic.core.ui.theme.LocalMelodiaNavigationBarConsumed
+import com.lin0721.linmusic.core.ui.theme.LocalMelodiaStatusBarConsumed
 import com.lin0721.linmusic.core.ui.badge.DragBadgeOverlayHost
 import com.lin0721.linmusic.core.ui.theme.LocalMelodiaPlayerPanelAtStart
 import androidx.compose.ui.text.font.FontWeight
@@ -230,14 +231,26 @@ private sealed interface PanelFullscreenIntent {
     data object CancelToFullscreen : PanelFullscreenIntent
 }
 
-// 面板生长时的可见区域：宽度不变，只裁上下边界
+// 面板生长时的可见区域：宽度不变，只裁上下边界；底部延伸至手势条时底角随进度收平
 private class PanelRevealShape(
     private val top: Float,
     private val bottom: Float,
-    private val radius: Float
+    private val topRadius: Float,
+    private val bottomRadius: Float = topRadius
 ) : Shape {
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline =
-        Outline.Rounded(RoundRect(0f, top, size.width, bottom, CornerRadius(radius)))
+        Outline.Rounded(
+            RoundRect(
+                left = 0f,
+                top = top,
+                right = size.width,
+                bottom = bottom,
+                topLeftCornerRadius = CornerRadius(topRadius),
+                topRightCornerRadius = CornerRadius(topRadius),
+                bottomRightCornerRadius = CornerRadius(bottomRadius),
+                bottomLeftCornerRadius = CornerRadius(bottomRadius)
+            )
+        )
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
@@ -257,6 +270,7 @@ fun MelodiaApp() {
         .collectAsStateWithLifecycle(initialValue = SettingsPreferences.SIDE_PLAYER_POSITION_RIGHT)
     val isPanelAtStart = sidePlayerPosition == SettingsPreferences.SIDE_PLAYER_POSITION_LEFT
     val tabletImmersiveMode by settingsPreferences.tabletImmersiveMode.collectAsStateWithLifecycle(initialValue = false)
+    val tabletEdgeToEdgeCards by settingsPreferences.tabletEdgeToEdgeCards.collectAsStateWithLifecycle(initialValue = false)
     val sidebarMessageEnabled by settingsPreferences.sidebarMessageEnabled.collectAsStateWithLifecycle(initialValue = true)
     val browsePlatform by viewModel.browsePlatform.collectAsStateWithLifecycle()
     val isKugouEnabled by viewModel.isKugouEnabled.collectAsStateWithLifecycle()
@@ -1078,6 +1092,7 @@ fun MelodiaApp() {
                         .fillMaxHeight()
                         .width(if (isPanelAtStart) panelGap else edgeGap)
                 )
+                val edgeToEdgeCards = isPanelDocked && tabletEdgeToEdgeCards
                 CompositionLocalProvider(
                     LocalBottomOverlayInset provides bottomOverlayHeight,
                     LocalMiniPlayerSuppressor provides miniPlayerSuppressor,
@@ -1089,11 +1104,24 @@ fun MelodiaApp() {
                             .fillMaxHeight()
                             .then(
                                 if (isPanelDocked) {
-                                    // 卡片自身避开状态栏与手势条，内部修饰符式的系统栏留白随之归零，页面内容位置不跳
+                                    val cardShape = if (edgeToEdgeCards) {
+                                        RoundedCornerShape(topStart = InfoCardRadius, topEnd = InfoCardRadius)
+                                    } else {
+                                        RoundedCornerShape(InfoCardRadius)
+                                    }
+                                    val consumedInsets = if (edgeToEdgeCards) {
+                                        WindowInsets.statusBars
+                                    } else {
+                                        WindowInsets.statusBars.union(WindowInsets.navigationBars)
+                                    }
+                                    // 卡片避开已让出的系统栏，内部修饰符式的系统栏留白随之归零
                                     Modifier
-                                        .padding(top = statusBarTop, bottom = navigationBarBottom)
-                                        .consumeWindowInsets(WindowInsets.statusBars.union(WindowInsets.navigationBars))
-                                        .clip(RoundedCornerShape(InfoCardRadius))
+                                        .padding(
+                                            top = statusBarTop,
+                                            bottom = if (edgeToEdgeCards) 0.dp else navigationBarBottom
+                                        )
+                                        .consumeWindowInsets(consumedInsets)
+                                        .clip(cardShape)
                                         .background(MelodiaColors.ShellFill)
                                 } else {
                                     Modifier
@@ -1105,7 +1133,10 @@ fun MelodiaApp() {
                         ProvideMelodiaContentSizeClass(
                             reservedWidth = if (isPanelDocked) panelWidth + MelodiaSpacing.sm * 3 else 0.dp
                         ) {
-                            CompositionLocalProvider(LocalMelodiaSystemBarsConsumed provides isPanelDocked) {
+                            CompositionLocalProvider(
+                                LocalMelodiaStatusBarConsumed provides isPanelDocked,
+                                LocalMelodiaNavigationBarConsumed provides (isPanelDocked && !edgeToEdgeCards)
+                            ) {
                                 MelodiaNavHost(
                                     currentEntry = navigation.currentEntry,
                                     liveEntryIds = navigation.liveEntryIds,
@@ -1220,13 +1251,14 @@ fun MelodiaApp() {
                 )
             }
 
-            // 平板常驻播放面板：浮在内容区之上的卡片，避开状态栏与手势条，靠屏幕边一侧与迷你条同样留 sm 边距。
-            // 卡片底边与迷你条所在行的底边只差 sm，起始矩形与迷你条重合；
+            // 平板常驻播放面板：浮在内容区之上的卡片，避开状态栏，靠屏幕边一侧与迷你条同样留 sm 边距。
+            // 卡片底边在未延伸至手势条时与迷你条底边只差 sm，延伸时容器贴底而迷你条仍让出手势条；
             // 内容按卡片全高布局，只动画裁剪区域，避免 FullPlayerScreen 逐帧重排。
             // 全屏时朝内容区一侧推到距对侧屏幕边 sm 处，宽度只在布局阶段读进度
             if ((isPanelShown || hasPanelBeenShown) && usePanel) {
                 val panelEdgePadding = if (isLyricsFullScreen) 0.dp else MelodiaSpacing.sm
                 val panelRadius = InfoCardRadius
+                val panelEdgeToEdge = tabletEdgeToEdgeCards
                 Box(
                     modifier = Modifier
                         .align(if (isPanelAtStart) Alignment.TopStart else Alignment.TopEnd)
@@ -1236,7 +1268,7 @@ fun MelodiaApp() {
                             start = if (isPanelAtStart) panelEdgePadding else 0.dp,
                             top = if (isLyricsFullScreen) 0.dp else statusBarTop,
                             end = if (isPanelAtStart) 0.dp else panelEdgePadding,
-                            bottom = if (isLyricsFullScreen) 0.dp else navigationBarBottom
+                            bottom = if (isLyricsFullScreen || panelEdgeToEdge) 0.dp else navigationBarBottom
                         )
                         .layout { measurable, constraints ->
                             val sidebarWidthPx = panelWidth.roundToPx()
@@ -1259,15 +1291,22 @@ fun MelodiaApp() {
                                 alpha = 1f
                             } else {
                                 val progress = panelRise.value.coerceIn(0f, 1f)
-                                val miniBottom = size.height - MelodiaSpacing.sm.toPx()
+                                val miniBottomInset = if (panelEdgeToEdge) navigationBarBottom.toPx() else 0f
+                                val miniBottom = size.height - miniBottomInset - MelodiaSpacing.sm.toPx()
                                 val miniTop = miniBottom - ExpandedBottomBarHeight.toPx()
-                                val radius = PanelRiseStartRadius.toPx() +
+                                val topRadius = PanelRiseStartRadius.toPx() +
                                     (panelRadius.toPx() - PanelRiseStartRadius.toPx()) * progress
+                                val bottomRadius = if (panelEdgeToEdge) {
+                                    PanelRiseStartRadius.toPx() * (1f - progress)
+                                } else {
+                                    topRadius
+                                }
                                 clip = true
                                 shape = PanelRevealShape(
                                     top = miniTop * (1f - progress),
                                     bottom = miniBottom + (size.height - miniBottom) * progress,
-                                    radius = radius
+                                    topRadius = topRadius,
+                                    bottomRadius = bottomRadius
                                 )
                                 alpha = (progress / PanelRiseFadeFraction).coerceAtMost(1f)
                             }
@@ -1325,6 +1364,7 @@ fun MelodiaApp() {
                         // 与上面铺开宽度的计算一致：左右各留 sm
                         fullscreenWidth = contentLayerWidth - MelodiaSpacing.sm * 2,
                         isPlayerVisible = isPanelVisible && !showRecognition && !showSidebarWebLogin,
+                        edgeToEdgeCards = panelEdgeToEdge,
                         onLyricsFullScreenChange = { isLyricsFullScreen = it }
                     )
                 }
