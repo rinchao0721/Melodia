@@ -83,6 +83,7 @@ import com.lin0721.linmusic.desktop.ui.components.Cover
 import com.lin0721.linmusic.desktop.ui.components.DesktopTooltip
 import com.lin0721.linmusic.desktop.ui.components.HoverScrollbarBox
 import com.lin0721.linmusic.desktop.ui.components.uiSpring
+import com.lin0721.linmusic.desktop.ui.share.artistShareInfo
 import com.lin0721.linmusic.desktop.ui.components.uiTween
 import com.lin0721.linmusic.desktop.ui.palette.FallbackCoverPalette
 import com.lin0721.linmusic.desktop.ui.palette.extractCoverPaletteFromUrl
@@ -221,6 +222,7 @@ private fun ArtistContent(
             if (navigator.isLoggedIn) viewModel.toggleFollow(state.artist.id) else navigator.showMessage(AppI18n.current.artist.toastLoginRequired)
         }
     }
+    val shareInfo = remember(state) { artistShareInfo(state) }
     val onPlayHot = {
         state.topSongs.firstOrNull()?.let { viewModel.playSongInList(it, state.topSongs) } ?: Unit
     }
@@ -288,6 +290,7 @@ private fun ArtistContent(
                         onPlayHot = onPlayHot,
                         onToggleFollow = onToggleFollow,
                         onToggleBlock = { viewModel.toggleBlockArtist(state.artist.id) },
+                        onShare = shareInfo?.let { info -> { navigator.openCollectionShareCard(info) } },
                         onHeaderHeightChanged = { headerHeightPx = it },
                         onBackdropHeightChanged = { backdropHeightPx = it }
                     )
@@ -568,6 +571,7 @@ private fun ArtistHeader(
     onPlayHot: () -> Unit,
     onToggleFollow: () -> Unit,
     onToggleBlock: () -> Unit,
+    onShare: (() -> Unit)?,
     onHeaderHeightChanged: (Int) -> Unit,
     onBackdropHeightChanged: (Int) -> Unit
 ) {
@@ -632,6 +636,7 @@ private fun ArtistHeader(
             }
             HeaderButton(if (state.isFollowed) S.artist.followedButton else S.artist.followButton, onToggleFollow)
             HeaderButton(if (isBlocked) S.artist.unblockDesc else S.desktop.artistBlockAction, onToggleBlock)
+            if (onShare != null) HeaderButton(S.playlist.shareAction, onShare)
         }
     }
 }

@@ -861,7 +861,7 @@ class SearchViewModel(
                     }
                     playerManager.playLinkQueueItem(item, "链接")
                 }
-                is SongLinkTarget.Playlist, is SongLinkTarget.Artist -> return@launch
+                is SongLinkTarget.Playlist, is SongLinkTarget.Artist, is SongLinkTarget.ExternalCollection -> return@launch
             }
             onOpened?.invoke()
         }
@@ -904,7 +904,7 @@ class SearchViewModel(
                     playerManager.enqueueLinkQueueItemNext(item)
                     _toastEvent.emit(AppI18n.current.home.toastAddedToPlayNext)
                 }
-                is SongLinkTarget.Playlist, is SongLinkTarget.Artist -> Unit
+                is SongLinkTarget.Playlist, is SongLinkTarget.Artist, is SongLinkTarget.ExternalCollection -> Unit
             }
         }
     }

@@ -100,6 +100,7 @@ import com.lin0721.linmusic.core.deeplink.LinkPreviewState
 import com.lin0721.linmusic.core.deeplink.SongLinkRequests
 import com.lin0721.linmusic.core.deeplink.SongLinkTarget
 import com.lin0721.linmusic.core.deeplink.enqueueLinkQueueItemNext
+import com.lin0721.linmusic.core.deeplink.openEntity
 import com.lin0721.linmusic.core.deeplink.enqueueLinkTrackNext
 import com.lin0721.linmusic.core.deeplink.playLinkQueueItem
 import com.lin0721.linmusic.core.deeplink.playLinkTrack
@@ -738,6 +739,18 @@ fun MelodiaApp() {
                     }
                     isPanelFullscreen = false
                     navigation.openArtist(target.id)
+                }
+                is SongLinkTarget.ExternalCollection -> {
+                    if (sidebar.isOpen) sidebar.close()
+                    if (playerSheet.isOpen) {
+                        navigation.resetPlayerNavigation()
+                        playerSheet.animateTo(false, 0f)
+                    }
+                    isPanelFullscreen = false
+                    target.openEntity(
+                        onArtist = navigation::openArtistEntity,
+                        onPlaylist = navigation::openPlaylistEntity
+                    )
                 }
                 is SongLinkTarget.Song -> {
                     val track = playbackRepository.getSongDetail(target.id).first().getOrNull()

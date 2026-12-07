@@ -18,7 +18,12 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.player.PlayMode
+import com.lin0721.linmusic.core.platform.AlbumId
+import com.lin0721.linmusic.core.platform.PlaylistId
 import com.lin0721.linmusic.core.share.SongShareLink
+import com.lin0721.linmusic.core.source.MusicPlatform
+import com.lin0721.linmusic.feature.player.share.CollectionShareRequest
+import com.lin0721.linmusic.feature.player.share.CollectionShareSheet
 import com.lin0721.linmusic.core.ui.back.MelodiaDismissBackHandler
 import com.lin0721.linmusic.core.ui.back.backDismissPreview
 import com.lin0721.linmusic.core.ui.back.rememberBackDismissState
@@ -164,15 +169,9 @@ fun PlaylistScreen(
 
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
-    fun sharePlaylistOrAlbum(name: String, id: Long) {
-        val resourceLabel = if (isAlbum) p.typeAlbum else p.typePlaylist
-        val urlPath = if (isAlbum) "album" else "playlist"
-        val shareText = "$name https://music.163.com/$urlPath?id=$id"
-        val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
-            type = "text/plain"
-            putExtra(android.content.Intent.EXTRA_TEXT, shareText)
-        }
-        context.startActivity(android.content.Intent.createChooser(intent, p.shareTitle(resourceLabel)))
+    var shareRequest by remember { mutableStateOf<CollectionShareRequest?>(null) }
+    fun openShare(state: PlaylistUiState.Success) {
+        shareRequest = CollectionShareRequest.forPlaylistOrAlbum(isAlbum, state.platform, state.shareRawId(isAlbum), state.playlist)
     }
     // 裁剪结果只暂存本地 uri 做预览，等用户点「保存」才读字节上传，
     // 与名称/简介保持同一套提交时机
@@ -349,7 +348,7 @@ fun PlaylistScreen(
                     if (isKugou) !isAlbum else state.playlist.id > 0L && !isPluginCollectionId(state.playlist.id)
                 )
                 val canComment = !state.isReadOnlyKugou && (isKugou || (state.playlist.id > 0L && !isPluginCollectionId(state.playlist.id)))
-                val canShare = !isKugou && !state.isReadOnlyKugou && state.playlist.id > 0L && !isPluginCollectionId(state.playlist.id)
+                val canShare = state.shareRawId(isAlbum) != null
                 val isShuffleActive = playMode == PlayMode.SHUFFLE
                 // 当前播放队列的来源是否就是这个歌单（playContext 存的是歌单名）
                 val isThisPlaylistContext = playContext == state.playlist.name
@@ -736,7 +735,7 @@ fun PlaylistScreen(
                             showMoreMenuSheet = true
                         },
                         isLikedSongsPlaylistView = isLikedSongsPlaylistView,
-                        onShareClick = { sharePlaylistOrAlbum(state.playlist.name, state.playlist.id) },
+                        onShareClick = { openShare(state) },
                         onDownloadClick = { showDownloadQualitySheet = true },
                         onDownloadSongClick = { pendingDownloadTrack = it },
                         onHistoryClick = {},
@@ -1033,6 +1032,10 @@ fun PlaylistScreen(
             )
         }
 
+        shareRequest?.let { request ->
+            CollectionShareSheet(request = request, onDismiss = { shareRequest = null })
+        }
+
         if (showMoreMenuSheet && successState != null) {
             val playlist = successState.playlist
             val isKugou = successState.platform == com.lin0721.linmusic.core.source.MusicPlatform.KUGOU
@@ -1201,16 +1204,18 @@ fun PlaylistScreen(
                                 }
                             }
                         )
-                        if (!isKugou && !successState.isReadOnlyKugou && !isPluginCollectionId(playlist.id)) {
+                        if (successState.shareRawId(isAlbum) != null) {
                             add(
                                 PlaylistMenuItem(
                                     icon = MelodiaIcons.Share,
                                     title = p.shareTitle(resourceLabel)
                                 ) {
                                     showMoreMenuSheet = false
-                                    sharePlaylistOrAlbum(playlist.name, playlist.id)
+                                    openShare(successState)
                                 }
                             )
+                        }
+                        if (!isKugou && !successState.isReadOnlyKugou && !isPluginCollectionId(playlist.id)) {
                             add(
                                 PlaylistMenuItem(
                                     icon = MelodiaIcons.Download,
@@ -1465,3 +1470,16 @@ private data class PlaylistMenuItem(
     val isDestructive: Boolean = false,
     val onClick: () -> Unit
 )
+
+// 分享用的平台 id：网易云取数字 id，酷狗取 entityId 中的原始 id；本地、插件、酷狗只读推荐页返回 null
+private fun PlaylistUiState.Success.shareRawId(isAlbum: Boolean): String? {
+    if (isReadOnlyKugou) return null
+    return when (platform) {
+        MusicPlatform.NETEASE -> playlist.id.takeIf { it > 0L && !isPluginCollectionId(it) }?.toString()
+        MusicPlatform.KUGOU -> {
+            val parsed = if (isAlbum) AlbumId.parseOrNull(entityId) else PlaylistId.parseOrNull(entityId)
+            parsed?.takeIf { it.platform == MusicPlatform.KUGOU }?.rawId
+        }
+        else -> null
+    }
+}

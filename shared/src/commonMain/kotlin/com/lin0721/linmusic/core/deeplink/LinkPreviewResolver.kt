@@ -11,6 +11,7 @@ import com.lin0721.linmusic.core.platform.UnifiedArtist
 import com.lin0721.linmusic.core.platform.UnifiedTrack
 import com.lin0721.linmusic.core.player.QueueItem
 import com.lin0721.linmusic.core.player.data.PlaybackRepository
+import com.lin0721.linmusic.core.share.ShareCollectionKind
 import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.core.source.SourceHttpClient
 import com.lin0721.linmusic.feature.artist.data.ArtistRepository
@@ -130,6 +131,16 @@ class LinkPreviewResolver(
                     isCircleCover = true
                 )
             }
+
+            // 酷狗合集暂无详情接口，仅以链接携带的名称展示
+            is SongLinkTarget.ExternalCollection -> LinkPreview(
+                target = target,
+                title = target.title?.takeIf { it.isNotBlank() } ?: target.typeLabel,
+                subtitle = target.artist.orEmpty(),
+                coverUrl = "",
+                typeLabel = target.typeLabel,
+                isCircleCover = target.kind == ShareCollectionKind.ARTIST
+            )
         }
     } catch (e: CancellationException) {
         throw e

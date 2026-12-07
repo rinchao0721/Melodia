@@ -112,7 +112,7 @@
                 <data android:host="artist" />
             </intent-filter>
 
-            <!-- Melodia 自定义协议：二维码中转页直达单曲 -->
+            <!-- Melodia 自定义协议：二维码中转页直达单曲、歌单、专辑、歌手 -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
 
@@ -122,6 +122,15 @@
                 <data
                     android:scheme="melodia"
                     android:host="song" />
+                <data
+                    android:scheme="melodia"
+                    android:host="playlist" />
+                <data
+                    android:scheme="melodia"
+                    android:host="album" />
+                <data
+                    android:scheme="melodia"
+                    android:host="artist" />
             </intent-filter>
 
             <!-- Melodia 分享中转页 App Links -->

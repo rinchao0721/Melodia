@@ -81,6 +81,7 @@ import com.lin0721.linmusic.core.share.ShareCardStyle
 import com.lin0721.linmusic.core.share.SongShareLink
 import com.lin0721.linmusic.core.share.ui.ShareCard
 import com.lin0721.linmusic.core.share.ui.ShareCardArt
+import com.lin0721.linmusic.core.share.ui.ShareCardCapture
 import com.lin0721.linmusic.core.share.ui.ShareCardExportSurface
 import com.lin0721.linmusic.core.share.ui.ShareCardTypography
 import com.lin0721.linmusic.core.share.ui.ShareCardTypographyOptions
@@ -119,13 +120,13 @@ import com.lin0721.linmusic.core.ui.icons.Sparkle
 
 private const val TAG = "ShareCardDialog"
 private val RowShape = RoundedCornerShape(10.dp)
-private val PreviewShape = RoundedCornerShape(14.dp)
+internal val PreviewShape = RoundedCornerShape(14.dp)
 private val SelectedInk = Color(0xFF1A1A1A)
 private const val COVER_SIZE = 1080
 
-private enum class Export { SAVE, COPY }
+internal enum class Export { SAVE, COPY }
 
-private const val NOTICE_MS = 2_500L
+internal const val NOTICE_MS = 2_500L
 
 private data class SentBanner(val id: Long, val user: MessageUser)
 
@@ -290,27 +291,7 @@ fun ShareCardDialog(
         exporting = action
         scope.launch {
             try {
-                val image = capture.capture()
-                when (action) {
-                    Export.COPY -> notice = (
-                        if (ShareCardImageIO.copyToClipboard(image)) AppI18n.current.desktop.imageCopiedToast else AppI18n.current.desktop.copyFailedToast
-                    )
-                    Export.SAVE -> {
-                        val name = ShareCardImageIO.safeFileName("$songTitle - ${style.label}") + ".png"
-                        val file = chooseSaveFile(AppI18n.current.desktop.saveShareImageTitle, name, "png") ?: return@launch
-                        if (ShareCardImageIO.savePng(image, file)) {
-                            notice = AppI18n.current.desktop.savedToFileToast(file.name)
-                            revealInFileManager(file)
-                        } else {
-                            notice = AppI18n.current.player.share.saveFailedToast
-                        }
-                    }
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                AppLogger.e(TAG, "导出分享卡片失败", e)
-                notice = AppI18n.current.player.share.generateImageFailedToast
+                runShareExport(capture, action, "$songTitle - ${AppI18n.current.player.share.shareCardStyleLabel(style)}")?.let { notice = it }
             } finally {
                 exporting = null
             }
@@ -413,14 +394,14 @@ fun ShareCardDialog(
                     ) {
                         if (hasLyrics) {
                             Section(S.desktop.shareSectionType) {
-                                ShareCardKind.entries.forEach { option ->
-                                    OutlineChip(option.label, option == kind) { kind = option }
+                                listOf(ShareCardKind.SONG, ShareCardKind.LYRIC).forEach { option ->
+                                    OutlineChip(S.player.share.shareCardKindLabel(option), option == kind) { kind = option }
                                 }
                             }
                         }
                         Section(S.desktop.shareSectionStyle) {
                             ShareCardStyle.of(kind).forEach { option ->
-                                OutlineChip(option.label, option == style) { styleByKind = styleByKind + (kind to option) }
+                                OutlineChip(S.player.share.shareCardStyleLabel(option), option == style) { styleByKind = styleByKind + (kind to option) }
                             }
                         }
                         Section(S.desktop.shareSectionBackground) {
@@ -481,9 +462,33 @@ fun ShareCardDialog(
     }
 }
 
+// 导出并返回提示文案；用户取消另存时返回 null
+internal suspend fun runShareExport(capture: ShareCardCapture, action: Export, fileBaseName: String): String? {
+    return try {
+        val image = capture.capture()
+        when (action) {
+            Export.COPY -> if (ShareCardImageIO.copyToClipboard(image)) AppI18n.current.desktop.imageCopiedToast else AppI18n.current.desktop.copyFailedToast
+            Export.SAVE -> {
+                val file = chooseSaveFile(AppI18n.current.desktop.saveShareImageTitle, ShareCardImageIO.safeFileName(fileBaseName) + ".png", "png")
+                    ?: return null
+                if (ShareCardImageIO.savePng(image, file)) {
+                    revealInFileManager(file)
+                    AppI18n.current.desktop.savedToFileToast(file.name)
+                } else {
+                    AppI18n.current.player.share.saveFailedToast
+                }
+            }
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        AppLogger.e(TAG, "导出分享卡片失败", e)
+        AppI18n.current.player.share.generateImageFailedToast
+    }
+}
 
 @Composable
-private fun Section(label: String, content: @Composable () -> Unit) {
+internal fun Section(label: String, content: @Composable () -> Unit) {
     Column {
         DialogLabel(label)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -547,7 +552,7 @@ private fun PickChunk(text: String, selected: Boolean, translation: Boolean, onC
 }
 
 @Composable
-private fun BackgroundSwatches(
+internal fun BackgroundSwatches(
     art: ShareCardArt,
     current: ShareCardBackground,
     onChange: (ShareCardBackground) -> Unit

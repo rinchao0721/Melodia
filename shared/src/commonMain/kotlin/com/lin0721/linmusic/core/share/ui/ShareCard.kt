@@ -25,9 +25,14 @@ import com.lin0721.linmusic.core.share.ShareCardBackground
 import com.lin0721.linmusic.core.share.ShareCardContent
 import com.lin0721.linmusic.core.share.ShareCardRatio
 import com.lin0721.linmusic.core.share.ShareCardStyle
+import com.lin0721.linmusic.core.share.ui.cards.AlbumVinylCard
 import com.lin0721.linmusic.core.share.ui.cards.AuroraCard
 import com.lin0721.linmusic.core.share.ui.cards.ClassicCard
+import com.lin0721.linmusic.core.share.ui.cards.CollectionCoverCard
+import com.lin0721.linmusic.core.share.ui.cards.CollectionListCard
 import com.lin0721.linmusic.core.share.ui.cards.CoverCard
+import com.lin0721.linmusic.core.share.ui.cards.ArtistPosterCard
+import com.lin0721.linmusic.core.share.ui.cards.PlaylistStackCard
 import com.lin0721.linmusic.core.share.ui.cards.PosterCard
 import com.lin0721.linmusic.core.share.ui.cards.ScrollCard
 import com.lin0721.linmusic.core.share.ui.cards.SnapshotCard
@@ -39,11 +44,15 @@ internal const val CARD_BASE_WIDTH_DP = 360f
 const val SHARE_CARD_EXPORT_WIDTH_PX = 1080
 
 // 封面与 Logo 由平台加载，取色结果由平台计算，按主色、亮色、暗色排列
+// extraCovers 仅歌单「叠放」样式使用，最多取前 2 张作为底层封面，缺失时回退主封面
 class ShareCardArt(
     val cover: Painter?,
     val logo: Painter,
-    val palette: List<Color>
-)
+    val palette: List<Color>,
+    val extraCovers: List<Painter> = emptyList()
+) {
+    internal fun withCover(cover: Painter?): ShareCardArt = ShareCardArt(cover, logo, palette)
+}
 
 // 卡片按 360dp 设计稿排版，再整体缩放到实际宽度，预览与导出排版一致
 @Composable
@@ -70,6 +79,13 @@ fun ShareCard(
                     ShareCardStyle.AURORA -> AuroraCard(scope)
                     ShareCardStyle.POSTER -> PosterCard(scope)
                     ShareCardStyle.SNAPSHOT -> SnapshotCard(scope)
+                    ShareCardStyle.PLAYLIST_COVER, ShareCardStyle.ALBUM_COVER -> CollectionCoverCard(scope, circle = false)
+                    ShareCardStyle.ARTIST_COVER -> CollectionCoverCard(scope, circle = true)
+                    ShareCardStyle.PLAYLIST_LIST, ShareCardStyle.ALBUM_LIST -> CollectionListCard(scope, circle = false)
+                    ShareCardStyle.ARTIST_LIST -> CollectionListCard(scope, circle = true)
+                    ShareCardStyle.PLAYLIST_STACK -> PlaylistStackCard(scope)
+                    ShareCardStyle.ALBUM_VINYL -> AlbumVinylCard(scope)
+                    ShareCardStyle.ARTIST_POSTER -> ArtistPosterCard(scope)
                     ShareCardStyle.SCROLL ->
                         if (LyricShareSelection.isMostlyCjk(content.lines)) ScrollCard(scope) else ClassicCard(scope, paper = true)
                 }

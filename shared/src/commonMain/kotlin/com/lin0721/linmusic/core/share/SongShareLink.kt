@@ -6,18 +6,16 @@ import com.lin0721.linmusic.core.model.Track
 import com.lin0721.linmusic.core.platform.KugouTrackMeta
 import com.lin0721.linmusic.core.platform.UnifiedTrack
 import com.lin0721.linmusic.core.player.QueueItem
+import com.lin0721.linmusic.core.share.ShareLinkSupport.cleanDisplayMeta
+import com.lin0721.linmusic.core.share.ShareLinkSupport.cleanToken
 import com.lin0721.linmusic.core.source.ExternalTrack
 import com.lin0721.linmusic.core.source.MusicPlatform
-import java.net.URLEncoder
 
 // 统一构建多平台单曲分享网页链接、二维码中转链接与协议深链
 object SongShareLink {
 
     const val SHARE_BRIDGE_BASE_URL = "https://rinchao0721.github.io/Melodia/share/"
     const val MELODIA_SONG_URL = "melodia://song"
-    // 控制中文 UTF-8 编码后的中转链接长度，避免小尺寸二维码过密难扫
-    private const val MAX_DISPLAY_META_LENGTH = 18
-    private val INVALID_URL_SEGMENT_CHARS = charArrayOf('#', '?', '&', '/')
 
     private data class SharePayload(
         val platform: MusicPlatform,
@@ -27,26 +25,8 @@ object SongShareLink {
         val artist: String? = null
     )
 
-    private fun cleanToken(raw: String?): String? {
-        val value = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-        if (value.any { it.isWhitespace() || it in INVALID_URL_SEGMENT_CHARS }) return null
-        return value
-    }
-
     private fun cleanAlbumId(raw: String?): String? =
         cleanToken(raw)?.takeIf { it != "0" }
-
-    // 截断标题与歌手避免二维码过密，注意不拆断代理对
-    private fun cleanDisplayMeta(raw: String?): String? {
-        val trimmed = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-        if (trimmed.length <= MAX_DISPLAY_META_LENGTH) return trimmed
-        val end = if (Character.isHighSurrogate(trimmed[MAX_DISPLAY_META_LENGTH - 1])) {
-            MAX_DISPLAY_META_LENGTH - 1
-        } else {
-            MAX_DISPLAY_META_LENGTH
-        }
-        return trimmed.substring(0, end).trimEnd().takeIf { it.isNotEmpty() }
-    }
 
     // 酷狗私有云盘未匹配公开曲库时仅有私有文件 hash，不生成无效外链
     private fun isUnmatchedKugouCloud(meta: KugouTrackMeta?, fallbackAlbumId: String?): Boolean {
@@ -55,9 +35,6 @@ object SongShareLink {
         val hasPublicMixSong = (meta.mixSongId ?: 0L) > 0L
         return !hasPublicAlbum && !hasPublicMixSong
     }
-
-    private fun encodeQueryValue(value: String): String =
-        URLEncoder.encode(value, "UTF-8").replace("+", "%20")
 
     private fun buildQuery(payload: SharePayload): String {
         val platformCode = when (payload.platform) {
@@ -73,7 +50,7 @@ object SongShareLink {
             cleanDisplayMeta(payload.title)?.let { add("t" to it) }
             cleanDisplayMeta(payload.artist)?.let { add("ar" to it) }
         }
-        return params.joinToString("&") { (k, v) -> "$k=${encodeQueryValue(v)}" }
+        return ShareLinkSupport.buildQuery(params)
     }
 
     private fun toBridgeUrl(payload: SharePayload): String? {
@@ -206,7 +183,7 @@ object SongShareLink {
                 title = title?.takeIf { it.isNotBlank() } ?: target.title,
                 artist = artist?.takeIf { it.isNotBlank() } ?: target.artist
             )
-            is SongLinkTarget.Playlist, is SongLinkTarget.Artist -> null
+            is SongLinkTarget.Playlist, is SongLinkTarget.Artist, is SongLinkTarget.ExternalCollection -> null
         }
     }
 
