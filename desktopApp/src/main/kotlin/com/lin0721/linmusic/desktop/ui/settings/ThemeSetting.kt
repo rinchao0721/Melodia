@@ -41,6 +41,8 @@ import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lin0721.linmusic.core.i18n.S
+import com.lin0721.linmusic.core.i18n.strings.SettingsStrings
 import com.lin0721.linmusic.core.preferences.ThemeMode
 import com.lin0721.linmusic.core.preferences.ThemeSettings
 import com.lin0721.linmusic.core.ui.theme.ColorPickerState
@@ -71,11 +73,29 @@ private val SwatchSize = 30.dp
 private val CardShape = RoundedCornerShape(10.dp)
 private val ThumbShape = RoundedCornerShape(6.dp)
 
-private val ModeLabels = mapOf(
-    ThemeMode.DARK to "深色",
-    ThemeMode.LIGHT to "浅色",
-    ThemeMode.SYSTEM to "跟随系统"
-)
+private fun themeModeLabel(mode: ThemeMode, settings: SettingsStrings): String = when (mode) {
+    ThemeMode.DARK -> settings.themeModeDark
+    ThemeMode.LIGHT -> settings.themeModeLight
+    ThemeMode.SYSTEM -> settings.themeModeSystem
+}
+
+private fun accentDisplayName(
+    accentId: String,
+    isDark: Boolean,
+    fallback: String,
+    strings: SettingsStrings
+): String = when (accentId) {
+    ThemeAccents.DEFAULT_ID -> strings.accentNeteaseRed
+    "coral" -> strings.accentCoral
+    "amber" -> strings.accentAmber
+    "green" -> if (isDark) strings.accentGreen else strings.accentLightGreen
+    "sky" -> strings.accentSky
+    "violet" -> if (isDark) strings.accentViolet else strings.accentLightViolet
+    "orange" -> strings.accentOrange
+    "blue" -> strings.accentBlue
+    "rose" -> strings.accentRose
+    else -> fallback
+}
 
 // 主题设置：模式缩略图卡片 + 当前模式的主色色块；跟随系统时深浅两套主色分两行
 @Composable
@@ -85,6 +105,7 @@ internal fun ThemeSetting(
     onAccentChange: (isDark: Boolean, accentId: String) -> Unit,
     onCustomColorChange: (isDark: Boolean, hex: String) -> Unit
 ) {
+    val settingsStrings = S.settings
     var pickerFor by remember { mutableStateOf<Boolean?>(null) }
     val darkAccent = ThemeAccents.resolve(settings.darkAccentId, settings.darkCustomHex, isDark = true)
     val lightAccent = ThemeAccents.resolve(settings.lightAccentId, settings.lightCustomHex, isDark = false)
@@ -92,8 +113,8 @@ internal fun ThemeSetting(
     val currentIsDark = DesktopColors.IsDark
     val systemDark by SystemDarkTheme.isDark.collectAsState()
     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-        Text("主题（实验性）", color = DesktopColors.TextPrimary, fontSize = 14.sp)
-        Text("切换深浅模式与主色，立即生效", color = DesktopColors.TextGray, fontSize = 12.sp)
+        Text(settingsStrings.themeTitle, color = DesktopColors.TextPrimary, fontSize = 14.sp)
+        Text(settingsStrings.themeSubtitle, color = DesktopColors.TextGray, fontSize = 12.sp)
         Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             ThemeMode.entries.forEach { mode ->
                 ModeCard(mode, darkAccent, lightAccent, selected = settings.mode == mode, onClick = { center ->
@@ -103,9 +124,9 @@ internal fun ThemeSetting(
             }
         }
         val rows = when (settings.mode) {
-            ThemeMode.DARK -> listOf(true to "主色")
-            ThemeMode.LIGHT -> listOf(false to "主色")
-            ThemeMode.SYSTEM -> listOf(true to "深色主色", false to "浅色主色")
+            ThemeMode.DARK -> listOf(true to settingsStrings.accentLabel)
+            ThemeMode.LIGHT -> listOf(false to settingsStrings.accentLabel)
+            ThemeMode.SYSTEM -> listOf(true to settingsStrings.darkAccentLabel, false to settingsStrings.lightAccentLabel)
         }
         rows.forEach { (isDark, label) ->
             AccentRow(
@@ -156,7 +177,7 @@ private fun ModeCard(mode: ThemeMode, darkAccent: Color, lightAccent: Color, sel
                 }
             }
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(ModeLabels.getValue(mode), color = DesktopColors.TextPrimary, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                Text(themeModeLabel(mode, S.settings), color = DesktopColors.TextPrimary, fontSize = 13.sp, modifier = Modifier.weight(1f))
                 if (selected) Icon(MelodiaIcons.Check, null, tint = DesktopColors.Accent, modifier = Modifier.size(16.dp))
             }
         }
@@ -188,16 +209,18 @@ private fun AccentRow(
     onSelect: (String) -> Unit,
     onEditCustom: () -> Unit
 ) {
+    val settingsStrings = S.settings
+    val desktop = S.desktop
     Column(Modifier.padding(top = 14.dp)) {
         Text(label, color = DesktopColors.TextGray, fontSize = 12.sp)
         Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             ThemeAccents.presets(isDark).forEach { accent ->
-                DesktopTooltip(accent.label) {
+                DesktopTooltip(accentDisplayName(accent.id, isDark, accent.label, settingsStrings)) {
                     AccentSwatch(accent.color, selected = selectedId == accent.id, onClick = { onSelect(accent.id) })
                 }
             }
             val custom = customHex?.let(::parseRgbHex)
-            DesktopTooltip(if (custom == null) "自定义" else "自定义 · 点角标修改") {
+            DesktopTooltip(if (custom == null) desktop.themeCustomTooltip else desktop.themeCustomEditTooltip) {
                 if (custom == null) {
                     AddCustomSwatch(onEditCustom)
                 } else {
@@ -222,7 +245,7 @@ private fun AccentSwatch(color: Color, selected: Boolean, onClick: () -> Unit) {
     ) {
         if (selected) {
             Box(contentAlignment = Alignment.Center) {
-                Icon(MelodiaIcons.Check, "已选中", tint = contentColorOn(color), modifier = Modifier.size(16.dp))
+                Icon(MelodiaIcons.Check, null, tint = contentColorOn(color), modifier = Modifier.size(16.dp))
             }
         }
     }
@@ -238,7 +261,7 @@ private fun AddCustomSwatch(onClick: () -> Unit) {
         modifier = Modifier.size(SwatchSize).pointerHoverIcon(PointerIcon.Hand)
     ) {
         Box(contentAlignment = Alignment.Center) {
-            Icon(MelodiaIcons.Plus, "添加自定义主色", tint = DesktopColors.TextGray, modifier = Modifier.size(18.dp))
+            Icon(MelodiaIcons.Plus, S.settings.addCustomAccentDesc, tint = DesktopColors.TextGray, modifier = Modifier.size(18.dp))
         }
     }
 }
@@ -253,23 +276,25 @@ private fun EditBadge(onClick: () -> Unit, modifier: Modifier) {
         modifier = modifier.size(16.dp).pointerHoverIcon(PointerIcon.Hand)
     ) {
         Box(contentAlignment = Alignment.Center) {
-            Icon(MelodiaIcons.Edit, "修改自定义主色", tint = DesktopColors.TextPrimary, modifier = Modifier.size(10.dp))
+            Icon(MelodiaIcons.Edit, S.settings.editCustomAccentDesc, tint = DesktopColors.TextPrimary, modifier = Modifier.size(10.dp))
         }
     }
 }
 
 @Composable
 private fun CustomAccentDialog(isDark: Boolean, initial: Color, onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
+    val settingsStrings = S.settings
+    val common = S.common
     val state = remember { ColorPickerState(initial) }
     val background = MelodiaPalettes.of(isDark).pane
     val lowContrast = state.isHexValid && contrastRatio(state.color, background) < MIN_ACCENT_CONTRAST
     DesktopDialog(
-        title = if (isDark) "自定义深色主色" else "自定义浅色主色",
+        title = if (isDark) settingsStrings.customDarkAccentTitle else settingsStrings.customLightAccentTitle,
         onDismiss = onDismiss,
         width = 380.dp,
         actions = {
-            DialogButton("取消", onClick = onDismiss)
-            DialogButton("确定", onClick = { onConfirm(state.hexText) }, primary = true, enabled = state.isHexValid)
+            DialogButton(common.cancel, onClick = onDismiss)
+            DialogButton(common.confirm, onClick = { onConfirm(state.hexText) }, primary = true, enabled = state.isHexValid)
         }
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -280,7 +305,7 @@ private fun CustomAccentDialog(isDark: Boolean, initial: Color, onDismiss: () ->
                 Box(Modifier.fillMaxSize().clip(CircleShape).background(if (state.isHexValid) state.color else Color.Transparent))
             }
             Column(Modifier.padding(start = 12.dp).weight(1f)) {
-                DialogLabel("十六进制")
+                DialogLabel(S.desktop.themeColorHexLabel)
                 DialogTextField(
                     value = state.hexText,
                     onValueChange = state::updateHexText,
@@ -293,13 +318,13 @@ private fun CustomAccentDialog(isDark: Boolean, initial: Color, onDismiss: () ->
                 )
             }
         }
-        GradientSlider("色相", state.hsv.hue / 360f, state.hueTrack(), state.color) { state.updateHue(it * 360f) }
-        GradientSlider("饱和度", state.hsv.saturation, state.saturationTrack(), state.color, state::updateSaturation)
-        GradientSlider("明度", state.hsv.value, state.valueTrack(), state.color, state::updateValue)
+        GradientSlider(settingsStrings.colorHue, state.hsv.hue / 360f, state.hueTrack(), state.color) { state.updateHue(it * 360f) }
+        GradientSlider(settingsStrings.colorSaturation, state.hsv.saturation, state.saturationTrack(), state.color, state::updateSaturation)
+        GradientSlider(settingsStrings.colorBrightness, state.hsv.value, state.valueTrack(), state.color, state::updateValue)
         if (!state.isHexValid) {
-            Text("请输入 #RRGGBB 格式的颜色", color = DangerColor, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
+            Text(settingsStrings.invalidHexHint, color = DangerColor, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
         } else if (lowContrast) {
-            Text("该颜色与背景对比度较低，按钮和图标可能不易看清", color = DesktopColors.TextGray, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
+            Text(settingsStrings.lowContrastHint, color = DesktopColors.TextGray, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
         }
     }
 }

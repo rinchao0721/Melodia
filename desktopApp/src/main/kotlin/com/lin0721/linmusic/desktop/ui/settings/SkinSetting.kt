@@ -41,6 +41,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.preferences.ThemeSettings
 import com.lin0721.linmusic.core.ui.skin.BUILTIN_SKIN_ID
 import com.lin0721.linmusic.core.ui.skin.PaletteToken
@@ -105,17 +106,20 @@ internal fun SkinSetting(settings: ThemeSettings, repository: SkinRepository) {
         }
     }
 
+    val settingsStrings = S.settings
+    val common = S.common
+    val desktop = S.desktop
     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-        Text("皮肤（实验性）", color = DesktopColors.TextPrimary, fontSize = 14.sp)
-        Text("导入 .$SKIN_FILE_EXTENSION 皮肤包，更换配色、背景图与样式", color = DesktopColors.TextGray, fontSize = 12.sp)
+        Text(settingsStrings.skinTitle, color = DesktopColors.TextPrimary, fontSize = 14.sp)
+        Text(settingsStrings.skinSubtitle, color = DesktopColors.TextGray, fontSize = 12.sp)
         FlowRow(
             Modifier.padding(top = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             SkinCard(
-                name = "默认",
-                subtitle = "内置主题",
+                name = settingsStrings.skinDefaultName,
+                subtitle = settingsStrings.skinDefaultSubtitle,
                 skin = null,
                 settings = settings,
                 isDark = isDark,
@@ -126,7 +130,7 @@ internal fun SkinSetting(settings: ThemeSettings, repository: SkinRepository) {
             visiblePresets.forEach { skin ->
                 SkinCard(
                     name = skin.name,
-                    subtitle = "预设",
+                    subtitle = settingsStrings.skinPresetSubtitle,
                     skin = skin,
                     settings = settings,
                     isDark = isDark,
@@ -138,7 +142,7 @@ internal fun SkinSetting(settings: ThemeSettings, repository: SkinRepository) {
             visibleInstalled.forEach { skin ->
                 SkinCard(
                     name = skin.name,
-                    subtitle = skin.author ?: "未署名",
+                    subtitle = skin.author ?: settingsStrings.skinUnknownAuthor,
                     skin = skin,
                     settings = settings,
                     isDark = isDark,
@@ -151,15 +155,15 @@ internal fun SkinSetting(settings: ThemeSettings, repository: SkinRepository) {
         activeSkin?.let { SkinLockHints(it, isDark) }
         Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             DialogButton(
-                "导入皮肤",
-                onClick = { controller.import { chooseFile("选择皮肤包", "*.$SKIN_FILE_EXTENSION")?.inputStream() } },
+                settingsStrings.skinImport,
+                onClick = { controller.import { chooseFile(desktop.pickSkinFileTitle, "*.$SKIN_FILE_EXTENSION")?.inputStream() } },
                 loading = controller.step == SkinImportStep.Working
             )
             DialogButton(
-                "导出当前主题",
+                settingsStrings.skinExportCurrent,
                 onClick = {
                     controller.export(settings, activeSkin) {
-                        chooseSaveFile("导出当前主题", skinExportFileName(activeSkin), SKIN_FILE_EXTENSION)?.outputStream()
+                        chooseSaveFile(desktop.exportThemeTitle, skinExportFileName(activeSkin), SKIN_FILE_EXTENSION)?.outputStream()
                     }
                 }
             )
@@ -175,9 +179,9 @@ internal fun SkinSetting(settings: ThemeSettings, repository: SkinRepository) {
             onConfirm = { replace -> controller.confirmImport(replace, isDark) }
         )
         is SkinImportStep.Failed -> DesktopDialog(
-            title = "无法导入皮肤",
+            title = settingsStrings.skinImportFailedTitle,
             onDismiss = controller::dismissFailure,
-            actions = { DialogButton("知道了", onClick = controller::dismissFailure, primary = true) }
+            actions = { DialogButton(common.gotIt, onClick = controller::dismissFailure, primary = true) }
         ) {
             Text(step.message, color = DesktopColors.TextGray, fontSize = 13.sp)
         }
@@ -186,18 +190,18 @@ internal fun SkinSetting(settings: ThemeSettings, repository: SkinRepository) {
 
     deleteTarget?.let { skin ->
         DesktopDialog(
-            title = "删除皮肤",
+            title = settingsStrings.skinDeleteTitle,
             onDismiss = { deleteTarget = null },
             actions = {
-                DialogButton("取消", onClick = { deleteTarget = null })
-                DialogButton("删除", onClick = {
+                DialogButton(common.cancel, onClick = { deleteTarget = null })
+                DialogButton(common.delete, onClick = {
                     deleteTarget = null
                     controller.delete(skin.id)
                 }, danger = true)
             }
         ) {
-            val hint = if (skin.id == activeSkin?.id) "，删除后恢复默认主题" else ""
-            Text("确定删除「${skin.name}」吗$hint？", color = DesktopColors.TextGray, fontSize = 13.sp)
+            val hint = if (skin.id == activeSkin?.id) settingsStrings.skinDeleteActiveHint else ""
+            Text(settingsStrings.skinDeleteConfirm(skin.name, hint), color = DesktopColors.TextGray, fontSize = 13.sp)
         }
     }
 }
@@ -239,8 +243,9 @@ private fun SkinCard(
             }
         }
         if (onDelete != null) {
+            val settingsStrings = S.settings
             HoverReveal(hovered, Modifier.align(Alignment.TopEnd).padding(4.dp)) {
-                DesktopTooltip("删除") {
+                DesktopTooltip(S.common.delete) {
                     Surface(
                         onClick = onDelete,
                         shape = CircleShape,
@@ -249,7 +254,7 @@ private fun SkinCard(
                         modifier = Modifier.size(22.dp).hoverable(hoverSource).pointerHoverIcon(PointerIcon.Hand)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
-                            Icon(MelodiaIcons.Close, "删除皮肤", tint = DesktopColors.TextPrimary, modifier = Modifier.size(14.dp))
+                            Icon(MelodiaIcons.Close, settingsStrings.skinDeleteDesc, tint = DesktopColors.TextPrimary, modifier = Modifier.size(14.dp))
                         }
                     }
                 }
@@ -275,22 +280,24 @@ private fun SkinPreviewDialog(
     onConfirm: (replace: Boolean) -> Unit
 ) {
     val skin = staged.skin
+    val settingsStrings = S.settings
+    val common = S.common
     DesktopDialog(
-        title = "导入皮肤",
+        title = settingsStrings.skinImport,
         onDismiss = onCancel,
         width = 440.dp,
         actions = {
-            DialogButton("取消", onClick = onCancel)
+            DialogButton(common.cancel, onClick = onCancel)
             if (conflict) {
-                DialogButton("另存为新皮肤", onClick = { onConfirm(false) })
-                DialogButton("覆盖并应用", onClick = { onConfirm(true) }, primary = true)
+                DialogButton(settingsStrings.skinSaveAsNew, onClick = { onConfirm(false) })
+                DialogButton(settingsStrings.skinReplaceAndApply, onClick = { onConfirm(true) }, primary = true)
             } else {
-                DialogButton("导入并应用", onClick = { onConfirm(false) }, primary = true)
+                DialogButton(settingsStrings.skinImportAndApply, onClick = { onConfirm(false) }, primary = true)
             }
         }
     ) {
         Text(skin.name, color = DesktopColors.TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-        val meta = listOfNotNull(skin.author, skin.version?.let { "版本 $it" }).joinToString(" · ")
+        val meta = listOfNotNull(skin.author, skin.version?.let { settingsStrings.skinVersion(it) }).joinToString(" · ")
         if (meta.isNotEmpty()) Text(meta, color = DesktopColors.TextGray, fontSize = 12.sp)
         Row(Modifier.padding(top = 12.dp).height(SkinThumbHeight), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SkinMode.entries.filter { it in skin.modes }.forEach { mode ->
@@ -300,23 +307,34 @@ private fun SkinPreviewDialog(
             }
         }
         val features = buildList {
-            add(if (skin.modes.size == 2) "支持深色与浅色" else if (SkinMode.DARK in skin.modes) "仅深色，只在深色模式下可选" else "仅浅色，只在浅色模式下可选")
-            if (skin.background != null) add("包含背景图")
-            if (skin.layouts != null) add("包含播放器布局（后续版本生效）")
+            add(
+                when {
+                    skin.modes.size == 2 -> settingsStrings.skinSupportsBothModes
+                    SkinMode.DARK in skin.modes -> settingsStrings.skinDarkOnly
+                    else -> settingsStrings.skinLightOnly
+                }
+            )
+            if (skin.background != null) add(settingsStrings.skinIncludesBackdrop)
+            if (skin.layouts != null) add(settingsStrings.skinIncludesLayouts)
             coverSummary(skin)?.let(::add)
         }
-        Text(features.joinToString("；"), color = DesktopColors.TextGray, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
+        Text(
+            features.joinToString(S.settings.listSeparator),
+            color = DesktopColors.TextGray,
+            fontSize = 12.sp,
+            modifier = Modifier.padding(top = 10.dp)
+        )
         if (staged.fixDescriptions.isNotEmpty()) {
-            DialogLabel("已自动修正对比度", Modifier.padding(top = 12.dp))
+            DialogLabel(settingsStrings.skinContrastFixedTitle, Modifier.padding(top = 12.dp))
             ReportLines(staged.fixDescriptions)
         }
         if (staged.warnings.isNotEmpty()) {
-            DialogLabel("提示", Modifier.padding(top = 12.dp))
+            DialogLabel(settingsStrings.skinWarningsTitle, Modifier.padding(top = 12.dp))
             ReportLines(staged.warnings)
         }
         if (conflict) {
             Text(
-                "已安装同一皮肤，可覆盖原有版本或另存为新皮肤",
+                settingsStrings.skinConflictMessage,
                 color = DesktopColors.TextPrimary,
                 fontSize = 12.sp,
                 modifier = Modifier.padding(top = 12.dp)
@@ -331,15 +349,16 @@ private const val MAX_REPORT_LINES = 8
 private fun ReportLines(lines: List<String>) {
     lines.take(MAX_REPORT_LINES).forEach { Text(it, color = DesktopColors.TextGray, fontSize = 12.sp) }
     if (lines.size > MAX_REPORT_LINES) {
-        Text("等共 ${lines.size} 项", color = DesktopColors.TextTertiary, fontSize = 12.sp)
+        Text(S.settings.skinMoreReportItems(lines.size), color = DesktopColors.TextTertiary, fontSize = 12.sp)
     }
 }
 
 // 皮肤锁定模式或指定主色时，提示主题设置里哪些选项暂不生效
 @Composable
 private fun SkinLockHints(skin: Skin, isDark: Boolean) {
+    val hint = S.settings.skinLockAccentHint
     val hints = buildList {
-        if (PaletteToken.ACCENT in skin.colors(isDark)) add("当前皮肤指定了主色，选择自定义颜色可覆盖")
+        if (PaletteToken.ACCENT in skin.colors(isDark)) add(hint)
     }
     hints.forEach { Text(it, color = DesktopColors.TextTertiary, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp)) }
 }

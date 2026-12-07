@@ -36,6 +36,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.model.Album
 import com.lin0721.linmusic.core.model.Artist
 import com.lin0721.linmusic.core.model.Track
@@ -89,8 +90,8 @@ internal fun PluginPageScreen(
     }
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp)) {
         when {
-            active == null || active.page.compose -> Text("插件已停用或已删除", color = DesktopColors.TextGray, fontSize = 13.sp)
-            active.root == null -> Text("页面描述无效：${active.error.orEmpty()}", color = DesktopColors.Error, fontSize = 13.sp)
+            active == null || active.page.compose -> Text(S.desktop.thisPluginIsDisabledOrHas, color = DesktopColors.TextGray, fontSize = 13.sp)
+            active.root == null -> Text(S.settingsDetail.plugins.pageInvalidDescription(active.error.orEmpty()), color = DesktopColors.Error, fontSize = 13.sp)
             else -> {
                 Text(active.page.title, color = DesktopColors.TextPrimary, fontSize = 24.sp, fontWeight = FontWeight.Bold)
                 Text(active.manifest.name, color = DesktopColors.TextTertiary, fontSize = 12.sp, modifier = Modifier.padding(bottom = 16.dp))
@@ -247,8 +248,8 @@ internal fun PluginConfirmDialog(confirmations: PluginConfirmations) {
         title = pending.title,
         onDismiss = { confirmations.respond(false) },
         actions = {
-            DialogButton("拒绝", onClick = { confirmations.respond(false) })
-            DialogButton("允许", onClick = { confirmations.respond(true) }, primary = true)
+            DialogButton(S.settingsDetail.plugins.pageDenyButton, onClick = { confirmations.respond(false) })
+            DialogButton(S.settingsDetail.plugins.pageAllowButton, onClick = { confirmations.respond(true) }, primary = true)
         }
     ) {
         Text(pending.message, color = DesktopColors.TextGray, fontSize = 13.sp)
@@ -262,7 +263,7 @@ internal fun PluginPageEntries(repository: PluginRepository, onOpen: (ActivePlug
     val sidebarPages = pages.filter { it.page.placement == PluginPagePlacement.SIDEBAR }
     if (sidebarPages.isEmpty()) return
     Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp)) {
-        Text("插件", color = DesktopColors.TextTertiary, fontSize = 12.sp, modifier = Modifier.padding(start = 8.dp, bottom = 4.dp))
+        Text(S.desktop.settingsCategoryPlugins, color = DesktopColors.TextTertiary, fontSize = 12.sp, modifier = Modifier.padding(start = 8.dp, bottom = 4.dp))
         sidebarPages.forEach { active ->
             Row(
                 Modifier.fillMaxWidth()

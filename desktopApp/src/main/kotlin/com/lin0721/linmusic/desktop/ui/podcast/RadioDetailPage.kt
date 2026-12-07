@@ -42,6 +42,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lin0721.linmusic.core.i18n.AppI18n
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.songquality.LocalDownloadedQualities
 import com.lin0721.linmusic.desktop.ui.components.Cover
 import com.lin0721.linmusic.desktop.ui.components.DesktopDialog
@@ -149,7 +151,7 @@ private fun RadioDetailContent(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 CircularProgressIndicator(Modifier.size(16.dp), color = DesktopColors.Accent, strokeWidth = 2.dp)
-                Text("正在拉取指定区间节目…", color = DesktopColors.TextGray, fontSize = 13.sp)
+                Text(S.desktop.radioFetchingRangeText, color = DesktopColors.TextGray, fontSize = 13.sp)
             }
         }
         HoverScrollbarBox(listState, Modifier.weight(1f)) {
@@ -173,8 +175,8 @@ private fun RadioDetailContent(
                         modifier = Modifier.padding(horizontal = 12.dp).padding(bottom = 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        OutlineChip("最新 · 倒序", !state.sortAscending) { viewModel.setSortAscending(false) }
-                        OutlineChip("最早 · 正序", state.sortAscending) { viewModel.setSortAscending(true) }
+                        OutlineChip(S.podcast.sortNewestFirst, !state.sortAscending) { viewModel.setSortAscending(false) }
+                        OutlineChip(S.podcast.sortOldestFirst, state.sortAscending) { viewModel.setSortAscending(true) }
                     }
                 }
                 if (state.isReloadingPrograms) {
@@ -233,7 +235,7 @@ private fun RadioHeader(detail: PodcastRadioDetail) {
             }
         )
         Column(Modifier.weight(1f).padding(start = 24.dp)) {
-            Text("电台", color = DesktopColors.TextGray, fontSize = 13.sp)
+            Text(S.search.typeRadio, color = DesktopColors.TextGray, fontSize = 13.sp)
             Text(
                 text = detail.name,
                 color = DesktopColors.TextPrimary,
@@ -258,7 +260,7 @@ private fun RadioHeader(detail: PodcastRadioDetail) {
             }
             val stats = listOfNotNull(
                 detail.category.takeIf { it.isNotBlank() },
-                detail.programCount.takeIf { it > 0 }?.let { "$it 期" },
+                detail.programCount.takeIf { it > 0 }?.let { S.podcast.episodeCount(it) },
                 formatSubCount(detail.subCount).takeIf { it.isNotBlank() }
             ).joinToString(" · ")
             if (stats.isNotBlank()) {
@@ -291,9 +293,9 @@ private fun RadioActions(
     onEnterSelection: () -> Unit
 ) {
     val playLabel = when {
-        state.resumeProgram != null -> "继续播放"
-        state.sortAscending -> "从头播放"
-        else -> "播放最新一期"
+        state.resumeProgram != null -> S.podcast.continuePlaying
+        state.sortAscending -> S.podcast.playFromBeginning
+        else -> S.podcast.playLatestEpisode
     }
     Row(
         modifier = Modifier.padding(horizontal = 12.dp, vertical = 20.dp),
@@ -319,7 +321,7 @@ private fun RadioActions(
             if (state.isSubscribing) {
                 CircularProgressIndicator(Modifier.size(16.dp), color = DesktopColors.TextPrimary, strokeWidth = 2.dp)
             } else {
-                Text(if (state.detail.subscribed) "已订阅" else "订阅")
+                Text(if (state.detail.subscribed) S.podcast.subscribedLabel else S.podcast.subscribeLabel)
             }
         }
         if (!selectionActive && state.programs.isNotEmpty()) {
@@ -328,7 +330,7 @@ private fun RadioActions(
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = DesktopColors.TextPrimary)
             ) {
                 Icon(MelodiaIcons.Checklist, contentDescription = null, modifier = Modifier.size(18.dp))
-                Text("批量选择", modifier = Modifier.padding(start = 6.dp))
+                Text(S.desktop.radioBatchSelectAction, modifier = Modifier.padding(start = 6.dp))
             }
         }
     }
@@ -358,15 +360,15 @@ private fun PodcastSelectionBar(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        Text("已选 $count 期", color = DesktopColors.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        Text(S.podcast.selectedEpisodesCount(count), color = DesktopColors.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
         TextButton(onClick = onToggleAll) {
-            Text(if (allSelected) "取消全选" else "全选", color = DesktopColors.TextGray, fontSize = 13.sp)
+            Text(if (allSelected) S.coreUi.deselectAll else S.coreUi.selectAll, color = DesktopColors.TextGray, fontSize = 13.sp)
         }
         Box(Modifier.weight(1f))
-        PodcastSelectionButton(MelodiaIcons.Checklist, "按区间选", enabled = !isLoadingRange, onClick = onOpenRange)
-        PodcastSelectionButton(MelodiaIcons.Queue, "下一首播放", enabled = hasSelection, onClick = onPlayNext)
+        PodcastSelectionButton(MelodiaIcons.Checklist, S.desktop.radioRangeSelectAction, enabled = !isLoadingRange, onClick = onOpenRange)
+        PodcastSelectionButton(MelodiaIcons.Queue, S.common.clipboardPlayNext, enabled = hasSelection, onClick = onPlayNext)
         Box {
-            PodcastSelectionButton(MelodiaIcons.Download, "下载", enabled = hasSelection) {
+            PodcastSelectionButton(MelodiaIcons.Download, S.desktop.titleBarDownloads, enabled = hasSelection) {
                 downloadMenuOpen = true
             }
             DownloadQualityDropdown(
@@ -375,9 +377,9 @@ private fun PodcastSelectionBar(
                 onSelectQuality = onDownload
             )
         }
-        DesktopTooltip("退出多选") {
+        DesktopTooltip(S.coreUi.exitSelectionDesc) {
             TextButton(onClick = onExit) {
-                Icon(MelodiaIcons.Close, "退出多选", tint = DesktopColors.TextGray, modifier = Modifier.size(18.dp))
+                Icon(MelodiaIcons.Close, S.coreUi.exitSelectionDesc, tint = DesktopColors.TextGray, modifier = Modifier.size(18.dp))
             }
         }
     }
@@ -411,12 +413,12 @@ private fun ProgramRangeDialog(
     var endText by remember { mutableStateOf(minOf(100, safeTotal).toString()) }
     val presets = remember(safeTotal, loadedCount) {
         listOfNotNull(
-            10.takeIf { safeTotal >= 10 }?.let { "前 10 期" to (1 to it) },
-            30.takeIf { safeTotal >= 30 }?.let { "前 30 期" to (1 to it) },
-            50.takeIf { safeTotal >= 50 }?.let { "前 50 期" to (1 to it) },
-            100.takeIf { safeTotal >= 100 }?.let { "前 100 期" to (1 to it) },
-            "已加载 ($loadedCount 期)" to (1 to loadedCount.coerceAtLeast(1)),
-            if (safeTotal in (loadedCount + 1)..500) "全部 ($safeTotal 期)" to (1 to safeTotal) else null
+            10.takeIf { safeTotal >= 10 }?.let { AppI18n.current.podcast.presetFirstEpisodes(10) to (1 to it) },
+            30.takeIf { safeTotal >= 30 }?.let { AppI18n.current.podcast.presetFirstEpisodes(30) to (1 to it) },
+            50.takeIf { safeTotal >= 50 }?.let { AppI18n.current.podcast.presetFirstEpisodes(50) to (1 to it) },
+            100.takeIf { safeTotal >= 100 }?.let { AppI18n.current.podcast.presetFirstEpisodes(100) to (1 to it) },
+            AppI18n.current.podcast.presetLoadedEpisodes(loadedCount) to (1 to loadedCount.coerceAtLeast(1)),
+            if (safeTotal in (loadedCount + 1)..500) AppI18n.current.podcast.presetAllEpisodes(safeTotal) to (1 to safeTotal) else null
         ).distinctBy { it.second }
     }
     val parsedStart = startText.toIntOrNull()?.takeIf { it >= 1 }
@@ -431,13 +433,13 @@ private fun ProgramRangeDialog(
     }
 
     DesktopDialog(
-        title = "按位置区间选择节目",
+        title = S.podcast.rangeSelectDialogTitle,
         onDismiss = onDismiss,
         width = 440.dp,
         actions = {
-            DialogButton("取消", onDismiss)
+            DialogButton(S.common.cancel, onDismiss)
             DialogButton(
-                text = if (selectedPreview > 0) "确认选中（$selectedPreview 期）" else "确认选中",
+                text = if (selectedPreview > 0) S.desktop.radioConfirmSelectedCount(selectedPreview) else S.podcast.rangeConfirmAction,
                 primary = true,
                 enabled = valid,
                 onClick = { if (parsedStart != null && parsedEnd != null) onConfirm(parsedStart, parsedEnd) }
@@ -445,7 +447,7 @@ private fun ProgramRangeDialog(
         }
     ) {
         Text(
-            text = "按当前列表排序（${if (sortAscending) "最早优先" else "最新优先"}，共 $safeTotal 期），未加载的期数会自动向后拉取。",
+            text = S.podcast.rangeSelectDialogHint(if (sortAscending) S.desktop.radioOldestFirstLabel else S.desktop.radioNewestFirstLabel, safeTotal),
             color = DesktopColors.TextGray,
             fontSize = 13.sp,
             lineHeight = 19.sp
@@ -469,7 +471,7 @@ private fun ProgramRangeDialog(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(Modifier.weight(1f)) {
-                DialogLabel("起始期数")
+                DialogLabel(S.desktop.radioRangeStartLabel)
                 DialogTextField(
                     value = startText,
                     onValueChange = { startText = it.filter(Char::isDigit) },
@@ -479,7 +481,7 @@ private fun ProgramRangeDialog(
             }
             Text("~", color = DesktopColors.TextGray, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 16.dp))
             Column(Modifier.weight(1f)) {
-                DialogLabel("结束期数")
+                DialogLabel(S.desktop.radioRangeEndLabel)
                 DialogTextField(
                     value = endText,
                     onValueChange = { endText = it.filter(Char::isDigit) },

@@ -1,5 +1,6 @@
 package com.lin0721.linmusic.desktop.data.recognition
 
+import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.log.AppLogger
 import com.lin0721.linmusic.feature.recognition.domain.RecognitionException
 import com.lin0721.linmusic.feature.recognition.domain.RecognitionFailure
@@ -78,15 +79,15 @@ class JavaSoundMicrophoneCapture : AudioCapture {
                 } catch (e: LineUnavailableException) {
                     busy = e
                 } catch (e: SecurityException) {
-                    throw RecognitionException(RecognitionFailure.PERMISSION_DENIED, "无权访问麦克风", e)
+                    throw RecognitionException(RecognitionFailure.PERMISSION_DENIED, AppI18n.current.desktop.recognitionMicNoPermission, e)
                 } catch (e: IllegalArgumentException) {
                     AppLogger.d(TAG, "录音配置不受支持 rate=$rate channels=$channels", e)
                 }
             }
         }
         if (busy != null) {
-            throw RecognitionException(RecognitionFailure.RECORDER_UNAVAILABLE, "麦克风被占用", busy)
+            throw RecognitionException(RecognitionFailure.RECORDER_UNAVAILABLE, AppI18n.current.desktop.recognitionMicBusy, busy)
         }
-        throw RecognitionException(RecognitionFailure.RECORDER_UNAVAILABLE, "没有可用的麦克风")
+        throw RecognitionException(RecognitionFailure.RECORDER_UNAVAILABLE, AppI18n.current.desktop.recognitionMicNoneAvailable)
     }
 }

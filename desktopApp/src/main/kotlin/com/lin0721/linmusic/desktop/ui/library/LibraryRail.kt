@@ -22,6 +22,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.unit.dp
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
 import com.lin0721.linmusic.core.ui.icons.SidebarExpand
 import com.lin0721.linmusic.desktop.data.LibraryMode
@@ -71,7 +72,7 @@ fun LibraryRail(
                     LibraryTitleToggle(
                         baseIcon = MelodiaIcons.Library,
                         hoverIcon = MelodiaIcons.SidebarExpand,
-                        hint = "展开音乐库",
+                        hint = S.desktop.expandLibraryDesc,
                         showTitle = false
                     ) {
                         if (localViewModel != null) localViewModel.rescan() else viewModel.loadLibraryData()

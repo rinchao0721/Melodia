@@ -1,5 +1,7 @@
 package com.lin0721.linmusic.desktop.ui.library
 
+import com.lin0721.linmusic.core.i18n.AppI18n
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.localmusic.domain.LocalLibraryIndex
 import com.lin0721.linmusic.core.localmusic.domain.LocalPlaylist
 import com.lin0721.linmusic.core.localmusic.domain.LocalTrack
@@ -59,7 +61,7 @@ internal const val LOCAL_ITEM_PREFIX = "local:"
 internal const val LOCAL_ALBUM_PREFIX = "local_album:"
 internal const val LOCAL_ARTIST_PREFIX = "local_artist:"
 internal const val LOCAL_FOLDER_PREFIX = "local_folder:"
-internal const val LOCAL_FILTER_LABEL = "本地音乐"
+internal val LOCAL_FILTER_LABEL: String get() = AppI18n.current.library.localMusicChip
 
 private val collator: Collator = Collator.getInstance(Locale.CHINA)
 
@@ -83,7 +85,7 @@ internal val LibraryItem.isLocalCollection: Boolean
 internal fun LocalPlaylistSummary.toLibraryItem(): LibraryItem = LibraryItem(
     id = "$LOCAL_ITEM_PREFIX$id",
     title = name,
-    subtitle = "$trackCount 首",
+    subtitle = AppI18n.current.common.linkSongCount(trackCount),
     coverUrl = coverUri.orEmpty(),
     type = LibraryItemType.PLAYLIST,
     isPinned = isPinned,
@@ -155,7 +157,7 @@ internal fun buildLocalModeLibraryItems(
         likedSummary?.toLibraryItem() ?: LibraryItem(
             id = "$LOCAL_ITEM_PREFIX$LOCAL_LIKED_ID",
             title = LocalPlaylist.LIKED_PLAYLIST_NAME,
-            subtitle = "0 首",
+            subtitle = AppI18n.current.home.songCountBadge(0),
             coverUrl = "",
             type = LibraryItemType.PLAYLIST,
             isPinned = true,
@@ -165,8 +167,8 @@ internal fun buildLocalModeLibraryItems(
         ),
         LibraryItem(
             id = "$LOCAL_ITEM_PREFIX$LOCAL_ALL_TRACKS_ID",
-            title = "全部歌曲",
-            subtitle = "$allCount 首",
+            title = AppI18n.current.localMusic.allSongsTitle,
+            subtitle = AppI18n.current.common.linkSongCount(allCount),
             coverUrl = allSummary?.coverUri ?: firstTrackCover(index.tracks, coverForTrack),
             type = LibraryItemType.PLAYLIST,
             isPinned = allSummary?.isPinned ?: true,
@@ -176,8 +178,8 @@ internal fun buildLocalModeLibraryItems(
         ),
         LibraryItem(
             id = "$LOCAL_ITEM_PREFIX$LOCAL_DOWNLOADS_ID",
-            title = "已下载",
-            subtitle = "$dlCount 首",
+            title = AppI18n.current.podcast.downloadedDesc,
+            subtitle = AppI18n.current.common.linkSongCount(dlCount),
             coverUrl = dlSummary?.coverUri ?: downloadCoverUri.orEmpty(),
             type = LibraryItemType.PLAYLIST,
             isPinned = dlSummary?.isPinned ?: true,
@@ -200,7 +202,7 @@ internal fun buildLocalModeLibraryItems(
             LibraryItem(
                 id = "$LOCAL_ALBUM_PREFIX${album.key}",
                 title = album.name,
-                subtitle = "专辑 · ${album.artist}",
+                subtitle = AppI18n.current.library.albumSubtitleWithArtists(album.artist),
                 coverUrl = firstTrackCover(album.tracks, coverForTrack),
                 type = LibraryItemType.ALBUM,
                 updateTime = album.tracks.maxOfOrNull { it.dateAddedMs } ?: 0L,
@@ -215,7 +217,7 @@ internal fun buildLocalModeLibraryItems(
             LibraryItem(
                 id = "$LOCAL_ARTIST_PREFIX${artist.name}",
                 title = artist.name,
-                subtitle = "歌手 · ${artist.tracks.size} 首",
+                subtitle = AppI18n.current.desktop.localArtistSubtitle(artist.tracks.size),
                 coverUrl = firstTrackCover(artist.tracks, coverForTrack),
                 type = LibraryItemType.ARTIST,
                 updateTime = artist.tracks.maxOfOrNull { it.dateAddedMs } ?: 0L,
@@ -230,7 +232,7 @@ internal fun buildLocalModeLibraryItems(
             LibraryItem(
                 id = "$LOCAL_FOLDER_PREFIX${folder.path}",
                 title = folder.name,
-                subtitle = "文件夹 · ${folder.tracks.size} 首",
+                subtitle = AppI18n.current.desktop.localFolderSubtitle(folder.tracks.size),
                 coverUrl = firstTrackCover(folder.tracks, coverForTrack),
                 type = LibraryItemType.PLAYLIST,
                 updateTime = folder.tracks.maxOfOrNull { it.dateAddedMs } ?: 0L,
@@ -378,14 +380,14 @@ internal fun rememberLocalLibraryDisplayItems(
 @Composable
 internal fun LocalPlaylistBadge(modifier: Modifier = Modifier) {
     Badge(modifier = modifier, containerColor = DesktopColors.SurfaceLight, contentColor = DesktopColors.TextGray) {
-        Text("本地歌单", fontSize = 10.sp)
+        Text(S.desktop.playlistLocalFallbackTag, fontSize = 10.sp)
     }
 }
 
 @Composable
 internal fun KugouItemBadge(modifier: Modifier = Modifier) {
     Badge(modifier = modifier, containerColor = DesktopColors.SurfaceLight, contentColor = DesktopColors.TextGray) {
-        Text("酷狗", fontSize = 10.sp)
+        Text(S.common.platformKugou, fontSize = 10.sp)
     }
 }
 
@@ -406,18 +408,18 @@ internal fun LocalLibraryItemMenu(
     val repository = extras.local.repository
     val isEditableUserPlaylist = id > 0L && !item.isLikedSongs && !repository.isSystemPlaylist(id)
     DesktopMenu(expanded = expanded, onDismiss = onDismiss, offset = offset) {
-        MenuItem("播放", icon = MelodiaIcons.Play, onClick = {
+        MenuItem(S.playlist.playDesc, icon = MelodiaIcons.Play, onClick = {
             onDismiss()
-            extras.local.playPlaylist(id, shuffle = false) { navigator.showMessage("歌单里还没有歌曲") }
+            extras.local.playPlaylist(id, shuffle = false) { navigator.showMessage(AppI18n.current.desktop.playlistEmptyToast) }
         })
-        MenuItem("全部加入下一首播放", icon = MelodiaIcons.Queue, onClick = {
+        MenuItem(S.desktop.playAllNextAction, icon = MelodiaIcons.Queue, onClick = {
             onDismiss()
             extras.local.addPlaylistToPlayNext(id) { count ->
-                navigator.showMessage(if (count > 0) "已添加至下一首播放" else "歌单里还没有歌曲")
+                navigator.showMessage(if (count > 0) AppI18n.current.playlist.toastAddedToPlayNext else AppI18n.current.desktop.playlistEmptyToast)
             }
         })
         if (!isPureLocalMode) {
-            MenuItem("全部上传到云盘", icon = MelodiaIcons.Upload, onClick = {
+            MenuItem(S.desktop.uploadAllToCloudAction, icon = MelodiaIcons.Upload, onClick = {
                 onDismiss()
                 scope.launch {
                     val files = repository.tracksOf(id).first().map { File(it.path) }
@@ -426,30 +428,30 @@ internal fun LocalLibraryItemMenu(
             })
         }
         if (isEditableUserPlaylist) {
-            MenuItem("添加文件夹", icon = MelodiaIcons.NewFolder, onClick = {
+            MenuItem(S.desktop.addFolderMenuAction, icon = MelodiaIcons.NewFolder, onClick = {
                 onDismiss()
                 scope.launch { pickMusicFolder()?.let { repository.addFolder(id, it) } }
             })
-            MenuItem("添加歌曲文件", icon = MelodiaIcons.MusicNote, onClick = {
+            MenuItem(S.desktop.addAudioFilesMenuAction, icon = MelodiaIcons.MusicNote, onClick = {
                 onDismiss()
                 scope.launch { pickAudioFiles().takeIf { it.isNotEmpty() }?.let { repository.addFiles(id, it) } }
             })
-            MenuItem("重命名", icon = MelodiaIcons.Edit, onClick = {
+            MenuItem(S.localMusic.renameAction, icon = MelodiaIcons.Edit, onClick = {
                 onDismiss()
                 onRename()
             })
         }
-        MenuItem(if (item.isPinned) "取消置顶" else "置顶歌单", icon = MelodiaIcons.PushPin, onClick = {
+        MenuItem(if (item.isPinned) S.library.unpinAction else S.desktop.pinPlaylistAction, icon = MelodiaIcons.PushPin, onClick = {
             onDismiss()
             repository.setPinned(id, !item.isPinned)
         })
-        MenuItem("重新扫描", icon = MelodiaIcons.Refresh, onClick = {
+        MenuItem(S.desktop.rescanMenuAction, icon = MelodiaIcons.Refresh, onClick = {
             onDismiss()
             repository.rescan()
         })
         if (isEditableUserPlaylist) {
             MenuDivider()
-            MenuItem("移除歌单", icon = MelodiaIcons.Delete, danger = true, onClick = {
+            MenuItem(S.desktop.removePlaylistMenuAction, icon = MelodiaIcons.Delete, danger = true, onClick = {
                 onDismiss()
                 onRemove()
             })
@@ -468,19 +470,19 @@ internal fun LocalCollectionItemMenu(
     val navigator = LocalDesktopNavigator.current
     val index by localVm.index.collectAsState()
     DesktopMenu(expanded = expanded, onDismiss = onDismiss, offset = offset) {
-        MenuItem("播放", icon = MelodiaIcons.Play, onClick = {
+        MenuItem(S.playlist.playDesc, icon = MelodiaIcons.Play, onClick = {
             onDismiss()
             val tracks = tracksForLocalCollection(item, index)
-            if (tracks.isEmpty()) navigator.showMessage("还没有歌曲") else localVm.playTracks(tracks, 0)
+            if (tracks.isEmpty()) navigator.showMessage(AppI18n.current.desktop.noSongsToast) else localVm.playTracks(tracks, 0)
         })
-        MenuItem("全部加入下一首播放", icon = MelodiaIcons.Queue, onClick = {
+        MenuItem(S.desktop.playAllNextAction, icon = MelodiaIcons.Queue, onClick = {
             onDismiss()
             val tracks = tracksForLocalCollection(item, index)
             if (tracks.isEmpty()) {
-                navigator.showMessage("还没有歌曲")
+                navigator.showMessage(AppI18n.current.desktop.noSongsToast)
             } else {
                 localVm.addTracksToPlayNext(tracks)
-                navigator.showMessage("已添加至下一首播放")
+                navigator.showMessage(AppI18n.current.playlist.toastAddedToPlayNext)
             }
         })
     }

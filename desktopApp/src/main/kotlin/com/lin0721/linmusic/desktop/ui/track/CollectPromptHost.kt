@@ -35,6 +35,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.ui.components.CollectPromptEvent
 import com.lin0721.linmusic.core.ui.components.PlaylistCollectItem
 import com.lin0721.linmusic.core.ui.components.PlaylistCollectState
@@ -104,7 +105,7 @@ internal fun CollectPromptHost(
                 LikedSongsMiniCover(coverUrl = likedCoverUrl, size = 26.dp)
                 Spacer(Modifier.width(10.dp))
                 Text(
-                    text = "已添加到“已点赞的歌曲”。",
+                    text = S.desktop.collectLikedAddedMessage,
                     color = DesktopColors.TextPrimary,
                     fontSize = 13.sp,
                     maxLines = 1,
@@ -121,7 +122,7 @@ internal fun CollectPromptHost(
                     modifier = Modifier.defaultMinSize(minWidth = 1.dp, minHeight = 28.dp)
                 ) {
                     Text(
-                        text = "更改",
+                        text = S.desktop.collectChangeAction,
                         color = DesktopColors.Accent,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold

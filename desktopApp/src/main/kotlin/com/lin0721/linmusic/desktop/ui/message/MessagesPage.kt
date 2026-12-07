@@ -53,6 +53,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.ui.badge.DraggableUnreadBadge
 import com.lin0721.linmusic.core.ui.theme.floatingOutline
 import com.lin0721.linmusic.desktop.ui.components.Cover
@@ -135,8 +136,8 @@ fun MessagesPage(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Icon(MelodiaIcons.Messages, null, tint = DesktopColors.TextGray, modifier = Modifier.size(40.dp))
-                Text("登录后查看消息", color = DesktopColors.TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-                Text("私信、通知、@我与评论回复仅对登录账号开放", color = DesktopColors.TextGray, fontSize = 13.sp)
+                Text(S.desktop.signInToViewMessages, color = DesktopColors.TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                Text(S.desktop.directMessagesNotificationsMentionsAndComment, color = DesktopColors.TextGray, fontSize = 13.sp)
                 Spacer(Modifier.height(4.dp))
                 Box(
                     Modifier.clip(RoundedCornerShape(18.dp))
@@ -145,7 +146,7 @@ fun MessagesPage(
                         .clickable { navigator.openLogin() }
                         .padding(horizontal = 20.dp, vertical = 8.dp)
                 ) {
-                    Text("去登录", color = DesktopColors.OnAccent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    Text(S.podcast.goToLogin, color = DesktopColors.OnAccent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -176,21 +177,21 @@ fun MessagesPage(
 
                     MessageTab.NOTICE -> ChannelOverviewPanel(
                         tab = MessageTab.NOTICE,
-                        description = "查看赞了你的评论、赞了你的动态和收藏你歌单的提醒。",
+                        description = S.desktop.seeAlertsForLikesOnYour,
                         pager = messageViewModel.noticePager,
                         modifier = Modifier.weight(1f).fillMaxWidth()
                     )
 
                     MessageTab.FORWARD -> ChannelOverviewPanel(
                         tab = MessageTab.FORWARD,
-                        description = "查看其他用户在动态或评论中 @ 你的内容。",
+                        description = S.desktop.seeContentWhereOtherUsersMention,
                         pager = messageViewModel.forwardPager,
                         modifier = Modifier.weight(1f).fillMaxWidth()
                     )
 
                     MessageTab.COMMENT -> ChannelOverviewPanel(
                         tab = MessageTab.COMMENT,
-                        description = "查看收到的评论回复，点击头像可前往对方个人主页。",
+                        description = S.desktop.seeRepliesToYourCommentsClick,
                         pager = messageViewModel.commentPager,
                         modifier = Modifier.weight(1f).fillMaxWidth()
                     )
@@ -219,9 +220,9 @@ fun MessagesPage(
                     }
 
                     MessageTab.NOTICE -> MessageFeedPane(
-                        title = "通知",
+                        title = S.social.message.tabNotice,
                         pager = messageViewModel.noticePager,
-                        emptyTitle = "还没有收到通知",
+                        emptyTitle = S.desktop.noNotificationsYet,
                         keyOf = { it.id },
                         modifier = Modifier.fillMaxSize()
                     ) { item ->
@@ -229,9 +230,9 @@ fun MessagesPage(
                     }
 
                     MessageTab.FORWARD -> MessageFeedPane(
-                        title = "@我",
+                        title = S.social.message.tabForward,
                         pager = messageViewModel.forwardPager,
-                        emptyTitle = "还没有人@你",
+                        emptyTitle = S.social.message.emptyForwardTitle,
                         keyOf = { it.key },
                         modifier = Modifier.fillMaxSize()
                     ) { item ->
@@ -239,9 +240,9 @@ fun MessagesPage(
                     }
 
                     MessageTab.COMMENT -> MessageFeedPane(
-                        title = "评论回复",
+                        title = S.desktop.commentReplies,
                         pager = messageViewModel.commentPager,
-                        emptyTitle = "还没有收到评论回复",
+                        emptyTitle = S.social.message.emptyCommentTitle,
                         keyOf = { it.commentId },
                         modifier = Modifier.fillMaxSize()
                     ) { item ->
@@ -262,7 +263,7 @@ private fun LeftPaneHeader(
 ) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 14.dp)) {
         Text(
-            text = "消息",
+            text = S.desktop.titleBarMessages,
             color = DesktopColors.TextPrimary,
             fontSize = 20.sp,
             fontWeight = FontWeight.Bold,
@@ -352,14 +353,14 @@ private fun PrivateConversationList(
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Text(current.message, color = DesktopColors.TextGray, fontSize = 13.sp)
-                TextButton(onClick = pager::refresh) { Text("重试", color = DesktopColors.TextPrimary) }
+                TextButton(onClick = pager::refresh) { Text(S.common.retry, color = DesktopColors.TextPrimary) }
             }
         }
 
         is MessageListState.Success -> {
             if (current.items.isEmpty()) {
                 Box(modifier, contentAlignment = Alignment.Center) {
-                    Text("暂无私信会话", color = DesktopColors.TextGray, fontSize = 13.sp)
+                    Text(S.desktop.noConversationsYet, color = DesktopColors.TextGray, fontSize = 13.sp)
                 }
             } else {
                 val listState = rememberLazyListState()
@@ -440,7 +441,7 @@ private fun ConversationRow(
         Column(Modifier.weight(1f).padding(start = 10.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = conversation.user.nickname.ifBlank { "用户 ${conversation.user.uid}" },
+                    text = conversation.user.nickname.ifBlank { S.desktop.userLabel(conversation.user.uid) },
                     color = DesktopColors.TextPrimary,
                     fontSize = 13.5.sp,
                     fontWeight = if (selected || conversation.unreadCount > 0) FontWeight.SemiBold else FontWeight.Medium,
@@ -471,7 +472,7 @@ private fun ConversationRow(
                         }
                     }
                     withStyle(SpanStyle(color = summaryColor)) {
-                        append(summary.body.ifEmpty { if (summary.musicTag == null) "[消息]" else "" })
+                        append(summary.body.ifEmpty { if (summary.musicTag == null) S.desktop.messageLabel else "" })
                     }
                 }
                 Text(
@@ -522,7 +523,7 @@ private fun <T> ChannelOverviewPanel(
             Text(tab.title, color = DesktopColors.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
         }
         Text(description, color = DesktopColors.TextGray, fontSize = 12.sp, lineHeight = 18.sp)
-        val countText = (state as? MessageListState.Success)?.let { "已加载 ${it.items.size} 条" }
+        val countText = (state as? MessageListState.Success)?.let { S.desktop.chatLoadedCount(it.items.size) }
         if (countText != null) {
             Text(countText, color = DesktopColors.TextTertiary, fontSize = 12.sp)
         }
@@ -537,7 +538,7 @@ private fun <T> ChannelOverviewPanel(
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Icon(MelodiaIcons.Refresh, null, tint = DesktopColors.TextGray, modifier = Modifier.size(14.dp))
-            Text("刷新", color = DesktopColors.TextPrimary, fontSize = 12.sp)
+            Text(S.playlist.refreshAction, color = DesktopColors.TextPrimary, fontSize = 12.sp)
         }
     }
 }
@@ -550,8 +551,8 @@ private fun EmptyPrivateChatState(modifier: Modifier = Modifier) {
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Icon(MelodiaIcons.Messages, null, tint = DesktopColors.TextTertiary, modifier = Modifier.size(42.dp))
-            Text("选择一个会话开始聊天", color = DesktopColors.TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-            Text("也可从好友主页发私信，或在歌曲菜单中选择「分享」", color = DesktopColors.TextGray, fontSize = 12.sp)
+            Text(S.desktop.chatSelectConversationTitle, color = DesktopColors.TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+            Text(S.desktop.chatSelectConversationSubtitle, color = DesktopColors.TextGray, fontSize = 12.sp)
         }
     }
 }
@@ -578,9 +579,9 @@ private fun <T> MessageFeedPane(
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.weight(1f)
             )
-            DesktopTooltip("刷新", side = TooltipSide.Bottom) {
+            DesktopTooltip(S.playlist.refreshAction, side = TooltipSide.Bottom) {
                 IconButton(onClick = pager::refresh, modifier = Modifier.size(32.dp)) {
-                    Icon(MelodiaIcons.Refresh, "刷新", tint = DesktopColors.TextGray, modifier = Modifier.size(18.dp))
+                    Icon(MelodiaIcons.Refresh, S.playlist.refreshAction, tint = DesktopColors.TextGray, modifier = Modifier.size(18.dp))
                 }
             }
         }
@@ -601,7 +602,7 @@ private fun <T> MessageFeedPane(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(current.message, color = DesktopColors.TextGray, fontSize = 14.sp)
-                    TextButton(onClick = pager::refresh) { Text("重试", color = DesktopColors.TextPrimary) }
+                    TextButton(onClick = pager::refresh) { Text(S.common.retry, color = DesktopColors.TextPrimary) }
                 }
 
                 is MessageListState.Success -> {
@@ -680,7 +681,7 @@ private fun FeedRowFrame(
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = user?.nickname?.takeIf { it.isNotBlank() } ?: platformScopedLabel(MusicPlatform.NETEASE, "用户"),
+                    text = user?.nickname?.takeIf { it.isNotBlank() } ?: platformScopedLabel(MusicPlatform.NETEASE, S.player.share.friendFallback),
                     color = DesktopColors.TextPrimary,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -756,25 +757,25 @@ private fun NoticeRow(
     onUserClick: (Long) -> Unit
 ) {
     when (item) {
-        is NoticeItem.CommentLike -> FeedRowFrame(item.user, "赞了你的评论", item.time, onUserClick) {
+        is NoticeItem.CommentLike -> FeedRowFrame(item.user, S.social.message.actionLikedComment, item.time, onUserClick) {
             FeedQuoteText(item.commentContent)
             item.songId?.let { songNames[it] }?.let { FeedSubText("《$it》") }
         }
 
-        is NoticeItem.EventLike -> FeedRowFrame(item.user, "赞了你的动态", item.time, onUserClick) {
+        is NoticeItem.EventLike -> FeedRowFrame(item.user, S.social.message.actionLikedEvent, item.time, onUserClick) {
             FeedQuoteText(item.eventText)
         }
 
-        is NoticeItem.PlaylistCollected -> FeedRowFrame(item.user, "收藏了你的歌单", item.time, onUserClick) {
+        is NoticeItem.PlaylistCollected -> FeedRowFrame(item.user, S.social.message.actionCollectedPlaylist, item.time, onUserClick) {
             val summary = listOfNotNull(
                 item.playlistName.takeIf { it.isNotBlank() }?.let { "《$it》" },
-                item.trackCount.takeIf { it > 0 }?.let { "共 $it 首" }
+                item.trackCount.takeIf { it > 0 }?.let { S.playlist.batchCountSupporting(it) }
             ).joinToString(" · ")
             FeedBodyText(summary)
         }
 
         is NoticeItem.Unsupported -> Text(
-            text = listOf("暂不支持的消息类型", formatUploadedAt(item.time)).filter { it.isNotBlank() }.joinToString(" · "),
+            text = listOf(S.social.message.unsupportedNoticeType, formatUploadedAt(item.time)).filter { it.isNotBlank() }.joinToString(" · "),
             color = DesktopColors.TextTertiary,
             fontSize = 12.sp,
             modifier = Modifier.fillMaxWidth()
@@ -791,7 +792,7 @@ private fun ForwardMessageRow(
     item: ForwardMessage,
     onUserClick: (Long) -> Unit
 ) {
-    FeedRowFrame(item.user, "@了你", item.time, onUserClick) {
+    FeedRowFrame(item.user, S.social.message.actionMentionedYou, item.time, onUserClick) {
         FeedBodyText(item.content)
     }
 }
@@ -801,7 +802,7 @@ private fun CommentMessageRow(
     item: CommentMessage,
     onUserClick: (Long) -> Unit
 ) {
-    FeedRowFrame(item.user, "回复了你的评论", item.time, onUserClick) {
+    FeedRowFrame(item.user, S.social.message.actionRepliedComment, item.time, onUserClick) {
         FeedBodyText(item.content)
         item.repliedContent?.let { FeedQuoteText(it) }
         item.resourceName?.let { name ->

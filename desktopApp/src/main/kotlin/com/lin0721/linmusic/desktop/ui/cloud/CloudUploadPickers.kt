@@ -1,5 +1,6 @@
 package com.lin0721.linmusic.desktop.ui.cloud
 
+import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.desktop.ui.local.pickAudioFiles
 import com.lin0721.linmusic.desktop.ui.local.pickMusicFolder
 import com.lin0721.linmusic.desktop.ui.shell.DesktopNavigator
@@ -8,16 +9,16 @@ import kotlinx.coroutines.launch
 import java.io.File
 
 internal fun uploadEnqueuedMessage(requested: Int, enqueued: Int): String = when {
-    requested == 0 -> "没有可上传的音频文件"
-    enqueued == 0 -> "这些歌曲已在上传队列中"
-    enqueued < requested -> "已加入上传队列 $enqueued 首，其余已在队列中"
-    else -> "已加入上传队列 $enqueued 首"
+    requested == 0 -> AppI18n.current.desktop.cloudUploadNoAudioFiles
+    enqueued == 0 -> AppI18n.current.desktop.cloudUploadAllAlreadyQueued
+    enqueued < requested -> AppI18n.current.desktop.cloudUploadEnqueuedPartial(enqueued)
+    else -> AppI18n.current.desktop.cloudUploadEnqueuedAll(enqueued)
 }
 
 // 未登录时引导登录，返回是否可以继续上传
 private fun DesktopNavigator.requireLogin(): Boolean {
     if (isLoggedIn) return true
-    showMessage("请先登录账号")
+    showMessage(AppI18n.current.playlist.toastLoginRequired)
     openLogin()
     return false
 }

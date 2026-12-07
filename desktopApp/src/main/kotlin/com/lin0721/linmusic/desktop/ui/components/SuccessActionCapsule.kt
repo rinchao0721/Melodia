@@ -39,6 +39,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.ui.theme.contentColorOn
 import com.lin0721.linmusic.core.ui.theme.themedShadow
 import com.lin0721.linmusic.desktop.ui.theme.DesktopColors
@@ -50,7 +51,8 @@ import com.lin0721.linmusic.core.ui.icons.Check
 
 internal const val SUCCESS_CAPSULE_DURATION_MS = 2_500L
 
-internal fun recipientDisplayName(nickname: String): String = nickname.ifBlank { "对方" }
+internal fun recipientDisplayName(nickname: String): String =
+    nickname.ifBlank { AppI18n.current.player.share.sentRecipientFallback }
 
 internal fun buildSuccessBannerMessage(
     prefix: String,

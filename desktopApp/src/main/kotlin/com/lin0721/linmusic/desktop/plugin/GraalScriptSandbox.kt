@@ -1,5 +1,6 @@
 package com.lin0721.linmusic.desktop.plugin
 
+import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.log.AppLogger
 import com.lin0721.linmusic.core.plugin.ScriptHost
 import com.lin0721.linmusic.core.plugin.ScriptSandbox
@@ -83,12 +84,12 @@ class GraalScriptSandbox internal constructor(
     }
 
     override suspend fun evaluate(script: String): Result<Unit> {
-        if (closed) return Result.failure(IllegalStateException("沙盒已关闭"))
+        if (closed) return Result.failure(IllegalStateException(AppI18n.current.source.sandboxClosed))
         return try {
             onScriptThread { context.eval("js", script) }
             Result.success(Unit)
         } catch (e: PolyglotException) {
-            Result.failure(Exception(e.message ?: "脚本执行出错", e))
+            Result.failure(Exception(e.message ?: AppI18n.current.desktop.scriptExecutionError, e))
         } catch (e: IllegalStateException) {
             Result.failure(e)
         }
@@ -115,7 +116,7 @@ class GraalScriptSandbox internal constructor(
             }
             return result.await()
         } catch (e: RejectedExecutionException) {
-            throw IllegalStateException("沙盒已关闭", e)
+            throw IllegalStateException(AppI18n.current.source.sandboxClosed, e)
         } finally {
             waiting -= result
         }
@@ -149,7 +150,7 @@ class GraalScriptSandbox internal constructor(
         runCatching { if (::context.isInitialized) context.close(true) }
         executor.shutdownNow()
         // 排队中的任务不会再执行
-        waiting.forEach { it.completeExceptionally(IllegalStateException("沙盒已关闭")) }
+        waiting.forEach { it.completeExceptionally(IllegalStateException(AppI18n.current.source.sandboxClosed)) }
     }
 
     private companion object {

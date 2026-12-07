@@ -1,5 +1,6 @@
 package com.lin0721.linmusic.desktop.player.mpv
 
+import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.model.OutputAudioInfo
 import com.lin0721.linmusic.core.model.PlaybackQuality
 import com.lin0721.linmusic.core.model.StreamAudioInfo
@@ -112,7 +113,7 @@ internal fun resolveOutputDeviceDescription(
     val ao = currentAo?.trim()?.takeIf { it.isNotEmpty() }
     if (device == null) return ao
     if (device == AUTO_AUDIO_DEVICE) {
-        return if (ao != null) "系统默认 ($ao)" else "系统默认"
+        return if (ao != null) AppI18n.current.desktop.audioDeviceSystemDefaultWithAo(ao) else AppI18n.current.desktop.audioDeviceSystemDefault
     }
     val list = parseJsonArray(audioDeviceListJson)
     if (list != null) {

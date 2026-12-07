@@ -1,6 +1,7 @@
 package com.lin0721.linmusic.desktop.data.cloud
 
 import com.lin0721.linmusic.desktop.data.local.LocalTagIo
+import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.desktop.data.local.UNKNOWN_ARTIST
 import com.lin0721.linmusic.desktop.data.local.isAudioFile
 import com.lin0721.linmusic.desktop.data.local.normalizePath
@@ -41,7 +42,7 @@ class FileUploadSource(private val file: File) : UploadSource {
             ?: return LocalAudioMetadata(title = null, artist = null, album = null)
         return LocalAudioMetadata(
             title = tags.title.ifBlank { null },
-            artist = tags.artist.takeIf { it.isNotBlank() && it != UNKNOWN_ARTIST },
+            artist = tags.artist.takeIf { it.isNotBlank() && it != UNKNOWN_ARTIST && it != AppI18n.current.common.unknownArtist },
             album = tags.album.ifBlank { null }
         )
     }

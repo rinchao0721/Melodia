@@ -1,5 +1,7 @@
 package com.lin0721.linmusic.desktop.platform.windows.taskbar
 
+import com.lin0721.linmusic.core.i18n.AppI18n
+
 internal enum class ThumbCommand { PREVIOUS, TOGGLE, NEXT }
 
 internal enum class ThumbIcon { PREVIOUS, PLAY, PAUSE, NEXT }
@@ -12,11 +14,19 @@ internal const val BUTTON_COUNT = 3
 internal data class ThumbButtonSpec(val id: Int, val icon: ThumbIcon, val tooltip: String, val hidden: Boolean)
 
 // 无曲目时三个按钮都隐藏；暂停时保留，中间按钮显示“播放”
-internal fun thumbButtonSpecs(hasTrack: Boolean, playing: Boolean): List<ThumbButtonSpec> = listOf(
-    ThumbButtonSpec(BUTTON_PREVIOUS, ThumbIcon.PREVIOUS, "上一首", !hasTrack),
-    ThumbButtonSpec(BUTTON_TOGGLE, if (playing) ThumbIcon.PAUSE else ThumbIcon.PLAY, if (playing) "暂停" else "播放", !hasTrack),
-    ThumbButtonSpec(BUTTON_NEXT, ThumbIcon.NEXT, "下一首", !hasTrack)
-)
+internal fun thumbButtonSpecs(hasTrack: Boolean, playing: Boolean): List<ThumbButtonSpec> {
+    val s = AppI18n.current.system
+    return listOf(
+        ThumbButtonSpec(BUTTON_PREVIOUS, ThumbIcon.PREVIOUS, s.notificationPrevious, !hasTrack),
+        ThumbButtonSpec(
+            BUTTON_TOGGLE,
+            if (playing) ThumbIcon.PAUSE else ThumbIcon.PLAY,
+            if (playing) s.notificationPause else s.notificationPlay,
+            !hasTrack
+        ),
+        ThumbButtonSpec(BUTTON_NEXT, ThumbIcon.NEXT, s.notificationNext, !hasTrack)
+    )
+}
 
 internal fun commandForButton(id: Int): ThumbCommand? = when (id) {
     BUTTON_PREVIOUS -> ThumbCommand.PREVIOUS

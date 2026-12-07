@@ -1,5 +1,6 @@
 package com.lin0721.linmusic.desktop.ui.cloud
 
+import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.auth.UserPreferences
 import com.lin0721.linmusic.core.download.SongDownloader
 import com.lin0721.linmusic.core.download.toDownloadTrackInfo
@@ -111,14 +112,14 @@ class CloudMusicActions(
     suspend fun batchDownloadNetease(songs: List<CloudSong>, level: String, onToast: suspend (String) -> Unit) {
         val downloader = songDownloader ?: return
         if (songs.isEmpty()) return
-        val result = downloader.enqueueBatch(songs.map { it.toDownloadTrackInfo() }, level, "cloud_netease", "我的云盘")
+        val result = downloader.enqueueBatch(songs.map { it.toDownloadTrackInfo() }, level, "cloud_netease", AppI18n.current.nav.tabCloud)
         onToast(result.toToastMessage())
     }
 
     suspend fun batchDownloadKugou(tracks: List<UnifiedCloudTrack>, level: String, onToast: suspend (String) -> Unit) {
         val downloader = songDownloader ?: return
         if (tracks.isEmpty()) return
-        val result = downloader.enqueueBatch(tracks.map { it.track.toDownloadTrackInfo() }, level, "cloud_kugou", "酷狗云盘")
+        val result = downloader.enqueueBatch(tracks.map { it.track.toDownloadTrackInfo() }, level, "cloud_kugou", AppI18n.current.cloud.playContextKugou)
         onToast(result.toToastMessage())
     }
 

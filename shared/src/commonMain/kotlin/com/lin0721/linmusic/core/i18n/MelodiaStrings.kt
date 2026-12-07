@@ -7,6 +7,7 @@ import com.lin0721.linmusic.core.i18n.strings.CloudStrings
 import com.lin0721.linmusic.core.i18n.strings.CommonStrings
 import com.lin0721.linmusic.core.i18n.strings.ConnectivityStrings
 import com.lin0721.linmusic.core.i18n.strings.CoreUiStrings
+import com.lin0721.linmusic.core.i18n.strings.DesktopStrings
 import com.lin0721.linmusic.core.i18n.strings.DownloadStrings
 import com.lin0721.linmusic.core.i18n.strings.ErrorStrings
 import com.lin0721.linmusic.core.i18n.strings.ExploreStrings
@@ -51,4 +52,5 @@ interface MelodiaStrings {
     val auth: AuthUiStrings
     val coreUi: CoreUiStrings
     val system: SystemStrings
+    val desktop: DesktopStrings
 }

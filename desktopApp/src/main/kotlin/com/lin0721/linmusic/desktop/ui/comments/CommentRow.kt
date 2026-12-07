@@ -44,6 +44,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.comment.presentation.formatLikedCount
 import com.lin0721.linmusic.core.comment.presentation.quotedReplyText
 import com.lin0721.linmusic.core.model.CommentItem
@@ -136,7 +137,7 @@ fun CommentRow(
                     Box {
                         HoverReveal(revealed = revealed) {
                             IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(MoreButtonSize)) {
-                                Icon(MelodiaIcons.MoreHoriz, "更多评论操作", tint = DesktopColors.TextGray)
+                                Icon(MelodiaIcons.MoreHoriz, S.desktop.moreCommentActions, tint = DesktopColors.TextGray)
                             }
                         }
                         CommentMenu(
@@ -187,7 +188,7 @@ fun CommentRow(
             }
             if (interactive && onExpandFloor != null && comment.replyCount > 0) {
                 Text(
-                    "展开 ${comment.replyCount} 条回复 ›",
+                    S.social.comment.expandReplies(comment.replyCount),
                     color = DesktopColors.AccentText,
                     fontSize = 12.sp,
                     modifier = Modifier.padding(top = 6.dp).clip(RoundedCornerShape(4.dp))
@@ -210,7 +211,7 @@ private fun LikeButton(comment: CommentItem, interactive: Boolean, showIcon: Boo
     ) {
         Text(formatLikedCount(comment.likedCount), color = tint.copy(alpha = if (comment.liked) 1f else 0.8f), fontSize = 12.sp)
         if (showIcon) {
-            Icon(MelodiaIcons.ThumbUp, if (comment.liked) "取消点赞" else "点赞", tint = tint, modifier = Modifier.size(14.dp))
+            Icon(MelodiaIcons.ThumbUp, if (comment.liked) S.desktop.unlikeLabel else S.desktop.likeLabel, tint = tint, modifier = Modifier.size(14.dp))
         }
     }
 }
@@ -227,8 +228,8 @@ private fun CommentMenu(
     onDelete: () -> Unit
 ) {
     DesktopMenu(expanded = expanded, onDismiss = onDismiss, offset = offset, width = 160.dp) {
-        SimpleMenuItem("复制", icon = MelodiaIcons.Copy, onClick = { onDismiss(); onCopy() })
-        if (canReply) SimpleMenuItem("回复", icon = MelodiaIcons.Reply, onClick = { onDismiss(); onReply() })
-        if (canDelete) SimpleMenuItem("删除", icon = MelodiaIcons.Delete, danger = true, onClick = { onDismiss(); onDelete() })
+        SimpleMenuItem(S.social.comment.actionCopy, icon = MelodiaIcons.Copy, onClick = { onDismiss(); onCopy() })
+        if (canReply) SimpleMenuItem(S.social.comment.actionReply, icon = MelodiaIcons.Reply, onClick = { onDismiss(); onReply() })
+        if (canDelete) SimpleMenuItem(S.common.delete, icon = MelodiaIcons.Delete, danger = true, onClick = { onDismiss(); onDelete() })
     }
 }

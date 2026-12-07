@@ -23,6 +23,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lin0721.linmusic.core.i18n.AppI18n
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.ui.theme.floatingOutline
 import com.lin0721.linmusic.core.ui.theme.themedShadow
 import com.lin0721.linmusic.desktop.ui.artist.TabBar
@@ -34,13 +36,14 @@ import kotlin.math.roundToInt
 private val PanelWidth = 340.dp
 private val PanelMaxHeight = 560.dp
 
-private val AlignmentOptions = listOf("left" to "左对齐", "center" to "居中", "right" to "右对齐")
+private val AlignmentOptions: List<Pair<String, String>>
+    get() = listOf("left" to AppI18n.current.player.lyrics.alignLeft, "center" to AppI18n.current.settingsDetail.lyrics.floatingAlignCenterShort, "right" to AppI18n.current.player.lyrics.alignRight)
 
 // 副行可选项：没有对应数据的选项不出现，“仅原词”始终可选
 fun secondaryOptions(hasTranslation: Boolean, hasRoma: Boolean): List<Pair<String, String>> = buildList {
-    if (hasTranslation) add("translation" to "翻译")
-    if (hasRoma) add("roma" to "罗马音")
-    add("none" to "仅原词")
+    if (hasTranslation) add("translation" to AppI18n.current.player.lyrics.secondaryTranslation)
+    if (hasRoma) add("roma" to AppI18n.current.player.lyrics.secondaryRoma)
+    add("none" to AppI18n.current.player.lyrics.secondaryOriginalOnly)
 }
 
 // 全屏歌词的显示设置：字号、间距、对齐、副行与动效开关，改动立即生效并写入偏好
@@ -63,31 +66,31 @@ fun LyricsSettingsPanel(
             .padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text("全屏歌词设置", color = DesktopColors.TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+        Text(S.player.lyrics.fullscreenSettingsTitle, color = DesktopColors.TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
 
-        SliderSetting("歌词字号", "sp", settings.fontSize, LyricsFontSizeRange, actions.setFontSize)
-        SliderSetting("歌词行间距", "dp", settings.lineSpacing, LyricsLineSpacingRange, actions.setLineSpacing)
+        SliderSetting(S.desktop.miniLyricFontSizeTitle, "sp", settings.fontSize, LyricsFontSizeRange, actions.setFontSize)
+        SliderSetting(S.desktop.lyricLineSpacing, "dp", settings.lineSpacing, LyricsLineSpacingRange, actions.setLineSpacing)
         SliderSetting(
-            "歌词与翻译、音译间距",
+            S.desktop.spacingBetweenLyricsTranslationAndRomanization,
             "dp",
             settings.secondarySpacing,
             LyricsSecondarySpacingRange,
             actions.setSecondarySpacing
         )
 
-        ChoiceSetting("歌词对齐方式") {
+        ChoiceSetting(S.settingsDetail.lyrics.alignTitle) {
             TabBar(AlignmentOptions.map { it.first }, settings.alignment, { key -> AlignmentOptions.first { it.first == key }.second }, actions.setAlignment, small = true)
         }
-        ChoiceSetting("歌词副文本") {
+        ChoiceSetting(S.desktop.secondaryLyricText) {
             TabBar(options.map { it.first }, settings.secondaryMode, { key -> options.first { it.first == key }.second }, actions.setSecondaryMode, small = true)
         }
 
-        SwitchSetting("启用网易云歌词源", "提供歌词、翻译与逐字歌词", settings.neteaseEnabled, actions.setNeteaseEnabled)
-        SwitchSetting("启用QQ音乐歌词源", "提供更多逐字歌词", settings.qqEnabled, actions.setQqEnabled)
-        SwitchSetting("启用 AMLL 歌词源", "支持对唱分边与背景和声，对下一次加载的歌词生效", settings.amllEnabled, actions.setAmllEnabled)
-        SwitchSetting("逐字歌词流光动效", "开启柔和渐变推进边缘", settings.advancedEffect, actions.setAdvancedEffect)
-        SwitchSetting("弹簧歌词", "歌词滚动时逐行弹性错峰跟进", settings.springScroll, actions.onSpringScroll)
-        SwitchSetting("自动隐藏顶栏", "鼠标无操作或移出窗口后隐藏，移动鼠标重新呼出", settings.autoHideControls, actions.setAutoHideControls)
+        SwitchSetting(S.player.lyrics.sourceNeteaseTitle, S.player.lyrics.sourceNeteaseSubtitle, settings.neteaseEnabled, actions.setNeteaseEnabled)
+        SwitchSetting(S.player.lyrics.sourceQqTitle, S.player.lyrics.sourceQqSubtitle, settings.qqEnabled, actions.setQqEnabled)
+        SwitchSetting(S.player.lyrics.sourceAmllTitle, S.desktop.supportsDuetSidesAndBackgroundVocals, settings.amllEnabled, actions.setAmllEnabled)
+        SwitchSetting(S.player.lyrics.wordGlowTitle, S.player.lyrics.wordGlowSubtitle, settings.advancedEffect, actions.setAdvancedEffect)
+        SwitchSetting(S.player.lyrics.springLyricsTitle, S.desktop.linesFollowWithAStaggeredSpring, settings.springScroll, actions.onSpringScroll)
+        SwitchSetting(S.desktop.autoHideTopBar, S.desktop.lyricsViewAutoHideSubtitle, settings.autoHideControls, actions.setAutoHideControls)
     }
 }
 

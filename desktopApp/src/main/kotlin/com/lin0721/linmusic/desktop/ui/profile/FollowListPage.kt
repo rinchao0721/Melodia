@@ -1,5 +1,7 @@
 package com.lin0721.linmusic.desktop.ui.profile
 
+import com.lin0721.linmusic.core.i18n.AppI18n
+import com.lin0721.linmusic.core.i18n.S
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -50,7 +52,7 @@ fun FollowListPage(
 ) {
     LaunchedEffect(uid, mode) { viewModel.loadIfNeeded(uid, mode) }
     val uiState by viewModel.uiState.collectAsState()
-    val title = if (mode == FollowListMode.FOLLOWS) "关注" else "粉丝"
+    val title = if (mode == FollowListMode.FOLLOWS) S.artist.followButton else S.social.profile.followersTitle
 
     Column(modifier.fillMaxSize()) {
         Text(
@@ -67,13 +69,13 @@ fun FollowListPage(
             is FollowListUiState.Error -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(state.message, color = DesktopColors.TextGray)
-                    TextButton(onClick = viewModel::retry) { Text("重试", color = DesktopColors.TextPrimary) }
+                    TextButton(onClick = viewModel::retry) { Text(S.common.retry, color = DesktopColors.TextPrimary) }
                 }
             }
             is FollowListUiState.Success -> if (state.users.isEmpty()) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text(
-                        if (mode == FollowListMode.FOLLOWS) "还没有关注任何人" else "还没有粉丝",
+                        if (mode == FollowListMode.FOLLOWS) S.social.profile.emptyFollowsTitle else S.desktop.noFollowersYet,
                         color = DesktopColors.TextGray,
                         fontSize = 14.sp
                     )
@@ -100,7 +102,7 @@ private fun FollowList(state: FollowListUiState.Success, viewModel: FollowListVi
                     user = user,
                     onClick = { navigator.openProfile(user.uid) },
                     onToggleFollow = {
-                        if (navigator.isLoggedIn) viewModel.toggleFollow(user.uid) else navigator.showMessage("请先登录账号")
+                        if (navigator.isLoggedIn) viewModel.toggleFollow(user.uid) else navigator.showMessage(AppI18n.current.playlist.toastLoginRequired)
                     }
                 )
                 if (state.hasMore && !state.isLoadingMore && index >= state.users.size - LOAD_MORE_THRESHOLD) {

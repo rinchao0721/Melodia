@@ -11,7 +11,8 @@ internal class WindowsAutoStart : AutoStartService {
     // jpackage 启动器注入的 exe 路径，开发环境运行时为空
     private val exePath: String? = System.getProperty("jpackage.app-path")?.takeIf { it.isNotBlank() }
 
-    override val unavailableReason: String? = if (exePath == null) "仅安装版可用" else null
+    override val unavailableReason: String?
+        get() = if (exePath == null) com.lin0721.linmusic.core.i18n.AppI18n.current.desktop.autoStartInstallerOnly else null
 
     override fun isEnabled(): Boolean {
         val path = exePath ?: return false

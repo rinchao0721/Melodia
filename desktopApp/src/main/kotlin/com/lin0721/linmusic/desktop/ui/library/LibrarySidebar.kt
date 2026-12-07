@@ -93,6 +93,8 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lin0721.linmusic.core.i18n.AppI18n
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
 import com.lin0721.linmusic.desktop.data.LibraryMode
 import com.lin0721.linmusic.desktop.data.LibraryViewMode
@@ -151,11 +153,12 @@ private const val SmallGridMinColumns = 3
 // 网格封面随栏宽连续变化，固定请求尺寸，避免拖动时每帧换缩略图地址而反复加载
 private val GridCoverRequestSize = 320.dp
 
-private val LibraryFilters = listOf(
-    LibraryFilter.PLAYLIST to "歌单",
-    LibraryFilter.ALBUM to "专辑",
-    LibraryFilter.ARTIST to "艺人"
-)
+private val LibraryFilters: List<Pair<LibraryFilter, String>>
+    get() = listOf(
+        LibraryFilter.PLAYLIST to AppI18n.current.library.typePlaylist,
+        LibraryFilter.ALBUM to AppI18n.current.library.typeAlbum,
+        LibraryFilter.ARTIST to AppI18n.current.playlist.sortKeyArtist
+    )
 
 internal val LocalPureLocalMode = staticCompositionLocalOf { false }
 
@@ -192,7 +195,7 @@ fun LibrarySidebar(
                     LibraryTitleToggle(
                         baseIcon = null,
                         hoverIcon = MelodiaIcons.SidebarCollapse,
-                        hint = "收起音乐库",
+                        hint = S.desktop.collapseLibraryDesc,
                         showTitle = true,
                         iconRevealed = paneHovered,
                         onTitleClick = { if (localViewModel != null) localViewModel.rescan() else viewModel.loadLibraryData(force = true) }
@@ -204,7 +207,7 @@ fun LibrarySidebar(
                     }
                     LibraryCreateButton(viewModel, extras, isLoggedIn, pill = false, localViewModel = localViewModel)
                     Spacer(Modifier.width(4.dp))
-                    LibraryIconButton(MelodiaIcons.OpenInFull, "展开音乐库") { onModeChange(LibraryMode.EXPANDED) }
+                    LibraryIconButton(MelodiaIcons.OpenInFull, S.desktop.expandLibraryDesc) { onModeChange(LibraryMode.EXPANDED) }
                 }
             }
             if (localViewModel == null) {
@@ -256,9 +259,9 @@ fun LibraryExpanded(
         Column(modifier.fillMaxSize().padding(top = 16.dp)) {
             val headerRow: @Composable () -> Unit = {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically) {
-                    DesktopTooltip("刷新音乐库", side = TooltipSide.Bottom) {
+                    DesktopTooltip(S.desktop.refreshLibraryDesc, side = TooltipSide.Bottom) {
                         Text(
-                            "音乐库",
+                            S.library.libraryTitle,
                             color = DesktopColors.TextPrimary,
                             fontSize = 22.sp,
                             fontWeight = FontWeight.Bold,
@@ -276,7 +279,7 @@ fun LibraryExpanded(
                     }
                     LibraryCreateButton(viewModel, extras, isLoggedIn, pill = true, localViewModel = localViewModel)
                     Spacer(Modifier.width(8.dp))
-                    LibraryIconButton(MelodiaIcons.CloseFullscreen, "收回音乐库") { onModeChange(LibraryMode.DEFAULT) }
+                    LibraryIconButton(MelodiaIcons.CloseFullscreen, S.desktop.restoreLibraryDesc) { onModeChange(LibraryMode.DEFAULT) }
                 }
             }
             if (localViewModel == null) {
@@ -492,7 +495,7 @@ private fun LibraryCompactToolbar(
                     )
                 } else {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Icon(MelodiaIcons.Search, "搜索", tint = DesktopColors.TextGray, modifier = Modifier.size(18.dp))
+                        Icon(MelodiaIcons.Search, S.common.search, tint = DesktopColors.TextGray, modifier = Modifier.size(18.dp))
                     }
                 }
             }
@@ -513,7 +516,7 @@ internal fun LibrarySearchInput(
     modifier: Modifier = Modifier,
     focusRequester: FocusRequester? = null,
     onFocusChange: (Boolean) -> Unit = {},
-    placeholder: String = "在音乐库中搜索"
+    placeholder: String = S.desktop.librarySearchPlaceholder
 ) {
     Row(modifier.fillMaxSize().padding(start = startPadding), verticalAlignment = Alignment.CenterVertically) {
         Icon(MelodiaIcons.Search, null, tint = DesktopColors.TextGray, modifier = Modifier.size(18.dp))
@@ -545,7 +548,7 @@ internal fun LibrarySearchInput(
         if (showClear) {
             Icon(
                 MelodiaIcons.Close,
-                "清除搜索",
+                S.desktop.clearSearchDesc,
                 tint = DesktopColors.TextGray,
                 modifier = Modifier.padding(horizontal = 8.dp).size(16.dp).pointerHoverIcon(PointerIcon.Hand).clickable(onClick = onClear)
             )
@@ -635,21 +638,21 @@ private fun LibraryItems(
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(state.message, color = DesktopColors.TextGray, fontSize = 13.sp)
                     TextButton(onClick = { viewModel.loadLibraryData() }) {
-                        Text("重试", color = DesktopColors.TextPrimary)
+                        Text(S.common.retry, color = DesktopColors.TextPrimary)
                     }
                 }
             }
             displayItems == null -> CenteredBox { CircularProgressIndicator(color = DesktopColors.Accent) }
             !isLocalMode && extras.selected == LibraryExtraFilter.CLOUD && !isLoggedIn -> CenteredBox {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("登录后即可查看云盘", color = DesktopColors.TextGray, fontSize = 13.sp)
+                    Text(S.desktop.cloudLoginPrompt, color = DesktopColors.TextGray, fontSize = 13.sp)
                     TextButton(onClick = LocalDesktopNavigator.current.openLogin) {
-                        Text("登录", color = DesktopColors.TextPrimary)
+                        Text(S.auth.loginTitle, color = DesktopColors.TextPrimary)
                     }
                 }
             }
             displayItems.isEmpty() && query.isNotBlank() -> CenteredBox {
-                Text("未找到与“$query”相关的内容", color = DesktopColors.TextGray, fontSize = 13.sp)
+                Text(S.desktop.noContentForQueryText(query), color = DesktopColors.TextGray, fontSize = 13.sp)
             }
             else -> {
                 val coverTransition = LocalLibraryCoverTransition.current
@@ -724,12 +727,12 @@ internal fun rememberLibraryItemHandlers(
         val entityId = item.entityId.ifBlank { item.id }
         if (entityId != KUGOU_RECENT_PLAYLIST_ID) {
             DesktopDialog(
-                title = "删除歌单",
+                title = S.library.deletePlaylistTitle,
                 onDismiss = { deletingItem = null },
                 actions = {
-                    DialogButton("取消", { deletingItem = null })
+                    DialogButton(S.common.cancel, { deletingItem = null })
                     DialogButton(
-                        "删除",
+                        S.common.delete,
                         {
                             viewModel.deleteLibraryPlaylist(item)
                             deletingItem = null
@@ -738,7 +741,7 @@ internal fun rememberLibraryItemHandlers(
                     )
                 }
             ) {
-                Text("确定要删除歌单「${item.title}」吗？", color = DesktopColors.TextGray, fontSize = 13.sp)
+                Text(S.desktop.deletePlaylistConfirmMessage(item.title), color = DesktopColors.TextGray, fontSize = 13.sp)
             }
         }
     }
@@ -893,11 +896,11 @@ private fun LibraryItemMenu(
     val isKugouRecent = item.entityId == KUGOU_RECENT_PLAYLIST_ID || item.id == KUGOU_RECENT_PLAYLIST_ID
     val isNetease = item.platform == MusicPlatform.NETEASE
     DesktopMenu(expanded = expanded, onDismiss = onDismiss, offset = offset) {
-        MenuItem("播放", icon = MelodiaIcons.Play, onClick = {
+        MenuItem(S.playlist.playDesc, icon = MelodiaIcons.Play, onClick = {
             onDismiss()
             viewModel.playLibraryItem(item)
         })
-        MenuItem("全部加入下一首播放", icon = MelodiaIcons.Queue, onClick = {
+        MenuItem(S.desktop.playAllNextAction, icon = MelodiaIcons.Queue, onClick = {
             onDismiss()
             viewModel.addLibraryItemToPlayNext(item)
         })
@@ -908,13 +911,13 @@ private fun LibraryItemMenu(
             )
         }
         if (item.isOwnedByMe && !item.isLikedSongs && !isKugouRecent && item.type == LibraryItemType.PLAYLIST) {
-            MenuItem("编辑歌单信息", icon = MelodiaIcons.Edit, onClick = {
+            MenuItem(S.playlist.editPlaylistInfoTitle, icon = MelodiaIcons.Edit, onClick = {
                 onDismiss()
                 onEdit()
             })
         }
         MenuItem(
-            if (item.isPinned) "取消置顶" else "置顶歌单",
+            if (item.isPinned) S.library.unpinAction else S.desktop.pinPlaylistAction,
             icon = MelodiaIcons.PushPin,
             onClick = {
                 onDismiss()
@@ -924,15 +927,15 @@ private fun LibraryItemMenu(
         if (isNetease && item.id.toLongOrNull() != null) {
             MenuItem(
                 when (item.type) {
-                    LibraryItemType.PLAYLIST -> "复制歌单链接"
-                    LibraryItemType.ALBUM -> "复制专辑链接"
-                    LibraryItemType.ARTIST -> "复制歌手链接"
+                    LibraryItemType.PLAYLIST -> S.desktop.copyPlaylistLink
+                    LibraryItemType.ALBUM -> S.desktop.copyAlbumLink
+                    LibraryItemType.ARTIST -> S.desktop.copyArtistLink
                 },
                 icon = MelodiaIcons.Link,
                 onClick = {
                     onDismiss()
                     val ok = copyLibraryItemLink(item)
-                    navigator.showMessage(if (ok) "已复制链接" else "复制失败")
+                    navigator.showMessage(if (ok) AppI18n.current.player.share.linkCopiedToast else AppI18n.current.desktop.copyFailedToast)
                 }
             )
         }
@@ -940,7 +943,7 @@ private fun LibraryItemMenu(
             MenuDivider()
             val isOwned = item.isOwnedByMe && item.type == LibraryItemType.PLAYLIST
             MenuItem(
-                if (isOwned) "删除歌单" else "从音乐库移除",
+                if (isOwned) S.library.deletePlaylistTitle else S.desktop.removeFromLibraryAction,
                 icon = MelodiaIcons.Delete,
                 danger = true,
                 onClick = {
@@ -1063,7 +1066,7 @@ private fun LibraryCompactRow(item: LibraryItem, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (item.isPinned) {
-            Icon(MelodiaIcons.PushPin, "已置顶", tint = DesktopColors.Accent, modifier = Modifier.size(13.dp))
+            Icon(MelodiaIcons.PushPin, S.library.pinnedDesc, tint = DesktopColors.Accent, modifier = Modifier.size(13.dp))
             Spacer(Modifier.width(6.dp))
         }
         Text(
@@ -1090,17 +1093,17 @@ private fun LibraryCompactRow(item: LibraryItem, onClick: () -> Unit) {
 }
 
 private fun localItemCompactLabel(item: LibraryItem): String = when {
-    item.localAlbumKey() != null -> "专辑"
-    item.localArtistName() != null -> "歌手"
-    item.localFolderPath() != null -> "文件夹"
+    item.localAlbumKey() != null -> AppI18n.current.library.typeAlbum
+    item.localArtistName() != null -> AppI18n.current.library.typeArtist
+    item.localFolderPath() != null -> AppI18n.current.localMusic.tabFolders
     item.localPlaylistId()?.let { it < 0L } == true -> item.subtitle
-    else -> "歌单"
+    else -> AppI18n.current.library.typePlaylist
 }
 
 private fun typeLabel(type: LibraryItemType): String = when (type) {
-    LibraryItemType.PLAYLIST -> "歌单"
-    LibraryItemType.ALBUM -> "专辑"
-    LibraryItemType.ARTIST -> "艺人"
+    LibraryItemType.PLAYLIST -> AppI18n.current.library.typePlaylist
+    LibraryItemType.ALBUM -> AppI18n.current.library.typeAlbum
+    LibraryItemType.ARTIST -> AppI18n.current.playlist.sortKeyArtist
 }
 
 // 小网格：只有封面，悬停显示标题与副信息
@@ -1177,7 +1180,7 @@ internal fun LibrarySubtitle(item: LibraryItem, lineHeight: TextUnit = TextUnit.
         LocalDesktopNavigator.current.isKugouEnabled
     Row(verticalAlignment = Alignment.CenterVertically) {
         if (item.isPinned) {
-            Icon(MelodiaIcons.PushPin, "已置顶", tint = DesktopColors.Accent, modifier = Modifier.size(13.dp))
+            Icon(MelodiaIcons.PushPin, S.library.pinnedDesc, tint = DesktopColors.Accent, modifier = Modifier.size(13.dp))
             Spacer(Modifier.width(4.dp))
         }
         if (!isPureLocal) {
@@ -1244,9 +1247,9 @@ internal fun LibraryTitleToggle(
             val titleSource = remember { MutableInteractionSource() }
             val titleHovered by titleSource.collectIsHoveredAsState()
             val titleTint = if (titleHovered) DesktopColors.TextPrimary else DesktopColors.TextGray
-            DesktopTooltip("刷新音乐库", side = TooltipSide.Bottom) {
+            DesktopTooltip(S.desktop.refreshLibraryDesc, side = TooltipSide.Bottom) {
                 Text(
-                    text = "音乐库",
+                    text = S.library.libraryTitle,
                     color = titleTint,
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Bold,
@@ -1284,15 +1287,15 @@ private fun LoginPrompt(onLoginClick: () -> Unit) {
         Modifier.fillMaxWidth().padding(16.dp).clip(RoundedCornerShape(8.dp))
             .background(DesktopColors.CardSurface).padding(16.dp)
     ) {
-        Text("登录后查看你的歌单", color = DesktopColors.TextPrimary, fontWeight = FontWeight.Bold)
+        Text(S.desktop.loginToViewPlaylistsTitle, color = DesktopColors.TextPrimary, fontWeight = FontWeight.Bold)
         Spacer(Modifier.padding(top = 4.dp))
-        Text("收藏的歌单、专辑和艺人会显示在这里", color = DesktopColors.TextGray, fontSize = 13.sp)
+        Text(S.desktop.loginToViewPlaylistsHint, color = DesktopColors.TextGray, fontSize = 13.sp)
         Spacer(Modifier.padding(top = 12.dp))
         Box(
             Modifier.clip(RoundedCornerShape(20.dp)).background(DesktopColors.TextPrimary)
                 .clickable(onClick = onLoginClick).padding(horizontal = 16.dp, vertical = 8.dp)
         ) {
-            Text("登录", color = DesktopColors.Pane, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            Text(S.auth.loginTitle, color = DesktopColors.Pane, fontWeight = FontWeight.Bold, fontSize = 14.sp)
         }
     }
 }

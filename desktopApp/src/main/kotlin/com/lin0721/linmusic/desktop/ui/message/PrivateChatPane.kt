@@ -82,6 +82,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.player.NowPlaying
 import com.lin0721.linmusic.core.share.ShareCardMessage
 import com.lin0721.linmusic.core.share.ui.ShareCard
@@ -215,9 +216,9 @@ internal fun PrivateChatPane(
     confirmTarget?.let { target ->
         ListenInviteConfirmDialog(
             invite = target,
-            title = "加入 ${recipientDisplayName(target.nickname)} 的一起听？",
-            subtitle = target.songName?.let { "正在听「$it」· 加入后跟随房主播放" } ?: "加入后跟随房主播放",
-            confirmLabel = "加入",
+            title = S.social.message.joinConfirmTitle(recipientDisplayName(target.nickname)),
+            subtitle = target.songName?.let { S.social.message.joinConfirmWithSong(it) } ?: S.social.message.joinConfirmNoSong,
+            confirmLabel = S.social.message.joinAction,
             loading = awaitingJoin != null,
             enabled = !listenBusy,
             onConfirm = {
@@ -231,9 +232,9 @@ internal fun PrivateChatPane(
     leaveTarget?.let { target ->
         ListenInviteConfirmDialog(
             invite = target,
-            title = "先退出当前一起听？",
-            subtitle = "退出当前房间后加入 ${recipientDisplayName(target.nickname)} 的一起听",
-            confirmLabel = "退出并加入",
+            title = S.social.message.leaveAndJoinTitle,
+            subtitle = S.desktop.leaveTheCurrentRoomToJoin(recipientDisplayName(target.nickname)),
+            confirmLabel = S.social.message.leaveAndJoinConfirm,
             loading = awaitingJoin != null,
             enabled = !listenBusy,
             onConfirm = {
@@ -271,7 +272,7 @@ internal fun PrivateChatPane(
                         ) {
                             Text(state.message, color = DesktopColors.TextGray, fontSize = 14.sp)
                             TextButton(onClick = viewModel::retry) {
-                                Text("重试", color = DesktopColors.TextPrimary)
+                                Text(S.common.retry, color = DesktopColors.TextPrimary)
                             }
                         }
                     }
@@ -279,7 +280,7 @@ internal fun PrivateChatPane(
                     ChatState.Ready -> {
                         if (chatItems.isEmpty()) {
                             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                Text("暂无消息记录，发句话打个招呼吧", color = DesktopColors.TextGray, fontSize = 13.sp)
+                                Text(S.desktop.noMessagesYetSayHi, color = DesktopColors.TextGray, fontSize = 13.sp)
                             }
                         } else {
                             ChatMessageList(
@@ -319,9 +320,9 @@ internal fun PrivateChatPane(
                     bannerKey = currentBanner?.id,
                     visible = joinedBannerVisible && currentBanner != null,
                     message = currentBanner?.let {
-                        buildSuccessBannerMessage("已加入 ", it.invite.nickname, " 的一起听")
+                        buildSuccessBannerMessage(S.social.message.joinedListenPrefix, it.invite.nickname, S.social.message.joinedListenSuffix)
                     } ?: AnnotatedString(""),
-                    actionLabel = "去房间 ›",
+                    actionLabel = S.social.message.goToRoomAction,
                     onAction = {
                         joinedBannerVisible = false
                         navigator.openListenTogether()
@@ -362,7 +363,7 @@ private fun ListenInviteConfirmDialog(
         onDismiss = { if (!loading) onDismiss() },
         width = 380.dp,
         actions = {
-            DialogButton("取消", onDismiss, enabled = !loading)
+            DialogButton(S.common.cancel, onDismiss, enabled = !loading)
             DialogButton(confirmLabel, onConfirm, primary = true, enabled = enabled, loading = loading)
         }
     ) {
@@ -388,7 +389,7 @@ private fun ChatHeaderBar(
     peerUser: MessageUser?,
     onOpenProfile: () -> Unit
 ) {
-    val displayName = peerUser?.nickname?.takeIf { it.isNotBlank() } ?: "用户 $peerUid"
+    val displayName = peerUser?.nickname?.takeIf { it.isNotBlank() } ?: S.desktop.userLabel(peerUid)
     val buttonHover = remember { MutableInteractionSource() }
     val isButtonHovered by buttonHover.collectIsHoveredAsState()
 
@@ -428,7 +429,7 @@ private fun ChatHeaderBar(
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Icon(MelodiaIcons.Person, null, tint = DesktopColors.TextGray, modifier = Modifier.size(15.dp))
-            Text("查看主页", color = DesktopColors.TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+            Text(S.desktop.viewProfile, color = DesktopColors.TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
         }
     }
 }
@@ -523,7 +524,7 @@ private fun ChatMessageList(
             } else if (!hasMore) {
                 item(key = "history_end") {
                     Box(Modifier.fillMaxWidth().padding(bottom = 10.dp), contentAlignment = Alignment.Center) {
-                        Text("已显示全部消息", color = DesktopColors.TextTertiary, fontSize = 11.sp)
+                        Text(S.desktop.chatLoadAllDone, color = DesktopColors.TextTertiary, fontSize = 11.sp)
                     }
                 }
             }
@@ -651,7 +652,7 @@ private fun MessageContentBlock(
 
     if (msg.isUnsupported) {
         Text(
-            text = "暂不支持显示该消息",
+            text = S.social.message.unsupportedMessage,
             color = DesktopColors.TextTertiary,
             fontSize = 12.sp,
             modifier = Modifier
@@ -820,10 +821,10 @@ private fun ListenInviteCardBubble(
     val isEnded = status == InviteStatus.Ended
     val songName = invite.songName?.takeIf { it.isNotBlank() }
     val (statusText, statusColor) = when (status) {
-        InviteStatus.Checking -> "检查中…" to DesktopColors.TextTertiary
-        InviteStatus.Joinable -> "● 房间进行中" to DesktopColors.Success
-        InviteStatus.Ended -> "已结束" to DesktopColors.TextTertiary
-        InviteStatus.Failed -> "检查失败，点此重试" to DesktopColors.Error
+        InviteStatus.Checking -> S.social.message.inviteChecking to DesktopColors.TextTertiary
+        InviteStatus.Joinable -> S.social.message.inviteJoinable to DesktopColors.Success
+        InviteStatus.Ended -> S.social.message.inviteEnded to DesktopColors.TextTertiary
+        InviteStatus.Failed -> S.social.message.inviteCheckFailed to DesktopColors.Error
     }
 
     CardBubbleContainer(
@@ -848,7 +849,7 @@ private fun ListenInviteCardBubble(
 
         Column(Modifier.weight(1f).padding(start = 10.dp)) {
             Text(
-                text = "一起听邀请",
+                text = S.social.message.listenInviteTitle,
                 color = DesktopColors.TextPrimary,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -899,7 +900,7 @@ private fun ListenInviteCardBubble(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = "加入",
+                    text = S.social.message.joinAction,
                     color = DesktopColors.OnAccent,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold
@@ -957,7 +958,7 @@ private fun ShareCardBubble(
                         ) {
                             Icon(
                                 MelodiaIcons.Play,
-                                "播放",
+                                S.playlist.playDesc,
                                 tint = Color(0xFF141416),
                                 modifier = Modifier.size(16.dp)
                             )
@@ -987,7 +988,7 @@ private fun ShareCardBubble(
                 )
             }
             Text(
-                text = if (isThisSongPlaying) "单曲 · 正在播放" else card.kind.label,
+                text = if (isThisSongPlaying) S.desktop.chatPlayThisSongBadge else card.kind.label,
                 color = if (isThisSongPlaying) DesktopColors.AccentText else DesktopColors.TextTertiary,
                 fontSize = 11.sp,
                 maxLines = 1,
@@ -1163,7 +1164,7 @@ private fun ChatComposerBar(
             ) {
                 if (draft.isEmpty()) {
                     Text(
-                        text = "发送私信...（Enter 发送，Shift+Enter 换行）",
+                        text = S.desktop.chatInputPlaceholderDesktop,
                         color = DesktopColors.TextTertiary,
                         fontSize = 13.sp,
                         lineHeight = 19.sp,
@@ -1214,7 +1215,7 @@ private fun ChatComposerBar(
                 } else {
                     Icon(
                         MelodiaIcons.Send,
-                        "发送",
+                        S.social.message.sendAction,
                         tint = if (canSend) DesktopColors.OnAccent else DesktopColors.TextTertiary,
                         modifier = Modifier.size(17.dp)
                     )
@@ -1235,7 +1236,7 @@ private fun NowPlayingSharePill(
     val hovered by hoverSource.collectIsHoveredAsState()
     val pillShape = RoundedCornerShape(ComposerButtonSize / 2)
 
-    DesktopTooltip("把正在播放的歌分享给对方", side = TooltipSide.Top) {
+    DesktopTooltip(S.desktop.shareTheSongThatsPlaying, side = TooltipSide.Top) {
         Row(
             Modifier
                 .height(ComposerButtonSize)
@@ -1269,7 +1270,7 @@ private fun NowPlayingSharePill(
             Text(
                 text = buildAnnotatedString {
                     withStyle(SpanStyle(color = DesktopColors.TextPrimary, fontWeight = FontWeight.SemiBold)) {
-                        append(nowPlaying.title.ifBlank { "未知歌曲" })
+                        append(nowPlaying.title.ifBlank { S.common.unknownSong })
                     }
                     if (nowPlaying.artist.isNotBlank()) {
                         withStyle(SpanStyle(color = DesktopColors.TextTertiary, fontWeight = FontWeight.Normal)) {
