@@ -341,6 +341,8 @@ object EnStrings : MelodiaStrings {
         override val systemClipboardLinkSubtitle = "Detect NetEase song, playlist, album, or artist links from the clipboard on resume"
         override val systemImmersiveTitle = "Immersive Mode"
         override val systemImmersiveSubtitle = "Hide system status and navigation bars; swipe from edges to reveal"
+        override val systemEdgeToEdgeCardsTitle = "Extend Cards to Gesture Bar"
+        override val systemEdgeToEdgeCardsSubtitle = "Extend cards behind the bottom gesture bar when the player panel is expanded"
 
         override val searchEntries: List<SettingsSearchEntryText> = listOf(
             SettingsSearchEntryText("account_accounts", "ACCOUNT", 0, "Accounts", "netease kugou account switch add sign out guest"),
@@ -431,6 +433,7 @@ object EnStrings : MelodiaStrings {
             SettingsSearchEntryText("system_car_mode", "SYSTEM", 1, "Car Mode Auto-Play", "bluetooth car auto play"),
             SettingsSearchEntryText("system_clipboard_link", "SYSTEM", 1, "Detect Clipboard Links", "clipboard link url netease song playlist album artist"),
             SettingsSearchEntryText("system_immersive", "SYSTEM", 2, "Immersive Mode", "status bar navigation bar fullscreen tablet"),
+            SettingsSearchEntryText("system_edge_to_edge_cards", "SYSTEM", 2, "Extend Cards to Gesture Bar", "gesture bar navigation bar bottom edge to edge tablet"),
             SettingsSearchEntryText("system_plugins", "SYSTEM", 3, "Plugins", "extensions commands plugin directory"),
 
             SettingsSearchEntryText("about_check_update", "ABOUT", 0, "Check for Updates", "version github beta prerelease auto"),

@@ -206,6 +206,8 @@ class SettingsViewModel(
 
     val tabletImmersiveMode = settingsPreferences.tabletImmersiveMode.asState(false)
 
+    val tabletEdgeToEdgeCards = settingsPreferences.tabletEdgeToEdgeCards.asState(false)
+
     val uiScalePercent = settingsPreferences.uiScalePercent.asState(UiScale.DEFAULT_PERCENT)
     val themeSettings = settingsPreferences.themeSettings.asState(ThemeSettings())
     val appLanguage: StateFlow<AppLanguage> = settingsPreferences.appLanguage.asState(AppLanguage.SYSTEM)
@@ -529,6 +531,8 @@ class SettingsViewModel(
     fun updateSidePlayerPosition(position: String) = launchSave { settingsPreferences.saveSidePlayerPosition(position) }
  
     fun updateTabletImmersiveMode(enabled: Boolean) = launchSave { settingsPreferences.saveTabletImmersiveMode(enabled) }
+
+    fun updateTabletEdgeToEdgeCards(enabled: Boolean) = launchSave { settingsPreferences.saveTabletEdgeToEdgeCards(enabled) }
 
     fun updateUiScalePercent(percent: Int) = launchSave { settingsPreferences.saveUiScalePercent(percent) }
 

@@ -100,7 +100,7 @@ import com.lin0721.linmusic.core.ui.components.PlaceholderTextField
 import com.lin0721.linmusic.core.ui.components.PlayingEqualizerBars
 import com.lin0721.linmusic.core.ui.components.ToastManager
 import com.lin0721.linmusic.core.ui.interaction.pressable
-import com.lin0721.linmusic.core.ui.theme.LocalMelodiaSystemBarsConsumed
+import com.lin0721.linmusic.core.ui.theme.LocalMelodiaNavigationBarConsumed
 import com.lin0721.linmusic.core.ui.theme.LocalUiMotion
 import com.lin0721.linmusic.core.ui.theme.MelodiaColors
 import com.lin0721.linmusic.core.ui.theme.MelodiaPress
@@ -1271,8 +1271,8 @@ private fun PrivateChatComposer(
     val bottomOverlayInset = LocalBottomOverlayInset.current
     val imePadding = if (imeBottom > 0) {
         val rawImePadding = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
-        // 平板双卡片模式下外层已消费系统栏高度，需扣掉键盘内包含的手势条高度
-        if (LocalMelodiaSystemBarsConsumed.current) {
+        // 平板双卡片模式下外层已消费导航栏高度，需扣掉键盘内包含的手势条高度
+        if (LocalMelodiaNavigationBarConsumed.current) {
             (rawImePadding - WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()).coerceAtLeast(0.dp)
         } else {
             rawImePadding

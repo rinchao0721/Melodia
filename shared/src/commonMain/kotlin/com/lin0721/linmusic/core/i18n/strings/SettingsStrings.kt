@@ -193,6 +193,8 @@ interface SettingsStrings {
     val systemClipboardLinkSubtitle: String
     val systemImmersiveTitle: String
     val systemImmersiveSubtitle: String
+    val systemEdgeToEdgeCardsTitle: String
+    val systemEdgeToEdgeCardsSubtitle: String
 
     val searchEntries: List<SettingsSearchEntryText>
 

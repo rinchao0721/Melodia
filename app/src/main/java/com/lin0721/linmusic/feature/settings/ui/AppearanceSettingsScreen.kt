@@ -366,6 +366,7 @@ fun SystemSettingsView(viewModel: SettingsViewModel) {
     val clipboardLinkEnabled by viewModel.clipboardLinkEnabled.collectAsStateWithLifecycle()
     val localMode by viewModel.isLocalMode.collectAsStateWithLifecycle()
     val tabletImmersiveMode by viewModel.tabletImmersiveMode.collectAsStateWithLifecycle()
+    val tabletEdgeToEdgeCards by viewModel.tabletEdgeToEdgeCards.collectAsStateWithLifecycle()
     val isExpanded = LocalMelodiaWindowSizeClass.current == MelodiaWindowSizeClass.Expanded
     val pluginRepository = koinInject<PluginRepository>()
 
@@ -409,6 +410,13 @@ fun SystemSettingsView(viewModel: SettingsViewModel) {
                             subtitle = settingsStrings.systemImmersiveSubtitle,
                             checked = tabletImmersiveMode,
                             onCheckedChange = { viewModel.updateTabletImmersiveMode(it) }
+                        )
+                        HorizontalDivider(color = MelodiaColors.Divider)
+                        SettingsSwitchRow(
+                            title = settingsStrings.systemEdgeToEdgeCardsTitle,
+                            subtitle = settingsStrings.systemEdgeToEdgeCardsSubtitle,
+                            checked = tabletEdgeToEdgeCards,
+                            onCheckedChange = { viewModel.updateTabletEdgeToEdgeCards(it) }
                         )
                     }
                 }
