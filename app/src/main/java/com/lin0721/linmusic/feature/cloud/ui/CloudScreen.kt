@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lin0721.linmusic.LocalBottomOverlayInset
 import com.lin0721.linmusic.core.download.ui.DownloadQualityPickerSheet
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.platform.repository.UnifiedCloudQuota
 import com.lin0721.linmusic.core.platform.repository.UnifiedCloudTrack
 import com.lin0721.linmusic.core.platform.toDisplayTrack
@@ -156,24 +157,25 @@ fun CloudScreen(
             else (if (s.isSearchActive) s.filteredSongs else s.songs).map { it.songId }
         }
     }
-    val selectionActions = remember(isKugouTab) {
+    val cloudStrings = S.cloud
+    val selectionActions = remember(isKugouTab, cloudStrings) {
         buildList {
-            add(SelectionAction("下一首播放", MelodiaIcons.Queue) { viewModel.batchPlayNext() })
+            add(SelectionAction(cloudStrings.actionPlayNext, MelodiaIcons.Queue) { viewModel.batchPlayNext() })
             if (!isKugouTab) {
-                add(SelectionAction("添加到歌单", MelodiaIcons.PlaylistAdd) {
+                add(SelectionAction(cloudStrings.actionAddToPlaylist, MelodiaIcons.PlaylistAdd) {
                     viewModel.prepareImportTargets()
                     showBatchTargetSheet = true
                 })
-                add(SelectionAction("喜欢", MelodiaIcons.Favorite) { viewModel.batchLike() })
+                add(SelectionAction(cloudStrings.actionLike, MelodiaIcons.Favorite) { viewModel.batchLike() })
             }
-            add(SelectionAction("下载", MelodiaIcons.Download) { showBatchDownloadSheet = true })
-            add(SelectionAction("删除", MelodiaIcons.Delete) { showBatchDeleteConfirm = true })
+            add(SelectionAction(cloudStrings.actionDownload, MelodiaIcons.Download) { showBatchDownloadSheet = true })
+            add(SelectionAction(cloudStrings.actionDelete, MelodiaIcons.Delete) { showBatchDeleteConfirm = true })
         }
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
     SecondaryScreenScaffold(
-        title = "我的云盘",
+        title = cloudStrings.title,
         onBack = onBack,
         actions = {
             if (selectedPlatform == MusicPlatform.NETEASE && !selection.active) {
@@ -187,7 +189,7 @@ fun CloudScreen(
                         ) { isSearching ->
                             Icon(
                                 if (isSearching) MelodiaIcons.Close else MelodiaIcons.Search,
-                                contentDescription = if (isSearching) "关闭搜索" else "搜索",
+                                contentDescription = if (isSearching) cloudStrings.closeSearchDesc else cloudStrings.searchDesc,
                                 tint = MelodiaColors.TextPrimary
                             )
                         }
@@ -265,7 +267,7 @@ fun CloudScreen(
                             Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                                 EmptyState(
                                     icon = MelodiaIcons.Upload,
-                                    title = "没有匹配的歌曲"
+                                    title = cloudStrings.noMatchingSongs
                                 )
                             }
                         } else {
@@ -356,7 +358,7 @@ fun CloudScreen(
                 } else {
                     Icon(
                         imageVector = MelodiaIcons.Upload,
-                        contentDescription = "上传到云盘",
+                        contentDescription = cloudStrings.uploadToCloudDesc,
                         tint = MaterialTheme.colorScheme.onPrimary,
                         modifier = Modifier.size(26.dp)
                     )
@@ -401,8 +403,8 @@ fun CloudScreen(
                 showBatchDownloadSheet = false
             },
             onDismiss = { showBatchDownloadSheet = false },
-            headline = "批量下载",
-            supportingText = "共 ${selection.count} 首",
+            headline = cloudStrings.batchDownloadTitle,
+            supportingText = cloudStrings.batchDownloadSupporting(selection.count),
             batchSongIds = batchSongIds
         )
     }
@@ -507,7 +509,7 @@ private fun CloudSearchField(
         Box(modifier = Modifier.weight(1f)) {
             if (query.isEmpty()) {
                 Text(
-                    text = "按歌名/歌手/专辑搜索云盘歌曲",
+                    text = S.cloud.searchPlaceholder,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 14.sp
                 )
@@ -550,7 +552,7 @@ private fun CloudSearchField(
                 ) {
                     Icon(
                         imageVector = MelodiaIcons.Close,
-                        contentDescription = "清空输入",
+                        contentDescription = S.cloud.clearInputDesc,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(16.dp)
                     )
@@ -576,8 +578,8 @@ private fun KugouCloudContent(
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             EmptyState(
                 icon = MelodiaIcons.Cloud,
-                title = "请先登录酷狗账号",
-                subtitle = "登录后即可查看与播放酷狗云盘歌曲"
+                title = S.cloud.kugouLoginPromptTitle,
+                subtitle = S.cloud.kugouLoginPromptSubtitle
             )
         }
         return
@@ -597,7 +599,7 @@ private fun KugouCloudContent(
             val tracks = uiState.tracks
             if (tracks.isEmpty()) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    EmptyState(icon = MelodiaIcons.Cloud, title = "酷狗云盘暂无歌曲")
+                    EmptyState(icon = MelodiaIcons.Cloud, title = S.cloud.kugouEmptyTitle)
                 }
                 return
             }
@@ -650,7 +652,7 @@ private fun KugouCloudContent(
                                 ) {
                                     Icon(
                                         imageVector = MelodiaIcons.Delete,
-                                        contentDescription = "删除云盘歌曲",
+                                        contentDescription = S.cloud.deleteSongDesc,
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.size(18.dp)
                                     )
@@ -679,11 +681,12 @@ private fun KugouCloudContent(
 
 @Composable
 private fun KugouCloudQuotaCard(quota: UnifiedCloudQuota, fallbackCount: Int) {
+    val cloud = S.cloud
     val totalCount = if (quota.totalCount > 0) quota.totalCount else fallbackCount
     val usedText = if (quota.maxBytes > 0L) {
         "${formatFileSize(quota.usedBytes)} / ${formatFileSize(quota.maxBytes)}"
     } else {
-        "酷狗云端存储"
+        cloud.kugouCloudStorageLabel
     }
     Column(
         modifier = Modifier
@@ -694,13 +697,13 @@ private fun KugouCloudQuotaCard(quota: UnifiedCloudQuota, fallbackCount: Int) {
             .padding(MelodiaSpacing.md)
     ) {
         Text(
-            text = "酷狗音乐云盘",
+            text = cloud.kugouCloudTitle,
             color = MaterialTheme.colorScheme.onSurface,
             fontSize = 16.sp,
             fontWeight = FontWeight.SemiBold
         )
         Text(
-            text = "$totalCount 首歌曲 · $usedText",
+            text = cloud.kugouQuotaSummary(totalCount, usedText),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             fontSize = 13.sp,
             modifier = Modifier.padding(top = 4.dp)

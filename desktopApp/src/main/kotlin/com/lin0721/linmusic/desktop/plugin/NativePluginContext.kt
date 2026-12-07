@@ -1,6 +1,7 @@
 package com.lin0721.linmusic.desktop.plugin
 
 import androidx.compose.runtime.Composable
+import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.log.AppLogger
 import com.lin0721.linmusic.core.plugin.ActionExtension
 import com.lin0721.linmusic.core.plugin.AudioSourceExtension
@@ -127,7 +128,7 @@ internal class NativePluginContext(
             track("audioSource:$id")
             guard.register(Extension(ExtensionPoints.AUDIO_SOURCE, pluginId, manifest.name, id, object : AudioSourceExtension {
                 override suspend fun resolve(query: PluginTrackQuery, quality: String): JsonElement? =
-                    guard.guarded("音源 $id", DesktopNativePluginHost.CALL_TIMEOUT_MS) { source.resolve(query.toApi(), quality) }?.let(::JsonPrimitive)
+                    guard.guarded(AppI18n.current.desktop.audioSource(id), DesktopNativePluginHost.CALL_TIMEOUT_MS) { source.resolve(query.toApi(), quality) }?.let(::JsonPrimitive)
             }, order))
         }
 
@@ -136,7 +137,7 @@ internal class NativePluginContext(
             track("downloadSource:$id")
             guard.register(Extension(ExtensionPoints.DOWNLOAD_SOURCE, pluginId, manifest.name, id, object : DownloadSourceExtension {
                 override suspend fun resolve(query: PluginTrackQuery, quality: String): JsonElement? =
-                    guard.guarded("下载源 $id", DesktopNativePluginHost.CALL_TIMEOUT_MS) {
+                    guard.guarded(AppI18n.current.desktop.downloadSource(id), DesktopNativePluginHost.CALL_TIMEOUT_MS) {
                         source.resolve(query.toApi(), quality)?.let { link ->
                             toJson(mapOf("url" to link.url, "type" to link.type, "quality" to link.quality, "headers" to link.headers))
                         }
@@ -149,7 +150,7 @@ internal class NativePluginContext(
             track("lyricsSource:$id")
             guard.register(Extension(ExtensionPoints.LYRICS_SOURCE, pluginId, manifest.name, id, object : LyricsSourceExtension {
                 override suspend fun fetch(query: PluginTrackQuery): JsonElement? {
-                    val result = guard.guarded("歌词源 $id", DesktopNativePluginHost.CALL_TIMEOUT_MS) { source.fetch(query.toApi()) } ?: return null
+                    val result = guard.guarded(AppI18n.current.desktop.lyricsSource(id), DesktopNativePluginHost.CALL_TIMEOUT_MS) { source.fetch(query.toApi()) } ?: return null
                     return toJson(mapOf("lrc" to result.lrc, "ttml" to result.ttml))
                 }
             }, order))
@@ -163,13 +164,13 @@ internal class NativePluginContext(
                 override val searchable: Boolean = entries[order].search
 
                 override suspend fun search(keyword: String, offset: Int, limit: Int): JsonElement? =
-                    guard.guarded("内容源 $id 搜索", DesktopNativePluginHost.CALL_TIMEOUT_MS) { source.search(keyword, offset, limit) }?.let(::tracksJson)
+                    guard.guarded(AppI18n.current.desktop.contentSourceSearch(id), DesktopNativePluginHost.CALL_TIMEOUT_MS) { source.search(keyword, offset, limit) }?.let(::tracksJson)
 
                 override suspend fun playlist(id: String): JsonElement? =
-                    guard.guarded("内容源歌单", DesktopNativePluginHost.CALL_TIMEOUT_MS) { source.playlist(id) }?.let(::playlistJson)
+                    guard.guarded(AppI18n.current.desktop.contentSourcePlaylist, DesktopNativePluginHost.CALL_TIMEOUT_MS) { source.playlist(id) }?.let(::playlistJson)
 
                 override suspend fun resolve(trackId: String, quality: String): JsonElement? =
-                    guard.guarded("内容源取链", DesktopNativePluginHost.CALL_TIMEOUT_MS) { source.resolve(trackId, quality) }?.let(::JsonPrimitive)
+                    guard.guarded(AppI18n.current.desktop.contentSourceLinkResolve, DesktopNativePluginHost.CALL_TIMEOUT_MS) { source.resolve(trackId, quality) }?.let(::JsonPrimitive)
             }
             guard.register(Extension(ExtensionPoints.CONTENT_SOURCE, pluginId, manifest.name, id, extension, order))
         }
@@ -181,7 +182,7 @@ internal class NativePluginContext(
             val extension = object : CommandExtension {
                 override val title: String = entries[order].title
 
-                override suspend fun execute(args: JsonElement): Boolean = runHandler("命令 $id", args, handler)
+                override suspend fun execute(args: JsonElement): Boolean = runHandler(AppI18n.current.desktop.commandLabel(id), args, handler)
             }
             guard.register(Extension(ExtensionPoints.COMMAND, pluginId, manifest.name, id, extension, order))
         }
@@ -189,13 +190,13 @@ internal class NativePluginContext(
         override fun action(name: String, handler: suspend (Map<String, Any?>) -> Unit) {
             track("action:$name")
             val extension = object : ActionExtension {
-                override suspend fun run(args: JsonElement): Boolean = runHandler("动作 $name", args, handler)
+                override suspend fun run(args: JsonElement): Boolean = runHandler(AppI18n.current.desktop.actionLabel(name), args, handler)
             }
             guard.register(Extension(ExtensionPoints.ACTION, pluginId, manifest.name, name, extension))
         }
 
         override fun backdropSource(id: String, source: BackdropSource) {
-            val order = indexOf(manifest.contributes.backdrops.map { it.id }, id, "动态背景")
+            val order = indexOf(manifest.contributes.backdrops.map { it.id }, id, AppI18n.current.desktop.pluginDynamicBackdropTitle)
             track("backdropSource:$id")
             val extension = object : BackdropExtension {
                 override val maxWidth: Int = source.maxWidth.coerceIn(MIN_BACKDROP_WIDTH, MAX_BACKDROP_WIDTH)
@@ -206,11 +207,11 @@ internal class NativePluginContext(
                     true
                 } catch (e: Throwable) {
                     AppLogger.w(TAG, "[$pluginId] 动态背景 $id 出错", e)
-                    guard.recordError("动态背景 $id 出错：${e.message ?: e.javaClass.simpleName}")
+                    guard.recordError(AppI18n.current.desktop.dynamicBackdropError(id, e.message ?: e.javaClass.simpleName))
                     false
                 }
 
-                override fun reportStalled() = guard.recordError("动态背景 $id 长时间没有返回")
+                override fun reportStalled() = guard.recordError(AppI18n.current.desktop.pluginNativeBackdropStalled(id))
             }
             guard.register(Extension(ExtensionPoints.BACKDROP, pluginId, manifest.name, id, extension, order))
         }
@@ -221,7 +222,7 @@ internal class NativePluginContext(
             track("composePage:$id")
             val extension = ComposePageExtension(content) { error ->
                 AppLogger.w(TAG, "[$pluginId] Compose 页面 $id 出错", error)
-                guard.recordError("页面 $id 出错：${error.message ?: error.javaClass.simpleName}")
+                guard.recordError(AppI18n.current.desktop.pageError(id, error.message ?: error.javaClass.simpleName))
             }
             guard.register(Extension(ExtensionPoints.COMPOSE_PAGE, pluginId, manifest.name, id, extension, order))
         }
@@ -241,7 +242,7 @@ internal class NativePluginContext(
     }
 
     private suspend fun dispatchEvent(listener: PlaybackListener, event: PluginEvent, data: JsonElement) {
-        guard.guarded("播放事件", DesktopNativePluginHost.ACTION_TIMEOUT_MS) {
+        guard.guarded(AppI18n.current.settingsDetail.plugins.featEvents, DesktopNativePluginHost.ACTION_TIMEOUT_MS) {
             val fields = data as? JsonObject
             when (event) {
                 PluginEvent.SONG_CHANGED -> listener.onSongChanged(fields?.let(::nowPlaying))
@@ -279,7 +280,7 @@ internal class NativePluginContext(
         // 无声时不出帧，要靠作用域结束来停止收集，否则插件卸载后采集停不下来
         override fun frames(): Flow<SpectrumFrame> = channelFlow {
             if (PluginPermission.PLAYBACK_READ !in manifest.permissions) {
-                throw PluginApiException("缺少权限 ${PluginPermission.PLAYBACK_READ.key}")
+                throw PluginApiException(AppI18n.current.desktop.pluginNativeMissingPermission(PluginPermission.PLAYBACK_READ.key))
             }
             val collecting = launch { spectrumFrames.collect { send(it) } }
             val stop = guard.scope.coroutineContext.job.invokeOnCompletion { collecting.cancel() }

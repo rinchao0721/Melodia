@@ -34,6 +34,7 @@ import com.lin0721.linmusic.core.download.SongDownloadManager
 import com.lin0721.linmusic.core.download.recognition.DownloadRecognizer
 import com.lin0721.linmusic.core.download.recognition.RecognitionTarget
 import com.lin0721.linmusic.core.download.yearFromEpochMillis
+import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.localmusic.LocalMusicApi
 import com.lin0721.linmusic.core.log.AppLogger
 import com.lin0721.linmusic.core.model.OutputAudioInfo
@@ -757,7 +758,7 @@ class PlayerManager(
                     playQueueInternal(intelligenceItems, 0, CONTEXT_INTELLIGENCE, source, startPositionMs)
                 } else {
                     withContext(Dispatchers.Main) {
-                        Toast.makeText(context, "心动推荐获取失败，已按原队列播放", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, AppI18n.current.player.core.heartModeFallbackToast, Toast.LENGTH_SHORT).show()
                     }
                 }
             }
@@ -1578,7 +1579,7 @@ class PlayerManager(
                     pendingSkipFromIndex = null
                     publishPlaybackSource(item, PlaybackSourceKind.OFFICIAL)
                     if (playWhenReady) {
-                        Toast.makeText(context, "换源失败，当前仅可试听", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, AppI18n.current.player.core.fallbackFailedTrialOnlyToast, Toast.LENGTH_SHORT).show()
                     }
                     playOnActiveOutput(
                         mediaItem = mediaItem,
@@ -1602,7 +1603,7 @@ class PlayerManager(
                 } else {
                     val message = item.external?.let { externalResolver.explainFailure(it) }
                         ?: throwable?.message
-                        ?: "当前平台暂无可用播放源"
+                        ?: AppI18n.current.player.core.noPlayableSourceForPlatform
                     Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
                     skipToNextOnError(index, message)
                 }
@@ -1718,7 +1719,7 @@ class PlayerManager(
                     _playbackSource.value = playbackSourceOf(item, info)
                     pendingSkipFromIndex = null
                     if (info.trialFallback && playWhenReady) {
-                        Toast.makeText(context, "换源失败，当前仅可试听", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, AppI18n.current.player.core.fallbackFailedTrialOnlyToast, Toast.LENGTH_SHORT).show()
                     }
                     playOnActiveOutput(
                         mediaItem = mediaItem,
@@ -1815,7 +1816,7 @@ class PlayerManager(
                 }
             }
             is DlnaLoadResult.Failed -> {
-                val msg = result.reason.ifBlank { "投屏加载失败" }
+                val msg = result.reason.ifBlank { AppI18n.current.connectivity.dlnaCastLoadFailed }
                 skipToNextOnError(index, msg)
             }
         }
@@ -1930,7 +1931,7 @@ class PlayerManager(
         pendingStartPosition = 0L
         restorePlaybackQualityOnPendingCancel()
         MelodiaPlaybackService.stopPendingForeground(context)
-        Toast.makeText(context, "离线状态下没有可播放的已缓存歌曲", Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, AppI18n.current.player.core.offlineNoCachedSongsToast, Toast.LENGTH_SHORT).show()
     }
 
     private fun pauseOutgoingWhilePending() {
@@ -2558,7 +2559,10 @@ class PlayerManager(
         trackLastPauseElapsedMs = if (startPlaying) null else trackStartElapsedMs
     }
 
-    private fun skipToNextOnError(failedIndex: Int, giveUpMessage: String = "无法获取该歌曲的播放链接") {
+    private fun skipToNextOnError(
+        failedIndex: Int,
+        giveUpMessage: String = AppI18n.current.player.core.cannotGetSongUrlError
+    ) {
         consecutiveErrors++
         if (consecutiveErrors >= 3 || playbackQueue.size <= 1) {
             AppLogger.e(TAG, "连续 $consecutiveErrors 次播放失败，放弃自动切歌 failedIndex=$failedIndex queueSize=${playbackQueue.size}")
@@ -2614,14 +2618,14 @@ class PlayerManager(
             val isLoggedIn = userPreferences?.userProfile?.first()?.uid != null
             if (!isLoggedIn) {
                 withContext(Dispatchers.Main) {
-                    Toast.makeText(context, "请先登录网易云账号", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, AppI18n.current.player.core.loginNeteaseFirstToast, Toast.LENGTH_SHORT).show()
                 }
                 return@launch
             }
             val currentItem = playbackQueue.currentItem()
             if (currentItem != null && currentItem.effectivePlatform != MusicPlatform.NETEASE) {
                 withContext(Dispatchers.Main) {
-                    Toast.makeText(context, "仅网易云歌曲支持心动模式", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, AppI18n.current.player.core.heartModeNeteaseOnlyToast, Toast.LENGTH_SHORT).show()
                 }
                 return@launch
             }
@@ -2642,16 +2646,16 @@ class PlayerManager(
                     }
                     playQueueInternal(intelligenceItems, 0, CONTEXT_INTELLIGENCE, source, 0L)
                     withContext(Dispatchers.Main) {
-                        Toast.makeText(context, "已开启心动模式", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, AppI18n.current.player.core.heartModeEnabledToast, Toast.LENGTH_SHORT).show()
                     }
                 } else {
                     withContext(Dispatchers.Main) {
-                        Toast.makeText(context, "获取心动推荐失败", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, AppI18n.current.player.core.heartModeFetchFailedToast, Toast.LENGTH_SHORT).show()
                     }
                 }
             } else {
                 withContext(Dispatchers.Main) {
-                    Toast.makeText(context, "播放「我喜欢的音乐」时生效", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, AppI18n.current.player.core.heartModeLikedOnlyToast, Toast.LENGTH_SHORT).show()
                 }
             }
         }
@@ -2854,7 +2858,9 @@ class PlayerManager(
         val unreachableMessage = thirdPartySourceUnreachableHost(errorCode, failedUri)
             ?.let(::formatSourceUnreachableMessage)
         scope.launch {
-            val toast = unreachableMessage?.let { "$it，已自动跳过" } ?: "当前歌曲无法播放，已自动跳过"
+            val core = AppI18n.current.player.core
+            val toast = unreachableMessage?.let { core.sourceUnreachableAutoSkippedToast(it) }
+                ?: core.trackUnplayableAutoSkippedToast
             Toast.makeText(context, toast, Toast.LENGTH_SHORT).show()
         }
         skipToNextOnError(playbackQueue.currentIndex.value, unreachableMessage ?: playerErrorMessage(errorCode))
@@ -2880,7 +2886,7 @@ class PlayerManager(
         _ffmpegInstallPrompt.value = null
         ffmpegComponentManager.restoreLocalStateIfIdle()
         scope.launch {
-            Toast.makeText(context, "当前歌曲无法播放，已自动跳过", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, AppI18n.current.player.core.trackUnplayableAutoSkippedToast, Toast.LENGTH_SHORT).show()
         }
         val index = prompt.failedIndex.takeIf { it in 0 until playbackQueue.size }
             ?: playbackQueue.currentIndex.value

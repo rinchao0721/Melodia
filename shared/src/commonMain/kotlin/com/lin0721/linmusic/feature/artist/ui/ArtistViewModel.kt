@@ -6,6 +6,8 @@ import com.lin0721.linmusic.core.auth.LoginSyncResult
 import com.lin0721.linmusic.core.auth.StoredAccount
 import com.lin0721.linmusic.core.auth.SyncProfileAfterLoginUseCase
 import com.lin0721.linmusic.core.auth.UserPreferences
+import com.lin0721.linmusic.core.i18n.AppI18n
+import com.lin0721.linmusic.core.i18n.MelodiaStrings
 import com.lin0721.linmusic.core.librarystore.LibraryListStore
 import com.lin0721.linmusic.core.log.AppLogger
 import com.lin0721.linmusic.core.model.ArtistAlbum
@@ -78,6 +80,27 @@ class ArtistViewModel(
 
     private val _uiState = MutableStateFlow<ArtistUiState>(ArtistUiState.Loading)
     val uiState: StateFlow<ArtistUiState> = _uiState.asStateFlow()
+    private var errorResolver: ((MelodiaStrings) -> String)? = null
+
+    private fun setUiLoading() {
+        errorResolver = null
+        _uiState.value = ArtistUiState.Loading
+    }
+
+    private fun setUiSuccess(state: ArtistUiState.Success) {
+        errorResolver = null
+        _uiState.value = state
+    }
+
+    private fun setUiError(message: String) {
+        errorResolver = null
+        _uiState.value = ArtistUiState.Error(message)
+    }
+
+    private fun setSyntheticError(resolver: (MelodiaStrings) -> String) {
+        errorResolver = resolver
+        _uiState.value = ArtistUiState.Error(resolver(AppI18n.current))
+    }
 
     private val _toastEvent = MutableSharedFlow<String>()
     val toastEvent: SharedFlow<String> = _toastEvent.asSharedFlow()
@@ -107,8 +130,8 @@ class ArtistViewModel(
         viewModelScope.launch {
             userPreferences.toggleBlockArtist(artistId)
             val isBlocked = userPreferences.blockedArtistIds.first().contains(artistId)
-            val msg = if (isBlocked) "已屏蔽该艺人所有歌曲" else "已取消屏蔽该艺人所有歌曲"
-            _toastEvent.emit(msg)
+            val s = AppI18n.current.artist
+            _toastEvent.emit(if (isBlocked) s.toastArtistBlocked else s.toastArtistUnblocked)
         }
     }
 
@@ -128,6 +151,15 @@ class ArtistViewModel(
     init {
         loadLikedSongIds()
         observeKugouLifecycle()
+        viewModelScope.launch {
+            AppI18n.stringsFlow.collect { strings ->
+                errorResolver?.let { resolver ->
+                    if (_uiState.value is ArtistUiState.Error) {
+                        _uiState.value = ArtistUiState.Error(resolver(strings))
+                    }
+                }
+            }
+        }
     }
 
     private fun observeKugouLifecycle() {
@@ -137,7 +169,7 @@ class ArtistViewModel(
                 if (!enabled && currentEntityId?.platform == MusicPlatform.KUGOU) {
                     loadJob?.cancel()
                     _unifiedTracks.value = emptyMap()
-                    _uiState.value = ArtistUiState.Error("酷狗音乐平台已关闭")
+                    setSyntheticError { it.artist.errorKugouDisabled }
                 }
             }
             ?.launchIn(viewModelScope)
@@ -196,7 +228,7 @@ class ArtistViewModel(
         if (parsed == null) {
             val fallback = entityId.toLongOrNull()
             if (fallback != null && fallback > 0L) loadArtistDataIfNeeded(fallback)
-            else _uiState.value = ArtistUiState.Error("无效歌手标识: $entityId")
+            else setSyntheticError { it.artist.errorInvalidArtistId(entityId) }
             return
         }
         if (parsed.platform == MusicPlatform.NETEASE) {
@@ -211,19 +243,19 @@ class ArtistViewModel(
         if (parsed == null) {
             val fallback = entityId.toLongOrNull()
             if (fallback != null && fallback > 0L) loadArtistData(fallback)
-            else _uiState.value = ArtistUiState.Error("无效歌手标识: $entityId")
+            else setSyntheticError { it.artist.errorInvalidArtistId(entityId) }
             return
         }
         if (parsed.platform == MusicPlatform.NETEASE) {
             parsed.neteaseIdOrNull()?.let { loadArtistData(it); return }
         }
         if (parsed.platform != MusicPlatform.KUGOU) {
-            _uiState.value = ArtistUiState.Error("暂不支持该平台歌手详情")
+            setSyntheticError { it.artist.errorUnsupportedPlatform }
             return
         }
         val router = platformArtistRouter
         if (router == null) {
-            _uiState.value = ArtistUiState.Error("歌手路由未就绪")
+            setSyntheticError { it.artist.errorRouterNotReady }
             return
         }
         val legacyId = parsed.toDeterministicLegacyId()
@@ -236,12 +268,12 @@ class ArtistViewModel(
         albumOffset = 0
         allSongsOffset = 0
         _unifiedTracks.value = emptyMap()
-        _uiState.value = ArtistUiState.Loading
+        setUiLoading()
         loadJob?.cancel()
 
         loadJob = viewModelScope.launch {
             if (!(settingsPreferences?.kugouPlatformEnabled?.first() ?: true)) {
-                _uiState.value = ArtistUiState.Error("酷狗音乐平台已关闭")
+                setSyntheticError { it.artist.errorKugouDisabled }
                 return@launch
             }
             try {
@@ -276,30 +308,32 @@ class ArtistViewModel(
                         .toMap()
 
                     albumOffset = albums.size
-                    _uiState.value = ArtistUiState.Success(
-                        artist = detail.toDisplayArtistDetailInfo(legacyIdOverride = legacyId),
-                        isFollowed = followResult.getOrDefault(detail.isFollowed),
-                        fansCount = detail.fansCount,
-                        topSongs = topSongs,
-                        albums = albums,
-                        albumsHasMore = albumsPage?.hasMore ?: false,
-                        similarArtists = similar,
-                        artistEntityId = parsed.canonical,
-                        platform = MusicPlatform.KUGOU,
-                        albumEntityIds = albumEntityIds,
-                        similarArtistEntityIds = similarIds,
-                        trackIdByLegacyId = trackIdMap
+                    setUiSuccess(
+                        ArtistUiState.Success(
+                            artist = detail.toDisplayArtistDetailInfo(legacyIdOverride = legacyId),
+                            isFollowed = followResult.getOrDefault(detail.isFollowed),
+                            fansCount = detail.fansCount,
+                            topSongs = topSongs,
+                            albums = albums,
+                            albumsHasMore = albumsPage?.hasMore ?: false,
+                            similarArtists = similar,
+                            artistEntityId = parsed.canonical,
+                            platform = MusicPlatform.KUGOU,
+                            albumEntityIds = albumEntityIds,
+                            similarArtistEntityIds = similarIds,
+                            trackIdByLegacyId = trackIdMap
+                        )
                     )
                 } else {
                     val err = (detailResult.exceptionOrNull() ?: topSongsResult.exceptionOrNull())
                         ?.toUserMessage(resourceProvider)
                         ?: resourceProvider.getString(AppString.ErrorBizDefault)
-                    _uiState.value = ArtistUiState.Error(err)
+                    setUiError(err)
                 }
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 AppLogger.e(TAG, "酷狗歌手详情加载失败 entityId=${parsed.canonical}", e)
-                _uiState.value = ArtistUiState.Error(e.toUserMessage(resourceProvider))
+                setUiError(e.toUserMessage(resourceProvider))
             }
         }
     }
@@ -315,7 +349,7 @@ class ArtistViewModel(
         albumOffset = 0
         allSongsOffset = 0
         _unifiedTracks.value = emptyMap()
-        _uiState.value = ArtistUiState.Loading
+        setUiLoading()
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
             try {
@@ -345,27 +379,29 @@ class ArtistViewModel(
                     albumOffset = albumsPage?.albums?.size ?: 0
                     songQualityCache?.prefetch(topSongs)
 
-                    _uiState.value = ArtistUiState.Success(
-                        artist = detail,
-                        isFollowed = isFollowed,
-                        fansCount = fans,
-                        topSongs = topSongs,
-                        albums = albumsPage?.albums ?: emptyList(),
-                        albumsHasMore = albumsPage?.hasMore ?: false,
-                        similarArtists = similar,
-                        artistEntityId = neteaseEntity.canonical,
-                        platform = MusicPlatform.NETEASE
+                    setUiSuccess(
+                        ArtistUiState.Success(
+                            artist = detail,
+                            isFollowed = isFollowed,
+                            fansCount = fans,
+                            topSongs = topSongs,
+                            albums = albumsPage?.albums ?: emptyList(),
+                            albumsHasMore = albumsPage?.hasMore ?: false,
+                            similarArtists = similar,
+                            artistEntityId = neteaseEntity.canonical,
+                            platform = MusicPlatform.NETEASE
+                        )
                     )
                 } else {
                     val err = (detailResult.exceptionOrNull() ?: topSongsResult.exceptionOrNull())
                         ?.toUserMessage(resourceProvider)
                         ?: resourceProvider.getString(AppString.ErrorBizDefault)
-                    _uiState.value = ArtistUiState.Error(err)
+                    setUiError(err)
                 }
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 AppLogger.e(TAG, "歌手详情页加载最终失败 artistId=$artistId", e)
-                _uiState.value = ArtistUiState.Error(e.toUserMessage(resourceProvider))
+                setUiError(e.toUserMessage(resourceProvider))
             }
         }
     }
@@ -546,7 +582,7 @@ class ArtistViewModel(
             viewModelScope.launch {
                 val kugouAcc = userPreferences.activeAccountOf(MusicPlatform.KUGOU).first()
                 if (kugouAcc == null) {
-                    _toastEvent.emit("请先登录酷狗账号")
+                    _toastEvent.emit(AppI18n.current.artist.toastLoginKugouFirst)
                     return@launch
                 }
                 val result = if (libraryListStore != null) {
@@ -564,7 +600,8 @@ class ArtistViewModel(
                 result.onSuccess {
                     val latest = _uiState.value as? ArtistUiState.Success ?: currentState
                     _uiState.value = latest.copy(isFollowed = targetSubscribe)
-                    _toastEvent.emit(if (targetSubscribe) "已关注歌手" else "已取消关注歌手")
+                    val s = AppI18n.current.artist
+                    _toastEvent.emit(if (targetSubscribe) s.toastFollowed else s.toastUnfollowed)
                 }.onFailure { e ->
                     _toastEvent.emit(e.toUserMessage(resourceProvider))
                 }
@@ -587,8 +624,8 @@ class ArtistViewModel(
             result.onSuccess {
                 val latest = _uiState.value as? ArtistUiState.Success ?: currentState
                 _uiState.value = latest.copy(isFollowed = targetSubscribe)
-                val msg = if (targetSubscribe) "已关注歌手" else "已取消关注歌手"
-                _toastEvent.emit(msg)
+                val s = AppI18n.current.artist
+                _toastEvent.emit(if (targetSubscribe) s.toastFollowed else s.toastUnfollowed)
             }.onFailure { e ->
                 _toastEvent.emit(e.toUserMessage(resourceProvider))
             }
@@ -596,7 +633,8 @@ class ArtistViewModel(
     }
 
     fun playSongInList(track: Track, allTracks: List<Track>) {
-        val artistName = (_uiState.value as? ArtistUiState.Success)?.artist?.name ?: "歌手热门歌曲"
+        val artistName = (_uiState.value as? ArtistUiState.Success)?.artist?.name
+            ?: AppI18n.current.artist.hotSongsFallbackContext
         val queueItems = allTracks.map { t ->
             _unifiedTracks.value[t.id]?.let(QueueItem::fromUnified)
                 ?: QueueItem(t.id, t.name, t.ar.joinToString { it.name }, t.al.picUrl)
@@ -608,7 +646,7 @@ class ArtistViewModel(
     // 加入下一首播放
     fun addTrackToPlayNext(track: Track) {
         playerManager.addToPlayNext(listOf(track.toQueueItem()))
-        viewModelScope.launch { _toastEvent.emit("已添加至下一首播放") }
+        viewModelScope.launch { _toastEvent.emit(AppI18n.current.artist.toastAddedToPlayNext) }
     }
 
     private fun resolveTrackForCollect(songId: Long): UnifiedTrack? {
@@ -711,7 +749,8 @@ class ArtistViewModel(
             }
             flow.collect { result ->
                 result.onSuccess {
-                    _toastEvent.emit(if (like) "已添加到我喜欢的音乐" else "已从我喜欢的音乐中移除")
+                    val s = AppI18n.current.artist
+                    _toastEvent.emit(if (like) s.toastAddedToLiked else s.toastRemovedFromLiked)
                 }.onFailure { e ->
                     _toastEvent.emit(e.toUserMessage(resourceProvider))
                 }
@@ -848,7 +887,7 @@ class ArtistViewModel(
             val hasNetease = userPreferences.userProfile.first() != null
             val hasKugou = isKugouEnabled.value && userPreferences.activeAccountOf(MusicPlatform.KUGOU).first() != null
             if (needLogin && !hasNetease && !hasKugou) {
-                _toastEvent.emit("请先登录账号")
+                _toastEvent.emit(AppI18n.current.artist.toastLoginRequired)
                 return@launch
             }
             if (block(tracks)) exitSelection()
@@ -923,7 +962,7 @@ class ArtistViewModel(
         viewModelScope.launch {
             when (val result = syncProfileAfterLoginUseCase.syncAccount(cookies)) {
                 is LoginSyncResult.Success -> {
-                    _toastEvent.emit("登录成功，正在同步数据...")
+                    _toastEvent.emit(AppI18n.current.search.toastLoginSyncing)
                     // 同步红心列表并刷新歌手页，使关注态与红心态即时生效
                     loadLikedSongIds()
                     currentEntityId?.let { loadArtistData(it.canonical) }
@@ -931,8 +970,8 @@ class ArtistViewModel(
                             loadArtistData(successState.artist.id)
                         }
                 }
-                LoginSyncResult.LimitReached -> _toastEvent.emit("最多只能登录 5 个账户")
-                LoginSyncResult.Failed -> _toastEvent.emit("登录失败，会话无效或网络异常，请重试")
+                LoginSyncResult.LimitReached -> _toastEvent.emit(AppI18n.current.common.onboardingAccountLimitReached(5))
+                LoginSyncResult.Failed -> _toastEvent.emit(AppI18n.current.common.onboardingLoginFailed)
             }
         }
     }

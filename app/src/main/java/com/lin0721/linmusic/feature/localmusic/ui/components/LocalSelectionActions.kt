@@ -7,6 +7,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.text.font.FontWeight
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.ui.components.MelodiaIconButton
 import com.lin0721.linmusic.core.ui.components.MelodiaTextButton
 import com.lin0721.linmusic.core.ui.theme.MelodiaColors
@@ -28,9 +29,10 @@ fun RowScope.LocalSelectionActions(
     viewModel: LocalMusicViewModel,
     onRequestDelete: () -> Unit
 ) {
+    val strings = S.localMusic
     if (!state.isSelectionMode) {
         MelodiaIconButton(onClick = { viewModel.toggleSelectionMode() }) {
-            Icon(MelodiaIcons.Checklist, contentDescription = "多选", tint = MelodiaColors.TextPrimary)
+            Icon(MelodiaIcons.Checklist, contentDescription = strings.multiSelectDesc, tint = MelodiaColors.TextPrimary)
         }
         return
     }
@@ -38,33 +40,34 @@ fun RowScope.LocalSelectionActions(
         MelodiaIconButton(onClick = {
             viewModel.openPlaylistPicker(tracks.filter { it.uri.toString() in state.selectedUris })
         }) {
-            Icon(MelodiaIcons.PlaylistAdd, contentDescription = "加入本地歌单", tint = MelodiaColors.TextPrimary)
+            Icon(MelodiaIcons.PlaylistAdd, contentDescription = strings.optionAddToLocalPlaylist, tint = MelodiaColors.TextPrimary)
         }
     }
     MelodiaIconButton(onClick = {
         if (state.selectedUris.isEmpty()) viewModel.exitSelectionMode() else onRequestDelete()
     }) {
         if (state.selectedUris.isEmpty()) {
-            Icon(MelodiaIcons.Close, contentDescription = "退出多选", tint = MelodiaColors.TextPrimary)
+            Icon(MelodiaIcons.Close, contentDescription = strings.exitMultiSelectDesc, tint = MelodiaColors.TextPrimary)
         } else {
-            Icon(MelodiaIcons.Delete, contentDescription = "删除选中", tint = MaterialTheme.colorScheme.error)
+            Icon(MelodiaIcons.Delete, contentDescription = strings.deleteSelectedDesc, tint = MaterialTheme.colorScheme.error)
         }
     }
 }
 
 @Composable
 fun LocalBatchDeleteDialog(count: Int, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    val strings = S.localMusic
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = MaterialTheme.colorScheme.surface,
         shape = MaterialTheme.shapes.medium,
-        title = { Text("批量处理", fontWeight = FontWeight.Bold) },
-        text = { Text("确定要处理选中的 $count 首歌曲吗？普通本地文件会被永久删除，导入的歌曲将被移出列表。") },
+        title = { Text(strings.batchProcessDialogTitle, fontWeight = FontWeight.Bold) },
+        text = { Text(strings.batchProcessDialogMessage(count)) },
         confirmButton = {
-            MelodiaTextButton(onClick = onConfirm) { Text("确定", color = MaterialTheme.colorScheme.error) }
+            MelodiaTextButton(onClick = onConfirm) { Text(S.common.confirm, color = MaterialTheme.colorScheme.error) }
         },
         dismissButton = {
-            MelodiaTextButton(onClick = onDismiss) { Text("取消", color = MaterialTheme.colorScheme.onSurface) }
+            MelodiaTextButton(onClick = onDismiss) { Text(S.common.cancel, color = MaterialTheme.colorScheme.onSurface) }
         }
     )
 }

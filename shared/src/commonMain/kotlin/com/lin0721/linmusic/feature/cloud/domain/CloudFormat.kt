@@ -22,16 +22,16 @@ fun formatWholeGigabytes(bytes: Long): Int = (bytes / GB).toInt()
 fun formatUploadedAt(timeMs: Long, nowMs: Long = System.currentTimeMillis()): String {
     if (timeMs <= 0) return ""
     val diff = nowMs - timeMs
-    if (diff < 0) return "刚刚"
+    if (diff < 0) return com.lin0721.linmusic.core.i18n.AppI18n.current.cloud.justNow
 
     val minutes = diff / 60_000
     val hours = diff / 3_600_000
     val days = diff / 86_400_000
     return when {
-        minutes < 1 -> "刚刚"
-        minutes < 60 -> "$minutes 分钟前"
-        hours < 24 -> "$hours 小时前"
-        days < 7 -> "$days 天前"
+        minutes < 1 -> com.lin0721.linmusic.core.i18n.AppI18n.current.cloud.justNow
+        minutes < 60 -> com.lin0721.linmusic.core.i18n.AppI18n.current.cloud.minutesAgo(minutes.toLong())
+        hours < 24 -> com.lin0721.linmusic.core.i18n.AppI18n.current.cloud.hoursAgo(hours.toLong())
+        days < 7 -> com.lin0721.linmusic.core.i18n.AppI18n.current.cloud.daysAgo(days.toLong())
         else -> formatUploadedDate(timeMs, nowMs)
     }
 }

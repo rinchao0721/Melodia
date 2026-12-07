@@ -15,6 +15,7 @@ import androidx.media3.common.util.UnstableApi
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.lin0721.linmusic.core.dlna.DlnaCastManager
+import com.lin0721.linmusic.core.i18n.AppI18n
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -90,7 +91,7 @@ class DlnaSessionPlayer(
         val deviceName = (dlnaCastManager.target.value as? DlnaCastManager.CastTarget.Dlna)
             ?.device?.friendlyName
             ?.takeIf { it.isNotBlank() }
-            ?: "DLNA 设备"
+            ?: AppI18n.current.connectivity.dlnaDeviceFallback
 
         val isPlaying = playerManager.isPlaying.value
         val playWhenReady = playerManager.playWhenReady.value
@@ -335,7 +336,7 @@ class DlnaSessionPlayer(
         return MediaMetadata.Builder()
             .setTitle(title)
             .setArtist(artist)
-            .setSubtitle("在 $deviceName 上播放")
+            .setSubtitle(AppI18n.current.connectivity.dlnaPlayingOnDevice(deviceName))
             .setArtworkUri(artworkUri?.takeIf { it.isNotBlank() }?.let { Uri.parse(it) })
             .setExtras(extras)
             .build()

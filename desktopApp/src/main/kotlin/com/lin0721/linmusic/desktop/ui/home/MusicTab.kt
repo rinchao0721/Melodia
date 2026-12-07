@@ -57,6 +57,7 @@ import com.lin0721.linmusic.feature.music.domain.StylePortrait
 import com.lin0721.linmusic.feature.music.domain.StylePreference
 import com.lin0721.linmusic.feature.music.ui.MusicBrowseData
 import com.lin0721.linmusic.feature.music.ui.MusicUiState
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
 import com.lin0721.linmusic.core.ui.icons.ChevronDown
 import com.lin0721.linmusic.core.ui.icons.ChevronUp
@@ -120,7 +121,7 @@ private fun MusicBrowseList(
             if (data.hasPreference) {
                 item(key = "preference_title") {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SectionTitle("你的偏好")
+                        SectionTitle(S.explore.music.yourPreferences)
                         data.portrait?.let { PortraitSummary(it) }
                     }
                 }
@@ -131,7 +132,7 @@ private fun MusicBrowseList(
                 }
                 item(key = "styles_gap") { Spacer(Modifier.height(8.dp)) }
             }
-            item(key = "styles_title") { SectionTitle("全部曲风") }
+            item(key = "styles_title") { SectionTitle(S.explore.music.allStyles) }
             items(styleRows, key = { row -> "style_${row.first().id}" }) { row ->
                 TileRow(row, styleColumns) { style ->
                     LaunchedEffect(style.id) { onRequestStyleCover(style.id) }
@@ -184,7 +185,7 @@ private fun PortraitSummary(portrait: StylePortrait) {
         }
         Icon(
             if (expanded) MelodiaIcons.ChevronUp else MelodiaIcons.ChevronDown,
-            if (expanded) "收起画像" else "展开画像",
+            if (expanded) S.explore.music.collapsePortraitDesc else S.explore.music.expandPortraitDesc,
             tint = DesktopColors.TextGray,
             modifier = Modifier.padding(start = 8.dp).size(20.dp)
         )

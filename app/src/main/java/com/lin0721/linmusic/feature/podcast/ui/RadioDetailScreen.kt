@@ -66,6 +66,7 @@ import com.lin0721.linmusic.LocalBottomOverlayInset
 import com.lin0721.linmusic.core.download.DownloadPreferences
 import com.lin0721.linmusic.core.download.DownloadRecord
 import com.lin0721.linmusic.core.download.ui.DownloadQualityPickerSheet
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.ui.components.CoverPlaceholder
 import com.lin0721.linmusic.core.ui.components.CoverPreviewBounds
 import com.lin0721.linmusic.core.ui.components.LocalCoverPreview
@@ -113,6 +114,8 @@ fun RadioDetailScreen(
     viewModel: RadioDetailViewModel = koinViewModel(),
     onBack: () -> Unit
 ) {
+    val p = S.podcast
+    val common = S.common
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val selection by viewModel.selection.collectAsStateWithLifecycle()
     val downloadPreferences: DownloadPreferences = koinInject()
@@ -171,9 +174,9 @@ fun RadioDetailScreen(
                             detail = state.detail,
                             isSubscribing = state.isSubscribing,
                             playLabel = when {
-                                state.resumeProgram != null -> "继续播放"
-                                state.sortAscending -> "从头播放"
-                                else -> "播放最新一期"
+                                state.resumeProgram != null -> p.continuePlaying
+                                state.sortAscending -> p.playFromBeginning
+                                else -> p.playLatestEpisode
                             },
                             onPlay = { viewModel.playPrimary() },
                             onToggleSubscribe = { viewModel.toggleSubscribe() }
@@ -181,7 +184,7 @@ fun RadioDetailScreen(
                     }
 
                     item {
-                        PodcastSectionTitle("全部节目", "${state.detail.programCount} 期")
+                        PodcastSectionTitle(p.allEpisodesTitle, p.episodeCount(state.detail.programCount))
                     }
 
                     item(key = "sort") {
@@ -191,8 +194,8 @@ fun RadioDetailScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                                PodcastFilterChip("最新 · 倒序", !state.sortAscending) { viewModel.setSortAscending(false) }
-                                PodcastFilterChip("最早 · 正序", state.sortAscending) { viewModel.setSortAscending(true) }
+                                PodcastFilterChip(p.sortNewestFirst, !state.sortAscending) { viewModel.setSortAscending(false) }
+                                PodcastFilterChip(p.sortOldestFirst, state.sortAscending) { viewModel.setSortAscending(true) }
                             }
                             if (!selection.active && state.programs.isNotEmpty()) {
                                 Row(
@@ -211,7 +214,7 @@ fun RadioDetailScreen(
                                         modifier = Modifier.size(15.dp)
                                     )
                                     Text(
-                                        text = "多选",
+                                        text = p.multiSelect,
                                         color = MaterialTheme.colorScheme.onSurface,
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.Medium
@@ -305,18 +308,18 @@ fun RadioDetailScreen(
                 val visibleIds = remember(state.programs) { state.programs.map { it.songId } }
                 val selectionActions = listOf(
                     SelectionAction(
-                        label = "选区间",
+                        label = p.selectRangeAction,
                         icon = MelodiaIcons.Tune,
                         enabledWhenEmpty = true,
                         onClick = { showRangeDialog = true }
                     ),
                     SelectionAction(
-                        label = "下一首",
+                        label = p.playNextAction,
                         icon = MelodiaIcons.AddToQueue,
                         onClick = { viewModel.playSelectedNext() }
                     ),
                     SelectionAction(
-                        label = "下载",
+                        label = common.download,
                         icon = MelodiaIcons.Download,
                         onClick = {
                             if (state.askDownloadQuality) {
@@ -335,7 +338,7 @@ fun RadioDetailScreen(
                     headerColor = MelodiaColors.PageFill,
                     onToggleSelectAll = { viewModel.toggleSelectAll() },
                     onExit = { viewModel.exitSelection() },
-                    unit = "期"
+                    unit = p.episodeUnit
                 )
 
                 if (state.isLoadingRange) {
@@ -358,7 +361,7 @@ fun RadioDetailScreen(
                             color = MaterialTheme.colorScheme.primary
                         )
                         Text(
-                            text = "正在拉取指定区间节目...",
+                            text = p.loadingRangeText,
                             color = MaterialTheme.colorScheme.onSurface,
                             fontSize = 12.sp
                         )
@@ -398,8 +401,8 @@ fun RadioDetailScreen(
                             showBatchDownloadSheet = false
                         },
                         onDismiss = { showBatchDownloadSheet = false },
-                        headline = "批量下载节目",
-                        supportingText = "已选 ${selection.count} 期",
+                        headline = p.batchDownloadTitle,
+                        supportingText = p.selectedEpisodesCount(selection.count),
                         batchSongIds = selection.selectedIds.toList()
                     )
                 }
@@ -420,7 +423,7 @@ fun RadioDetailScreen(
             ) {
                 Icon(
                     imageVector = MelodiaIcons.ArrowBack,
-                    contentDescription = "返回",
+                    contentDescription = common.back,
                     tint = Color.White,
                     modifier = Modifier.size(20.dp)
                 )
@@ -437,6 +440,8 @@ private fun RadioDetailHeader(
     onPlay: () -> Unit,
     onToggleSubscribe: () -> Unit
 ) {
+    val p = S.podcast
+    val common = S.common
     var descExpanded by remember { mutableStateOf(false) }
 
     Column(modifier = Modifier.fillMaxWidth()) {
@@ -528,8 +533,8 @@ private fun RadioDetailHeader(
                 }
                 val stats = listOfNotNull(
                     detail.category.takeIf { it.isNotBlank() },
-                    detail.programCount.takeIf { it > 0 }?.let { "$it 期" },
-                    formatSubCount(detail.subCount).takeIf { it.isNotBlank() }
+                    detail.programCount.takeIf { it > 0 }?.let { p.episodeCount(it) },
+                    formatSubCount(detail.subCount, p).takeIf { it.isNotBlank() }
                 ).joinToString(" · ")
                 if (stats.isNotBlank()) {
                     Text(
@@ -600,7 +605,7 @@ private fun RadioDetailHeader(
                     )
                 } else {
                     Text(
-                        text = if (detail.subscribed) "已订阅" else "订阅",
+                        text = if (detail.subscribed) p.subscribedLabel else p.subscribeLabel,
                         color = if (detail.subscribed) Color(0xFFBDBDBD) else Color.White,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Medium
@@ -623,7 +628,7 @@ private fun RadioDetailHeader(
                     .padding(horizontal = PodcastEdgePadding)
             )
             Text(
-                text = if (descExpanded) "收起" else "展开",
+                text = if (descExpanded) common.collapse else common.expand,
                 color = MaterialTheme.colorScheme.primary,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium,
@@ -652,6 +657,7 @@ private fun RadioProgramRow(
     onDownloadLongClick: () -> Unit
 ) {
     // 平板 Expanded 断点下行高/封面/字号统一加码，结构不变
+    val p = S.podcast
     val isExpanded = LocalMelodiaWindowSizeClass.current == MelodiaWindowSizeClass.Expanded
     val coverSize = if (isExpanded) 58.dp else 50.dp
     val verticalPadding = if (isExpanded) 13.dp else 9.dp
@@ -676,7 +682,7 @@ private fun RadioProgramRow(
         if (selectionActive) {
             Icon(
                 imageVector = if (isSelected) MelodiaIcons.CheckCircleFilled else MelodiaIcons.Unchecked,
-                contentDescription = if (isSelected) "已选中" else "未选中",
+                contentDescription = if (isSelected) p.selectedDesc else p.unselectedDesc,
                 tint = if (isSelected) MaterialTheme.colorScheme.primary else MelodiaColors.TextSecondary,
                 modifier = Modifier
                     .padding(end = 6.dp)
@@ -713,7 +719,7 @@ private fun RadioProgramRow(
             val meta = listOfNotNull(
                 formatProgramDate(program.createTimeMs).takeIf { it.isNotBlank() },
                 formatProgramDuration(program.durationMs).takeIf { it.isNotBlank() },
-                formatListenerCount(program.listenerCount).takeIf { it.isNotBlank() }
+                formatListenerCount(program.listenerCount, p).takeIf { it.isNotBlank() }
             ).joinToString(" · ")
             if (meta.isNotBlank()) {
                 Text(
@@ -728,7 +734,7 @@ private fun RadioProgramRow(
             when {
                 progress == null -> Unit
                 progress.isFinished -> Text(
-                    text = "已听完",
+                    text = p.finishedLabel,
                     color = MaterialTheme.colorScheme.primary,
                     fontSize = 10.5.sp,
                     modifier = Modifier.padding(top = 3.dp)
@@ -744,7 +750,7 @@ private fun RadioProgramRow(
         if (selectionActive) {
             if (showRangeToChip) {
                 Text(
-                    text = "连选到此",
+                    text = p.selectToHere,
                     color = MaterialTheme.colorScheme.primary,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Medium,
@@ -769,14 +775,14 @@ private fun RadioProgramRow(
                 if (downloadRecord != null) {
                     Icon(
                         imageVector = MelodiaIcons.CheckCircleFilled,
-                        contentDescription = "已下载",
+                        contentDescription = p.downloadedDesc,
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(18.dp)
                     )
                 } else {
                     Icon(
                         imageVector = MelodiaIcons.Download,
-                        contentDescription = "下载节目",
+                        contentDescription = p.downloadEpisodeDesc,
                         tint = MelodiaColors.TextSecondary,
                         modifier = Modifier.size(18.dp)
                     )
@@ -795,17 +801,19 @@ private fun RadioRangeSelectDialog(
     onConfirm: (Int, Int) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val p = S.podcast
+    val common = S.common
     val safeTotal = totalPrograms.coerceAtLeast(1)
     var startText by remember { mutableStateOf("1") }
     var endText by remember { mutableStateOf(minOf(100, safeTotal).toString()) }
-    val presets = remember(safeTotal, loadedCount) {
+    val presets = remember(safeTotal, loadedCount, p) {
         listOfNotNull(
-            10.takeIf { safeTotal >= 10 }?.let { "前 10 期" to (1 to it) },
-            30.takeIf { safeTotal >= 30 }?.let { "前 30 期" to (1 to it) },
-            50.takeIf { safeTotal >= 50 }?.let { "前 50 期" to (1 to it) },
-            100.takeIf { safeTotal >= 100 }?.let { "前 100 期" to (1 to it) },
-            "已加载 ($loadedCount 期)" to (1 to loadedCount.coerceAtLeast(1)),
-            if (safeTotal <= 500 && safeTotal > loadedCount) "全部 ($safeTotal 期)" to (1 to safeTotal) else null
+            10.takeIf { safeTotal >= 10 }?.let { p.presetFirstEpisodes(it) to (1 to it) },
+            30.takeIf { safeTotal >= 30 }?.let { p.presetFirstEpisodes(it) to (1 to it) },
+            50.takeIf { safeTotal >= 50 }?.let { p.presetFirstEpisodes(it) to (1 to it) },
+            100.takeIf { safeTotal >= 100 }?.let { p.presetFirstEpisodes(it) to (1 to it) },
+            p.presetLoadedEpisodes(loadedCount) to (1 to loadedCount.coerceAtLeast(1)),
+            if (safeTotal <= 500 && safeTotal > loadedCount) p.presetAllEpisodes(safeTotal) to (1 to safeTotal) else null
         ).distinctBy { it.second }
     }
     val parsedStart = startText.toIntOrNull()
@@ -818,7 +826,7 @@ private fun RadioRangeSelectDialog(
         shape = MaterialTheme.shapes.medium,
         title = {
             Text(
-                text = "按位置区间选择节目",
+                text = p.rangeSelectDialogTitle,
                 color = MaterialTheme.colorScheme.onSurface,
                 fontWeight = FontWeight.Bold
             )
@@ -826,7 +834,10 @@ private fun RadioRangeSelectDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
-                    text = "按当前列表排序（${if (sortAscending) "最早 · 正序" else "最新 · 倒序"}，共 $safeTotal 期），未加载的期数会自动向后拉取。",
+                    text = p.rangeSelectDialogHint(
+                        if (sortAscending) p.sortOldestFirst else p.sortNewestFirst,
+                        safeTotal
+                    ),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 12.sp,
                     lineHeight = 17.sp
@@ -855,7 +866,7 @@ private fun RadioRangeSelectDialog(
                     PlaceholderTextField(
                         value = startText,
                         onValueChange = { input -> startText = input.filter { it.isDigit() } },
-                        placeholder = "起始序号",
+                        placeholder = p.rangeStartPlaceholder,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.weight(1f)
                     )
@@ -863,7 +874,7 @@ private fun RadioRangeSelectDialog(
                     PlaceholderTextField(
                         value = endText,
                         onValueChange = { input -> endText = input.filter { it.isDigit() } },
-                        placeholder = "结束序号",
+                        placeholder = p.rangeEndPlaceholder,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.weight(1f)
                     )
@@ -879,12 +890,12 @@ private fun RadioRangeSelectDialog(
                     }
                 }
             ) {
-                Text("确认选中", color = if (isValid) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Bold)
+                Text(p.rangeConfirmAction, color = if (isValid) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {
             MelodiaTextButton(onClick = onDismiss) {
-                Text("取消", color = MaterialTheme.colorScheme.onSurface)
+                Text(common.cancel, color = MaterialTheme.colorScheme.onSurface)
             }
         }
     )

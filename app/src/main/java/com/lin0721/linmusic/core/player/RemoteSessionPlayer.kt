@@ -14,6 +14,7 @@ import androidx.media3.common.SimpleBasePlayer
 import androidx.media3.common.util.UnstableApi
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
+import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.lanlink.PlaybackTarget
 import com.lin0721.linmusic.core.lanlink.RoutingPlaybackController
 import kotlinx.coroutines.CoroutineScope
@@ -90,7 +91,7 @@ class RemoteSessionPlayer(
         val peerName = (routingPlaybackController.activeTarget.value as? PlaybackTarget.Remote)
             ?.peer?.deviceName
             ?.takeIf { it.isNotBlank() }
-            ?: "远程设备"
+            ?: AppI18n.current.connectivity.remoteDeviceFallback
 
         val isPlaying = remote.isPlaying.value
         val playWhenReady = remote.playWhenReady.value
@@ -334,7 +335,7 @@ class RemoteSessionPlayer(
         return MediaMetadata.Builder()
             .setTitle(title)
             .setArtist(artist)
-            .setSubtitle("在 $peerName 上播放")
+            .setSubtitle(AppI18n.current.connectivity.dlnaPlayingOnDevice(peerName))
             .setArtworkUri(artworkUri?.takeIf { it.isNotBlank() }?.let { Uri.parse(it) })
             .setExtras(extras)
             .build()

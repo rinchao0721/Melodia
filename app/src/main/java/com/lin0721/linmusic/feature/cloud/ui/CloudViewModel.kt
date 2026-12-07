@@ -11,6 +11,7 @@ import com.lin0721.linmusic.core.auth.UserPreferences
 import com.lin0721.linmusic.core.download.SongDownloader
 import com.lin0721.linmusic.core.download.toDownloadTrackInfo
 import com.lin0721.linmusic.core.download.toToastMessage
+import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.kugou.runCatchingCancellable
 import com.lin0721.linmusic.core.librarystore.CloudStore
 import com.lin0721.linmusic.core.librarystore.CloudStoreKey
@@ -121,7 +122,7 @@ class CloudViewModel(
     }
 
     val kugouUiState: StateFlow<PlatformCloudUiState> =
-        kugouCloudHolder?.uiState ?: MutableStateFlow(PlatformCloudUiState.Error("酷狗云盘服务不可用", MusicPlatform.KUGOU))
+        kugouCloudHolder?.uiState ?: MutableStateFlow(PlatformCloudUiState.Error(AppI18n.current.cloud.kugouServiceUnavailable, MusicPlatform.KUGOU))
 
     private val _overlay = MutableStateFlow<CloudOverlay>(CloudOverlay.Hidden)
     val overlay: StateFlow<CloudOverlay> = _overlay.asStateFlow()
@@ -485,7 +486,7 @@ class CloudViewModel(
         viewModelScope.launch {
             songLikeRepository.likeSong(song.playSongId, isLike).first()
                 .onSuccess {
-                    _toastEvent.emit(if (isLike) "已添加到我喜欢的音乐" else "已从我喜欢的音乐中移除")
+                    _toastEvent.emit(if (isLike) AppI18n.current.cloud.toastAddedToLiked else AppI18n.current.cloud.toastRemovedFromLiked)
                 }
                 .onFailure { e ->
                     AppLogger.w(TAG, "切换喜欢状态失败", e)
@@ -517,7 +518,7 @@ class CloudViewModel(
             }
             res.onSuccess {
                 _overlay.value = CloudOverlay.Hidden
-                _toastEvent.emit("已删除")
+                _toastEvent.emit(AppI18n.current.cloud.toastDeleted)
             }.onFailure { e ->
                 AppLogger.w(TAG, "删除云盘歌曲失败", e)
                 _overlay.value = current.copy(isDeleting = false)
@@ -599,7 +600,7 @@ class CloudViewModel(
                         updateSongAfterMatch(current.song, target)
                     }
                     _overlay.value = CloudOverlay.Hidden
-                    _toastEvent.emit("匹配成功")
+                    _toastEvent.emit(AppI18n.current.cloud.toastMatchSuccess)
                 }
                 .onFailure { e ->
                     AppLogger.w(TAG, "重新匹配失败", e)
@@ -711,7 +712,7 @@ class CloudViewModel(
                 val selected = selectedKugouTracks()
                 if (selected.isEmpty()) return@launch
                 playerManager.addToPlayNext(selected.map { QueueItem.fromUnified(it.track) })
-                _toastEvent.emit("已添加 ${selected.size} 首歌曲至下一首播放")
+                _toastEvent.emit(AppI18n.current.cloud.toastAddedPlayNext(selected.size))
                 exitSelection()
             } else {
                 val selected = selectedNeteaseSongs()
@@ -726,7 +727,7 @@ class CloudViewModel(
                     )
                 }
                 playerManager.addToPlayNext(items)
-                _toastEvent.emit("已添加 ${items.size} 首歌曲至下一首播放")
+                _toastEvent.emit(AppI18n.current.cloud.toastAddedPlayNext(items.size))
                 exitSelection()
             }
         }
@@ -784,7 +785,7 @@ class CloudViewModel(
                     tracks = selected.map { it.track.toDownloadTrackInfo() },
                     level = level,
                     batchTag = "cloud_kugou",
-                    batchLabel = "酷狗云盘"
+                    batchLabel = AppI18n.current.cloud.playContextKugou
                 )
                 _toastEvent.emit(result.toToastMessage())
                 exitSelection()
@@ -795,7 +796,7 @@ class CloudViewModel(
                     tracks = selected.map { it.toDownloadTrackInfo() },
                     level = level,
                     batchTag = "cloud_netease",
-                    batchLabel = "我的云盘"
+                    batchLabel = AppI18n.current.cloud.playContextNetease
                 )
                 _toastEvent.emit(result.toToastMessage())
                 exitSelection()
@@ -857,9 +858,9 @@ class CloudViewModel(
             val failed = selected.size - succeeded
             _toastEvent.emit(
                 when {
-                    failed == 0 -> "已从云盘移除 $succeeded 首歌曲"
-                    succeeded == 0 -> firstError?.toUserMessage(resourceProvider) ?: "删除失败"
-                    else -> "已从云盘移除 $succeeded 首歌曲，$failed 首失败"
+                    failed == 0 -> AppI18n.current.cloud.toastRemovedTracks(succeeded)
+                    succeeded == 0 -> firstError?.toUserMessage(resourceProvider) ?: AppI18n.current.cloud.toastDeleteFailed
+                    else -> AppI18n.current.cloud.toastRemovedTracksPartial(succeeded, failed)
                 }
             )
             if (succeeded > 0) {

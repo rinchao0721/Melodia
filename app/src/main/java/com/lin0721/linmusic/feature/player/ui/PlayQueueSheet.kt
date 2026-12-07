@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.ui.components.MelodiaIconButton
 import com.lin0721.linmusic.core.ui.components.MelodiaTextButton
 import com.lin0721.linmusic.core.ui.components.MelodiaButton
@@ -43,6 +44,7 @@ import com.lin0721.linmusic.core.player.PlayMode
 import com.lin0721.linmusic.core.player.PlaySource
 import com.lin0721.linmusic.core.player.PlaybackController
 import com.lin0721.linmusic.core.player.QueueItem
+import com.lin0721.linmusic.core.player.playSourceText
 import com.lin0721.linmusic.core.player.resolveQueueSourceDestination
 import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.core.songquality.qualitySongId
@@ -276,11 +278,14 @@ fun PlayQueueSheet(
         }
     }
 
+    val queueStrings = S.player.queue
+    val coreStrings = S.player.core
+    val commonStrings = S.common
     if (showClearConfirmDialog) {
         AlertDialog(
             onDismissRequest = { showClearConfirmDialog = false },
-            title = { Text("清空播放队列", color = MelodiaColors.TextPrimary, fontWeight = FontWeight.Bold) },
-            text = { Text("确定要清空播放队列吗？", color = MelodiaColors.TextSecondary, fontSize = 14.sp) },
+            title = { Text(queueStrings.clearQueueDialogTitle, color = MelodiaColors.TextPrimary, fontWeight = FontWeight.Bold) },
+            text = { Text(queueStrings.clearQueueDialogMessage, color = MelodiaColors.TextSecondary, fontSize = 14.sp) },
             confirmButton = {
                 MelodiaTextButton(
                     onClick = {
@@ -289,12 +294,12 @@ fun PlayQueueSheet(
                     },
                     colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.primary)
                 ) {
-                    Text("是的", fontWeight = FontWeight.Bold)
+                    Text(queueStrings.clearQueueConfirmYes, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
                 MelodiaTextButton(onClick = { showClearConfirmDialog = false }) {
-                    Text("取消", color = MaterialTheme.colorScheme.onSurface)
+                    Text(commonStrings.cancel, color = MaterialTheme.colorScheme.onSurface)
                 }
             },
             containerColor = MaterialTheme.colorScheme.surface,
@@ -344,7 +349,7 @@ fun PlayQueueSheet(
             )
 
             val currentItem = queue.getOrNull(currentIndex)
-            val sourceDestination = remember(playSource, playContext, currentItem) {
+            val sourceDestination = remember(playSource, playContext, currentItem, coreStrings) {
                 resolveQueueSourceDestination(playSource, playContext, currentItem)
             }
             val sourceLabel = sourceDestination?.label
@@ -397,7 +402,7 @@ fun PlayQueueSheet(
                 // 1. "已播放" (仅在非漫游且非私人FM模式下显示)
                 if (!isRoaming && !isPersonalFm && currentIndex > 0) {
                     item(key = "header_played") {
-                        SectionLabel("已播放")
+                        SectionLabel(queueStrings.sectionPlayed)
                     }
                     itemsIndexed(
                         items = queue.subList(0, currentIndex),
@@ -439,7 +444,7 @@ fun PlayQueueSheet(
                 // 2. "正在播放"
                 if (currentIndex in queue.indices) {
                     item(key = "header_current") {
-                        SectionLabel("正在播放")
+                        SectionLabel(queueStrings.sectionNowPlaying)
                     }
                     item(key = "current_${queue[currentIndex].songId}") {
                         val currentItem = queue[currentIndex]
@@ -506,8 +511,11 @@ fun PlayQueueSheet(
                     if (upcomingStart < queue.size) {
                         item(key = "header_upcoming") {
                             SectionLabel(
-                                if (playMode == PlayMode.SHUFFLE) "× 随机播放来源：${playContext ?: ""}"
-                                else "接下来播放"
+                                if (playMode == PlayMode.SHUFFLE) {
+                                    queueStrings.shuffleSourceHeader(playSourceText(playContext, "").second)
+                                } else {
+                                    queueStrings.sectionUpNext
+                                }
                             )
                         }
                         itemsIndexed(
@@ -627,6 +635,7 @@ private fun QueueHeader(
     onClearClick: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val queueStrings = S.player.queue
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -634,7 +643,7 @@ private fun QueueHeader(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
-            "队列",
+            queueStrings.queueTitle,
             color = MelodiaColors.TextPrimary,
             fontSize = 20.sp,
             fontWeight = FontWeight.Bold,
@@ -647,7 +656,7 @@ private fun QueueHeader(
             ) {
                 Icon(
                     imageVector = MelodiaIcons.Sort,
-                    contentDescription = "正/倒序切换",
+                    contentDescription = queueStrings.reverseOrderDesc,
                     tint = MelodiaColors.TextSecondary,
                     modifier = Modifier.size(20.dp)
                 )
@@ -661,7 +670,7 @@ private fun QueueHeader(
             ) {
                 Icon(
                     imageVector = MelodiaIcons.Delete,
-                    contentDescription = "清空队列",
+                    contentDescription = queueStrings.clearQueueDesc,
                     tint = MelodiaColors.TextSecondary,
                     modifier = Modifier.size(20.dp)
                 )
@@ -669,7 +678,7 @@ private fun QueueHeader(
             Spacer(modifier = Modifier.width(8.dp))
         }
         Text(
-            "共 $queueSize 首",
+            queueStrings.queueTotalCount(queueSize),
             color = MelodiaColors.TextSecondary,
             fontSize = 13.sp,
             modifier = Modifier.padding(end = MelodiaSpacing.sm)
@@ -699,16 +708,18 @@ private fun PlayModeInfoRow(
             .padding(horizontal = 20.dp, vertical = if (compact) 2.dp else MelodiaSpacing.sm),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        val queueStrings = S.player.queue
+        val coreStrings = S.player.core
         val isRoaming = playContext == "similar_roaming"
         val isIntelligence = playContext == "intelligence"
         val isPersonalFm = playContext == PlaybackController.CONTEXT_PERSONAL_FM
         val (icon, label) = when {
-            isPersonalFm -> MelodiaIcons.Radio to "私人FM · ${personalFmMode.displayName}"
-            isRoaming -> MelodiaIcons.Infinity to "相似歌曲漫游"
-            isIntelligence -> MelodiaIcons.Sparkle to "心动模式"
-            playMode == PlayMode.LIST_LOOP -> MelodiaIcons.Repeat to "列表循环"
-            playMode == PlayMode.SINGLE_LOOP -> MelodiaIcons.RepeatOne to "单曲循环"
-            else -> MelodiaIcons.Shuffle to "随机播放"
+            isPersonalFm -> MelodiaIcons.Radio to queueStrings.queueModePersonalFm(queueStrings.fmModeName(personalFmMode))
+            isRoaming -> MelodiaIcons.Infinity to queueStrings.queueModeRoaming
+            isIntelligence -> MelodiaIcons.Sparkle to queueStrings.queueModeHeart
+            playMode == PlayMode.LIST_LOOP -> MelodiaIcons.Repeat to coreStrings.playModeListLoop
+            playMode == PlayMode.SINGLE_LOOP -> MelodiaIcons.RepeatOne to coreStrings.playModeSingleLoop
+            else -> MelodiaIcons.Shuffle to coreStrings.playModeShuffle
         }
         Row(
             modifier = Modifier
@@ -745,7 +756,7 @@ private fun PlayModeInfoRow(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    "来自：$sourceLabel",
+                    queueStrings.fromSourceLabel(sourceLabel),
                     color = if (onSourceClick != null) MelodiaColors.TextPrimary else MelodiaColors.TextSecondary,
                     fontSize = 12.sp,
                     maxLines = 1,
@@ -756,7 +767,7 @@ private fun PlayModeInfoRow(
                     Spacer(Modifier.width(2.dp))
                     Icon(
                         MelodiaIcons.ChevronRight,
-                        contentDescription = "跳转到来源",
+                        contentDescription = queueStrings.jumpToSourceDesc,
                         tint = MelodiaColors.TextSecondary,
                         modifier = Modifier.size(14.dp)
                     )
@@ -831,12 +842,14 @@ private fun BottomActionRow(
                 modifier = Modifier.size(18.dp)
             )
             Spacer(Modifier.width(8.dp))
+            val queueStrings = S.player.queue
+            val coreStrings = S.player.core
             Text(
                 when {
-                    isPersonalFm -> "退出私人FM"
-                    isRoaming -> "关闭漫游"
-                    isIntelligence -> "关闭心动模式"
-                    else -> "随机播放"
+                    isPersonalFm -> queueStrings.exitPersonalFm
+                    isRoaming -> queueStrings.exitRoaming
+                    isIntelligence -> queueStrings.exitHeartMode
+                    else -> coreStrings.playModeShuffle
                 },
                 color = shuffleContent,
                 fontSize = 13.sp
@@ -845,7 +858,7 @@ private fun BottomActionRow(
         val timerText = if (sleepTimerRemaining > 0L) {
             formatSleepTimerRemaining(sleepTimerRemaining)
         } else {
-            "定时器"
+            S.player.queue.timerShortcut
         }
         MelodiaButton(
             onClick = onShowTimerClick,

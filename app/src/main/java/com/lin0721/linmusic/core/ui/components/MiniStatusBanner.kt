@@ -19,6 +19,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.ui.theme.InfoCardRadius
 import com.lin0721.linmusic.core.ui.theme.MelodiaColors
 import com.lin0721.linmusic.core.ui.theme.MelodiaSpacing
@@ -102,7 +103,7 @@ fun MiniStatusBanner(
                 Spacer(modifier = Modifier.width(MelodiaSpacing.xs))
                 Icon(
                     imageVector = MelodiaIcons.Close,
-                    contentDescription = "关闭",
+                    contentDescription = S.common.close,
                     tint = MelodiaColors.TextSecondary,
                     modifier = Modifier
                         .size(28.dp)

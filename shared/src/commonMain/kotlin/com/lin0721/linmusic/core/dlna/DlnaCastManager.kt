@@ -1,5 +1,6 @@
 package com.lin0721.linmusic.core.dlna
 
+import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.log.AppLogger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -88,7 +89,7 @@ class DlnaCastManager(
             runCatching { newSession.stopAndRelease() }
             _target.value = CastTarget.None
             _session.value = null
-            _messages.tryEmit("无法连接到 ${device.friendlyName}")
+            _messages.tryEmit(AppI18n.current.player.audio.dlnaCannotConnect(device.friendlyName))
             return false
         }
 
@@ -105,10 +106,11 @@ class DlnaCastManager(
                 .collect { event ->
                     _events.tryEmit(event)
                     if (event is DlnaCastEvent.Disconnected) {
+                        val audio = AppI18n.current.player.audio
                         val msg = if (event.takenOver) {
-                            "${device.friendlyName} 已被其他应用占用，已切回本机"
+                            audio.dlnaTakenOver(device.friendlyName)
                         } else {
-                            "与 ${device.friendlyName} 的连接已断开，已切回本机"
+                            audio.dlnaDisconnected(device.friendlyName)
                         }
                         _messages.tryEmit(msg)
                         // 不能调用 stopCasting：它会取消当前收集协程本身

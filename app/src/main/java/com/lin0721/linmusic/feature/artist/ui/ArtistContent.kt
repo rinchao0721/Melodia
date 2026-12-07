@@ -24,6 +24,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.lin0721.linmusic.LocalBottomOverlayInset
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.model.Track
 import com.lin0721.linmusic.core.ui.back.MelodiaBackHandler
 import com.lin0721.linmusic.core.ui.components.PlaylistCollectItem
@@ -302,7 +303,7 @@ fun ArtistContent(
             onQueryChange = onSongSearchQueryChange,
             topPadding = overlayHeight,
             backgroundColor = dominantColor,
-            placeholder = "搜索歌手的歌曲",
+            placeholder = S.artist.searchSongsPlaceholder,
             requestFocus = searchOpen,
             modifier = Modifier
                 .onSizeChanged { searchBarRevealState.searchBarHeightPx = it.height.toFloat() }

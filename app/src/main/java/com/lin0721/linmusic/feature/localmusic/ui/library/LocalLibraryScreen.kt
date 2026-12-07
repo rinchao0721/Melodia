@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lin0721.linmusic.LocalBottomOverlayInset
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.localmusic.data.LocalSearch
 import com.lin0721.linmusic.core.localmusic.domain.buildLocalLibraryIndex as buildSharedLocalLibraryIndex
 import com.lin0721.linmusic.core.localmusic.ui.LocalLibraryTab
@@ -150,7 +151,7 @@ fun LocalLibraryScreen(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = "曲库",
+                    text = S.localMusic.libraryTitle,
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold,
                     color = MelodiaColors.TextPrimary,
@@ -169,7 +170,7 @@ fun LocalLibraryScreen(
         }
     } else {
         SecondaryScreenScaffold(
-            title = "曲库",
+            title = S.localMusic.libraryTitle,
             onBack = navigation.onBack,
             actions = {
                 OverflowActionsButton(
@@ -198,37 +199,38 @@ private fun OverflowActionsButton(
     onImportFolder: () -> Unit,
     onOpenSettings: () -> Unit
 ) {
+    val strings = S.localMusic
     Box {
         MelodiaIconButton(onClick = { onExpandedChange(true) }) {
-            Icon(MelodiaIcons.MoreVert, contentDescription = "更多操作", tint = MelodiaColors.TextPrimary)
+            Icon(MelodiaIcons.MoreVert, contentDescription = strings.moreActionsDesc, tint = MelodiaColors.TextPrimary)
         }
         DropdownMenu(
             expanded = expanded,
             onDismissRequest = { onExpandedChange(false) }
         ) {
             DropdownMenuItem(
-                text = { Text("扫描本地音乐") },
+                text = { Text(strings.actionScanLocalMusic) },
                 onClick = {
                     onExpandedChange(false)
                     onRefresh()
                 }
             )
             DropdownMenuItem(
-                text = { Text("导入音频文件") },
+                text = { Text(strings.actionImportAudioFiles) },
                 onClick = {
                     onExpandedChange(false)
                     onImportFiles()
                 }
             )
             DropdownMenuItem(
-                text = { Text("导入歌单") },
+                text = { Text(strings.actionImportPlaylist) },
                 onClick = {
                     onExpandedChange(false)
                     onImportFolder()
                 }
             )
             DropdownMenuItem(
-                text = { Text("扫描与过滤设置") },
+                text = { Text(strings.actionScanFilterSettings) },
                 onClick = {
                     onExpandedChange(false)
                     onOpenSettings()
@@ -258,6 +260,7 @@ private fun LocalLibraryContent(
     onShuffleAll: () -> Unit
 ) {
     val bottomInset = LocalBottomOverlayInset.current
+    val strings = S.localMusic
     var showSortMenu by remember { mutableStateOf(false) }
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -286,7 +289,7 @@ private fun LocalLibraryContent(
                             modifier = Modifier.clickable { onSelectTab(tab) }
                         ) {
                             Text(
-                                text = tab.label,
+                                text = strings.libraryTabLabel(tab),
                                 color = if (selected) MelodiaColors.OnAccent else MelodiaColors.TextPrimary,
                                 style = MaterialTheme.typography.labelLarge,
                                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
@@ -327,7 +330,7 @@ private fun LocalLibraryContent(
                             val sorted = sortTracks(state.tracks, state.sortOrder)
                             item(key = "songs_header") {
                                 CountAndSortBar(
-                                    countText = "共 ${sorted.size} 首歌曲",
+                                    countText = strings.totalSongsCount(sorted.size),
                                     sortOrder = state.sortOrder,
                                     showSortMenu = showSortMenu,
                                     onShowSortMenu = { showSortMenu = it },
@@ -337,7 +340,7 @@ private fun LocalLibraryContent(
                             items(sorted, key = { it.uri }) { track ->
                                 LocalTrackRow(
                                     track = track,
-                                    subtitle = "${track.artist} · ${track.album ?: "未知专辑"}",
+                                    subtitle = strings.trackSubtitle(strings.displayArtist(track.artist), track.album),
                                     playingMediaId = playingMediaId,
                                     isPlaying = isPlaying,
                                     onClick = { onPlayTracks(sorted, track) },
@@ -348,7 +351,7 @@ private fun LocalLibraryContent(
 
                         LocalLibraryTab.ALBUMS -> {
                             item(key = "albums_header") {
-                                CountOnlyBar("共 ${library.albums.size} 张专辑")
+                                CountOnlyBar(strings.totalAlbumsCount(library.albums.size))
                             }
                             items(library.albums, key = { it.key }) { album ->
                                 LocalAlbumRow(
@@ -360,7 +363,7 @@ private fun LocalLibraryContent(
 
                         LocalLibraryTab.ARTISTS -> {
                             item(key = "artists_header") {
-                                CountOnlyBar("共 ${library.artists.size} 位歌手")
+                                CountOnlyBar(strings.totalArtistsCount(library.artists.size))
                             }
                             items(library.artists, key = { it.name }) { artist ->
                                 LocalArtistRow(
@@ -386,7 +389,7 @@ private fun LocalLibraryContent(
                     .align(Alignment.BottomEnd)
                     .padding(end = ScreenHorizontalPadding, bottom = bottomInset + 16.dp)
             ) {
-                Icon(MelodiaIcons.Shuffle, contentDescription = "随机播放全部")
+                Icon(MelodiaIcons.Shuffle, contentDescription = strings.shufflePlayAllDesc)
             }
         }
     }
@@ -416,7 +419,7 @@ private fun LibrarySearchBar(
         Box(modifier = Modifier.weight(1f)) {
             if (query.isEmpty()) {
                 Text(
-                    text = "搜索本地歌曲、专辑、歌手",
+                    text = S.localMusic.searchLibraryPlaceholder,
                     color = MelodiaColors.TextSecondary,
                     fontSize = 14.sp
                 )
@@ -433,7 +436,7 @@ private fun LibrarySearchBar(
         if (query.isNotEmpty()) {
             Icon(
                 imageVector = MelodiaIcons.Close,
-                contentDescription = "清空",
+                contentDescription = S.localMusic.clearSearchDesc,
                 tint = MelodiaColors.TextSecondary,
                 modifier = Modifier
                     .size(18.dp)
@@ -448,6 +451,7 @@ private fun ResumePlaybackRow(
     info: ResumePlaybackInfo,
     onClick: () -> Unit
 ) {
+    val strings = S.localMusic
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -467,7 +471,7 @@ private fun ResumePlaybackRow(
         Spacer(Modifier.width(10.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = "继续播放 · ${info.trackTitle}",
+                text = strings.resumePlaybackTitle(info.trackTitle),
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Medium,
                 color = MelodiaColors.TextPrimary,
@@ -475,7 +479,7 @@ private fun ResumePlaybackRow(
                 overflow = TextOverflow.Ellipsis
             )
             Text(
-                text = "${info.artist} · 共 ${info.itemCount} 首",
+                text = strings.resumePlaybackSubtitle(strings.displayArtist(info.artist), info.itemCount),
                 style = MaterialTheme.typography.bodySmall,
                 color = MelodiaColors.TextSecondary,
                 maxLines = 1,
@@ -493,6 +497,7 @@ internal fun CountAndSortBar(
     onShowSortMenu: (Boolean) -> Unit,
     onSortChange: (LocalMusicSortOrder) -> Unit
 ) {
+    val strings = S.localMusic
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -515,13 +520,13 @@ internal fun CountAndSortBar(
             ) {
                 Icon(
                     imageVector = MelodiaIcons.Sort,
-                    contentDescription = "排序",
+                    contentDescription = strings.sortDesc,
                     tint = MelodiaColors.TextSecondary,
                     modifier = Modifier.size(16.dp)
                 )
                 Spacer(Modifier.width(4.dp))
                 Text(
-                    text = sortOrder.label,
+                    text = sortOrder.localizedLabel(strings),
                     style = MaterialTheme.typography.bodySmall,
                     color = MelodiaColors.TextSecondary
                 )
@@ -532,7 +537,7 @@ internal fun CountAndSortBar(
             ) {
                 LocalMusicSortOrder.entries.forEach { order ->
                     DropdownMenuItem(
-                        text = { Text(order.label) },
+                        text = { Text(order.localizedLabel(strings)) },
                         onClick = {
                             onShowSortMenu(false)
                             onSortChange(order)
@@ -573,15 +578,16 @@ private fun LocalAlbumRow(
         )
         Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
+            val strings = S.localMusic
             Text(
-                text = album.name,
+                text = strings.displayAlbum(album.name),
                 style = MaterialTheme.typography.bodyLarge,
                 color = MelodiaColors.TextPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
             Text(
-                text = "${album.artist} · ${album.tracks.size} 首",
+                text = strings.albumSummary(strings.displayArtist(album.artist), album.tracks.size),
                 style = MaterialTheme.typography.bodySmall,
                 color = MelodiaColors.TextSecondary,
                 maxLines = 1,
@@ -610,15 +616,16 @@ private fun LocalArtistRow(
         )
         Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
+            val strings = S.localMusic
             Text(
-                text = artist.name,
+                text = strings.displayArtist(artist.name),
                 style = MaterialTheme.typography.bodyLarge,
                 color = MelodiaColors.TextPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
             Text(
-                text = "${artist.tracks.size} 首歌曲 · ${artist.albumCount} 张专辑",
+                text = strings.artistLibrarySummary(artist.tracks.size, artist.albumCount),
                 style = MaterialTheme.typography.bodySmall,
                 color = MelodiaColors.TextSecondary,
                 maxLines = 1,
@@ -640,6 +647,7 @@ private fun LibrarySearchResultList(
     onOpenAlbum: (String) -> Unit,
     onOpenArtist: (String) -> Unit
 ) {
+    val strings = S.localMusic
     val searchResult = remember(query, library) {
         val sharedIndex = buildSharedLocalLibraryIndex(
             library.tracks.map { it.toShared() }
@@ -660,8 +668,8 @@ private fun LibrarySearchResultList(
     if (matchedSongs.isEmpty() && matchedAlbums.isEmpty() && matchedArtists.isEmpty()) {
         EmptyState(
             icon = MelodiaIcons.MusicNote,
-            title = "没有找到匹配内容",
-            subtitle = "换个关键词试试",
+            title = strings.searchEmptyTitle,
+            subtitle = strings.searchEmptySubtitle,
             modifier = Modifier.fillMaxSize()
         )
         return
@@ -673,12 +681,12 @@ private fun LibrarySearchResultList(
     ) {
         if (matchedSongs.isNotEmpty()) {
             item(key = "search_songs_header") {
-                LocalSectionHeader(title = "歌曲 (${matchedSongs.size})")
+                LocalSectionHeader(title = strings.searchSectionSongs(matchedSongs.size))
             }
             items(matchedSongs, key = { "s_${it.uri}" }) { track ->
                 LocalTrackRow(
                     track = track,
-                    subtitle = "${track.artist} · ${track.album ?: "未知专辑"}",
+                    subtitle = strings.trackSubtitle(strings.displayArtist(track.artist), track.album),
                     playingMediaId = playingMediaId,
                     isPlaying = isPlaying,
                     onClick = { onPlayTracks(matchedSongs, track) },
@@ -688,7 +696,7 @@ private fun LibrarySearchResultList(
         }
         if (matchedAlbums.isNotEmpty()) {
             item(key = "search_albums_header") {
-                LocalSectionHeader(title = "专辑 (${matchedAlbums.size})")
+                LocalSectionHeader(title = strings.searchSectionAlbums(matchedAlbums.size))
             }
             items(matchedAlbums, key = { "a_${it.key}" }) { album ->
                 LocalAlbumRow(album = album, onClick = { onOpenAlbum(album.key) })
@@ -696,7 +704,7 @@ private fun LibrarySearchResultList(
         }
         if (matchedArtists.isNotEmpty()) {
             item(key = "search_artists_header") {
-                LocalSectionHeader(title = "歌手 (${matchedArtists.size})")
+                LocalSectionHeader(title = strings.searchSectionArtists(matchedArtists.size))
             }
             items(matchedArtists, key = { "ar_${it.name}" }) { artist ->
                 LocalArtistRow(artist = artist, onClick = { onOpenArtist(artist.name) })

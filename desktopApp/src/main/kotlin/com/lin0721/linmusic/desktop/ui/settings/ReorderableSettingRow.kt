@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.ui.theme.themedShadow
 import com.lin0721.linmusic.desktop.ui.components.LocalUiMotion
 import com.lin0721.linmusic.desktop.ui.player.QueueReorderState
@@ -74,7 +75,7 @@ internal fun LazyItemScope.ReorderableSettingRow(
     ) {
         Icon(
             MelodiaIcons.Drag,
-            "拖动排序",
+            S.desktop.enterEditSortAction,
             tint = DesktopColors.TextGray,
             modifier = Modifier.size(24.dp).pointerHoverIcon(PointerIcon.Hand).pointerInput(Unit) {
                 detectDragGestures(

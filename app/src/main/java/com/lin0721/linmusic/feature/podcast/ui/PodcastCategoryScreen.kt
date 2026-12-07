@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lin0721.linmusic.LocalBottomOverlayInset
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.ui.components.SecondaryScreenScaffold
 import com.lin0721.linmusic.core.ui.theme.rememberMelodiaGridColumns
 import com.lin0721.linmusic.feature.home.ui.ErrorContent
@@ -65,10 +66,10 @@ private fun CategoryContent(
         contentPadding = PaddingValues(bottom = LocalBottomOverlayInset.current + 16.dp)
     ) {
         if (state.radios.isEmpty()) {
-            item(key = "empty") { SectionHint("这个分类暂时没有电台") }
+            item(key = "empty") { SectionHint(S.podcast.emptyCategoryRadios) }
             return@LazyColumn
         }
-        item(key = "radios_title") { PodcastSectionTitle("热门电台") }
+        item(key = "radios_title") { PodcastSectionTitle(S.podcast.hotRadiosTitle) }
         podcastGridItems(state.radios, radioColumns, "radios") { radio, modifier ->
             PodcastRadioCard(radio = radio, onClick = { onRadioClick(radio.id) }, modifier = modifier)
         }

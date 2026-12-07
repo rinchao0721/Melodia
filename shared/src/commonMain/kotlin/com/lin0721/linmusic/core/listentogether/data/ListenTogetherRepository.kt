@@ -8,6 +8,7 @@ import com.lin0721.linmusic.core.listentogether.domain.RoomStatus
 import com.lin0721.linmusic.core.listentogether.domain.parseRoom
 import com.lin0721.linmusic.core.listentogether.domain.parseRoomPlayback
 import com.lin0721.linmusic.core.AppEnvironment
+import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.log.AppLogger
 import com.lin0721.linmusic.core.network.apiFlow
 import kotlinx.coroutines.flow.Flow
@@ -152,5 +153,5 @@ class ListenTogetherRepositoryImpl(
     )
 
     private fun requireRoom(room: ListenTogetherRoom?): ListenTogetherRoom =
-        room ?: throw IllegalStateException("房间信息解析失败")
+        room ?: throw IllegalStateException(AppI18n.current.social.listenTogether.errorRoomParseFailed)
 }

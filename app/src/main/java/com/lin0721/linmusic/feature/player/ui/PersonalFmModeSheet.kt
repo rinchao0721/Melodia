@@ -32,6 +32,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.player.PersonalFmMode
 import com.lin0721.linmusic.core.ui.components.AuroraCardBackground
 import com.lin0721.linmusic.core.ui.components.MelodiaDragHandle
@@ -53,6 +54,7 @@ fun PersonalFmModeSheet(
     onSelectMode: (PersonalFmMode) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val queueStrings = S.player.queue
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
     val recommendModes = remember { PersonalFmMode.entries.filter { !it.isScene } }
@@ -83,13 +85,13 @@ fun PersonalFmModeSheet(
         ) {
             Column(modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)) {
                 Text(
-                    text = "私人FM 模式",
+                    text = queueStrings.fmSheetTitle,
                     color = MelodiaColors.TextPrimary,
                     fontSize = 19.sp,
                     fontWeight = FontWeight.ExtraBold
                 )
                 Text(
-                    text = "切换后从下一首开始生效",
+                    text = queueStrings.fmSheetSubtitle,
                     color = MelodiaColors.TextSecondary,
                     fontSize = 12.sp,
                     modifier = Modifier.padding(top = 2.dp)
@@ -98,7 +100,7 @@ fun PersonalFmModeSheet(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            ModeGroupTitle("推荐方式")
+            ModeGroupTitle(queueStrings.fmGroupRecommend)
             ModeAuroraRow(
                 modes = recommendModes,
                 currentMode = currentMode,
@@ -107,7 +109,7 @@ fun PersonalFmModeSheet(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            ModeGroupTitle("场景")
+            ModeGroupTitle(queueStrings.fmGroupScene)
             ModeAuroraRow(
                 modes = sceneModes,
                 currentMode = currentMode,
@@ -180,6 +182,7 @@ private fun ModeAuroraCard(
                 modifier = Modifier.matchParentSize()
             )
 
+            val queueStrings = S.player.queue
             if (selected) {
                 Box(
                     modifier = Modifier
@@ -192,7 +195,7 @@ private fun ModeAuroraCard(
                 ) {
                     Icon(
                         imageVector = MelodiaIcons.Check,
-                        contentDescription = "已选择",
+                        contentDescription = queueStrings.fmSelectedDesc,
                         tint = MelodiaColors.Accent,
                         modifier = Modifier.size(13.dp)
                     )
@@ -205,7 +208,7 @@ private fun ModeAuroraCard(
                     .padding(horizontal = 10.dp, vertical = 9.dp)
             ) {
                 Text(
-                    text = mode.displayName,
+                    text = queueStrings.fmModeName(mode),
                     color = Color.White,
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Black,
@@ -213,7 +216,7 @@ private fun ModeAuroraCard(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = mode.description,
+                    text = queueStrings.fmModeDescription(mode),
                     color = Color.White.copy(alpha = 0.85f),
                     fontSize = 10.sp,
                     maxLines = 1,

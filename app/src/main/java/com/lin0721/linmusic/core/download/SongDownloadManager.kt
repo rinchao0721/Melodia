@@ -10,6 +10,7 @@ import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import com.lin0721.linmusic.core.download.recognition.DownloadRecognizer
 import com.lin0721.linmusic.core.download.recognition.toRecognitionTarget
+import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.platform.TrackId
 import com.lin0721.linmusic.core.source.MusicPlatform
 import kotlinx.coroutines.CoroutineScope
@@ -111,7 +112,7 @@ class SongDownloadManager(
 
     // 边听边存入队
     fun enqueueStreamCache(track: DownloadTrackInfo, level: String): UUID {
-        val request = buildRequest(track, level, batchTag = TAG_STREAM_CACHE, batchLabel = "边听边存")
+        val request = buildRequest(track, level, batchTag = TAG_STREAM_CACHE, batchLabel = AppI18n.current.download.streamCacheBatchLabel)
         workManager.enqueueUniqueWork(uniqueWorkName(track), ExistingWorkPolicy.KEEP, request)
         return request.id
     }

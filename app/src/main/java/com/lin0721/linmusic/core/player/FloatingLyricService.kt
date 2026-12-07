@@ -28,6 +28,8 @@ import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.lin0721.linmusic.MainActivity
+import com.lin0721.linmusic.core.i18n.AppI18n
+import com.lin0721.linmusic.core.i18n.LocalStrings
 import com.lin0721.linmusic.core.log.AppLogger
 import com.lin0721.linmusic.core.player.floatinglyric.ACTION_OPEN_LYRIC_SETTINGS
 import com.lin0721.linmusic.core.player.floatinglyric.FloatingLyricBounds
@@ -148,7 +150,11 @@ class FloatingLyricService : Service() {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
             setContent {
                 val resolvedFonts by fontRepository.resolvedFonts.collectAsState()
-                CompositionLocalProvider(LocalMelodiaFonts provides resolvedFonts) {
+                val currentStrings by AppI18n.stringsFlow.collectAsState()
+                CompositionLocalProvider(
+                    LocalMelodiaFonts provides resolvedFonts,
+                    LocalStrings provides currentStrings
+                ) {
                     OverlayContent()
                 }
             }

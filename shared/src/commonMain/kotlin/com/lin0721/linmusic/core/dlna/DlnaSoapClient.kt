@@ -1,5 +1,6 @@
 package com.lin0721.linmusic.core.dlna
 
+import com.lin0721.linmusic.core.i18n.AppI18n
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -213,7 +214,7 @@ class DlnaSoapClient(
         val status = root.findFirstDescendant("CurrentTransportStatus")?.textContent?.trim().orEmpty()
         val speed = root.findFirstDescendant("CurrentSpeed")?.textContent?.trim().orEmpty()
         if (state.isEmpty() && status.isEmpty()) {
-            DlnaSoapResult.Failure.ParseError("GetTransportInfo 响应缺少状态字段")
+            DlnaSoapResult.Failure.ParseError(AppI18n.current.connectivity.dlnaTransportMissingState)
         } else {
             DlnaSoapResult.Success(DlnaTransportInfo(state, status, speed))
         }
@@ -260,7 +261,7 @@ class DlnaSoapClient(
     ) { root ->
         val raw = root.findFirstDescendant("CurrentVolume")?.textContent?.trim()
         val volume = raw?.toIntOrNull()
-            ?: return@executeSoap DlnaSoapResult.Failure.ParseError("无效的音量值: $raw")
+            ?: return@executeSoap DlnaSoapResult.Failure.ParseError(AppI18n.current.connectivity.dlnaInvalidVolume(raw.orEmpty()))
         DlnaSoapResult.Success(volume.coerceIn(0, 100))
     }
 
@@ -295,7 +296,7 @@ class DlnaSoapClient(
         )
     ) { root ->
         val raw = root.findFirstDescendant("CurrentMute")?.textContent?.trim()
-            ?: return@executeSoap DlnaSoapResult.Failure.ParseError("GetMute 响应缺少 CurrentMute")
+            ?: return@executeSoap DlnaSoapResult.Failure.ParseError(AppI18n.current.connectivity.dlnaMuteMissingField)
         val muted = raw == "1" || raw.equals("true", ignoreCase = true)
         DlnaSoapResult.Success(muted)
     }
@@ -366,7 +367,7 @@ class DlnaSoapClient(
             throw e
         } catch (e: Exception) {
             return@withContext DlnaSoapResult.Failure.NetworkError(
-                message = e.message ?: "无效的控制地址",
+                message = e.message ?: AppI18n.current.connectivity.dlnaInvalidControlUrl,
                 cause = e
             )
         }
@@ -390,7 +391,7 @@ class DlnaSoapClient(
                         @Suppress("UNCHECKED_CAST")
                         DlnaSoapResult.Success(Unit) as DlnaSoapResult<T>
                     } else {
-                        DlnaSoapResult.Failure.ParseError("SOAP 响应 XML 解析失败")
+                        DlnaSoapResult.Failure.ParseError(AppI18n.current.connectivity.dlnaSoapParseFailed)
                     }
                 parser(xmlRoot)
             }
@@ -398,7 +399,7 @@ class DlnaSoapClient(
             throw e
         } catch (e: Exception) {
             DlnaSoapResult.Failure.NetworkError(
-                message = e.message ?: "SOAP 请求异常",
+                message = e.message ?: AppI18n.current.connectivity.dlnaSoapRequestFailed,
                 cause = e
             )
         }

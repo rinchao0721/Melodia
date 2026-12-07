@@ -1,6 +1,7 @@
 package com.lin0721.linmusic.feature.playlist.domain
 
 import com.lin0721.linmusic.core.auth.UserPreferences
+import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.download.SongDownloader
 import com.lin0721.linmusic.core.download.toDownloadTrackInfo
 import com.lin0721.linmusic.core.download.toToastMessage
@@ -76,16 +77,14 @@ class TrackBatchActionsDelegate(
         onToast: suspend (String) -> Unit
     ): Boolean {
         val playable = tracks.filter { it.id !in unplayableIds }
+        val s = AppI18n.current.playlist
         if (playable.isEmpty()) {
-            onToast("所选歌曲暂无可播放的版本")
+            onToast(s.toastNoPlayableSelected)
             return false
         }
         playerManager.addToPlayNext(playable.map { it.toQueueItem(externals, unifiedTracks) })
         val skipped = tracks.size - playable.size
-        onToast(
-            if (skipped > 0) "已添加 ${playable.size} 首歌曲至下一首播放，跳过 $skipped 首不可播放"
-            else "已添加 ${playable.size} 首歌曲至下一首播放"
-        )
+        onToast(s.toastAddedPlayNext(playable.size, skipped))
         return true
     }
 
@@ -95,6 +94,7 @@ class TrackBatchActionsDelegate(
         externals: Map<Long, ExternalTrack> = emptyMap(),
         unifiedTracks: Map<Long, UnifiedTrack> = emptyMap(),
         isImport: Boolean = false,
+        showSuccessToast: Boolean = true,
         onToast: suspend (String) -> Unit
     ): Boolean {
         if (tracks.isEmpty()) return false
@@ -105,6 +105,7 @@ class TrackBatchActionsDelegate(
                 tracks = tracks,
                 externals = externals,
                 unifiedTracks = unifiedTracks,
+                showSuccessToast = showSuccessToast,
                 onToast = onToast
             )
         }
@@ -127,7 +128,9 @@ class TrackBatchActionsDelegate(
             externalStore.add(targetPlaylistId, externalTracks.mapNotNull { externals[it.id] })
             playlistContentStore?.markNeteasePlaylistDirty(targetPlaylistId)
         }
-        onToast("已添加 ${tracks.size} 首歌曲到歌单")
+        if (showSuccessToast) {
+            onToast(AppI18n.current.playlist.toastAddedTracksToPlaylist(tracks.size))
+        }
         return true
     }
 
@@ -136,14 +139,16 @@ class TrackBatchActionsDelegate(
         tracks: List<Track>,
         externals: Map<Long, ExternalTrack> = emptyMap(),
         unifiedTracks: Map<Long, UnifiedTrack> = emptyMap(),
+        showSuccessToast: Boolean = true,
         onToast: suspend (String) -> Unit
     ): Boolean {
         if (tracks.isEmpty()) return false
+        val s = AppI18n.current.playlist
         val router = platformPlaylistRouter ?: return if (targetPlaylistId.platform == MusicPlatform.NETEASE) {
             val id = targetPlaylistId.neteaseIdOrNull() ?: return false
-            addToPlaylist(id, tracks, externals, unifiedTracks, onToast = onToast)
+            addToPlaylist(id, tracks, externals, unifiedTracks, showSuccessToast = showSuccessToast, onToast = onToast)
         } else {
-            onToast("歌单路由未就绪")
+            onToast(s.toastPlaylistRouterNotReady)
             false
         }
         val unifiedList = tracks.map { it.resolveUnified(externals, unifiedTracks) }
@@ -151,7 +156,9 @@ class TrackBatchActionsDelegate(
         return result.fold(
             onSuccess = {
                 playlistContentStore?.markPlaylistDirty(targetPlaylistId)
-                onToast("已添加 ${tracks.size} 首歌曲到歌单")
+                if (showSuccessToast) {
+                    onToast(s.toastAddedTracksToPlaylist(tracks.size))
+                }
                 true
             },
             onFailure = {
@@ -168,9 +175,11 @@ class TrackBatchActionsDelegate(
         externals: Map<Long, ExternalTrack> = emptyMap(),
         unifiedTracks: Map<Long, UnifiedTrack> = emptyMap(),
         targetPlatform: MusicPlatform = MusicPlatform.NETEASE,
+        showSuccessToast: Boolean = true,
         onToast: suspend (String) -> Unit
     ): Boolean {
         if (tracks.isEmpty()) return false
+        val s = AppI18n.current.playlist
         val router = platformPlaylistRouter
         if (targetPlatform == MusicPlatform.KUGOU && router != null) {
             val created = router.createPlaylist(MusicPlatform.KUGOU, name, isPrivate = privacy != 0).first().getOrElse {
@@ -196,7 +205,9 @@ class TrackBatchActionsDelegate(
             playlistMutationBus?.emit(PlaylistMutationEvent.Created(0L, entityId = created.id))
             return addRes.fold(
                 onSuccess = {
-                    onToast("已创建歌单并添加 ${tracks.size} 首歌曲")
+                    if (showSuccessToast) {
+                        onToast(s.toastCreatedPlaylistAndAdded(tracks.size))
+                    }
                     true
                 },
                 onFailure = {
@@ -216,7 +227,9 @@ class TrackBatchActionsDelegate(
                         kugouTracks.mapNotNull { unifiedTracks[it.id] }
                     )
                 }
-                onToast("已创建歌单并添加 ${tracks.size} 首歌曲")
+                if (showSuccessToast) {
+                    onToast(s.toastCreatedPlaylistAndAdded(tracks.size))
+                }
                 true
             },
             onFailure = {
@@ -252,7 +265,7 @@ class TrackBatchActionsDelegate(
             }
         }
         if (downloadable.isEmpty()) {
-            onToast("外部平台歌曲暂不支持下载")
+            onToast(AppI18n.current.playlist.toastExternalDownloadUnsupported)
             return false
         }
         val result = songDownloadManager.enqueueBatch(downloadable, level, batchTag, batchLabel)
@@ -277,8 +290,9 @@ class TrackBatchActionsDelegate(
             val u = unifiedTracks[track.id]
             track.id !in liked && (u == null || u.id !in likedUnified)
         }
+        val s = AppI18n.current.playlist
         if (targets.isEmpty()) {
-            onToast("所选歌曲都已在我喜欢的音乐中")
+            onToast(s.toastAllAlreadyLiked)
             return 0
         }
         var succeeded = 0
@@ -295,9 +309,8 @@ class TrackBatchActionsDelegate(
         val failed = targets.size - succeeded
         onToast(
             when {
-                failed == 0 -> "已喜欢 $succeeded 首歌曲"
-                succeeded == 0 -> firstError?.toUserMessage(resourceProvider) ?: "操作失败"
-                else -> "已喜欢 $succeeded 首歌曲，$failed 首失败"
+                succeeded == 0 -> firstError?.toUserMessage(resourceProvider) ?: AppI18n.current.error.bizDefault
+                else -> s.toastBatchLikeResult(succeeded, failed)
             }
         )
         return succeeded
@@ -334,7 +347,7 @@ class TrackBatchActionsDelegate(
                 externalStore.remove(PlaylistId.netease(externalKey), extTrackIds)
             }
         }
-        onToast("已从歌单中删除 ${tracks.size} 首歌曲")
+        onToast(AppI18n.current.playlist.toastRemovedTracksFromPlaylist(tracks.size))
         return true
     }
 
@@ -362,7 +375,7 @@ class TrackBatchActionsDelegate(
         return result.fold(
             onSuccess = {
                 playlistContentStore?.markPlaylistDirty(playlistId)
-                onToast("已从歌单中删除 ${tracks.size} 首歌曲")
+                onToast(AppI18n.current.playlist.toastRemovedTracksFromPlaylist(tracks.size))
                 true
             },
             onFailure = {
@@ -402,7 +415,7 @@ class TrackBatchActionsDelegate(
     suspend fun loadTargetPlaylists(excludePlaylistId: Long?, onToast: suspend (String) -> Unit): List<UserPlaylist>? {
         val profile = userPreferences.userProfile.first()
         if (profile == null) {
-            onToast("请先登录账号")
+            onToast(AppI18n.current.playlist.toastLoginRequired)
             return null
         }
         val playlistsResult = if (libraryListStore != null) {
@@ -478,7 +491,7 @@ class TrackBatchActionsDelegate(
         val kugouEnabled = settingsPreferences?.kugouPlatformEnabled?.first() ?: true
         val kugouAccount = if (kugouEnabled) userPreferences.activeAccountOf(MusicPlatform.KUGOU).first() else null
         if (profile == null && kugouAccount == null) {
-            onToast("请先登录账号")
+            onToast(AppI18n.current.playlist.toastLoginRequired)
             return null
         }
 

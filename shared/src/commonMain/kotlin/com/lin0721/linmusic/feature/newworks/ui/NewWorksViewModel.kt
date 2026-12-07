@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.lin0721.linmusic.core.auth.AccountEvents
 import com.lin0721.linmusic.core.auth.UserPreferences
+import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.librarystore.LibraryListStore
 import com.lin0721.linmusic.core.log.AppLogger
 import com.lin0721.linmusic.core.network.ResourceProvider
@@ -243,7 +244,7 @@ class NewWorksViewModel(
             val tracks = resolveTracks(release)
             if (tracks.isEmpty()) return@launch
             playbackController.addToPlayNext(tracks.map { it.toQueueItem() })
-            _toastEvent.emit("已添加至下一首播放")
+            _toastEvent.emit(AppI18n.current.explore.newWorks.toastAddedToPlayNext)
         }
     }
 
@@ -279,12 +280,16 @@ class NewWorksViewModel(
                 }
                 result.onSuccess {
                     libraryAlbumIds.update { if (inLibrary) it - release.id else it + release.id }
-                    _toastEvent.emit(if (inLibrary) "已取消收藏专辑" else "已收藏专辑")
+                    val s = AppI18n.current.explore.newWorks
+                    _toastEvent.emit(if (inLibrary) s.toastAlbumUncollected else s.toastAlbumCollected)
                 }.onFailure { e -> _toastEvent.emit(e.toUserMessage(resourceProvider)) }
             } else {
                 // 喜欢状态由 SongLikeRepository 乐观更新并在失败时回滚
                 songLikeRepository.likeSong(release.id, like = !inLibrary).firstOrNull()
-                    ?.onSuccess { _toastEvent.emit(if (inLibrary) "已从我喜欢的音乐中移除" else "已添加到我喜欢的音乐") }
+                    ?.onSuccess {
+                        val s = AppI18n.current.explore.newWorks
+                        _toastEvent.emit(if (inLibrary) s.toastRemovedFromLiked else s.toastAddedToLiked)
+                    }
                     ?.onFailure { e -> _toastEvent.emit(e.toUserMessage(resourceProvider)) }
             }
         }
@@ -330,7 +335,7 @@ class NewWorksViewModel(
         viewModelScope.launch {
             val profile = userPreferences.userProfile.first()
             if (profile == null) {
-                _toastEvent.emit(LOGIN_REQUIRED_MESSAGE)
+                _toastEvent.emit(AppI18n.current.explore.newWorks.toastLoginRequired)
                 return@launch
             }
             onReady()
@@ -379,7 +384,7 @@ class NewWorksViewModel(
             val ids = resolveTracks(release).map { it.id }
             if (ids.isEmpty()) return@launch
             playlistRepository.manipulatePlaylistTracks("add", playlistId, ids).firstOrNull()
-                ?.onSuccess { _toastEvent.emit("已添加 ${ids.size} 首歌曲到歌单") }
+                ?.onSuccess { _toastEvent.emit(AppI18n.current.explore.newWorks.toastAddedTracksToPlaylist(ids.size)) }
                 ?.onFailure { e -> _toastEvent.emit(e.toUserMessage(resourceProvider)) }
         }
     }
@@ -389,7 +394,7 @@ class NewWorksViewModel(
             val ids = resolveTracks(release).map { it.id }
             if (ids.isEmpty()) return@launch
             createPlaylistAndAddSongUseCase(name, ids, playlistPrivacyOf(isPrivate)).firstOrNull()
-                ?.onSuccess { _toastEvent.emit("已创建歌单并添加 ${ids.size} 首歌曲") }
+                ?.onSuccess { _toastEvent.emit(AppI18n.current.explore.newWorks.toastCreatedPlaylistAndAdded(ids.size)) }
                 ?.onFailure { e -> _toastEvent.emit(e.toUserMessage(resourceProvider)) }
         }
     }
@@ -437,7 +442,7 @@ class NewWorksViewModel(
 
     private suspend fun ensureLoggedIn(): Boolean {
         if (userPreferences.userProfile.first() != null) return true
-        _toastEvent.emit(LOGIN_REQUIRED_MESSAGE)
+        _toastEvent.emit(AppI18n.current.explore.newWorks.toastLoginRequired)
         return false
     }
 
@@ -453,8 +458,4 @@ class NewWorksViewModel(
     // 网格用 (isAlbum, id) 做 key，重复项会直接让 LazyVerticalGrid 崩溃，必须去重
     private fun List<NewWorksRelease>.distinctByReleaseKey(): List<NewWorksRelease> =
         distinctBy { it.isAlbum to it.id }
-
-    private companion object {
-        const val LOGIN_REQUIRED_MESSAGE = "请先登录账号"
-    }
 }

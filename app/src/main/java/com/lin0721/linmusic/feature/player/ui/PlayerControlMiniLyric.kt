@@ -30,6 +30,9 @@ import androidx.compose.ui.unit.Dp
 import com.lin0721.linmusic.core.plugin.LayoutAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lin0721.linmusic.core.i18n.AppI18n
+import com.lin0721.linmusic.core.i18n.S
+import com.lin0721.linmusic.core.i18n.strings.PlayerLyricStrings
 import com.lin0721.linmusic.core.player.domain.LyricLine
 import com.lin0721.linmusic.core.ui.components.fadingMarquee
 import com.lin0721.linmusic.core.ui.theme.MelodiaColors
@@ -47,10 +50,18 @@ internal fun resolveMiniLyricContent(
     lyrics: List<LyricLine>,
     currentLyricIndex: Int,
     isLoading: Boolean
+): MiniLyricContent =
+    resolveMiniLyricContent(lyrics, currentLyricIndex, isLoading, AppI18n.current.player.lyrics)
+
+internal fun resolveMiniLyricContent(
+    lyrics: List<LyricLine>,
+    currentLyricIndex: Int,
+    isLoading: Boolean,
+    lyricsStrings: PlayerLyricStrings
 ): MiniLyricContent = when {
-    lyrics.size == 1 && lyrics[0].text == "纯音乐" -> MiniLyricContent("纯音乐")
+    lyrics.size == 1 && lyrics[0].text == "纯音乐" -> MiniLyricContent(lyricsStrings.pureMusicShort)
     isLoading && lyrics.isEmpty() -> MiniLyricContent(null)
-    lyrics.isEmpty() -> MiniLyricContent("暂无歌词", dimmed = true)
+    lyrics.isEmpty() -> MiniLyricContent(lyricsStrings.noLyrics, dimmed = true)
     currentLyricIndex in lyrics.indices -> MiniLyricContent(lyrics[currentLyricIndex].text)
     else -> MiniLyricContent(lyrics[0].text, dimmed = true)
 }
@@ -68,7 +79,7 @@ fun MiniLyricLine(
     // 放不下时横向滚动，否则截断加省略号
     marquee: Boolean = false
 ) {
-    val content = resolveMiniLyricContent(lyrics, currentLyricIndex, isLoading)
+    val content = resolveMiniLyricContent(lyrics, currentLyricIndex, isLoading, S.player.lyrics)
 
     Box(
         modifier = Modifier

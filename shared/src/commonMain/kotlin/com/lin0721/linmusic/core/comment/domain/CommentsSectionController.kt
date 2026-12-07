@@ -4,6 +4,7 @@ import com.lin0721.linmusic.core.comment.data.CommentRepository
 import com.lin0721.linmusic.core.comment.data.CommentSortType
 import com.lin0721.linmusic.core.comment.data.isQQThread
 import com.lin0721.linmusic.core.comment.ui.CommentsState
+import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.model.BeRepliedComment
 import com.lin0721.linmusic.core.model.CommentItem
 import com.lin0721.linmusic.core.model.CommentUser
@@ -246,7 +247,7 @@ class CommentsSectionController(
         val requestThreadId = threadId
         if ((requestTarget == null && requestThreadId.isEmpty()) || comment.commentId == 0L) return
         if (requestTarget != null && requestTarget.platform == MusicPlatform.KUGOU) {
-            scope.launch { onToast("酷狗暂未开放评论点赞") }
+            scope.launch { onToast(AppI18n.current.social.comment.toastKugouLikeUnsupported) }
             return
         }
         val targetLike = !comment.liked
@@ -315,7 +316,7 @@ class CommentsSectionController(
                 if (requestTarget != currentTarget || requestThreadId != threadId) return@collect
                 result.onSuccess { newComment ->
                     _composerState.value = CommentComposerState.Idle
-                    onToast("发送成功")
+                    onToast(AppI18n.current.social.comment.toastSendSuccess)
                     val state = _commentsState.value as? CommentsState.Success ?: return@onSuccess
                     val commentToInsert = newComment ?: optimisticComment
                     val newTotal = state.total + 1
@@ -374,7 +375,7 @@ class CommentsSectionController(
                 if (requestTarget != currentTarget || requestThreadId != threadId) return@collect
                 result.onSuccess { newComment ->
                     _composerState.value = CommentComposerState.Idle
-                    onToast("发送成功")
+                    onToast(AppI18n.current.social.comment.toastSendSuccess)
 
                     val currentFloor = _floorState.value as? CommentFloorState.Success
                     val commentToInsert = newComment ?: optimisticReply
@@ -604,7 +605,7 @@ class CommentsSectionController(
             user = author,
             content = content,
             time = now,
-            timeStr = "刚刚",
+            timeStr = AppI18n.current.social.comment.timeJustNow,
             likedCount = 0,
             liked = false,
             parentCommentId = parentCommentId

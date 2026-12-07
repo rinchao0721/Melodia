@@ -87,6 +87,7 @@ import coil3.compose.SubcomposeAsyncImage
 import com.lin0721.linmusic.LocalBottomOverlayInset
 import com.lin0721.linmusic.SuppressMiniPlayer
 import com.lin0721.linmusic.core.auth.UserPreferences
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.player.NowPlaying
 import com.lin0721.linmusic.core.share.ShareCardMessage
 import com.lin0721.linmusic.core.share.ui.ShareCard
@@ -190,14 +191,15 @@ fun PrivateChatScreen(
     }
     val density = LocalDensity.current
     val motion = LocalUiMotion.current
+    val m = S.social.message
 
-    val inviterUser = remember(peerUser, chatItems, userId) {
+    val inviterUser = remember(peerUser, chatItems, userId, m) {
         val msgUser = chatItems.firstOrNull { !it.isMine && it.message.fromUser != null }?.message?.fromUser
         MessageUser(
             uid = peerUser?.uid ?: msgUser?.uid ?: userId,
             nickname = peerUser?.nickname?.takeIf { it.isNotBlank() }
                 ?: msgUser?.nickname?.takeIf { it.isNotBlank() }
-                ?: "对方",
+                ?: m.peerFallbackName,
             avatarUrl = peerUser?.avatarUrl?.takeIf { it.isNotBlank() }
                 ?: msgUser?.avatarUrl.orEmpty()
         )
@@ -274,7 +276,7 @@ fun PrivateChatScreen(
 
     pendingLeaveAndJoin?.let { needLeave ->
         ListenLeaveAndJoinDialog(
-            inviterName = inviterUser.nickname.trim().ifEmpty { "对方" },
+            inviterName = inviterUser.nickname.trim().ifEmpty { m.peerFallbackName },
             busy = joinBusy,
             onDismiss = { if (!joinBusy) pendingLeaveAndJoin = null },
             onConfirm = {
@@ -335,8 +337,8 @@ fun PrivateChatScreen(
                                 ) {
                                     EmptyState(
                                         icon = MelodiaIcons.Comment,
-                                        title = "还没有私信消息",
-                                        subtitle = "发送一条消息开始聊天吧"
+                                        title = m.emptyChatTitle,
+                                        subtitle = m.emptyChatSubtitle
                                     )
                                 }
                             } else {
@@ -384,11 +386,11 @@ fun PrivateChatScreen(
                                 label = "listenJoinedNotice"
                             ) { current ->
                                 ShareSentCapsule(
-                                    prefixText = "已加入 ",
-                                    highlightText = current.user.nickname.trim().ifEmpty { "对方" },
-                                    suffixText = " 的一起听",
+                                    prefixText = m.joinedListenPrefix,
+                                    highlightText = current.user.nickname.trim().ifEmpty { m.peerFallbackName },
+                                    suffixText = m.joinedListenSuffix,
                                     user = current.user,
-                                    actionText = "去房间 ›",
+                                    actionText = m.goToRoomAction,
                                     onAction = {
                                         joinedNotice = null
                                         listenTogetherViewModel.openRoom()
@@ -420,12 +422,13 @@ private fun ListenJoinConfirmDialog(
     onDismiss: () -> Unit,
     onConfirm: () -> Unit
 ) {
-    val inviterName = inviter.nickname.trim().ifEmpty { "对方" }
+    val m = S.social.message
+    val inviterName = inviter.nickname.trim().ifEmpty { m.peerFallbackName }
     val trimmedSong = songName?.trim().orEmpty()
     val subtitle = if (trimmedSong.isNotEmpty()) {
-        "正在听「$trimmedSong」· 加入后跟随房主播放"
+        m.joinConfirmWithSong(trimmedSong)
     } else {
-        "加入后跟随房主播放"
+        m.joinConfirmNoSong
     }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -438,7 +441,7 @@ private fun ListenJoinConfirmDialog(
         },
         title = {
             Text(
-                text = "加入 $inviterName 的一起听？",
+                text = m.joinConfirmTitle(inviterName),
                 color = MelodiaColors.TextPrimary,
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center
@@ -456,7 +459,7 @@ private fun ListenJoinConfirmDialog(
         confirmButton = {
             MelodiaTextButton(onClick = onConfirm, enabled = !busy) {
                 Text(
-                    text = "加入",
+                    text = m.joinAction,
                     color = if (busy) MelodiaColors.TextTertiary else MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.Bold
                 )
@@ -465,7 +468,7 @@ private fun ListenJoinConfirmDialog(
         dismissButton = {
             MelodiaTextButton(onClick = onDismiss, enabled = !busy) {
                 Text(
-                    text = "取消",
+                    text = S.common.cancel,
                     color = if (busy) MelodiaColors.TextTertiary else MaterialTheme.colorScheme.onSurface
                 )
             }
@@ -482,18 +485,19 @@ private fun ListenLeaveAndJoinDialog(
     onDismiss: () -> Unit,
     onConfirm: () -> Unit
 ) {
+    val m = S.social.message
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
-                text = "先退出当前一起听？",
+                text = m.leaveAndJoinTitle,
                 color = MelodiaColors.TextPrimary,
                 fontWeight = FontWeight.Bold
             )
         },
         text = {
             Text(
-                text = "当前已在其他一起听房间中，退出后将加入 $inviterName 的一起听",
+                text = m.leaveAndJoinMessage(inviterName),
                 color = MelodiaColors.TextSecondary,
                 fontSize = 14.sp
             )
@@ -501,7 +505,7 @@ private fun ListenLeaveAndJoinDialog(
         confirmButton = {
             MelodiaTextButton(onClick = onConfirm, enabled = !busy) {
                 Text(
-                    text = "退出并加入",
+                    text = m.leaveAndJoinConfirm,
                     color = if (busy) MelodiaColors.TextTertiary else MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.Bold
                 )
@@ -510,7 +514,7 @@ private fun ListenLeaveAndJoinDialog(
         dismissButton = {
             MelodiaTextButton(onClick = onDismiss, enabled = !busy) {
                 Text(
-                    text = "取消",
+                    text = S.common.cancel,
                     color = if (busy) MelodiaColors.TextTertiary else MaterialTheme.colorScheme.onSurface
                 )
             }
@@ -528,6 +532,7 @@ private fun PrivateChatTopBar(
     onBack: () -> Unit,
     onPeerClick: () -> Unit
 ) {
+    val m = S.social.message
     Column(modifier = Modifier.fillMaxWidth()) {
         TopAppBar(
             title = {
@@ -549,7 +554,7 @@ private fun PrivateChatTopBar(
                     )
                     Spacer(modifier = Modifier.width(10.dp))
                     Text(
-                        text = peerUser?.nickname?.takeIf { it.isNotBlank() } ?: "私信",
+                        text = peerUser?.nickname?.takeIf { it.isNotBlank() } ?: m.privateChatFallbackTitle,
                         color = MelodiaColors.TextPrimary,
                         fontSize = 17.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -562,7 +567,7 @@ private fun PrivateChatTopBar(
                 MelodiaIconButton(onClick = onBack) {
                     Icon(
                         imageVector = MelodiaIcons.ArrowBack,
-                        contentDescription = "返回",
+                        contentDescription = S.common.back,
                         tint = MelodiaColors.TextPrimary
                     )
                 }
@@ -571,7 +576,7 @@ private fun PrivateChatTopBar(
                 MelodiaIconButton(onClick = onPeerClick) {
                     Icon(
                         imageVector = MelodiaIcons.MoreVert,
-                        contentDescription = "对方主页",
+                        contentDescription = m.peerProfileDesc,
                         tint = MelodiaColors.TextPrimary
                     )
                 }
@@ -771,7 +776,7 @@ private fun PrivateChatMessageRow(
                             .padding(horizontal = 12.dp, vertical = 8.dp)
                     ) {
                         Text(
-                            text = "暂不支持显示该消息",
+                            text = S.social.message.unsupportedMessage,
                             color = MelodiaColors.TextTertiary,
                             fontSize = 12.sp
                         )
@@ -905,11 +910,12 @@ private fun PrivateShareCardBubble(
     isPlaying: Boolean,
     onSongClick: (Long) -> Unit
 ) {
+    val m = S.social.message
     val cardShape = RoundedCornerShape(12.dp)
     val art = rememberShareCardArt(coverUrl = card.cover, coverSizePx = 640)
-    val content = remember(card.title, card.subtitle, card.kind, shareCard) {
+    val content = remember(card.title, card.subtitle, card.kind, shareCard, m) {
         shareCard.content(
-            title = card.title.ifBlank { card.kind.label },
+            title = card.title.ifBlank { card.kind.localizedLabel(m) },
             artist = card.subtitle
         )
     }
@@ -1010,13 +1016,14 @@ private fun PrivateListenInviteBubble(
         onCheckInvite(invite.roomId)
     }
 
+    val m = S.social.message
     val isEnded = status == InviteStatus.Ended
     val songName = invite.songName?.trim().orEmpty()
     val statusText = when (status) {
-        InviteStatus.Checking -> "检查中…"
-        InviteStatus.Joinable -> "● 房间进行中"
-        InviteStatus.Ended -> "已结束"
-        InviteStatus.Failed -> "检查失败，点此重试"
+        InviteStatus.Checking -> m.inviteChecking
+        InviteStatus.Joinable -> m.inviteJoinable
+        InviteStatus.Ended -> m.inviteEnded
+        InviteStatus.Failed -> m.inviteCheckFailed
     }
     val statusColor = when (status) {
         InviteStatus.Checking, InviteStatus.Ended -> MelodiaColors.TextTertiary
@@ -1054,7 +1061,7 @@ private fun PrivateListenInviteBubble(
 
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = "一起听邀请",
+                text = m.listenInviteTitle,
                 color = if (isEnded) MelodiaColors.TextSecondary else MelodiaColors.TextPrimary,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -1098,7 +1105,7 @@ private fun PrivateListenInviteBubble(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = "加入",
+                    text = m.joinAction,
                     color = MelodiaColors.OnAccent,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -1181,7 +1188,7 @@ private fun PrivateCardBubble(
                     } else {
                         Icon(
                             imageVector = MelodiaIcons.Play,
-                            contentDescription = "播放",
+                            contentDescription = S.social.message.playDesc,
                             tint = MelodiaColors.OnPlayer,
                             modifier = Modifier.size(15.dp)
                         )
@@ -1192,9 +1199,11 @@ private fun PrivateCardBubble(
 
         Spacer(modifier = Modifier.width(10.dp))
 
+        val m = S.social.message
+        val kindLabel = card.kind.localizedLabel(m)
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = card.title.ifBlank { card.kind.label },
+                text = card.title.ifBlank { kindLabel },
                 color = if (isPlayingSong) MelodiaColors.AccentText else MelodiaColors.TextPrimary,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -1213,7 +1222,7 @@ private fun PrivateCardBubble(
             }
             Spacer(modifier = Modifier.height(2.dp))
             Text(
-                text = if (isPlayingSong) "${card.kind.label} · 正在播放" else card.kind.label,
+                text = if (isPlayingSong) m.cardPlayingSubtitle(kindLabel) else kindLabel,
                 color = if (isPlayingSong) MelodiaColors.AccentText else MelodiaColors.TextTertiary,
                 fontSize = 10.sp,
                 maxLines = 1
@@ -1249,13 +1258,18 @@ private fun CardFallbackCover(kind: PrivateCardKind) {
 private fun isBoilerplateCardText(text: String, card: PrivateCard): Boolean {
     if (text == card.title) return true
     return when (card.kind) {
-        PrivateCardKind.Song -> text == "分享单曲" || text.startsWith("分享单曲：") || text.startsWith("分享单曲:")
-        PrivateCardKind.Playlist -> text == "分享歌单" || text.startsWith("分享歌单：") || text.startsWith("分享歌单:")
-        PrivateCardKind.Album -> text == "分享专辑" || text.startsWith("分享专辑：") || text.startsWith("分享专辑:")
-        PrivateCardKind.Mv -> text == "分享MV" || text.startsWith("分享MV：") || text.startsWith("分享MV:")
-        PrivateCardKind.General -> text == "分享" || text == "分享分享"
+        PrivateCardKind.Song -> hasSharePrefix(text, "分享单曲", "Shared song", "Shared Song")
+        PrivateCardKind.Playlist -> hasSharePrefix(text, "分享歌单", "Shared Playlist")
+        PrivateCardKind.Album -> hasSharePrefix(text, "分享专辑", "Shared Album")
+        PrivateCardKind.Mv -> hasSharePrefix(text, "分享MV", "Shared MV")
+        PrivateCardKind.General -> text == "分享" || text == "分享分享" || text == "Share" || text == "Shared Share"
     }
 }
+
+private fun hasSharePrefix(text: String, vararg prefixes: String): Boolean =
+    prefixes.any { prefix ->
+        text == prefix || text.startsWith("$prefix：") || text.startsWith("$prefix:")
+    }
 
 @Composable
 private fun PrivateChatComposer(
@@ -1350,10 +1364,11 @@ private fun PrivateChatComposer(
                 }
             }
 
+            val m = S.social.message
             PlaceholderTextField(
                 value = draft,
                 onValueChange = onDraftChange,
-                placeholder = "发私信…",
+                placeholder = m.chatInputPlaceholder,
                 modifier = Modifier.weight(1f).heightIn(min = 36.dp),
                 singleLine = false,
                 maxLines = 5,
@@ -1392,7 +1407,7 @@ private fun PrivateChatComposer(
                 } else {
                     Icon(
                         imageVector = MelodiaIcons.Send,
-                        contentDescription = "发送",
+                        contentDescription = m.sendAction,
                         tint = sendIconTint,
                         modifier = Modifier.size(18.dp)
                     )
@@ -1410,12 +1425,13 @@ private fun NowPlayingSharePill(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val m = S.social.message
     Row(
         modifier = modifier
             .height(36.dp)
             .alpha(if (enabled) 1f else 0.6f)
             .semantics(mergeDescendants = true) {
-                contentDescription = "分享正在播放：${nowPlaying.title}"
+                contentDescription = m.shareNowPlayingDesc(nowPlaying.title)
             }
             .pressable(
                 style = MelodiaPress.Pill,

@@ -44,7 +44,8 @@ import com.lin0721.linmusic.core.deeplink.LinkPreview
 import com.lin0721.linmusic.core.deeplink.LinkPreviewState
 import com.lin0721.linmusic.core.deeplink.SongLinkTarget
 import com.lin0721.linmusic.core.deeplink.isSongTarget
-import com.lin0721.linmusic.core.deeplink.typeLabel
+import com.lin0721.linmusic.core.deeplink.localizedTypeLabel
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.model.Track
 import com.lin0721.linmusic.core.ui.components.EmptyState
 import com.lin0721.linmusic.core.ui.components.MelodiaIconButton
@@ -91,11 +92,12 @@ internal fun SearchTypingPanel(
     onAlbumEntityClick: ((String) -> Unit)? = null
 ) {
     val contentPadding = PaddingValues(bottom = LocalBottomOverlayInset.current + MelodiaSpacing.md)
+    val searchStrings = S.search
 
     if (query.isBlank()) {
         if (history.isEmpty()) {
             Box(modifier = Modifier.fillMaxSize().padding(top = 96.dp), contentAlignment = Alignment.TopCenter) {
-                EmptyState(icon = MelodiaIcons.Search, title = "搜索歌曲、歌手、专辑或歌单")
+                EmptyState(icon = MelodiaIcons.Search, title = searchStrings.typingEmptyTitle)
             }
             return
         }
@@ -108,14 +110,14 @@ internal fun SearchTypingPanel(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "最近搜索",
+                        text = searchStrings.recentSearchesTitle,
                         color = MaterialTheme.colorScheme.onSurface,
                         fontSize = 17.sp,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.weight(1f)
                     )
                     MelodiaTextButton(onClick = onClearHistory) {
-                        Text("清空", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
+                        Text(searchStrings.clearHistoryAction, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
                     }
                 }
             }
@@ -128,7 +130,7 @@ internal fun SearchTypingPanel(
                         MelodiaIconButton(onClick = { onRemoveHistory(keyword) }) {
                             Icon(
                                 MelodiaIcons.Close,
-                                contentDescription = "删除搜索记录 $keyword",
+                                contentDescription = searchStrings.deleteHistoryDesc(keyword),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(18.dp)
                             )
@@ -156,7 +158,7 @@ internal fun SearchTypingPanel(
             PanelRow(
                 onClick = { onSubmitKeyword(query) },
                 leading = { LeadingIcon(MelodiaIcons.Search, tint = MaterialTheme.colorScheme.onSurface) },
-                title = AnnotatedString("搜索“$query”"),
+                title = AnnotatedString(searchStrings.searchExactQueryTitle(query)),
                 titleWeight = FontWeight.Bold
             )
         }
@@ -173,7 +175,7 @@ internal fun SearchTypingPanel(
                 MelodiaIconButton(onClick = { onFillQuery(suggestion.text) }) {
                     Icon(
                         MelodiaIcons.ArrowUpLeft,
-                        contentDescription = "填入 ${suggestion.text}",
+                        contentDescription = searchStrings.fillSuggestionDesc(suggestion.text),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(18.dp)
                     )
@@ -191,7 +193,7 @@ internal fun SearchTypingPanel(
                     },
                     leading = { SuggestionCover(suggestion.avatarUrl, MelodiaIcons.Person, circle = true) },
                     title = title,
-                    subtitle = "歌手",
+                    subtitle = searchStrings.suggestionArtist,
                     trailing = fillButton
                 )
                 is SearchSuggestion.AlbumMatch -> PanelRow(
@@ -205,7 +207,7 @@ internal fun SearchTypingPanel(
                     },
                     leading = { SuggestionCover(null, MelodiaIcons.Album, circle = false) },
                     title = title,
-                    subtitle = listOf("专辑", suggestion.artistName).filter { it.isNotBlank() }.joinToString(" · "),
+                    subtitle = listOf(searchStrings.suggestionAlbum, suggestion.artistName).filter { it.isNotBlank() }.joinToString(" · "),
                     trailing = fillButton
                 )
                 is SearchSuggestion.Keyword -> PanelRow(
@@ -220,7 +222,7 @@ internal fun SearchTypingPanel(
                     leading = { SuggestionCover(suggestion.track.al.picUrl, MelodiaIcons.MusicNote, circle = false) },
                     title = title,
                     tag = suggestion.tag,
-                    subtitle = listOf("单曲", suggestion.track.ar.joinToString(" / ") { it.name })
+                    subtitle = listOf(searchStrings.suggestionSong, suggestion.track.ar.joinToString(" / ") { it.name })
                         .filter { it.isNotBlank() }
                         .joinToString(" · "),
                     trailing = fillButton
@@ -246,21 +248,23 @@ private fun SearchLinkHitCard(
         is SongLinkTarget.Playlist -> if (target.isAlbum) MelodiaIcons.Album else MelodiaIcons.Queue
         is SongLinkTarget.Artist -> MelodiaIcons.Person
     }
+    val common = S.common
+    val typeLabel = target.localizedTypeLabel(common)
     val externalTarget = target as? SongLinkTarget.ExternalSong
     val titleText = when {
         preview != null -> preview.title
         hit.previewState is LinkPreviewState.Loading ->
-            externalTarget?.title?.takeIf { it.isNotBlank() } ?: "正在读取${target.typeLabel}信息…"
+            externalTarget?.title?.takeIf { it.isNotBlank() } ?: common.clipboardLoadingTitle(typeLabel)
         externalTarget != null ->
-            externalTarget.title?.takeIf { it.isNotBlank() } ?: platformScopedLabel(externalTarget.platform, target.typeLabel)
-        else -> platformScopedLabel(MusicPlatform.NETEASE, target.typeLabel)
+            externalTarget.title?.takeIf { it.isNotBlank() } ?: platformScopedLabel(externalTarget.platform, typeLabel)
+        else -> platformScopedLabel(MusicPlatform.NETEASE, typeLabel)
     }
     val subtitleText = when {
         preview != null && preview.subtitle.isNotBlank() -> preview.subtitle
         hit.previewState is LinkPreviewState.Loading ->
-            externalTarget?.artist?.takeIf { it.isNotBlank() } ?: "正在解析…"
+            externalTarget?.artist?.takeIf { it.isNotBlank() } ?: common.clipboardResolvingSubtitle
         externalTarget != null && !externalTarget.artist.isNullOrBlank() -> externalTarget.artist!!
-        else -> if (isSong) "点击插播" else "点击打开${target.typeLabel}"
+        else -> if (isSong) common.clipboardTapToPlay else common.clipboardTapToOpen
     }
     val cardShape = RoundedCornerShape(InfoCardRadius)
     Row(
@@ -300,7 +304,7 @@ private fun SearchLinkHitCard(
             MelodiaIconButton(onClick = onEnqueueNext) {
                 Icon(
                     imageVector = MelodiaIcons.PlaylistAdd,
-                    contentDescription = "下一首播放",
+                    contentDescription = common.clipboardPlayNext,
                     tint = MelodiaColors.TextPrimary,
                     modifier = Modifier.size(20.dp)
                 )
@@ -309,7 +313,7 @@ private fun SearchLinkHitCard(
         MelodiaIconButton(onClick = onPrimaryAction) {
             Icon(
                 imageVector = MelodiaIcons.Play,
-                contentDescription = if (isSong) "插播" else "打开",
+                contentDescription = if (isSong) common.clipboardPlayNow else common.open,
                 tint = MelodiaColors.AccentText,
                 modifier = Modifier.size(22.dp)
             )

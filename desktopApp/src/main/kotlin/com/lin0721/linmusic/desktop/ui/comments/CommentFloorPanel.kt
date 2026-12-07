@@ -29,6 +29,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.comment.domain.CommentComposerState
 import com.lin0721.linmusic.core.comment.domain.CommentFloorState
 import com.lin0721.linmusic.core.model.CommentItem
@@ -57,12 +58,12 @@ fun CommentFloorPanel(
     var replyTarget by remember { mutableStateOf<CommentItem?>(null) }
     val focusRequester = remember { FocusRequester() }
     val ownerComment = (floorState as? CommentFloorState.Success)?.ownerComment ?: owner
-    val loginMessage = if (isKugou) "请先登录酷狗账号" else "请先登录账号"
+    val loginMessage = if (isKugou) S.playlist.toastLoginKugouFirst else S.playlist.toastLoginRequired
 
     Column(modifier.fillMaxSize().padding(top = 16.dp)) {
         OverlayPanelHeader(
-            title = "评论详情",
-            closeDescription = "返回评论",
+            title = S.social.comment.floorTitle,
+            closeDescription = S.desktop.backToComments,
             onClose = host::closeFloor,
             modifier = Modifier.padding(horizontal = 16.dp)
         )
@@ -83,7 +84,7 @@ fun CommentFloorPanel(
                             onClick = { host.openFloor(ownerComment) },
                             colors = ButtonDefaults.buttonColors(containerColor = DesktopColors.Accent),
                             modifier = Modifier.padding(top = 12.dp)
-                        ) { Text("重试", color = DesktopColors.OnAccent) }
+                        ) { Text(S.common.retry, color = DesktopColors.OnAccent) }
                     }
                 }
                 is CommentFloorState.Success -> FloorList(
@@ -108,7 +109,7 @@ fun CommentFloorPanel(
                 replyTarget = replyTarget,
                 composerState = composerState,
                 focusRequester = focusRequester,
-                placeholder = "回复 @${floorState.ownerComment.user.nickname}...",
+                placeholder = S.social.comment.replyToPlaceholder(floorState.ownerComment.user.nickname),
                 onClearReplyTarget = { replyTarget = null },
                 onSubmit = { content ->
                     if (currentUserId == null) {
@@ -167,7 +168,7 @@ private fun FloorList(
                 )
                 HorizontalDivider(Modifier.padding(vertical = 8.dp), color = DesktopColors.Divider)
                 Text(
-                    "全部回复 · ${state.replies.size}",
+                    S.social.comment.allRepliesHeader(state.replies.size),
                     color = DesktopColors.TextGray,
                     fontSize = 12.sp,
                     modifier = Modifier.padding(start = 8.dp, bottom = 8.dp)

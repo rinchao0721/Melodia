@@ -20,6 +20,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.core.ui.components.AccountSwitchConfirmDialog
 import com.lin0721.linmusic.core.ui.components.AddAccountPlatformSheet
@@ -62,10 +63,13 @@ fun MultiPlatformAccountSettingsView(viewModel: SettingsViewModel) {
     val hasKugouAccount = allAccounts.any { it.platform == MusicPlatform.KUGOU }
 
     val localMode by viewModel.isLocalMode.collectAsStateWithLifecycle()
+    val accountAbout = S.settingsDetail.accountAbout
+    val common = S.common
+    val sectionTitles = SettingsSubMenu.ACCOUNT.localizedSectionTitles()
 
     SettingsPageColumn {
         item {
-            SettingsGroupCard(SettingsSubMenu.ACCOUNT.sectionTitles[0]) {
+            SettingsGroupCard(sectionTitles[0]) {
                 UnifiedAccountList(
                     accounts = allAccounts,
                     currentAccountId = currentAccountId,
@@ -83,20 +87,20 @@ fun MultiPlatformAccountSettingsView(viewModel: SettingsViewModel) {
             }
         }
 
-        if (SettingsPlatformFilter.isSectionVisible(SettingsSubMenu.ACCOUNT, SettingsSubMenu.ACCOUNT.sectionTitles[1], localMode)) item {
-            SettingsGroupCard(SettingsSubMenu.ACCOUNT.sectionTitles[1]) {
+        if (SettingsPlatformFilter.isSectionVisible(SettingsSubMenu.ACCOUNT, 1, localMode)) item {
+            SettingsGroupCard(sectionTitles[1]) {
                 SettingsSwitchRow(
-                    title = "启用酷狗音乐平台",
-                    subtitle = "开启多平台搜索与酷狗播放解析能力；关闭仅暂停调用，不清除已登录账号",
+                    title = accountAbout.enableKugouPlatformTitle,
+                    subtitle = accountAbout.enableKugouPlatformSubtitle,
                     checked = kugouPlatformEnabled,
                     onCheckedChange = viewModel::updateKugouPlatformEnabled
                 )
                 HorizontalDivider(color = MelodiaColors.Divider)
                 SettingsRow(
-                    title = "酷狗客户端模式",
+                    title = accountAbout.kugouClientModeTitle,
                     subtitle = when (kugouClientMode) {
-                        KugouClientMode.LITE -> "概念版 (LITE · appid 3116)"
-                        KugouClientMode.STANDARD -> "标准版 (STANDARD · appid 1005)"
+                        KugouClientMode.LITE -> accountAbout.kugouModeLiteSubtitle
+                        KugouClientMode.STANDARD -> accountAbout.kugouModeStandardSubtitle
                     },
                     onClick = { showModeSheet = true }
                 )
@@ -153,7 +157,7 @@ fun MultiPlatformAccountSettingsView(viewModel: SettingsViewModel) {
             onDismiss = { showKugouLoginSheet = false },
             onLoginSuccess = { account ->
                 showKugouLoginSheet = false
-                ToastManager.showToast("已登录酷狗：${account.nickname.ifBlank { account.effectivePlatformUid }}")
+                ToastManager.showToast(common.kugouLoggedInToast(account.nickname.ifBlank { account.effectivePlatformUid }))
             },
             addAccount = hasKugouAccount
         )
@@ -175,15 +179,15 @@ fun MultiPlatformAccountSettingsView(viewModel: SettingsViewModel) {
                     .padding(start = MelodiaSpacing.lg, end = MelodiaSpacing.lg, bottom = MelodiaSpacing.lg)
             ) {
                 Text(
-                    text = "选择酷狗客户端模式",
+                    text = accountAbout.kugouModePickerTitle,
                     color = MaterialTheme.colorScheme.onSurface,
                     fontSize = 20.sp,
                     fontWeight = FontWeight.ExtraBold,
                     modifier = Modifier.padding(bottom = MelodiaSpacing.md)
                 )
                 listOf(
-                    Triple(KugouClientMode.LITE, "概念版 (LITE)", "appid 3116，默认模式，日常签到与播放兼容最佳"),
-                    Triple(KugouClientMode.STANDARD, "标准版 (STANDARD)", "appid 1005，标准酷狗客户端协议")
+                    Triple(KugouClientMode.LITE, accountAbout.kugouModeLiteOptionTitle, accountAbout.kugouModeLiteOptionDesc),
+                    Triple(KugouClientMode.STANDARD, accountAbout.kugouModeStandardOptionTitle, accountAbout.kugouModeStandardOptionDesc)
                 ).forEach { (mode, title, desc) ->
                     val selected = kugouClientMode == mode
                     Row(

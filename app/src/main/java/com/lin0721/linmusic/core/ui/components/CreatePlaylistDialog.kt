@@ -18,6 +18,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.core.ui.theme.MelodiaSpacing
 
@@ -26,12 +27,14 @@ import com.lin0721.linmusic.core.ui.theme.MelodiaSpacing
 fun CreatePlaylistDialog(
     onDismiss: () -> Unit,
     onCreate: (name: String) -> Unit,
-    title: String = "新建歌单并收藏",
-    confirmText: String = "创建并收藏",
+    title: String = S.coreUi.createPlaylistAndCollectTitle,
+    confirmText: String = S.coreUi.createAndCollectButton,
     initialName: String = "",
     availablePlatforms: List<MusicPlatform> = emptyList(),
     onCreateForPlatform: ((name: String, platform: MusicPlatform) -> Unit)? = null
 ) {
+    val coreUi = S.coreUi
+    val common = S.common
     var nameInput by remember { mutableStateOf(initialName) }
     var selectedPlatform by remember(availablePlatforms) {
         mutableStateOf(availablePlatforms.firstOrNull() ?: MusicPlatform.NETEASE)
@@ -45,7 +48,7 @@ fun CreatePlaylistDialog(
                 if (availablePlatforms.size > 1 && onCreateForPlatform != null) {
                     Row(horizontalArrangement = Arrangement.spacedBy(MelodiaSpacing.sm)) {
                         availablePlatforms.forEach { platform ->
-                            val label = if (platform == MusicPlatform.KUGOU) "酷狗音乐" else "网易云音乐"
+                            val label = if (platform == MusicPlatform.KUGOU) common.platformKugouFull else common.platformNeteaseFull
                             FilterChip(
                                 selected = selectedPlatform == platform,
                                 onClick = { selectedPlatform = platform },
@@ -55,12 +58,12 @@ fun CreatePlaylistDialog(
                     }
                     Spacer(modifier = Modifier.height(MelodiaSpacing.sm))
                 }
-                Text("请输入新歌单的名称：", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
+                Text(coreUi.newPlaylistNamePrompt, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
                 Spacer(modifier = Modifier.height(MelodiaSpacing.sm))
                 PlaceholderTextField(
                     value = nameInput,
                     onValueChange = { nameInput = it },
-                    placeholder = "歌单名称"
+                    placeholder = coreUi.playlistNamePlaceholder
                 )
             }
         },
@@ -75,7 +78,7 @@ fun CreatePlaylistDialog(
                         }
                         onDismiss()
                     } else {
-                        ToastManager.showToast("名字不能为空哦！")
+                        ToastManager.showToast(coreUi.playlistNameEmptyToast)
                     }
                 },
                 colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.primary)
@@ -85,7 +88,7 @@ fun CreatePlaylistDialog(
         },
         dismissButton = {
             MelodiaTextButton(onClick = onDismiss) {
-                Text("取消", color = MaterialTheme.colorScheme.onSurface)
+                Text(common.cancel, color = MaterialTheme.colorScheme.onSurface)
             }
         },
         containerColor = MaterialTheme.colorScheme.surface,

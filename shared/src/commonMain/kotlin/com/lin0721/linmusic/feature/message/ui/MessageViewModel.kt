@@ -3,6 +3,8 @@ package com.lin0721.linmusic.feature.message.ui
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.lin0721.linmusic.core.auth.UserPreferences
+import com.lin0721.linmusic.core.i18n.AppI18n
+import com.lin0721.linmusic.core.i18n.strings.MessageStrings
 import com.lin0721.linmusic.core.network.AppError
 import com.lin0721.linmusic.core.network.ResourceProvider
 import com.lin0721.linmusic.core.network.toUserMessage
@@ -41,11 +43,17 @@ private const val OFFSET_CURSOR_START = 0L
 // 通知里评论的歌名逐首补查，限制并发以免触发风控
 private const val SONG_LOOKUP_CONCURRENCY = 4
 
-enum class MessageTab(val title: String) {
-    PRIVATE("私信"),
-    NOTICE("通知"),
-    FORWARD("@我"),
-    COMMENT("评论")
+enum class MessageTab {
+    PRIVATE,
+    NOTICE,
+    FORWARD,
+    COMMENT;
+
+    val title: String
+        get() = localizedTitle()
+
+    fun localizedTitle(strings: MessageStrings = AppI18n.current.social.message): String =
+        strings.tabLabel(this)
 }
 
 class MessageViewModel(

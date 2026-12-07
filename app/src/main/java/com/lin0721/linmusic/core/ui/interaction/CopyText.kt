@@ -8,6 +8,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.AnnotatedString
+import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.ui.components.ToastManager
 
 // 长按复制文字并弹 Toast；单击原样转发给 onClick，避免吞掉所在行或文字原有的点击行为
@@ -22,7 +23,7 @@ fun Modifier.copyOnLongClick(text: String, label: String, onClick: () -> Unit): 
             if (text.isNotBlank()) {
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 clipboard.setText(AnnotatedString(text))
-                ToastManager.showToast("已复制$label")
+                ToastManager.showToast(AppI18n.current.coreUi.copiedLabelToast(label))
             }
         }
     )

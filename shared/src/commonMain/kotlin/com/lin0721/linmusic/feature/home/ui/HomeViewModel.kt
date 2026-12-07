@@ -10,6 +10,7 @@ import com.lin0721.linmusic.core.auth.StoredAccount
 import com.lin0721.linmusic.core.auth.UserPreferences
 import com.lin0721.linmusic.core.auth.UserProfile
 import com.lin0721.linmusic.core.api.AccountInfoResponse
+import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.log.AppLogger
 import com.lin0721.linmusic.feature.home.data.DailySong
 import com.lin0721.linmusic.core.auth.SyncProfileAfterLoginUseCase
@@ -192,10 +193,10 @@ class HomeViewModel(
         flowOf(ExternalCoverBundle())
     }
 
-    // 平台无关的首页区块流，供桌面端与 Android 端统一渲染
+    // 平台无关的首页区块流，供桌面端与 Android 端统一渲染；订阅语言流以支持热切换重建货架标题
     val sections: StateFlow<List<HomeSection>> = combine(
         _uiState,
-        showRecentPlay,
+        combine(showRecentPlay, AppI18n.stringsFlow) { enabled, _ -> enabled },
         _userPlaylistsMap,
         combine(userPreferences.userProfile, _kugouPlaylistsMap) { profile, kugouMap -> profile to kugouMap },
         externalCoverBundleFlow
@@ -668,22 +669,22 @@ class HomeViewModel(
                 return
             }
         }
-        viewModelScope.launch { _toastEvent.emit("每日推荐暂无歌曲") }
+        viewModelScope.launch { _toastEvent.emit(AppI18n.current.home.toastDailyNoSongs) }
     }
 
     fun playKugouDiscoverTrack(index: Int = 0) {
         val state = uiState.value
         if (state is HomeUiState.Success && state.data.kugouDiscoverTracks.isNotEmpty()) {
             val queueItems = state.data.kugouDiscoverTracks.map(QueueItem::fromUnified)
-            playerManager.playQueue(queueItems, index.coerceIn(0, queueItems.size - 1), "酷狗发现")
+            playerManager.playQueue(queueItems, index.coerceIn(0, queueItems.size - 1), AppI18n.current.home.sourceKugouDiscover)
         } else {
-            viewModelScope.launch { _toastEvent.emit("暂无可播放的发现推荐歌曲") }
+            viewModelScope.launch { _toastEvent.emit(AppI18n.current.home.toastDiscoverNoSongs) }
         }
     }
 
     fun addUnifiedTrackToPlayNext(track: UnifiedTrack) {
         playerManager.addToPlayNext(listOf(QueueItem.fromUnified(track)))
-        viewModelScope.launch { _toastEvent.emit("已添加至下一首播放") }
+        viewModelScope.launch { _toastEvent.emit(AppI18n.current.home.toastAddedToPlayNext) }
     }
 
     fun playKugouRank(rank: UnifiedRank, startIndex: Int = 0) {
@@ -692,7 +693,7 @@ class HomeViewModel(
             router.getRankTracks(rank, page = 1, pageSize = 50).first().fold(
                 onSuccess = { page ->
                     if (page.tracks.isEmpty()) {
-                        _toastEvent.emit("榜单暂无曲目")
+                        _toastEvent.emit(AppI18n.current.home.toastToplistEmpty)
                     } else {
                         val queueItems = page.tracks.map(QueueItem::fromUnified)
                         val source = PlaySource(
@@ -849,7 +850,7 @@ class HomeViewModel(
 
     fun addShelfSongToPlayNext(song: HomeCard.Song) {
         playerManager.addToPlayNext(listOf(QueueItem(song.id, song.title, "", song.coverUrl)))
-        viewModelScope.launch { _toastEvent.emit("已添加至下一首播放") }
+        viewModelScope.launch { _toastEvent.emit(AppI18n.current.home.toastAddedToPlayNext) }
     }
 
     fun playShelfVoice(shelfTitle: String, voices: List<HomeCard.Voice>, voice: HomeCard.Voice) {
@@ -860,7 +861,7 @@ class HomeViewModel(
 
     fun addShelfVoiceToPlayNext(voice: HomeCard.Voice) {
         playerManager.addToPlayNext(listOf(QueueItem(voice.songId, voice.title, voice.caption, voice.coverUrl)))
-        viewModelScope.launch { _toastEvent.emit("已添加至下一首播放") }
+        viewModelScope.launch { _toastEvent.emit(AppI18n.current.home.toastAddedToPlayNext) }
     }
 
     fun togglePlayPause() {
@@ -871,13 +872,13 @@ class HomeViewModel(
         viewModelScope.launch {
             when (val result = syncProfileAfterLoginUseCase.syncAccount(cookies)) {
                 is LoginSyncResult.Success -> {
-                    _toastEvent.emit("登录成功，欢迎回来，${result.profile.nickname}！")
+                    _toastEvent.emit(AppI18n.current.home.toastWelcomeBack(result.profile.nickname))
                 }
                 LoginSyncResult.LimitReached -> {
-                    _toastEvent.emit("最多只能登录 5 个账户")
+                    _toastEvent.emit(AppI18n.current.common.onboardingAccountLimitReached(5))
                 }
                 LoginSyncResult.Failed -> {
-                    _toastEvent.emit("登录失败，会话无效或网络异常，请重试")
+                    _toastEvent.emit(AppI18n.current.common.onboardingLoginFailed)
                 }
             }
         }
@@ -886,7 +887,7 @@ class HomeViewModel(
     fun logout() {
         viewModelScope.launch {
             accountSwitcher.logoutCurrent()
-            _toastEvent.emit("已退出当前账户")
+            _toastEvent.emit(AppI18n.current.home.toastLoggedOut)
         }
     }
 
@@ -913,9 +914,9 @@ class HomeViewModel(
                             }
                             val roamingQueue = listOf(currentItem) + simiItems
                             playerManager.playQueue(roamingQueue, 0, playContext = "similar_roaming")
-                            _toastEvent.emit("已开启相似歌曲漫游")
+                            _toastEvent.emit(AppI18n.current.home.toastRoamingStarted)
                         } else {
-                            _toastEvent.emit("未找到相关相似歌曲")
+                            _toastEvent.emit(AppI18n.current.home.toastRoamingNoSimilar)
                         }
                     }.onFailure {
                         _toastEvent.emit(it.toUserMessage(resourceProvider))
@@ -935,14 +936,14 @@ class HomeViewModel(
                             }
                             val roamingQueue = listOf(currentItem) + simiItems
                             playerManager.playQueue(roamingQueue, 0, playContext = "similar_roaming")
-                            _toastEvent.emit("已为您开启《${firstSong.name}》的漫游")
+                            _toastEvent.emit(AppI18n.current.home.toastRoamingTrackStarted(firstSong.name))
                         }.onFailure {
                             _toastEvent.emit(it.toUserMessage(resourceProvider))
                         }
                     }
                 }
             } else {
-                viewModelScope.launch { _toastEvent.emit("播放列表中没有歌曲且无法获取今日推荐") }
+                viewModelScope.launch { _toastEvent.emit(AppI18n.current.home.toastQueueAndDailyEmpty) }
             }
         }
     }
@@ -957,8 +958,8 @@ class HomeViewModel(
                 startIntelligenceModeUseCase(seed, requireRecommendations = true).collect { result ->
                     _toastEvent.emit(
                         when (result) {
-                            IntelligenceStartResult.Started -> "已开启心动模式"
-                            IntelligenceStartResult.NoRecommendation -> "获取心动推荐失败"
+                            IntelligenceStartResult.Started -> AppI18n.current.home.toastHeartModeStarted
+                            IntelligenceStartResult.NoRecommendation -> AppI18n.current.home.toastHeartModeFailed
                             is IntelligenceStartResult.Failed -> result.error.toUserMessage(resourceProvider)
                         }
                     )
@@ -967,7 +968,7 @@ class HomeViewModel(
         } else {
             val firstSong = (uiState.value as? HomeUiState.Success)?.data?.dailySongs?.firstOrNull()
             if (firstSong == null) {
-                viewModelScope.launch { _toastEvent.emit("请先播放一首歌曲") }
+                viewModelScope.launch { _toastEvent.emit(AppI18n.current.home.toastPlaySongFirst) }
                 return
             }
             viewModelScope.launch {
@@ -975,7 +976,7 @@ class HomeViewModel(
                     _toastEvent.emit(
                         when (result) {
                             is IntelligenceStartResult.Failed -> result.error.toUserMessage(resourceProvider)
-                            else -> "已从《${firstSong.name}》开启心动模式"
+                            else -> AppI18n.current.home.toastHeartModeFromTrack(firstSong.name)
                         }
                     )
                 }
@@ -989,7 +990,7 @@ class HomeViewModel(
             val targetPlatform = resolveEffectiveBrowsePlatform()
             if (targetPlatform == MusicPlatform.KUGOU && platformDiscoverRouter != null) {
                 if (userPreferences.activeAccountOf(MusicPlatform.KUGOU).first() == null) {
-                    _toastEvent.emit("请先登录酷狗账号")
+                    _toastEvent.emit(AppI18n.current.home.toastLoginKugouFirst)
                     return@launch
                 }
                 val targetMode = mode ?: settingsPreferences.personalFmMode.first()
@@ -1001,7 +1002,7 @@ class HomeViewModel(
                         if (items.isNotEmpty()) {
                             playerManager.startPersonalFm(items, MusicPlatform.KUGOU)
                         } else {
-                            _toastEvent.emit("暂无可播放的私人FM歌曲")
+                            _toastEvent.emit(AppI18n.current.home.toastPersonalFmEmpty)
                         }
                     },
                     onFailure = { _toastEvent.emit(it.toUserMessage(resourceProvider)) }
@@ -1010,7 +1011,7 @@ class HomeViewModel(
             }
 
             if (userPreferences.userProfile.first() == null) {
-                _toastEvent.emit("请先登录账号")
+                _toastEvent.emit(AppI18n.current.home.toastLoginAccountFirst)
                 return@launch
             }
             if (playerManager.playContext.value == PlaybackController.CONTEXT_PERSONAL_FM && mode != null) {
@@ -1037,7 +1038,7 @@ class HomeViewModel(
                         }
                         playerManager.startPersonalFm(items, MusicPlatform.NETEASE)
                     } else {
-                        _toastEvent.emit("暂无可播放的私人FM歌曲")
+                        _toastEvent.emit(AppI18n.current.home.toastPersonalFmEmpty)
                     }
                 }.onFailure {
                     _toastEvent.emit(it.toUserMessage(resourceProvider))
@@ -1051,11 +1052,11 @@ class HomeViewModel(
             val targetPlatform = resolveEffectiveBrowsePlatform()
             if (targetPlatform == MusicPlatform.KUGOU) {
                 if (userPreferences.activeAccountOf(MusicPlatform.KUGOU).first() == null) {
-                    _toastEvent.emit("请先登录酷狗账号")
+                    _toastEvent.emit(AppI18n.current.home.toastLoginKugouFirst)
                     return@launch
                 }
             } else if (userPreferences.userProfile.first() == null) {
-                _toastEvent.emit("请先登录账号")
+                _toastEvent.emit(AppI18n.current.home.toastLoginAccountFirst)
                 return@launch
             }
             if (playerManager.playContext.value == PlaybackController.CONTEXT_PERSONAL_FM) {
@@ -1106,7 +1107,7 @@ class HomeViewModel(
                         playerManager.playQueue(
                             queueItems,
                             index,
-                            shelfTitle.ifBlank { "酷狗发现" }
+                            shelfTitle.ifBlank { AppI18n.current.home.sourceKugouDiscover }
                         )
                     }
                 } else {
@@ -1298,7 +1299,7 @@ class HomeViewModel(
         if (data.shelves.isEmpty() && data.recommendPlaylists.isNotEmpty()) {
             result += HomeSection.Shelf(
                 blockCode = "recommend",
-                title = "推荐歌单",
+                title = AppI18n.current.home.shelfRecommendPlaylists,
                 cards = data.recommendPlaylists.map { playlist ->
                     HomeSectionCard(
                         platform = MusicPlatform.NETEASE,
@@ -1423,23 +1424,28 @@ class HomeViewModel(
                 platform = MusicPlatform.KUGOU
             )
         }
+        val homeStrings = AppI18n.current.home
         if (data.kugouDiscoverTracks.isNotEmpty()) {
             result += HomeSection.Shelf(
                 blockCode = "kugou_discover_tracks",
-                title = "发现新歌",
+                title = homeStrings.shelfDiscoverNewSongs,
                 cards = data.kugouDiscoverTracks.map { it.toHomeSongCard() }
             )
         }
         if (data.kugouNewSongs.isNotEmpty()) {
             result += HomeSection.Shelf(
                 blockCode = "kugou_new_songs",
-                title = "新歌速递",
+                title = homeStrings.shelfNewSongExpress,
                 cards = data.kugouNewSongs.map { it.toHomeSongCard() }
             )
         }
         val styleRec = data.kugouStyleRecommend
         if (styleRec != null && styleRec.tracks.isNotEmpty()) {
-            val styleTitle = if (styleRec.title.isNotBlank()) "风格推荐 · ${styleRec.title}" else "风格推荐"
+            val styleTitle = if (styleRec.title.isNotBlank()) {
+                homeStrings.shelfStyleRecommendTitled(styleRec.title)
+            } else {
+                homeStrings.shelfStyleRecommend
+            }
             result += HomeSection.Shelf(
                 blockCode = "kugou_style_recommend",
                 title = styleTitle,
@@ -1449,7 +1455,7 @@ class HomeViewModel(
         if (data.kugouPlaylists.isNotEmpty()) {
             result += HomeSection.Shelf(
                 blockCode = "kugou_playlists",
-                title = "推荐歌单",
+                title = homeStrings.shelfRecommendPlaylists,
                 cards = data.kugouPlaylists.map { playlist ->
                     HomeSectionCard(
                         platform = MusicPlatform.KUGOU,
@@ -1465,7 +1471,7 @@ class HomeViewModel(
         if (data.kugouNewAlbums.isNotEmpty()) {
             result += HomeSection.Shelf(
                 blockCode = "kugou_new_albums",
-                title = "新碟上架",
+                title = homeStrings.shelfNewAlbums,
                 cards = data.kugouNewAlbums.mapNotNull { album ->
                     val entityId = album.id?.canonical ?: return@mapNotNull null
                     HomeSectionCard(
@@ -1482,7 +1488,7 @@ class HomeViewModel(
         if (data.kugouToplists.isNotEmpty()) {
             result += HomeSection.Shelf(
                 blockCode = "kugou_toplists",
-                title = "酷狗排行榜",
+                title = homeStrings.shelfKugouToplists,
                 showRank = true,
                 cards = data.kugouToplists.map { rank ->
                     HomeSectionCard(

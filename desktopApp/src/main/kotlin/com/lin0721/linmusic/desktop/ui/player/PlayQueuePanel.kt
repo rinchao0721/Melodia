@@ -55,6 +55,8 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import com.lin0721.linmusic.core.i18n.AppI18n
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.model.Album
 import com.lin0721.linmusic.core.model.Artist
 import com.lin0721.linmusic.core.model.Track
@@ -191,13 +193,13 @@ fun PlayQueuePanel(
         onToggleLike = { songId, like ->
             scope.launch {
                 songLikeRepository.likeSong(songId, like).collect { result ->
-                    result.onFailure { navigator.showMessage("操作失败") }
+                    result.onFailure { navigator.showMessage(AppI18n.current.home.dailyActionFailed) }
                 }
             }
         },
         onPlayNext = { track ->
             controller.addToPlayNext(listOf(QueueItem(track.id, track.name, track.ar.joinToString("/") { it.name }, track.al.picUrl)))
-            navigator.showMessage("已添加至下一首播放")
+            navigator.showMessage(AppI18n.current.playlist.toastAddedToPlayNext)
         },
         onPrepareCollect = { songId ->
             scope.launch {
@@ -224,18 +226,18 @@ fun PlayQueuePanel(
 
     if (showClearConfirm) {
         DesktopDialog(
-            title = "清空播放队列",
+            title = S.player.queue.clearQueueDialogTitle,
             onDismiss = { showClearConfirm = false },
             width = 340.dp,
             actions = {
-                DialogButton("取消", { showClearConfirm = false })
-                DialogButton("清空", {
+                DialogButton(S.common.cancel, { showClearConfirm = false })
+                DialogButton(S.playlist.clearDesc, {
                     showClearConfirm = false
                     controller.clearQueue()
                 }, primary = true)
             }
         ) {
-            Text("确定要清空播放队列吗？当前播放的歌曲会保留。", color = DesktopColors.TextGray, fontSize = 13.sp)
+            Text(S.desktop.clearThePlayQueueTheCurrent, color = DesktopColors.TextGray, fontSize = 13.sp)
         }
     }
 
@@ -287,7 +289,7 @@ fun PlayQueuePanel(
                     contentPadding = PaddingValues(start = 8.dp, end = 8.dp, bottom = 8.dp)
                 ) {
                     if (!singleTrackContext && currentIndex > 0) {
-                        item(key = "header_played") { SectionLabel("已播放") }
+                        item(key = "header_played") { SectionLabel(S.player.queue.sectionPlayed) }
                         itemsIndexed(
                             items = queue.subList(0, currentIndex),
                             key = { index, item -> "played_${item.songId}_$index" }
@@ -308,7 +310,7 @@ fun PlayQueuePanel(
                                 onPlay = { controller.playAtIndex(index) },
                                 onPlayNext = {
                                     controller.addToPlayNext(listOf(item))
-                                    navigator.showMessage("已添加至下一首播放")
+                                    navigator.showMessage(AppI18n.current.playlist.toastAddedToPlayNext)
                                 },
                                 actions = actions,
                                 onRemove = { controller.removeFromQueue(index) },
@@ -318,7 +320,7 @@ fun PlayQueuePanel(
                     }
 
                     if (hasCurrent) {
-                        item(key = "header_current") { SectionLabel("正在播放") }
+                        item(key = "header_current") { SectionLabel(S.desktop.nowPlayingTitle) }
                         item(key = "current_${queue[currentIndex].songId}") {
                             val currentItem = queue[currentIndex]
                             val isCurrentPodcast = isPodcastContext || currentItem.radioId > 0L
@@ -346,7 +348,7 @@ fun PlayQueuePanel(
                                 onPlay = { controller.playAtIndex(currentIndex) },
                                 onPlayNext = {
                                     controller.addToPlayNext(listOf(currentItem))
-                                    navigator.showMessage("已添加至下一首播放")
+                                    navigator.showMessage(AppI18n.current.playlist.toastAddedToPlayNext)
                                 },
                                 actions = actions,
                                 onRemove = { controller.removeFromQueue(currentIndex) }
@@ -356,7 +358,7 @@ fun PlayQueuePanel(
 
                     if (!singleTrackContext && upcomingStart < queue.size) {
                         item(key = "header_upcoming") {
-                            SectionLabel("接下来播放")
+                            SectionLabel(S.player.queue.sectionUpNext)
                         }
                         itemsIndexed(
                             items = queue.subList(upcomingStart, queue.size),
@@ -381,7 +383,7 @@ fun PlayQueuePanel(
                                 onPlay = { controller.playAtIndex(actualIndex) },
                                 onPlayNext = {
                                     controller.addToPlayNext(listOf(item))
-                                    navigator.showMessage("已添加至下一首播放")
+                                    navigator.showMessage(AppI18n.current.playlist.toastAddedToPlayNext)
                                 },
                                 actions = actions,
                                 onRemove = { controller.removeFromQueue(actualIndex) },
@@ -410,20 +412,20 @@ private fun QueueHeader(
     onClose: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    OverlayPanelHeader("播放队列", "关闭播放队列", onClose, modifier) {
+    OverlayPanelHeader(S.player.core.queueDesc, S.desktop.closePlayQueue, onClose, modifier) {
         if (showCount) {
-            Text("共 $queueSize 首", color = DesktopColors.TextGray, fontSize = 12.sp)
+            Text(S.playlist.batchCountSupporting(queueSize), color = DesktopColors.TextGray, fontSize = 12.sp)
         }
         if (showReverse) {
-            DesktopTooltip("正/倒序切换") {
+            DesktopTooltip(S.player.queue.reverseOrderDesc) {
                 IconButton(onClick = onReverse, modifier = Modifier.padding(start = 4.dp).size(HeaderButtonSize)) {
-                    Icon(MelodiaIcons.Sort, "正/倒序切换", tint = DesktopColors.TextGray, modifier = Modifier.size(20.dp))
+                    Icon(MelodiaIcons.Sort, S.player.queue.reverseOrderDesc, tint = DesktopColors.TextGray, modifier = Modifier.size(20.dp))
                 }
             }
         }
         if (showClear) {
             IconButton(onClick = onClear, modifier = Modifier.padding(start = 4.dp).size(HeaderButtonSize)) {
-                Icon(MelodiaIcons.Delete, "清空队列", tint = DesktopColors.TextGray, modifier = Modifier.size(20.dp))
+                Icon(MelodiaIcons.Delete, S.player.queue.clearQueueDesc, tint = DesktopColors.TextGray, modifier = Modifier.size(20.dp))
             }
         }
     }
@@ -444,7 +446,7 @@ private fun PersonalFmQueueBanner(
     ) {
         Icon(MelodiaIcons.Radio, null, tint = DesktopColors.AccentText, modifier = Modifier.size(16.dp))
         Text(
-            "私人FM · ${mode.displayName}",
+            S.player.queue.queueModePersonalFm(mode.displayName),
             color = DesktopColors.TextPrimary,
             fontSize = 13.sp,
             fontWeight = FontWeight.Medium,
@@ -453,7 +455,7 @@ private fun PersonalFmQueueBanner(
             modifier = Modifier.weight(1f).padding(horizontal = 8.dp)
         )
         Text(
-            "退出私人FM",
+            S.player.queue.exitPersonalFm,
             color = DesktopColors.AccentText,
             fontSize = 12.sp,
             fontWeight = FontWeight.Medium,
@@ -474,7 +476,7 @@ private fun QueueSourceRow(
 ) {
     val hoverSource = remember { MutableInteractionSource() }
     val hovered by hoverSource.collectIsHoveredAsState()
-    val prefix = if (isShuffle) "随机播放自 " else "播放自 "
+    val prefix = if (isShuffle) S.desktop.shufflePlayFromPrefix else S.desktop.playFromPrefix
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -503,7 +505,7 @@ private fun QueueSourceRow(
         if (onClick != null) {
             Icon(
                 MelodiaIcons.ChevronRight,
-                contentDescription = "前往来源页面",
+                contentDescription = S.desktop.goToSourcePage,
                 tint = if (hovered) DesktopColors.TextPrimary else DesktopColors.TextGray,
                 modifier = Modifier.padding(start = 4.dp).size(16.dp)
             )
@@ -589,7 +591,7 @@ private fun QueueRow(
                     HoverReveal(revealed = revealed) {
                         Icon(
                             MelodiaIcons.Drag,
-                            "拖动排序",
+                            S.desktop.dragReorderTooltip,
                             tint = DesktopColors.TextGray,
                             modifier = Modifier.size(20.dp).pointerHoverIcon(PointerIcon.Hand).pointerInput(Unit) {
                                 detectDragGestures(
@@ -643,7 +645,7 @@ private fun QueueRow(
             if (canRemove) {
                 HoverReveal(revealed = revealed && !dragging) {
                     IconButton(onClick = onRemove, modifier = Modifier.size(RowButtonSize)) {
-                        Icon(MelodiaIcons.Close, "从队列中移除", tint = DesktopColors.TextGray, modifier = Modifier.size(18.dp))
+                        Icon(MelodiaIcons.Close, S.desktop.removeFromQueue, tint = DesktopColors.TextGray, modifier = Modifier.size(18.dp))
                     }
                 }
             }
@@ -684,19 +686,19 @@ private fun QueueItemMenu(
         )
     }
     DesktopMenu(expanded = expanded, onDismiss = onDismiss, offset = offset) {
-        MenuItem("下一首播放", icon = MelodiaIcons.Queue, onClick = {
+        MenuItem(S.common.clipboardPlayNext, icon = MelodiaIcons.Queue, onClick = {
             onDismiss()
             onPlayNext()
         })
         if (actions != null) {
             if (navigator.hasCloudAccount) {
-                SubMenuItem("添加到歌单", icon = MelodiaIcons.PlaylistAdd, onOpen = { actions.onPrepareCollect(track) }) {
+                SubMenuItem(S.playlist.addToPlaylistTitle, icon = MelodiaIcons.PlaylistAdd, onOpen = { actions.onPrepareCollect(track) }) {
                     CollectSubmenuContent(track, actions, onDismiss)
                 }
             } else {
-                MenuItem("添加到歌单", icon = MelodiaIcons.PlaylistAdd, onClick = {
+                MenuItem(S.playlist.addToPlaylistTitle, icon = MelodiaIcons.PlaylistAdd, onClick = {
                     onDismiss()
-                    navigator.showMessage("请先登录账号")
+                    navigator.showMessage(AppI18n.current.playlist.toastLoginRequired)
                 })
             }
         }
@@ -704,7 +706,7 @@ private fun QueueItemMenu(
         val shareLink = SongShareLink.from(item)
         val shareQrUrl = SongShareLink.qrShareUrl(item)
         if (shareLink != null || item.songId > 0L) {
-            MenuItem("分享", icon = MelodiaIcons.Share, onClick = {
+            MenuItem(S.playlist.shareDesc, icon = MelodiaIcons.Share, onClick = {
                 onDismiss()
                 navigator.openSongShareCard(
                     DesktopAppState.ShareSongInfo(
@@ -720,20 +722,20 @@ private fun QueueItemMenu(
             })
         }
         if (shareLink != null) {
-            MenuItem("复制歌曲链接", icon = MelodiaIcons.Link, onClick = {
+            MenuItem(S.desktop.copySongLink, icon = MelodiaIcons.Link, onClick = {
                 onDismiss()
                 val ok = copyTextToClipboard(shareLink)
-                navigator.showMessage(if (ok) "已复制链接" else "复制失败")
+                navigator.showMessage(if (ok) AppI18n.current.player.share.linkCopiedToast else AppI18n.current.desktop.copyFailedToast)
             })
         }
-        MenuItem("复制歌曲信息", icon = MelodiaIcons.Copy, onClick = {
+        MenuItem(S.desktop.copySongInfo, icon = MelodiaIcons.Copy, onClick = {
             onDismiss()
             val ok = copyTextToClipboard(songInfoText(item.title, item.artist))
-            navigator.showMessage(if (ok) "已复制歌曲信息" else "复制失败")
+            navigator.showMessage(if (ok) AppI18n.current.desktop.copiedSongInfoToast else AppI18n.current.desktop.copyFailedToast)
         })
         if (canRemove) {
             MenuDivider()
-            MenuItem("从队列中移除", icon = MelodiaIcons.Delete, danger = true, onClick = {
+            MenuItem(S.desktop.removeFromQueue, icon = MelodiaIcons.Delete, danger = true, onClick = {
                 onDismiss()
                 onRemove()
             })

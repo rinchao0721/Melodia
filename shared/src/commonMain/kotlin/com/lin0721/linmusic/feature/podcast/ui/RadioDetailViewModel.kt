@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.lin0721.linmusic.core.auth.UserPreferences
 import com.lin0721.linmusic.core.download.SongDownloader
 import com.lin0721.linmusic.core.download.toToastMessage
+import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.network.AppString
 import com.lin0721.linmusic.core.network.ResourceProvider
 import com.lin0721.linmusic.core.network.toUserMessage
@@ -204,8 +205,9 @@ class RadioDetailViewModel(
         if (current.isSubscribing) return
 
         viewModelScope.launch {
+            val s = AppI18n.current.podcast
             if (userPreferences.userProfile.first() == null) {
-                _toastEvent.emit("登录后才能订阅电台")
+                _toastEvent.emit(s.toastLoginToSubscribe)
                 return@launch
             }
 
@@ -222,7 +224,7 @@ class RadioDetailViewModel(
                     detail = latest.detail.copy(subscribed = target),
                     isSubscribing = false
                 )
-                _toastEvent.emit(if (target) "已订阅" else "已取消订阅")
+                _toastEvent.emit(if (target) s.toastSubscribed else s.toastUnsubscribed)
             } else {
                 _uiState.value = latest.copy(isSubscribing = false)
                 _toastEvent.emit(
@@ -283,7 +285,7 @@ class RadioDetailViewModel(
         val rawStart = minOf(startNumber, endNumber).coerceAtLeast(1)
         val rawEnd = maxOf(startNumber, endNumber).coerceAtLeast(rawStart)
         if (rawStart > maxLimit) {
-            viewModelScope.launch { _toastEvent.emit("起始期数超过总节目数（$maxLimit 期）") }
+            viewModelScope.launch { _toastEvent.emit(AppI18n.current.podcast.toastRangeStartExceedsTotal(maxLimit)) }
             return
         }
         val targetCount = minOf(rawEnd, maxLimit)
@@ -349,15 +351,16 @@ class RadioDetailViewModel(
                 val endIdx = (targetCount - 1).coerceAtMost(ids.lastIndex)
                 _selection.update { it.selectIndexRange(ids, startIdx, endIdx) }
                 val selectedCount = endIdx - startIdx + 1
+                val s = AppI18n.current.podcast
                 _toastEvent.emit(
                     if (fetchFailed && accumulated.size < targetCount) {
-                        "网络波动，已为您选中第 $rawStart ~ ${endIdx + 1} 期（共 $selectedCount 期）"
+                        s.toastRangeSelectedPartial(rawStart, endIdx + 1, selectedCount)
                     } else {
-                        "已选中第 $rawStart ~ ${endIdx + 1} 期（共 $selectedCount 期）"
+                        s.toastRangeSelected(rawStart, endIdx + 1, selectedCount)
                     }
                 )
             } else if (fetchFailed) {
-                _toastEvent.emit("拉取区间节目失败，请稍后重试")
+                _toastEvent.emit(AppI18n.current.podcast.toastRangeFetchFailed)
             }
         }
     }
@@ -368,18 +371,19 @@ class RadioDetailViewModel(
         val picked = current.programs.filter { it.songId in selectedIds && it.songId > 0L }
         if (picked.isEmpty()) return
         playbackController.addToPlayNext(picked.map { it.toQueueItem() })
-        viewModelScope.launch { _toastEvent.emit("已将 ${picked.size} 期添加到下一首播放") }
+        viewModelScope.launch { _toastEvent.emit(AppI18n.current.podcast.toastAddedEpisodesPlayNext(picked.size)) }
         exitSelection()
     }
 
     fun downloadProgram(program: PodcastProgram, level: String = defaultDownloadQuality) {
         val downloader = songDownloader ?: return
+        val s = AppI18n.current.podcast
         if (program.songId <= 0L) {
-            viewModelScope.launch { _toastEvent.emit("该节目暂无可下载音频") }
+            viewModelScope.launch { _toastEvent.emit(s.toastNoDownloadableAudio) }
             return
         }
         downloader.enqueueSingle(program.toDownloadTrackInfo(), level)
-        viewModelScope.launch { _toastEvent.emit("开始下载：${program.name}") }
+        viewModelScope.launch { _toastEvent.emit(s.toastDownloadStarted(program.name)) }
     }
 
     fun downloadSelected(level: String = defaultDownloadQuality) {
@@ -390,7 +394,7 @@ class RadioDetailViewModel(
             .filter { it.songId in selectedIds && it.songId > 0L }
             .map { it.toDownloadTrackInfo() }
         if (tracks.isEmpty()) {
-            viewModelScope.launch { _toastEvent.emit("请先选择要下载的节目") }
+            viewModelScope.launch { _toastEvent.emit(AppI18n.current.podcast.toastSelectEpisodesFirst) }
             return
         }
         viewModelScope.launch {
@@ -400,7 +404,7 @@ class RadioDetailViewModel(
                 batchTag = "podcast_$currentRadioId",
                 batchLabel = current.detail.name
             )
-            _toastEvent.emit(result.toToastMessage(unit = "期", noun = "节目"))
+            _toastEvent.emit(result.toToastMessage(isPodcast = true))
             exitSelection()
         }
     }

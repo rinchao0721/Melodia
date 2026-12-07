@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.SubcomposeAsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.model.Track
 import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.core.ui.components.CoverPlaceholder
@@ -81,6 +82,8 @@ fun AddMusicToPlaylistSheet(
     selectedSource: MusicPlatform = MusicPlatform.NETEASE,
     onSourceChange: (MusicPlatform) -> Unit = {}
 ) {
+    val p = S.playlist
+    val common = S.common
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val focusManager = LocalFocusManager.current
     var addingTrackIds by remember { mutableStateOf(setOf<Long>()) }
@@ -111,7 +114,7 @@ fun AddMusicToPlaylistSheet(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "添加音乐到歌单",
+                    text = p.addMusicTitle,
                     color = MaterialTheme.colorScheme.onSurface,
                     fontSize = 17.sp,
                     fontWeight = FontWeight.Bold
@@ -119,7 +122,7 @@ fun AddMusicToPlaylistSheet(
                 MelodiaIconButton(onClick = onDismiss) {
                     Icon(
                         imageVector = MelodiaIcons.Close,
-                        contentDescription = "关闭",
+                        contentDescription = common.close,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -135,7 +138,7 @@ fun AddMusicToPlaylistSheet(
                     horizontalArrangement = Arrangement.spacedBy(MelodiaSpacing.sm)
                 ) {
                     availableSources.forEach { source ->
-                        val label = if (source == MusicPlatform.KUGOU) "酷狗音乐" else "网易云音乐"
+                        val label = if (source == MusicPlatform.KUGOU) common.platformKugouFull else common.platformNeteaseFull
                         androidx.compose.material3.FilterChip(
                             selected = selectedSource == source,
                             onClick = { onSourceChange(source) },
@@ -175,7 +178,7 @@ fun AddMusicToPlaylistSheet(
                     decorationBox = { inner ->
                         Box(contentAlignment = Alignment.CenterStart) {
                             if (searchQuery.isEmpty()) {
-                                Text("搜索你想添加的歌曲", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
+                                Text(p.addMusicSearchPlaceholder, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
                             }
                             inner()
                         }
@@ -189,7 +192,7 @@ fun AddMusicToPlaylistSheet(
                     ) {
                         Icon(
                             MelodiaIcons.Close,
-                            contentDescription = "清空",
+                            contentDescription = p.clearDesc,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(16.dp)
                         )
@@ -208,7 +211,7 @@ fun AddMusicToPlaylistSheet(
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = "输入关键词搜索歌曲",
+                                text = p.addMusicEmptyQueryHint,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 fontSize = 14.sp
                             )
@@ -222,7 +225,7 @@ fun AddMusicToPlaylistSheet(
                         ) {
                             item(key = "recommend_header") {
                                 Text(
-                                    text = "推荐歌曲",
+                                    text = p.recommendedSongsTitle,
                                     color = MaterialTheme.colorScheme.onSurface,
                                     fontSize = 15.sp,
                                     fontWeight = FontWeight.Bold,
@@ -289,7 +292,7 @@ fun AddMusicToPlaylistSheet(
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = "未找到相关歌曲",
+                                text = p.addMusicNoResults,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 fontSize = 14.sp
                             )
@@ -402,7 +405,7 @@ private fun AddTrackRow(
             isAdded -> {
                 Icon(
                     imageVector = MelodiaIcons.Check,
-                    contentDescription = "已添加",
+                    contentDescription = S.playlist.addedDesc,
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier
                         .size(36.dp)
@@ -416,7 +419,7 @@ private fun AddTrackRow(
                 ) {
                     Icon(
                         imageVector = MelodiaIcons.Plus,
-                        contentDescription = "添加",
+                        contentDescription = S.playlist.addAction,
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(24.dp)
                     )

@@ -33,12 +33,12 @@ class RecognitionRepositoryImpl(
             throw e
         } catch (e: Exception) {
             AppLogger.e(TAG, "识别请求失败: ${mapToAppError(e)}", e)
-            throw RecognitionException(RecognitionFailure.NETWORK, "识别请求失败", e)
-        } ?: throw RecognitionException(RecognitionFailure.NETWORK, "识别请求超时")
+            throw RecognitionException(RecognitionFailure.NETWORK, com.lin0721.linmusic.core.i18n.AppI18n.current.recognition.errorMatchRequestFailed, e)
+        } ?: throw RecognitionException(RecognitionFailure.NETWORK, com.lin0721.linmusic.core.i18n.AppI18n.current.recognition.errorMatchRequestTimeout)
 
         if (response.code != 200) {
             AppLogger.e(TAG, "识别业务错误码 code=${response.code} msg=${response.message}")
-            throw RecognitionException(RecognitionFailure.NETWORK, "识别服务返回 ${response.code}")
+            throw RecognitionException(RecognitionFailure.NETWORK, com.lin0721.linmusic.core.i18n.AppI18n.current.recognition.errorMatchServerCode(response.code))
         }
         return response.toCandidates()
     }

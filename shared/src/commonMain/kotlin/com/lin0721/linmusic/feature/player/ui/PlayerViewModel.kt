@@ -21,6 +21,7 @@ import com.lin0721.linmusic.core.platform.ArtistId
 import com.lin0721.linmusic.core.platform.UnifiedArtist
 import com.lin0721.linmusic.core.download.DownloadTrackInfo
 import com.lin0721.linmusic.core.download.SongDownloader
+import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.download.toDownloadTrackInfo
 import com.lin0721.linmusic.core.model.getQualityDisplayName
 import com.lin0721.linmusic.core.network.NetworkStateProvider
@@ -247,7 +248,7 @@ class PlayerViewModel(
                 return@launch
             }
             if (songId <= 0) {
-                _toastEvent.emit("歌曲信息不完整，无法下载")
+                _toastEvent.emit(AppI18n.current.player.core.toastIncompleteDownloadSongInfo)
                 return@launch
             }
             songDownloadManager.enqueueSingle(
@@ -263,7 +264,7 @@ class PlayerViewModel(
                 ),
                 level
             )
-            _toastEvent.emit("已加入下载队列（${getQualityDisplayName(level)}）")
+            _toastEvent.emit(AppI18n.current.player.core.toastAddedToDownloadQueue(getQualityDisplayName(level)))
         }
     }
 
@@ -912,7 +913,7 @@ class PlayerViewModel(
             MusicPlatform.KUGOU -> {
                 val account = userPreferences.activeAccountOf(MusicPlatform.KUGOU).first()
                 if (account == null) {
-                    _toastEvent.emit("请先登录酷狗账号")
+                    _toastEvent.emit(AppI18n.current.home.toastLoginKugouFirst)
                     null
                 } else {
                     CommentUser(
@@ -926,7 +927,7 @@ class PlayerViewModel(
             else -> {
                 val profile = userProfile.value
                 if (profile == null) {
-                    _toastEvent.emit("请先登录账号")
+                    _toastEvent.emit(AppI18n.current.home.toastLoginAccountFirst)
                     null
                 } else {
                     CommentUser(userId = profile.uid, nickname = profile.nickname, avatarUrl = profile.avatarUrl)
@@ -942,7 +943,7 @@ class PlayerViewModel(
                 return@launch
             }
             if (userProfile.value == null) {
-                _toastEvent.emit("请先登录账号")
+                _toastEvent.emit(AppI18n.current.home.toastLoginAccountFirst)
                 return@launch
             }
             commentsController.like(comment)
@@ -1111,9 +1112,9 @@ class PlayerViewModel(
                         }
                         val roamingQueue = listOf(currentItem) + simiItems
                         playerManager.playQueue(roamingQueue, 0, playContext = "similar_roaming")
-                        _toastEvent.emit("已开启相似歌曲漫游")
+                        _toastEvent.emit(AppI18n.current.home.toastRoamingStarted)
                     } else {
-                        _toastEvent.emit("未找到相关相似歌曲")
+                        _toastEvent.emit(AppI18n.current.home.toastRoamingNoSimilar)
                     }
                 }.onFailure {
                     _toastEvent.emit(it.toUserMessage(resourceProvider))
@@ -1139,9 +1140,9 @@ class PlayerViewModel(
                         }
                         playerManager.setIntelligencePreferred(true)
                         playerManager.playQueue(items, 0, playContext = PlaybackController.CONTEXT_INTELLIGENCE)
-                        _toastEvent.emit("已开启心动模式")
+                        _toastEvent.emit(AppI18n.current.home.toastHeartModeStarted)
                     } else {
-                        _toastEvent.emit("获取心动推荐失败")
+                        _toastEvent.emit(AppI18n.current.home.toastHeartModeFailed)
                     }
                 }.onFailure {
                     _toastEvent.emit(it.toUserMessage(resourceProvider))
@@ -1164,9 +1165,9 @@ class PlayerViewModel(
                             coverUrl = firstSong.al.picUrl
                         )
                         playerManager.addToPlayNext(listOf(simiItem))
-                        _toastEvent.emit("已成功插播相似歌曲《${firstSong.name}》到下一首")
+                        _toastEvent.emit(AppI18n.current.player.core.toastInsertedSimilarSong(firstSong.name))
                     } else {
-                        _toastEvent.emit("暂无相似歌曲可插播")
+                        _toastEvent.emit(AppI18n.current.player.core.toastNoSimilarToInsert)
                     }
                 }.onFailure {
                     _toastEvent.emit(it.toUserMessage(resourceProvider))
@@ -1191,12 +1192,12 @@ class PlayerViewModel(
         viewModelScope.launch {
             val targetPlatform = resolveEffectiveBrowsePlatform()
             if (targetPlatform == MusicPlatform.LOCAL) {
-                _toastEvent.emit("本地模式下不可用")
+                _toastEvent.emit(AppI18n.current.player.core.toastUnavailableInLocalMode)
                 return@launch
             }
             if (targetPlatform == MusicPlatform.KUGOU && platformDiscoverRouter != null) {
                 if (userPreferences.activeAccountOf(MusicPlatform.KUGOU).first() == null) {
-                    _toastEvent.emit("请先登录酷狗账号")
+                    _toastEvent.emit(AppI18n.current.home.toastLoginKugouFirst)
                     return@launch
                 }
                 val targetMode = mode ?: settingsPreferences.personalFmMode.first()
@@ -1208,7 +1209,7 @@ class PlayerViewModel(
                         if (items.isNotEmpty()) {
                             playerManager.startPersonalFm(items, MusicPlatform.KUGOU)
                         } else {
-                            _toastEvent.emit("暂无可播放的私人FM歌曲")
+                            _toastEvent.emit(AppI18n.current.home.toastPersonalFmEmpty)
                         }
                     },
                     onFailure = { _toastEvent.emit(it.toUserMessage(resourceProvider)) }
@@ -1217,7 +1218,7 @@ class PlayerViewModel(
             }
 
             if (userPreferences.userProfile.first() == null) {
-                _toastEvent.emit("请先登录账号")
+                _toastEvent.emit(AppI18n.current.home.toastLoginAccountFirst)
                 return@launch
             }
             if (playerManager.playContext.value == PlaybackController.CONTEXT_PERSONAL_FM && mode != null) {
@@ -1244,7 +1245,7 @@ class PlayerViewModel(
                         }
                         playerManager.startPersonalFm(items, MusicPlatform.NETEASE)
                     } else {
-                        _toastEvent.emit("暂无可播放的私人FM歌曲")
+                        _toastEvent.emit(AppI18n.current.home.toastPersonalFmEmpty)
                     }
                 }.onFailure {
                     _toastEvent.emit(it.toUserMessage(resourceProvider))
@@ -1258,11 +1259,11 @@ class PlayerViewModel(
             val targetPlatform = resolveEffectiveBrowsePlatform()
             if (targetPlatform == MusicPlatform.KUGOU) {
                 if (userPreferences.activeAccountOf(MusicPlatform.KUGOU).first() == null) {
-                    _toastEvent.emit("请先登录酷狗账号")
+                    _toastEvent.emit(AppI18n.current.home.toastLoginKugouFirst)
                     return@launch
                 }
             } else if (userPreferences.userProfile.first() == null) {
-                _toastEvent.emit("请先登录账号")
+                _toastEvent.emit(AppI18n.current.home.toastLoginAccountFirst)
                 return@launch
             }
             if (playerManager.playContext.value == PlaybackController.CONTEXT_PERSONAL_FM) {

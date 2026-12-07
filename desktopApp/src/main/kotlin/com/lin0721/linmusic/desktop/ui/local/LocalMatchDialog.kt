@@ -32,6 +32,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lin0721.linmusic.core.i18n.AppI18n
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.format.formatDuration
 import com.lin0721.linmusic.core.model.Track
 import com.lin0721.linmusic.desktop.data.local.LocalLibraryRepository
@@ -53,11 +55,11 @@ private sealed interface CandidateState {
 }
 
 internal fun matchStateLabel(track: LocalTrack): String = when (track.matchState) {
-    LocalMatchState.PENDING -> "等待自动匹配"
-    LocalMatchState.AUTO -> "已自动匹配"
-    LocalMatchState.MANUAL -> "已手动匹配"
-    LocalMatchState.NOT_FOUND -> "未找到匹配的歌曲"
-    LocalMatchState.DETACHED -> "已解除匹配"
+    LocalMatchState.PENDING -> AppI18n.current.desktop.localMatchStatePending
+    LocalMatchState.AUTO -> AppI18n.current.desktop.localMatchStateAuto
+    LocalMatchState.MANUAL -> AppI18n.current.desktop.localMatchStateManual
+    LocalMatchState.NOT_FOUND -> AppI18n.current.desktop.localMatchStateNotFound
+    LocalMatchState.DETACHED -> AppI18n.current.desktop.localMatchStateDetached
 }
 
 // 手动为本地歌曲选择对应的网易云歌曲
@@ -69,7 +71,7 @@ internal fun LocalMatchDialog(
 ) {
     SongMatchDialog(
         key = track.path,
-        title = "匹配网易云歌曲",
+        title = S.desktop.localMatchTitle,
         subtitle = "${track.title} · ${track.artist}　${matchStateLabel(track)}",
         initialKeyword = "${track.title} ${track.artist}".trim(),
         currentSongId = track.songId,
@@ -131,8 +133,8 @@ internal fun SongMatchDialog(
         onDismiss = onDismiss,
         width = 560.dp,
         actions = {
-            onDetach?.let { detach -> DialogButton("解除匹配", detach, danger = true) }
-            DialogButton("关闭", onDismiss)
+            onDetach?.let { detach -> DialogButton(S.desktop.localMatchDetachAction, detach, danger = true) }
+            DialogButton(S.common.close, onDismiss)
         }
     ) {
         Text(
@@ -147,21 +149,21 @@ internal fun SongMatchDialog(
             DialogTextField(
                 value = keyword,
                 onValueChange = { keyword = it.take(100) },
-                placeholder = "输入歌名或歌手",
+                placeholder = S.desktop.enterASongTitleOrArtist,
                 focusRequester = focusRequester,
                 onEnter = runSearch,
                 modifier = Modifier.weight(1f)
             )
-            DialogButton("搜索", runSearch, primary = true, enabled = keyword.isNotBlank())
+            DialogButton(S.common.search, runSearch, primary = true, enabled = keyword.isNotBlank())
         }
         Box(Modifier.fillMaxWidth().heightIn(min = 160.dp, max = 360.dp).padding(top = 10.dp)) {
             when (val current = state) {
                 CandidateState.Idle -> Unit
                 CandidateState.Loading -> LoadingHint()
-                CandidateState.Failed -> CenteredHint("搜索失败，请检查网络后重试")
+                CandidateState.Failed -> CenteredHint(S.desktop.localMatchSearchFailed)
                 is CandidateState.Loaded -> when {
                     busy -> LoadingHint()
-                    current.tracks.isEmpty() -> CenteredHint("没有找到相关歌曲，换个关键词试试")
+                    current.tracks.isEmpty() -> CenteredHint(S.desktop.localMatchNoResults)
                     else -> LazyColumn {
                         items(current.tracks, key = { it.id }) { candidate ->
                             CandidateRow(candidate, selected = candidate.id == currentSongId) { onPick(candidate) }

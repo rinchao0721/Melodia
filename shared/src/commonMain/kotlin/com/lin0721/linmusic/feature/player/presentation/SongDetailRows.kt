@@ -1,5 +1,6 @@
 package com.lin0721.linmusic.feature.player.presentation
 
+import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.model.Track
 import com.lin0721.linmusic.feature.player.domain.SongMusicMemory
 import com.lin0721.linmusic.feature.player.domain.SongWikiData
@@ -26,29 +27,30 @@ data class DetailRow(
 
 // 歌曲详情卡的行：缺失项不出现；专辑与发行时间在百科缺失时回退到歌曲本身的信息
 fun songDetailRows(wiki: SongWikiData, track: Track?): List<DetailRow> = buildList {
-    if (wiki.style.isNotEmpty()) add(DetailRow("曲风", wiki.style))
+    val p = AppI18n.current.player.core
+    if (wiki.style.isNotEmpty()) add(DetailRow(p.detailGenre, wiki.style))
 
     val albumName = wiki.album.ifEmpty { track?.al?.name.orEmpty() }
     if (albumName.isNotEmpty()) {
         val albumId = track?.al?.id ?: 0L
-        add(DetailRow("专辑", albumName, action = if (albumId > 0L) DetailAction.OpenAlbum(albumId, albumName) else null))
+        add(DetailRow(p.detailAlbum, albumName, action = if (albumId > 0L) DetailAction.OpenAlbum(albumId, albumName) else null))
     }
 
-    if (wiki.language.isNotEmpty()) add(DetailRow("语种", wiki.language))
+    if (wiki.language.isNotEmpty()) add(DetailRow(p.detailLanguage, wiki.language))
 
     val publishDate = wiki.publishTime.ifEmpty { formatPublishDate(track?.publishTime ?: 0L) }
-    if (publishDate.isNotEmpty()) add(DetailRow("发行时间", publishDate))
+    if (publishDate.isNotEmpty()) add(DetailRow(p.detailPublishTime, publishDate))
 
     if (wiki.bpm.isNotEmpty()) add(DetailRow("BPM", wiki.bpm))
-    if (wiki.entertainment.isNotEmpty()) add(DetailRow("影综", wiki.entertainment))
+    if (wiki.entertainment.isNotEmpty()) add(DetailRow(p.detailEntertainment, wiki.entertainment))
 
     if (wiki.awards.isNotEmpty()) {
         add(
             DetailRow(
-                "获奖成就",
+                p.detailAwards,
                 wiki.awards.joinToString(" / "),
                 maxLines = AWARDS_MAX_LINES,
-                supportingText = if (wiki.awardTotal > wiki.awards.size) "共 ${wiki.awardTotal} 项" else null
+                supportingText = if (wiki.awardTotal > wiki.awards.size) p.detailAwardTotal(wiki.awardTotal) else null
             )
         )
     }
@@ -56,7 +58,7 @@ fun songDetailRows(wiki: SongWikiData, track: Track?): List<DetailRow> = buildLi
     if (wiki.creators.isNotEmpty()) {
         add(
             DetailRow(
-                "制作",
+                p.detailCredits,
                 wiki.creators,
                 maxLines = CREATORS_MAX_LINES,
                 action = if (wiki.creatorRoles.isNotEmpty()) DetailAction.ShowCreators else null

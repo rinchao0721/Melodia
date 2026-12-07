@@ -29,6 +29,7 @@ import com.lin0721.linmusic.desktop.ui.components.Cover
 import com.lin0721.linmusic.desktop.ui.components.DesktopTooltip
 import com.lin0721.linmusic.desktop.ui.shell.LocalDesktopNavigator
 import com.lin0721.linmusic.desktop.ui.theme.DesktopColors
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
 import com.lin0721.linmusic.core.ui.icons.Group
 
@@ -56,9 +57,9 @@ fun ListenTogetherBadge(modifier: Modifier = Modifier) {
     val ring = DesktopColors.Pane
     val members = state.members.take(MAX_AVATARS)
     val tooltip = buildString {
-        append(if (state.isHost) "一起听 · 你是房主" else "一起听 · 跟随中")
+        append(if (state.isHost) S.desktop.listenTogetherYoureTheHost else S.desktop.listenTogetherFollowing)
         if (state.members.isNotEmpty()) append("\n").append(state.members.joinToString("、") { it.nickname.ifBlank { it.userId.toString() } })
-        append(if (open) "\n点击返回" else "\n点击进入房间")
+        append(if (open) S.desktop.clickToGoBack else S.desktop.clickToEnterTheRoom)
     }
 
     DesktopTooltip(tooltip, modifier) {

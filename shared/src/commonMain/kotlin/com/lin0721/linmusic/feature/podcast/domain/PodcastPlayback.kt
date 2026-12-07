@@ -2,6 +2,7 @@ package com.lin0721.linmusic.feature.podcast.domain
 
 import com.lin0721.linmusic.core.download.DownloadTrackInfo
 import com.lin0721.linmusic.core.download.yearFromEpochMillis
+import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.player.PlaySource
 import com.lin0721.linmusic.core.player.PlaybackController
 import com.lin0721.linmusic.core.player.QueueItem
@@ -62,7 +63,7 @@ fun PlaybackController.playPodcastPrograms(
         PlaySource(
             kind = PlaySource.Kind.RADIO,
             id = rid,
-            name = startProgram.radioName.ifBlank { "播客" },
+            name = startProgram.radioName.ifBlank { AppI18n.current.podcast.podcastFallbackName },
             coverUrl = startProgram.coverUrl
         )
     }
@@ -81,7 +82,7 @@ fun PlaybackController.resumePodcast(entry: PodcastProgressEntry) {
         PlaySource(
             kind = PlaySource.Kind.RADIO,
             id = rid,
-            name = entry.subtitle.substringBefore(" · ").ifBlank { "播客" },
+            name = entry.subtitle.substringBefore(" · ").ifBlank { AppI18n.current.podcast.podcastFallbackName },
             coverUrl = entry.coverUrl
         )
     }

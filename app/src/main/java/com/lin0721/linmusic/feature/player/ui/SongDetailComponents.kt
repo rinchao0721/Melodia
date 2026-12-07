@@ -28,6 +28,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import coil3.compose.SubcomposeAsyncImage
+import com.lin0721.linmusic.core.i18n.AppI18n
+import com.lin0721.linmusic.core.i18n.S
+import com.lin0721.linmusic.core.i18n.strings.PlayerCoreStrings
 import com.lin0721.linmusic.core.ui.components.CoverPlaceholder
 import com.lin0721.linmusic.core.ui.components.MelodiaOutlinedButton
 import com.lin0721.linmusic.core.model.ArtistAlbum
@@ -63,9 +66,10 @@ fun SongDetailCard(
         shape = RoundedCornerShape(InfoCardRadius),
         color = cardColor
     ) {
+        val coreStrings = S.player.core
         Column(modifier = Modifier.padding(20.dp)) {
             Text(
-                text = "歌曲详情",
+                text = coreStrings.songDetailTitle,
                 color = MelodiaColors.TextPrimary,
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold
@@ -91,14 +95,14 @@ fun SongDetailCard(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     if (songWiki.style.isNotEmpty()) {
-                        SongDetailRow(label = "曲风", value = songWiki.style)
+                        SongDetailRow(label = coreStrings.detailGenre, value = songWiki.style)
                     }
 
                     val albumName = songWiki.album.ifEmpty { songDetail?.al?.name.orEmpty() }
                     if (albumName.isNotEmpty()) {
                         val albumId = songDetail?.al?.id ?: 0L
                         SongDetailRow(
-                            label = "专辑",
+                            label = coreStrings.detailAlbum,
                             value = albumName,
                             onClick = if (albumId > 0L) {
                                 { onAlbumClick(albumId) }
@@ -107,7 +111,7 @@ fun SongDetailCard(
                     }
 
                     if (songWiki.language.isNotEmpty()) {
-                        SongDetailRow(label = "语种", value = songWiki.language)
+                        SongDetailRow(label = coreStrings.detailLanguage, value = songWiki.language)
                     }
 
                     val publishDate = songWiki.publishTime.ifEmpty {
@@ -118,7 +122,7 @@ fun SongDetailCard(
                         } else ""
                     }
                     if (publishDate.isNotEmpty()) {
-                        SongDetailRow(label = "发行时间", value = publishDate)
+                        SongDetailRow(label = coreStrings.detailPublishTime, value = publishDate)
                     }
 
                     if (songWiki.bpm.isNotEmpty()) {
@@ -126,23 +130,23 @@ fun SongDetailCard(
                     }
 
                     if (songWiki.entertainment.isNotEmpty()) {
-                        SongDetailRow(label = "影综", value = songWiki.entertainment)
+                        SongDetailRow(label = coreStrings.detailEntertainment, value = songWiki.entertainment)
                     }
 
                     if (songWiki.awards.isNotEmpty()) {
                         SongDetailRow(
-                            label = "获奖成就",
+                            label = coreStrings.detailAwards,
                             value = songWiki.awards.joinToString(" / "),
                             maxLines = 15,
                             supportingText = if (songWiki.awardTotal > songWiki.awards.size) {
-                                "共 ${songWiki.awardTotal} 项"
+                                coreStrings.detailAwardTotal(songWiki.awardTotal)
                             } else null
                         )
                     }
 
                     if (songWiki.creators.isNotEmpty()) {
                         SongDetailRow(
-                            label = "制作",
+                            label = coreStrings.detailCredits,
                             value = songWiki.creators,
                             showChevron = songWiki.creatorRoles.isNotEmpty(),
                             maxLines = 15,
@@ -169,8 +173,9 @@ fun MusicMemoryCard(
     memory: SongMusicMemory,
     cardColor: Color
 ) {
+    val coreStrings = S.player.core
     val emphasis = SpanStyle(color = MelodiaColors.TextPrimary, fontWeight = FontWeight.Medium)
-    val text = remember(memory) { buildMusicMemoryText(memory, emphasis) }
+    val text = remember(memory, coreStrings) { buildMusicMemoryText(memory, emphasis, coreStrings) }
     if (text.isEmpty()) return
 
     Surface(
@@ -182,7 +187,7 @@ fun MusicMemoryCard(
     ) {
         Column(modifier = Modifier.padding(20.dp)) {
             Text(
-                text = "回忆坐标",
+                text = coreStrings.musicMemoryTitle,
                 color = MelodiaColors.TextPrimary,
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold
@@ -200,25 +205,31 @@ fun MusicMemoryCard(
 
 // 日期只取「2026.08.06 22:39」的日期部分，时刻由 period 表达
 internal fun buildMusicMemoryText(memory: SongMusicMemory, emphasis: SpanStyle): AnnotatedString =
+    buildMusicMemoryText(memory, emphasis, AppI18n.current.player.core)
+
+internal fun buildMusicMemoryText(
+    memory: SongMusicMemory,
+    emphasis: SpanStyle,
+    coreStrings: PlayerCoreStrings
+): AnnotatedString =
     buildAnnotatedString {
         val date = memory.firstListenDate.substringBefore(' ').trim()
         if (date.isNotEmpty()) {
             append(date)
             val moment = listOf(memory.season, memory.period)
                 .filter { it.isNotEmpty() }
-                .joinToString("的")
+                .joinToString(coreStrings.musicMemoryMomentJoiner)
             if (moment.isNotEmpty()) {
-                append("，一个")
+                append(coreStrings.musicMemoryMomentPrefix)
                 withStyle(emphasis) { append(moment) }
             }
-            append("，你第一次听到这首歌。")
+            append(coreStrings.musicMemoryFirstHeardSuffix)
         }
         if (memory.playCount > 0) {
-            append(if (date.isNotEmpty()) "至今播放 " else "这首歌你已播放 ")
-            withStyle(emphasis) { append("${memory.playCount} 次") }
+            append(if (date.isNotEmpty()) coreStrings.musicMemorySinceThenPrefix else coreStrings.musicMemoryPlayedTotalPrefix)
+            withStyle(emphasis) { append(coreStrings.musicMemoryPlayCountUnit(memory.playCount)) }
             val analogy = memory.playCountText.trimEnd('。', '，', '！', '.', ',', '!')
-            if (analogy.isNotEmpty()) append("，$analogy")
-            append("。")
+            append(coreStrings.musicMemorySentenceEnd(analogy))
         }
     }
 
@@ -245,7 +256,7 @@ private fun SongCreatorsSheet(
                 .padding(bottom = MelodiaSpacing.md)
         ) {
             Text(
-                text = "制作信息",
+                text = S.player.core.creditsSheetTitle,
                 color = MelodiaColors.TextPrimary,
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold,
@@ -351,7 +362,7 @@ fun SimilarArtistsCard(
     ) {
         Column(modifier = Modifier.padding(vertical = 20.dp)) {
             Text(
-                "探索类似艺人",
+                S.player.core.similarArtistsTitle,
                 color = MelodiaColors.TextPrimary,
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold,
@@ -458,8 +469,9 @@ fun AboutArtistCard(
                             )
                         )
                 )
+                val coreStrings = S.player.core
                 Text(
-                    text = "关于艺人",
+                    text = coreStrings.aboutArtistTitle,
                     color = Color.White,
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold,
@@ -469,6 +481,7 @@ fun AboutArtistCard(
                 )
             }
 
+            val coreStrings = S.player.core
             Column(modifier = Modifier.padding(20.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -487,9 +500,9 @@ fun AboutArtistCard(
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
                             text = if (fansCount != null) {
-                                "${formatFansCount(fansCount)}粉丝"
+                                coreStrings.artistFansCount(fansCount)
                             } else {
-                                "--粉丝"
+                                coreStrings.artistFansFallback
                             },
                             color = MelodiaColors.TextSecondary,
                             fontSize = 13.sp
@@ -509,7 +522,7 @@ fun AboutArtistCard(
                         modifier = Modifier.height(36.dp)
                     ) {
                         Text(
-                            text = if (isFollowed) "已关注" else "关注",
+                            text = if (isFollowed) coreStrings.followedButton else coreStrings.followButton,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -532,7 +545,7 @@ fun AboutArtistCard(
                                     fontWeight = FontWeight.Bold
                                 )
                             ) {
-                                append("查看更多")
+                                append(coreStrings.viewMoreAction)
                             }
                         } else if (isExpanded) {
                             append(cleanDesc)
@@ -543,7 +556,7 @@ fun AboutArtistCard(
                                     fontWeight = FontWeight.Bold
                                 )
                             ) {
-                                append("收起")
+                                append(coreStrings.collapseAction)
                             }
                         } else {
                             append(cleanDesc)
@@ -678,8 +691,9 @@ fun ArtistAlbumsCard(
         color = cardColor
     ) {
         Column(modifier = Modifier.padding(vertical = 20.dp)) {
+            val coreStrings = S.player.core
             Text(
-                text = if (artistName != null) "${artistName}的更多专辑" else "更多专辑",
+                text = if (artistName != null) coreStrings.artistMoreAlbumsTitle(artistName) else coreStrings.moreAlbumsDefaultTitle,
                 color = MelodiaColors.TextPrimary,
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold,
@@ -730,19 +744,5 @@ private fun ImperativeLazyRow(
                 )
             }
         }
-    }
-}
-
-fun formatFansCount(count: Long): String {
-    return if (count >= 10000) {
-        val countDouble = count / 10000.0
-        val formatted = String.format(java.util.Locale.US, "%.1f", countDouble)
-        if (formatted.endsWith(".0")) {
-            formatted.substring(0, formatted.length - 2) + "万"
-        } else {
-            formatted + "万"
-        }
-    } else {
-        count.toString()
     }
 }

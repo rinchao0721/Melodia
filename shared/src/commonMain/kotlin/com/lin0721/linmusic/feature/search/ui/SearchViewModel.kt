@@ -17,6 +17,7 @@ import com.lin0721.linmusic.core.deeplink.enqueueLinkTrackNext
 import com.lin0721.linmusic.core.deeplink.playLinkQueueItem
 import com.lin0721.linmusic.core.deeplink.playLinkTrack
 import com.lin0721.linmusic.core.deeplink.toFallbackQueueItem
+import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.librarystore.LibraryListStore
 import com.lin0721.linmusic.core.model.Album
 import com.lin0721.linmusic.core.model.Artist
@@ -326,7 +327,7 @@ class SearchViewModel(
     // 加入下一首播放
     fun addTrackToPlayNext(track: Track) {
         playerManager.addToPlayNext(listOf(track.toQueueItem()))
-        viewModelScope.launch { _toastEvent.emit("已添加至下一首播放") }
+        viewModelScope.launch { _toastEvent.emit(AppI18n.current.home.toastAddedToPlayNext) }
     }
 
     private fun resolveTrackForCollect(songId: Long): UnifiedTrack? {
@@ -448,7 +449,10 @@ class SearchViewModel(
             }
             flow.collect { result ->
                 result.onSuccess {
-                    _toastEvent.emit(if (like) "已添加到我喜欢的音乐" else "已从我喜欢的音乐中移除")
+                    _toastEvent.emit(
+                        if (like) AppI18n.current.search.toastAddedToLiked
+                        else AppI18n.current.search.toastRemovedFromLiked
+                    )
                 }.onFailure { e ->
                     _toastEvent.emit(e.toUserMessage(resourceProvider))
                 }
@@ -460,11 +464,11 @@ class SearchViewModel(
         viewModelScope.launch {
             when (syncProfileAfterLoginUseCase.syncAccount(cookies)) {
                 is LoginSyncResult.Success -> {
-                    _toastEvent.emit("登录成功，正在同步数据...")
+                    _toastEvent.emit(AppI18n.current.search.toastLoginSyncing)
                     loadLikedSongIds()
                 }
-                LoginSyncResult.LimitReached -> _toastEvent.emit("最多只能登录 5 个账户")
-                LoginSyncResult.Failed -> _toastEvent.emit("登录失败，会话无效或网络异常，请重试")
+                LoginSyncResult.LimitReached -> _toastEvent.emit(AppI18n.current.common.onboardingAccountLimitReached(5))
+                LoginSyncResult.Failed -> _toastEvent.emit(AppI18n.current.common.onboardingLoginFailed)
             }
         }
     }
@@ -571,7 +575,7 @@ class SearchViewModel(
                     _kugouDiscoveryState.value = DiscoveryUiState.Error(error.toUserMessage(resourceProvider))
                 }
             ) ?: run {
-                _kugouDiscoveryState.value = DiscoveryUiState.Error("酷狗热搜加载失败")
+                _kugouDiscoveryState.value = DiscoveryUiState.Error(AppI18n.current.search.kugouHotLoadFailed)
             }
         }
     }
@@ -827,7 +831,7 @@ class SearchViewModel(
             val track = cachedTrack
                 ?: (linkPreviewResolver?.resolve(SongLinkTarget.Song(songId))?.track)
             if (track == null) {
-                _toastEvent.emit("这首歌打不开，可能已下架")
+                _toastEvent.emit(AppI18n.current.common.songUnavailable)
                 return@launch
             }
             playerManager.playLinkTrack(track, "链接")
@@ -842,7 +846,7 @@ class SearchViewModel(
                     val track = cachedPreview?.track
                         ?: linkPreviewResolver?.resolve(target)?.track
                     if (track == null) {
-                        _toastEvent.emit("这首歌打不开，可能已下架")
+                        _toastEvent.emit(AppI18n.current.common.songUnavailable)
                         return@launch
                     }
                     playerManager.playLinkTrack(track, "链接")
@@ -852,7 +856,7 @@ class SearchViewModel(
                         ?: linkPreviewResolver?.resolve(target)?.queueItem
                         ?: target.toFallbackQueueItem()
                     if (item == null) {
-                        _toastEvent.emit("暂不支持该链接或链接已失效")
+                        _toastEvent.emit(AppI18n.current.common.unsupportedOrExpiredLink)
                         return@launch
                     }
                     playerManager.playLinkQueueItem(item, "链接")
@@ -868,11 +872,11 @@ class SearchViewModel(
             val track = cachedTrack
                 ?: (linkPreviewResolver?.resolve(SongLinkTarget.Song(songId))?.track)
             if (track == null) {
-                _toastEvent.emit("这首歌打不开，可能已下架")
+                _toastEvent.emit(AppI18n.current.common.songUnavailable)
                 return@launch
             }
             playerManager.enqueueLinkTrackNext(track)
-            _toastEvent.emit("已添加至下一首播放")
+            _toastEvent.emit(AppI18n.current.home.toastAddedToPlayNext)
         }
     }
 
@@ -883,22 +887,22 @@ class SearchViewModel(
                     val track = cachedPreview?.track
                         ?: linkPreviewResolver?.resolve(target)?.track
                     if (track == null) {
-                        _toastEvent.emit("这首歌打不开，可能已下架")
+                        _toastEvent.emit(AppI18n.current.common.songUnavailable)
                         return@launch
                     }
                     playerManager.enqueueLinkTrackNext(track)
-                    _toastEvent.emit("已添加至下一首播放")
+                    _toastEvent.emit(AppI18n.current.home.toastAddedToPlayNext)
                 }
                 is SongLinkTarget.ExternalSong -> {
                     val item = cachedPreview?.queueItem
                         ?: linkPreviewResolver?.resolve(target)?.queueItem
                         ?: target.toFallbackQueueItem()
                     if (item == null) {
-                        _toastEvent.emit("暂不支持该链接或链接已失效")
+                        _toastEvent.emit(AppI18n.current.common.unsupportedOrExpiredLink)
                         return@launch
                     }
                     playerManager.enqueueLinkQueueItemNext(item)
-                    _toastEvent.emit("已添加至下一首播放")
+                    _toastEvent.emit(AppI18n.current.home.toastAddedToPlayNext)
                 }
                 is SongLinkTarget.Playlist, is SongLinkTarget.Artist -> Unit
             }
@@ -1003,7 +1007,7 @@ class SearchViewModel(
         val stateFlow = _externalResults[platform] ?: return
         val provider = searchProviders.find { it.platform == platform }
         if (provider == null) {
-            stateFlow.value = ExternalSearchUiState.Error("未找到该平台搜索服务")
+            stateFlow.value = ExternalSearchUiState.Error(AppI18n.current.search.externalServiceNotFound)
             return
         }
 
@@ -1040,7 +1044,7 @@ class SearchViewModel(
                     )
                 }
             } catch (e: Exception) {
-                stateFlow.value = ExternalSearchUiState.Error(e.message ?: "搜索失败")
+                stateFlow.value = ExternalSearchUiState.Error(e.message ?: AppI18n.current.search.searchFailed)
             }
         }
     }
@@ -1067,7 +1071,7 @@ class SearchViewModel(
             try {
                 val playUrl = externalResolver?.resolve(track)
                 if (playUrl == null) {
-                    _toastEvent.emit(externalResolver?.explainFailure(track) ?: "当前平台暂无可用换源插件")
+                    _toastEvent.emit(externalResolver?.explainFailure(track) ?: AppI18n.current.search.noAudioSourcePlugin)
                     return@launch
                 }
                 playerManager.playQueue(listOf(track.toQueueItem(playUrl)), 0, "搜索")
@@ -1080,7 +1084,7 @@ class SearchViewModel(
     // 不预先解析，轮到时由播放器解析，避免直链在排队期间过期
     fun addExternalToPlayNext(track: ExternalTrack) {
         playerManager.addToPlayNext(listOf(track.toQueueItem(null)))
-        viewModelScope.launch { _toastEvent.emit("已添加至下一首播放") }
+        viewModelScope.launch { _toastEvent.emit(AppI18n.current.home.toastAddedToPlayNext) }
     }
 
     // 外部平台搜索结果不在队列与歌单里，收藏时按展示 id 从当前结果中找回
@@ -1206,7 +1210,10 @@ class SearchViewModel(
                     router.subscribeArtist(parsed, follow).firstOrNull()
                 }
                 result?.fold(
-                    onSuccess = { _toastEvent.emit(if (follow) "已关注" else "已取消关注") },
+                    onSuccess = {
+                        val s = AppI18n.current.search
+                        _toastEvent.emit(if (follow) s.toastFollowed else s.toastUnfollowed)
+                    },
                     onFailure = { _toastEvent.emit(it.toUserMessage(resourceProvider)) }
                 )
             }
@@ -1228,7 +1235,10 @@ class SearchViewModel(
                 repo.subscribeArtist(artistId, follow).firstOrNull()
             }
             result?.fold(
-                onSuccess = { _toastEvent.emit(if (follow) "已关注" else "已取消关注") },
+                onSuccess = {
+                    val s = AppI18n.current.search
+                    _toastEvent.emit(if (follow) s.toastFollowed else s.toastUnfollowed)
+                },
                 onFailure = { _toastEvent.emit(it.toUserMessage(resourceProvider)) }
             )
         }
@@ -1307,7 +1317,10 @@ class SearchViewModel(
         val repo = podcastRepository ?: return
         viewModelScope.launch {
             repo.setRadioSubscribed(radioId, subscribe).firstOrNull()?.fold(
-                onSuccess = { _toastEvent.emit(if (subscribe) "已订阅" else "已取消订阅") },
+                onSuccess = {
+                    val s = AppI18n.current.search
+                    _toastEvent.emit(if (subscribe) s.toastSubscribed else s.toastUnsubscribed)
+                },
                 onFailure = { _toastEvent.emit(it.toUserMessage(resourceProvider)) }
             )
         }
@@ -1315,7 +1328,7 @@ class SearchViewModel(
 
     fun addProgramToPlayNext(program: PodcastProgram) {
         playerManager.addToPlayNext(listOf(program.toQueueItem()))
-        viewModelScope.launch { _toastEvent.emit("已添加至下一首播放") }
+        viewModelScope.launch { _toastEvent.emit(AppI18n.current.home.toastAddedToPlayNext) }
     }
 
     fun selectType(type: SearchType) {
@@ -1424,7 +1437,7 @@ class SearchViewModel(
         val router = platformSearchRouter ?: return
         val stateFlow = _kugouResultsByType.getValue(type)
         if (!isKugouEnabled.value) {
-            stateFlow.value = SearchResultsUiState.Error("酷狗音乐平台已关闭")
+            stateFlow.value = SearchResultsUiState.Error(AppI18n.current.search.kugouDisabledError)
             return
         }
         if (isLoadMore) {

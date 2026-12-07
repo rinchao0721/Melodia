@@ -1,5 +1,6 @@
 package com.lin0721.linmusic.desktop.player.spectrum
 
+import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.log.AppLogger
 import com.lin0721.linmusic.desktop.platform.windows.audio.LoopbackBlock
 import com.lin0721.linmusic.desktop.platform.windows.audio.WasapiLoopbackCapture
@@ -50,7 +51,7 @@ class SpectrumHub internal constructor(
             .conflate()
             .shareIn(scope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS))
     } else {
-        flow { throw PluginApiException("当前系统不支持频谱") }
+        flow { throw PluginApiException(AppI18n.current.desktop.spectrumUnsupported) }
     }
 
     private fun analyzed(blocks: () -> Flow<LoopbackBlock>): Flow<SpectrumFrame> = flow {

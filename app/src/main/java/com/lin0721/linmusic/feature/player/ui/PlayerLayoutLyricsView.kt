@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.player.domain.LyricLine
 import com.lin0721.linmusic.core.plugin.LayoutCoverColors
 import com.lin0721.linmusic.core.plugin.LayoutLyricsStyle
@@ -93,9 +94,10 @@ fun EmbeddedLyricsView(
     }
     val isPureMusic = lyrics.size == 1 && lyrics[0].text == "纯音乐"
     if (!isLoading && (lyrics.isEmpty() || isPureMusic)) {
+        val lyricsStrings = S.player.lyrics
         Box(modifier.padding(horizontal = MelodiaSpacing.md), contentAlignment = Alignment.Center) {
             Text(
-                text = if (isPureMusic) "纯音乐，请欣赏" else "暂无歌词",
+                text = if (isPureMusic) lyricsStrings.pureMusicEnjoy else lyricsStrings.noLyrics,
                 color = highlightColor,
                 fontSize = 16.sp,
                 fontWeight = FontWeight.Bold

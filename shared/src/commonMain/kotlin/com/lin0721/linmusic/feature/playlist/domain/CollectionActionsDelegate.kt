@@ -1,6 +1,7 @@
 package com.lin0721.linmusic.feature.playlist.domain
 
 import com.lin0721.linmusic.core.auth.UserPreferences
+import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.download.SongDownloader
 import com.lin0721.linmusic.core.download.toDownloadTrackInfo
 import com.lin0721.linmusic.core.download.toToastMessage
@@ -90,7 +91,7 @@ class CollectionActionsDelegate(
     suspend fun play(id: Long, isAlbum: Boolean, onToast: suspend (String) -> Unit) {
         val loaded = load(id, isAlbum, onToast) ?: return
         if (loaded.tracks.isEmpty()) {
-            onToast("暂无可播放的歌曲")
+            onToast(AppI18n.current.playlist.toastNoPlayableTracks)
             return
         }
         val kind = if (isAlbum) PlaySource.Kind.ALBUM else PlaySource.Kind.PLAYLIST
@@ -111,7 +112,7 @@ class CollectionActionsDelegate(
         }
         val loaded = loadUnified(entityId, isAlbum, onToast) ?: return
         if (loaded.tracks.isEmpty()) {
-            onToast("暂无可播放的歌曲")
+            onToast(AppI18n.current.playlist.toastNoPlayableTracks)
             return
         }
         val kind = if (isAlbum) PlaySource.Kind.ALBUM else PlaySource.Kind.PLAYLIST
@@ -133,11 +134,11 @@ class CollectionActionsDelegate(
     suspend fun addToPlayNext(id: Long, isAlbum: Boolean, onToast: suspend (String) -> Unit) {
         val loaded = load(id, isAlbum, onToast) ?: return
         if (loaded.tracks.isEmpty()) {
-            onToast("暂无可播放的歌曲")
+            onToast(AppI18n.current.playlist.toastNoPlayableTracks)
             return
         }
         playerManager.addToPlayNext(loaded.tracks.map { it.toQueueItem() })
-        onToast("已添加至下一首播放")
+        onToast(AppI18n.current.playlist.toastAddedToPlayNext)
     }
 
     suspend fun addEntityToPlayNext(entityId: String, isAlbum: Boolean, onToast: suspend (String) -> Unit) {
@@ -149,11 +150,11 @@ class CollectionActionsDelegate(
         }
         val loaded = loadUnified(entityId, isAlbum, onToast) ?: return
         if (loaded.tracks.isEmpty()) {
-            onToast("暂无可播放的歌曲")
+            onToast(AppI18n.current.playlist.toastNoPlayableTracks)
             return
         }
         playerManager.addToPlayNext(loaded.tracks.map(QueueItem::fromUnified))
-        onToast("已添加至下一首播放")
+        onToast(AppI18n.current.playlist.toastAddedToPlayNext)
     }
 
     suspend fun download(
@@ -165,7 +166,8 @@ class CollectionActionsDelegate(
     ) {
         val loaded = load(id, isAlbum, onToast) ?: return
         if (loaded.tracks.isEmpty()) {
-            onToast(if (isAlbum) "该专辑没有可下载的歌曲" else "该歌单没有可下载的歌曲")
+            val s = AppI18n.current.playlist
+            onToast(if (isAlbum) s.toastNoDownloadableAlbumTracks else s.toastNoDownloadablePlaylistTracks)
             return
         }
         val downloadTracks = loaded.tracks.map { it.toDownloadTrackInfo() }
@@ -216,7 +218,7 @@ class CollectionActionsDelegate(
         return result.fold(
             onSuccess = {
                 playlistMutationBus.emit(PlaylistMutationEvent.Subscribed(playlistId, true))
-                onToast("已收藏歌单")
+                onToast(AppI18n.current.playlist.toastPlaylistSubscribed)
                 true
             },
             onFailure = {
@@ -250,7 +252,7 @@ class CollectionActionsDelegate(
         return result.fold(
             onSuccess = {
                 playlistMutationBus.emit(PlaylistMutationEvent.Subscribed(0L, true, entityId = pid))
-                onToast("已收藏歌单")
+                onToast(AppI18n.current.playlist.toastPlaylistSubscribed)
                 true
             },
             onFailure = {

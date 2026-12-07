@@ -29,6 +29,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lin0721.linmusic.LocalBottomOverlayInset
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.localmusic.ui.filterDownloadTracks
 import com.lin0721.linmusic.core.ui.components.EmptyState
 import com.lin0721.linmusic.core.ui.icons.Download
@@ -54,6 +55,7 @@ fun LocalDownloadsScreen(
     val playingMediaId by viewModel.playingMediaId.collectAsStateWithLifecycle()
     val isPlaying by viewModel.isPlaying.collectAsStateWithLifecycle()
     val bottomInset = LocalBottomOverlayInset.current
+    val strings = S.localMusic
     var showSortMenu by remember { mutableStateOf(false) }
 
     Column(
@@ -70,7 +72,7 @@ fun LocalDownloadsScreen(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Text(
-                text = "下载",
+                text = strings.downloadsTitle,
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold,
                 color = MelodiaColors.TextPrimary,
@@ -93,8 +95,8 @@ fun LocalDownloadsScreen(
                 if (downloadTracks.isEmpty()) {
                     EmptyState(
                         icon = MelodiaIcons.Download,
-                        title = "暂无已下载歌曲",
-                        subtitle = "下载的本地歌曲会自动显示在这里",
+                        title = strings.emptyDownloadsTitle,
+                        subtitle = strings.emptyDownloadsSubtitle,
                         modifier = Modifier.fillMaxSize()
                     )
                 } else {
@@ -104,7 +106,7 @@ fun LocalDownloadsScreen(
                     ) {
                         item(key = "downloads_header") {
                             CountAndSortBar(
-                                countText = "共 ${downloadTracks.size} 首歌曲",
+                                countText = strings.totalSongsCount(downloadTracks.size),
                                 sortOrder = state.sortOrder,
                                 showSortMenu = showSortMenu,
                                 onShowSortMenu = { showSortMenu = it },
@@ -114,7 +116,7 @@ fun LocalDownloadsScreen(
                         items(downloadTracks, key = { it.uri }) { track ->
                             LocalTrackRow(
                                 track = track,
-                                subtitle = "${track.artist} · ${track.album ?: "未知专辑"}",
+                                subtitle = strings.trackSubtitle(strings.displayArtist(track.artist), track.album),
                                 playingMediaId = playingMediaId,
                                 isPlaying = isPlaying,
                                 onClick = { viewModel.playTracks(downloadTracks, track) },
@@ -132,7 +134,7 @@ fun LocalDownloadsScreen(
                             .align(Alignment.BottomEnd)
                             .padding(end = 16.dp, bottom = bottomInset + 16.dp)
                     ) {
-                        Icon(MelodiaIcons.Shuffle, contentDescription = "随机播放全部")
+                        Icon(MelodiaIcons.Shuffle, contentDescription = strings.shufflePlayAllDesc)
                     }
                 }
             }

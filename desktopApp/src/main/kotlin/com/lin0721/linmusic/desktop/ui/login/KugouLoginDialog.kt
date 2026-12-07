@@ -44,6 +44,9 @@ import com.lin0721.linmusic.core.auth.KugouLoginViewModel
 import com.lin0721.linmusic.core.auth.KugouPhoneLoginState
 import com.lin0721.linmusic.core.auth.KugouQrState
 import com.lin0721.linmusic.core.auth.StoredAccount
+import com.lin0721.linmusic.core.i18n.S
+import com.lin0721.linmusic.core.i18n.strings.AuthUiStrings
+import com.lin0721.linmusic.core.i18n.strings.DesktopStrings
 import com.lin0721.linmusic.core.ui.icons.CheckCircle
 import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
 import com.lin0721.linmusic.core.ui.icons.Warning
@@ -53,9 +56,14 @@ import com.lin0721.linmusic.desktop.ui.components.DialogTextField
 import com.lin0721.linmusic.desktop.ui.theme.DesktopColors
 import java.awt.image.BufferedImage
 
-private enum class KugouLoginTab(val label: String) {
-    SCAN("扫码"),
-    PHONE("手机号")
+private enum class KugouLoginTab {
+    SCAN,
+    PHONE;
+
+    fun localizedLabel(auth: AuthUiStrings): String = when (this) {
+        SCAN -> auth.kugouTabQr
+        PHONE -> auth.kugouTabPhone
+    }
 }
 
 // 桌面端酷狗登录弹窗：支持二维码扫码与手机验证码登录，关闭或切出扫码标签自动清理轮询协程
@@ -66,6 +74,8 @@ fun KugouLoginDialog(
     onDismiss: () -> Unit,
     addAccount: Boolean = false
 ) {
+    val auth = S.auth
+    val common = S.common
     var tab by remember { mutableStateOf(KugouLoginTab.SCAN) }
 
     // 停留在扫码标签时启动二维码轮询，切走立即停止，防止后台空转
@@ -95,7 +105,7 @@ fun KugouLoginDialog(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text(
-                    if (addAccount) "添加酷狗帐号" else "酷狗音乐登录",
+                    if (addAccount) auth.kugouAddAccountTitle else auth.kugouLoginTitle,
                     color = DesktopColors.TextPrimary,
                     fontSize = 20.sp,
                     fontWeight = FontWeight.Bold
@@ -103,7 +113,7 @@ fun KugouLoginDialog(
                 TabBar(
                     tabs = KugouLoginTab.entries,
                     selected = tab,
-                    label = { it.label },
+                    label = { it.localizedLabel(auth) },
                     onSelect = { tab = it },
                     modifier = Modifier.padding(top = 14.dp, bottom = 18.dp),
                     small = true
@@ -117,7 +127,7 @@ fun KugouLoginDialog(
                     )
                 }
                 Spacer(Modifier.height(8.dp))
-                DialogButton("取消", onDismiss)
+                DialogButton(common.cancel, onDismiss)
             }
         }
     }
@@ -128,9 +138,10 @@ private fun KugouScanLogin(
     viewModel: KugouLoginViewModel,
     onLoginSuccess: (StoredAccount) -> Unit
 ) {
+    val auth = S.auth
     val state by viewModel.qrState.collectAsState()
     Text(
-        "使用酷狗音乐 App 扫描二维码",
+        auth.kugouQrWaitingScan,
         color = DesktopColors.TextGray,
         fontSize = 13.sp,
         textAlign = TextAlign.Center
@@ -144,7 +155,7 @@ private fun KugouScanLogin(
     }
     Spacer(Modifier.height(16.dp))
     Text(
-        text = kugouQrStatusText(state),
+        text = kugouQrStatusText(state, auth, S.desktop),
         color = if (state is KugouQrState.Error) DesktopColors.AccentText else DesktopColors.TextGray,
         fontSize = 13.sp,
         textAlign = TextAlign.Center
@@ -157,6 +168,9 @@ private fun KugouPhoneLogin(
     onLoginSuccess: (StoredAccount) -> Unit,
     onSwitchToQr: () -> Unit
 ) {
+    val auth = S.auth
+    val common = S.common
+    val desktop = S.desktop
     val phoneState by viewModel.phoneState.collectAsState()
     val countdownSec by viewModel.captchaCountdownSec.collectAsState()
     var mobile by remember { mutableStateOf("") }
@@ -170,7 +184,7 @@ private fun KugouPhoneLogin(
             mobile = input.filter { it.isDigit() }
             if (phoneState is KugouPhoneLoginState.Error) viewModel.resetPhoneState()
         },
-        placeholder = "输入酷狗账号手机号"
+        placeholder = auth.kugouPhonePlaceholder
     )
     Spacer(Modifier.height(12.dp))
     Row(
@@ -184,11 +198,11 @@ private fun KugouPhoneLogin(
                 code = input.filter { it.isDigit() }
                 if (phoneState is KugouPhoneLoginState.Error) viewModel.resetPhoneState()
             },
-            placeholder = "短信验证码",
+            placeholder = auth.kugouSmsCodePlaceholder,
             modifier = Modifier.weight(1f)
         )
         DialogButton(
-            text = if (countdownSec > 0) "${countdownSec}s" else "发送验证码",
+            text = if (countdownSec > 0) "${countdownSec}s" else auth.kugouGetCaptcha,
             onClick = { viewModel.sendPhoneCaptcha(mobile) },
             enabled = !isBusy && countdownSec == 0 && mobile.isNotBlank(),
             loading = phoneState is KugouPhoneLoginState.SendingCaptcha
@@ -198,10 +212,10 @@ private fun KugouPhoneLogin(
     Spacer(Modifier.height(10.dp))
     val hintText = when (val s = phoneState) {
         KugouPhoneLoginState.Idle -> ""
-        KugouPhoneLoginState.SendingCaptcha -> "正在发送短信验证码…"
-        KugouPhoneLoginState.CaptchaSent -> "验证码已发送，请查收短信"
-        KugouPhoneLoginState.Submitting -> "正在验证登录…"
-        is KugouPhoneLoginState.Success -> "登录成功，正在同步资料…"
+        KugouPhoneLoginState.SendingCaptcha -> auth.kugouSendingCaptcha
+        KugouPhoneLoginState.CaptchaSent -> auth.kugouCaptchaSentHint
+        KugouPhoneLoginState.Submitting -> common.loading
+        is KugouPhoneLoginState.Success -> desktop.kugouPhoneSyncingProfile
         is KugouPhoneLoginState.Error -> s.message
     }
     Text(
@@ -214,12 +228,12 @@ private fun KugouPhoneLogin(
     val riskError = (phoneState as? KugouPhoneLoginState.Error)?.takeIf { it.suggestQrFallback }
     if (riskError != null) {
         Spacer(Modifier.height(8.dp))
-        DialogButton("改用扫码登录", onSwitchToQr)
+        DialogButton(auth.kugouSwitchToQrButton, onSwitchToQr)
     }
 
     Spacer(Modifier.height(14.dp))
     DialogButton(
-        text = "登录",
+        text = auth.loginTitle,
         onClick = { viewModel.loginByPhone(mobile, code, onLoginSuccess) },
         primary = true,
         enabled = !isBusy && mobile.isNotBlank() && code.isNotBlank(),
@@ -229,6 +243,9 @@ private fun KugouPhoneLogin(
 
 @Composable
 private fun KugouQrContent(state: KugouQrState, onRetry: () -> Unit) {
+    val auth = S.auth
+    val common = S.common
+    val desktop = S.desktop
     when (state) {
         KugouQrState.Idle, KugouQrState.Loading -> CircularProgressIndicator(color = DesktopColors.Accent)
         is KugouQrState.WaitingScan -> KugouQrImage(state.qrMatrix, dimmed = false)
@@ -236,7 +253,7 @@ private fun KugouQrContent(state: KugouQrState, onRetry: () -> Unit) {
             KugouQrImage(state.qrMatrix, dimmed = true)
             CircularProgressIndicator(color = DesktopColors.Accent)
         }
-        KugouQrState.Expired -> DialogButton("刷新二维码", onRetry)
+        KugouQrState.Expired -> DialogButton(auth.kugouTapRefreshQr, onRetry)
         is KugouQrState.Error -> Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -247,7 +264,7 @@ private fun KugouQrContent(state: KugouQrState, onRetry: () -> Unit) {
                 tint = DesktopColors.AccentText,
                 modifier = Modifier.size(32.dp)
             )
-            DialogButton("重试", onRetry)
+            DialogButton(common.retry, onRetry)
         }
         is KugouQrState.Success -> Column(
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -259,7 +276,7 @@ private fun KugouQrContent(state: KugouQrState, onRetry: () -> Unit) {
                 tint = DesktopColors.Accent,
                 modifier = Modifier.size(40.dp)
             )
-            Text("登录成功", color = DesktopColors.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            Text(desktop.kugouLoginSuccessTitle, color = DesktopColors.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -269,20 +286,20 @@ private fun KugouQrImage(matrix: BitMatrix, dimmed: Boolean) {
     val image = remember(matrix) { matrix.toComposeImageBitmap() }
     Image(
         bitmap = image,
-        contentDescription = "酷狗登录二维码",
+        contentDescription = S.auth.kugouQrCodeDesc,
         modifier = Modifier.fillMaxSize().padding(12.dp).alpha(if (dimmed) 0.3f else 1f)
     )
 }
 
-private fun kugouQrStatusText(state: KugouQrState): String = when (state) {
-    KugouQrState.Idle, KugouQrState.Loading -> "正在生成二维码"
-    is KugouQrState.WaitingScan -> "等待扫码"
+private fun kugouQrStatusText(state: KugouQrState, auth: AuthUiStrings, desktop: DesktopStrings): String = when (state) {
+    KugouQrState.Idle, KugouQrState.Loading -> auth.kugouQrGenerating
+    is KugouQrState.WaitingScan -> auth.kugouQrWaitingScan
     is KugouQrState.Confirming -> {
         val nick = state.nickname?.takeIf { it.isNotBlank() }
-        if (nick != null) "已扫码（$nick），请在手机上确认登录" else "已扫码，请在手机上确认登录"
+        if (nick != null) auth.kugouQrConfirmingWithName(nick) else auth.kugouQrConfirmingFallback
     }
-    KugouQrState.Expired -> "二维码已过期，请点击刷新"
-    is KugouQrState.Success -> "欢迎，${state.account.nickname.ifBlank { state.account.effectivePlatformUid }}"
+    KugouQrState.Expired -> auth.kugouQrExpiredRefresh
+    is KugouQrState.Success -> desktop.kugouWelcomeUser(state.account.nickname.ifBlank { state.account.effectivePlatformUid })
     is KugouQrState.Error -> state.message
 }
 

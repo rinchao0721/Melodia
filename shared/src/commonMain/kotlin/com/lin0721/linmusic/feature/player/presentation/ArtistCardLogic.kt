@@ -1,5 +1,6 @@
 package com.lin0721.linmusic.feature.player.presentation
 
+import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.feature.player.ui.ArtistCardItem
 
 private const val DESC_PREVIEW_LENGTH = 95
@@ -27,5 +28,7 @@ fun initialAboutPage(valid: List<ArtistCardItem>, all: List<ArtistCardItem>, sel
 }
 
 // 更多专辑卡片标题，歌手名缺失时用通用标题
-fun artistAlbumsTitle(artistName: String?): String =
-    if (artistName.isNullOrBlank()) "更多专辑" else "${artistName}的更多专辑"
+fun artistAlbumsTitle(artistName: String?): String {
+    val p = AppI18n.current.player.core
+    return if (artistName.isNullOrBlank()) p.moreAlbumsDefaultTitle else p.artistMoreAlbumsTitle(artistName)
+}

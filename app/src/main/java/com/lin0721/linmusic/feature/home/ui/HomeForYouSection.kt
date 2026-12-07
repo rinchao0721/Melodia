@@ -69,6 +69,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import coil3.compose.AsyncImage
 import coil3.compose.AsyncImagePainter
 import coil3.request.ImageRequest
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.player.PersonalFmMode
 import com.lin0721.linmusic.core.ui.interaction.pressable
 import com.lin0721.linmusic.core.ui.theme.ForYouHotColor
@@ -148,6 +149,7 @@ internal fun rememberForYouEntries(
     val radarPlaylist = remember(recommendPlaylists) {
         recommendPlaylists.firstOrNull { it.name.contains("雷达") }
     }
+    val h = S.home
 
     return remember(
         hotlist,
@@ -157,17 +159,20 @@ internal fun rememberForYouEntries(
         isFmPlaying,
         roamingCoverUrl,
         hotTopCoverUrl,
-        isRoamingPlaying
+        isRoamingPlaying,
+        h
     ) {
+        val modeName = h.fmModeName(personalFmMode)
+        val modeDesc = h.fmModeDesc(personalFmMode)
         buildList {
             add(
                 ForYouEntry(
                     key = "personal_fm",
-                    title = "私人FM",
+                    title = h.personalFmTitle,
                     subtitle = if (isFmPlaying) {
-                        "${personalFmMode.displayName}模式 · 正在播放"
+                        h.personalFmPlayingSubtitle(modeName)
                     } else {
-                        "${personalFmMode.displayName}模式 · ${personalFmMode.description}"
+                        h.personalFmIdleSubtitle(modeName, modeDesc)
                     },
                     backgroundColor = Color(personalFmMode.baseColor),
                     artwork = ForYouArtwork.PersonalFm(
@@ -181,8 +186,8 @@ internal fun rememberForYouEntries(
                 add(
                     ForYouEntry(
                         key = "hot",
-                        title = "热歌榜",
-                        subtitle = "全站最热的歌，每天更新",
+                        title = h.hotChartTitle,
+                        subtitle = h.hotChartSubtitle,
                         backgroundColor = ForYouHotColor,
                         artwork = ForYouArtwork.HotChart(coverUrl = hotTopCoverUrl.ifBlank { list.coverUrl }),
                         onClick = { latestOnHotlistClick(list.id) }
@@ -193,8 +198,8 @@ internal fun rememberForYouEntries(
                 add(
                     ForYouEntry(
                         key = "radar",
-                        title = "私人雷达",
-                        subtitle = "你还没听过、但会喜欢",
+                        title = h.privateRadarTitle,
+                        subtitle = h.privateRadarSubtitle,
                         backgroundColor = ForYouRadarColor,
                         artwork = ForYouArtwork.Radar(coverUrl = list.picUrl),
                         onClick = { latestOnRadarClick(list.id) }
@@ -204,8 +209,8 @@ internal fun rememberForYouEntries(
             add(
                 ForYouEntry(
                     key = "roaming",
-                    title = "音乐漫游",
-                    subtitle = "无限探索相似歌曲",
+                    title = h.musicRoamingTitle,
+                    subtitle = h.musicRoamingSubtitle,
                     backgroundColor = ForYouRoamingColor,
                     artwork = ForYouArtwork.Roaming(
                         coverUrl = roamingCoverUrl,
@@ -240,7 +245,7 @@ internal fun ForYouSection(
     }
 
     Column(modifier = modifier) {
-        HomeSectionTitle(text = "为你定制", modifier = Modifier.padding(contentPadding))
+        HomeSectionTitle(text = S.home.forYouSectionTitle, modifier = Modifier.padding(contentPadding))
         LazyRow(
             contentPadding = contentPadding,
             horizontalArrangement = Arrangement.spacedBy(HomeCardGap)

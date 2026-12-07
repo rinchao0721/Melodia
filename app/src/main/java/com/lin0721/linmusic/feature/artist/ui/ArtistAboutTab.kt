@@ -14,6 +14,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.model.ArtistDetailInfo
 import com.lin0721.linmusic.core.model.ArtistInfo
 import com.lin0721.linmusic.core.ui.theme.MelodiaColors
@@ -29,6 +30,7 @@ fun LazyListScope.artistAboutTab(
     onArtistEntityClick: ((String) -> Unit)? = null
 ) {
     item(key = "bio_content") {
+        val a = S.artist
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -36,7 +38,7 @@ fun LazyListScope.artistAboutTab(
                 .padding(horizontal = MelodiaSpacing.md, vertical = 20.dp)
         ) {
             Text(
-                text = "艺人简介",
+                text = a.bioTitle,
                 color = MaterialTheme.colorScheme.onSurface,
                 fontSize = 17.sp,
                 fontWeight = FontWeight.ExtraBold,
@@ -52,7 +54,7 @@ fun LazyListScope.artistAboutTab(
             ) {
                 Column {
                     Text(
-                        text = artist.briefDesc.ifBlank { "暂无艺人简介信息" }.trim(),
+                        text = artist.briefDesc.ifBlank { a.noBioFallback }.trim(),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         fontSize = 14.sp,
                         lineHeight = 22.sp,
@@ -62,7 +64,7 @@ fun LazyListScope.artistAboutTab(
                     if (artist.briefDesc.isNotBlank()) {
                         Spacer(modifier = Modifier.height(12.dp))
                         Text(
-                            text = "点击查看完整介绍",
+                            text = a.tapToViewFullBio,
                             color = MaterialTheme.colorScheme.primary,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Bold
@@ -81,7 +83,7 @@ fun LazyListScope.artistAboutTab(
                     .padding(vertical = MelodiaSpacing.md)
             ) {
                 Text(
-                    text = "相似艺人推荐",
+                    text = S.artist.similarArtistsTitle,
                     color = MaterialTheme.colorScheme.onSurface,
                     fontSize = 17.sp,
                     fontWeight = FontWeight.ExtraBold,

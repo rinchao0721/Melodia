@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.SubcomposeAsyncImage
 import androidx.compose.ui.graphics.Color
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.platform.PlaylistId
 import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.core.ui.components.CoverPlaceholder
@@ -48,6 +49,7 @@ fun PlaylistImportTargetSheet(
     availablePlatforms: List<MusicPlatform> = emptyList(),
     onCreateForPlatformAndImport: ((String, MusicPlatform) -> Unit)? = null
 ) {
+    val p = S.playlist
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -64,7 +66,7 @@ fun PlaylistImportTargetSheet(
                 .padding(bottom = MelodiaSpacing.lg)
         ) {
             Text(
-                text = "添加到歌单",
+                text = p.addToPlaylistTitle,
                 color = MaterialTheme.colorScheme.onSurface,
                 fontSize = 20.sp,
                 fontWeight = FontWeight.ExtraBold,
@@ -107,14 +109,14 @@ fun PlaylistImportTargetSheet(
                             ) {
                                 Icon(
                                     imageVector = MelodiaIcons.Plus,
-                                    contentDescription = "新建歌单",
+                                    contentDescription = p.newPlaylistAction,
                                     tint = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.size(24.dp)
                                 )
                             }
                             Spacer(modifier = Modifier.width(12.dp))
                             Text(
-                                text = "新建歌单",
+                                text = p.newPlaylistAction,
                                 color = MaterialTheme.colorScheme.onSurface,
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.Bold
@@ -130,7 +132,7 @@ fun PlaylistImportTargetSheet(
                                     .padding(vertical = MelodiaSpacing.lg),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Text("暂无其他可用歌单", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+                                Text(p.noOtherPlaylists, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
                             }
                         }
                     } else if (useUnified) {

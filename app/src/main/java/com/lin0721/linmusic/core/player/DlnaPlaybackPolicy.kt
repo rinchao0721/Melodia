@@ -39,7 +39,7 @@ object DlnaPlaybackPolicy {
         mimeType: String
     ): UnsupportedFormatAction {
         if (isLocalOrDownloaded) {
-            return UnsupportedFormatAction.Skip(DlnaQualityLadder.SKIP_TOAST_MESSAGE)
+            return UnsupportedFormatAction.Skip(DlnaQualityLadder.skipToastMessage())
         }
         val nextQuality = DlnaQualityLadder.nextQuality(currentCap ?: resolvedQuality, mimeType)
         return if (nextQuality != null) {
@@ -48,7 +48,7 @@ object DlnaPlaybackPolicy {
                 toastMessage = DlnaQualityLadder.downgradeMessage(nextQuality.displayName)
             )
         } else {
-            UnsupportedFormatAction.Skip(DlnaQualityLadder.SKIP_TOAST_MESSAGE)
+            UnsupportedFormatAction.Skip(DlnaQualityLadder.skipToastMessage())
         }
     }
 

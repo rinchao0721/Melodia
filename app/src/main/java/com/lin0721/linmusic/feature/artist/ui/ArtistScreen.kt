@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.ui.components.MelodiaTextButton
 import com.lin0721.linmusic.core.ui.components.SelectionAction
 import com.lin0721.linmusic.core.ui.components.TrackSelectionUi
@@ -55,6 +56,9 @@ fun ArtistScreen(
     onPlaylistEntityClick: ((String) -> Unit)? = null,
     onAlbumEntityClick: ((String) -> Unit)? = null
 ) {
+    val a = S.artist
+    val p = S.playlist
+    val common = S.common
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val likedSongIds by viewModel.likedSongIds.collectAsStateWithLifecycle()
     val collectState by viewModel.collectState.collectAsStateWithLifecycle()
@@ -101,7 +105,7 @@ fun ArtistScreen(
             is ArtistUiState.Error -> {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("加载失败", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
+                        Text(a.loadFailed, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
                         Spacer(Modifier.height(MelodiaSpacing.sm))
                         Text(state.message, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
                         Spacer(Modifier.height(MelodiaSpacing.md))
@@ -112,9 +116,9 @@ fun ArtistScreen(
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
                         ) {
-                            Text("重试", color = MaterialTheme.colorScheme.onPrimary)
+                            Text(common.retry, color = MaterialTheme.colorScheme.onPrimary)
                         }
-                        MelodiaTextButton(onClick = onBack) { Text("返回", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                        MelodiaTextButton(onClick = onBack) { Text(common.back, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     }
                 }
             }
@@ -173,7 +177,7 @@ fun ArtistScreen(
                             viewModel.createPlaylistAndAddSong(name, songId)
                         },
                         onRequireLogin = {
-                            if (isKugou) ToastManager.showToast("请先登录账号") else showLoginSheet = true
+                            if (isKugou) ToastManager.showToast(a.toastLoginRequired) else showLoginSheet = true
                         },
                         onLoadMoreAlbums = { viewModel.loadMoreAlbums() },
                         songSearch = songSearch,
@@ -186,24 +190,24 @@ fun ArtistScreen(
                             onToggle = viewModel::toggleSelected
                         ),
                         selectionActions = buildList {
-                            add(SelectionAction("下一首播放", MelodiaIcons.Queue) { viewModel.batchPlayNext() })
-                            add(SelectionAction("添加到歌单", MelodiaIcons.PlaylistAdd) {
+                            add(SelectionAction(p.playNext, MelodiaIcons.Queue) { viewModel.batchPlayNext() })
+                            add(SelectionAction(p.addToPlaylistTitle, MelodiaIcons.PlaylistAdd) {
                                 if (!hasCloudAccount) {
-                                    if (isKugou) ToastManager.showToast("请先登录账号") else showLoginSheet = true
+                                    if (isKugou) ToastManager.showToast(a.toastLoginRequired) else showLoginSheet = true
                                 } else {
                                     viewModel.prepareImportTargets()
                                     showBatchTargetSheet = true
                                 }
                             })
-                            add(SelectionAction("喜欢", MelodiaIcons.Favorite) {
+                            add(SelectionAction(p.likeAction, MelodiaIcons.Favorite) {
                                 if (!hasCloudAccount) {
-                                    if (isKugou) ToastManager.showToast("请先登录账号") else showLoginSheet = true
+                                    if (isKugou) ToastManager.showToast(a.toastLoginRequired) else showLoginSheet = true
                                 } else {
                                     viewModel.batchLike()
                                 }
                             })
                             if (!isKugou) {
-                                add(SelectionAction("下载", MelodiaIcons.Download) { showBatchDownloadSheet = true })
+                                add(SelectionAction(common.download, MelodiaIcons.Download) { showBatchDownloadSheet = true })
                             }
                         },
                         onToggleSelectAll = viewModel::toggleSelectAll,
@@ -255,8 +259,8 @@ fun ArtistScreen(
                     showBatchDownloadSheet = false
                 },
                 onDismiss = { showBatchDownloadSheet = false },
-                headline = "批量下载",
-                supportingText = "共 ${selection.count} 首",
+                headline = p.batchDownloadHeadline,
+                supportingText = p.batchCountSupporting(selection.count),
                 batchSongIds = selection.selectedIds.toList()
             )
         }

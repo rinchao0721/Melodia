@@ -3,6 +3,7 @@ package com.lin0721.linmusic.feature.recent.ui
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.lin0721.linmusic.core.auth.UserPreferences
+import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.kugou.runCatchingCancellable
 import com.lin0721.linmusic.core.librarystore.RecentStore
 import com.lin0721.linmusic.core.librarystore.RecentStoreKey
@@ -178,7 +179,7 @@ class RecentPlayViewModel(
             // 三类全军覆没才算失败；只挂一两类时仍把拿到的展示出来，对应 Tab 走空态
             val allFailed = songs.isFailure && playlists.isFailure && albums.isFailure
             if (allFailed) {
-                val cause = songs.exceptionOrNull() ?: Exception("加载失败")
+                val cause = songs.exceptionOrNull() ?: Exception(AppI18n.current.explore.recent.loadFailed)
                 _uiState.value = RecentPlayUiState.Error(cause.toUserMessage(resourceProvider))
                 return@launch
             }

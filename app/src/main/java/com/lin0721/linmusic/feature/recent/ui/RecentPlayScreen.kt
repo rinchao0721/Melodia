@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lin0721.linmusic.LocalBottomOverlayInset
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.ui.components.EmptyState
 import com.lin0721.linmusic.core.ui.components.EntityCoverShape
 import com.lin0721.linmusic.core.ui.components.EntityRow
@@ -53,9 +54,12 @@ fun RecentPlayScreen(
     val nowPlaying by viewModel.playerManager.nowPlaying.collectAsStateWithLifecycle()
     val isPlaying by viewModel.playerManager.playWhenReady.collectAsStateWithLifecycle()
 
-    SecondaryScreenScaffold(title = "最近播放", onBack = onBack) {
+    val r = S.explore.recent
+    val tabLabels = remember(r) { RecentTab.entries.map { r.tabLabel(it) } }
+
+    SecondaryScreenScaffold(title = r.title, onBack = onBack) {
         FilterChipsRow(
-            items = RecentTab.entries.map { it.label },
+            items = tabLabels,
             selectedIndex = selectedTab.ordinal,
             onSelected = { index -> viewModel.selectTab(RecentTab.entries[index]) }
         )
@@ -107,20 +111,21 @@ private fun RecentPlayList(
         RecentTab.ALBUM -> state.albums.isEmpty()
     }
 
+    val r = S.explore.recent
     if (isEmpty) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             EmptyState(
                 icon = MelodiaIcons.History,
-                title = "还没有${tab.label}播放记录"
+                title = r.emptyTitle(r.tabLabel(tab))
             )
         }
         return
     }
 
-    // 按天分区块，切 Tab 才需重算；服务端已按时间降序返回，分组不改变顺序
-    val songGroups = remember(state.songs) { state.songs.groupByPlayDay { it.playTime } }
-    val playlistGroups = remember(state.playlists) { state.playlists.groupByPlayDay { it.playTime } }
-    val albumGroups = remember(state.albums) { state.albums.groupByPlayDay { it.playTime } }
+    // 按天分区块，切 Tab 或切换语言才需重算；服务端已按时间降序返回，分组不改变顺序
+    val songGroups = remember(state.songs, r) { state.songs.groupByPlayDay { it.playTime } }
+    val playlistGroups = remember(state.playlists, r) { state.playlists.groupByPlayDay { it.playTime } }
+    val albumGroups = remember(state.albums, r) { state.albums.groupByPlayDay { it.playTime } }
 
     LazyColumn(
         contentPadding = PaddingValues(

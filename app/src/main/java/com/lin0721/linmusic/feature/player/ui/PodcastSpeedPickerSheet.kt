@@ -42,6 +42,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import com.lin0721.linmusic.core.i18n.S
+import com.lin0721.linmusic.core.i18n.strings.PlayerAudioStrings
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -190,6 +192,7 @@ fun PodcastSpeedPickerSheet(
                 .padding(bottom = MelodiaSpacing.lg),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            val audioStrings = S.player.audio
             // 标题与重置按钮
             Row(
                 modifier = Modifier
@@ -200,13 +203,13 @@ fun PodcastSpeedPickerSheet(
             ) {
                 Column {
                     Text(
-                        text = "播客倍速",
+                        text = audioStrings.podcastSpeedTitle,
                         color = MelodiaColors.TextPrimary,
                         fontSize = 19.sp,
                         fontWeight = FontWeight.ExtraBold
                     )
                     Text(
-                        text = "仅对播客生效 · 自动记忆当前倍速",
+                        text = audioStrings.podcastSpeedSubtitle,
                         color = MelodiaColors.TextSecondary,
                         fontSize = 12.sp,
                         modifier = Modifier.padding(top = 2.dp)
@@ -223,7 +226,7 @@ fun PodcastSpeedPickerSheet(
                         .padding(horizontal = 12.dp, vertical = 6.dp)
                 ) {
                     Text(
-                        text = "恢复 1.0x",
+                        text = audioStrings.podcastSpeedReset,
                         color = if (isDefault) MelodiaColors.TextTertiary else accentColor,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold
@@ -257,7 +260,7 @@ fun PodcastSpeedPickerSheet(
                 )
             }
             Text(
-                text = speedDescription(activeSpeed),
+                text = speedDescription(activeSpeed, audioStrings),
                 color = MelodiaColors.TextSecondary,
                 fontSize = 12.sp,
                 modifier = Modifier.padding(top = 4.dp)
@@ -417,14 +420,5 @@ fun PodcastSpeedPickerSheet(
     }
 }
 
-private fun speedDescription(speed: Float): String {
-    val tenth = PodcastSpeedPolicy.toTenth(speed)
-    return when {
-        tenth < 10 -> "慢速细听"
-        tenth == 10 -> "原速播放"
-        tenth <= 13 -> "轻度加速"
-        tenth <= 18 -> "常用高效"
-        tenth <= 23 -> "快速收听"
-        else -> "极速浏览"
-    }
-}
+private fun speedDescription(speed: Float, audioStrings: PlayerAudioStrings): String =
+    audioStrings.speedPresetDescription(PodcastSpeedPolicy.toTenth(speed))

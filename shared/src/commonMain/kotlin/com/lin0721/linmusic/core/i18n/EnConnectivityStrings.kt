@@ -1,0 +1,73 @@
+package com.lin0721.linmusic.core.i18n
+
+import com.lin0721.linmusic.core.i18n.strings.ConnectivityStrings
+
+internal object EnConnectivityStrings : ConnectivityStrings {
+    override val defaultAndroidDeviceName = "Android Device"
+    override val defaultDesktopDeviceName = "Desktop"
+    override val lanLinkRouteDescription = "Melodia LAN Sync"
+
+    override val lanLinkDisabled = "Off"
+    override val lanLinkNoPairedDesktop = "No paired desktop device"
+    override val lanLinkEnableFirst = "Enable LAN Sync first"
+    override val lanLinkEnterSixDigitCode = "Enter the 6-digit pairing code"
+    override val lanLinkConnectionLost = "Connection lost"
+    override val lanLinkDesktopPairingDisabled = "Pairing is not enabled on Desktop"
+    override val lanLinkDesktopUnexpectedResponse = "Unexpected pairing response from Desktop"
+    override val lanLinkPairingInterrupted = "Pairing interrupted"
+    override val lanLinkInvalidPairingResult = "Invalid pairing result"
+    override val lanLinkPairingCodeVerifyFailed = "Pairing code verification failed"
+    override val lanLinkDesktopSignatureFailed = "Desktop signature verification failed"
+    override val lanLinkPairingIncomplete = "Pairing incomplete"
+    override val lanLinkNotConnected = "Disconnected"
+    override val lanLinkUnpaired = "Unpaired"
+    override val lanLinkNetworkLost = "Network disconnected"
+    override val lanLinkPairedDesktopNotFound = "Paired desktop not found; will auto-reconnect"
+    override val lanLinkDisconnectedReconnecting = "Disconnected; preparing to reconnect"
+    override val lanLinkCheckingAccount = "Connected, checking account…"
+    override val lanLinkNotLoggedInNoSync = "Not signed in; sync paused"
+    override val lanLinkAccountMismatchNoSync = "Account mismatch; not synced"
+    override val lanLinkSynced = "Connected · Synced"
+    override val lanLinkWaitingPhone = "Waiting for phone"
+    override val lanLinkPortListenFailed = "Failed to bind listening port"
+    override val lanLinkDesktopPairingUnavailable = "Pairing is not enabled on Desktop or the code has expired"
+    override val lanLinkInvalidHandshake = "Invalid handshake parameters"
+    override val lanLinkTooManyAttemptsToast = "Too many wrong attempts; pairing code invalidated"
+    override val lanLinkTooManyAttemptsError = "Too many wrong attempts; pairing code invalidated"
+    override val lanLinkPairingExpired = "Pairing code expired or unavailable"
+    override val lanLinkDeviceNotPaired = "Device not paired"
+    override val lanLinkInvalidCredentials = "Invalid authentication credentials"
+    override val lanLinkDeviceKeyMismatch = "Device key verification failed"
+    override val lanLinkConnectDeviceFirst = "Connect a LAN Sync device first"
+    override val lanLinkLocalTrackUnsupported = "Local songs cannot be played on remote devices"
+    override val lanLinkSessionClosed = "Session closed"
+    override val lanLinkPeerUnpairedReason = "Peer unpaired"
+
+    override val dlnaDeviceFallback = "DLNA Device"
+    override val remoteDeviceFallback = "Remote Device"
+    override val dlnaSessionReleased = "Session released"
+    override val dlnaLoadCancelled = "Load cancelled"
+    override val dlnaLoadFailed = "Load failed"
+    override val dlnaCastLoadFailed = "Cast failed to load"
+    override val dlnaInvalidControlUrl = "Invalid control URL"
+    override val dlnaSoapParseFailed = "Failed to parse SOAP XML response"
+    override val dlnaSoapRequestFailed = "SOAP request error"
+    override val dlnaTransportMissingState = "GetTransportInfo response missing state"
+    override val dlnaMuteMissingField = "GetMute response missing CurrentMute"
+
+    override fun lanLinkPairingWith(deviceName: String) = "Pairing with $deviceName…"
+    override fun lanLinkPairedWith(deviceName: String) = "Paired with $deviceName"
+    override fun lanLinkHostPairedWith(deviceName: String) = "Paired with $deviceName"
+    override fun lanLinkConnectingTo(deviceName: String) = "Connecting to $deviceName…"
+    override fun lanLinkPeerUnpaired(peerName: String) = "$peerName unpaired"
+    override fun lanLinkPeerExited(peerName: String) = "$peerName exited"
+    override fun lanLinkPeerDisconnected(peerName: String) = "$peerName disconnected"
+    override fun lanLinkDiscoveryPortBusy(port: Int) = "Discovery port $port is already in use"
+    override fun lanLinkWrongCodeRemaining(remainingAttempts: Int) =
+        "Wrong pairing code ($remainingAttempts ${if (remainingAttempts == 1) "attempt" else "attempts"} left)"
+
+    override fun dlnaPlayingOnDevice(deviceName: String) = "Playing on $deviceName"
+    override fun dlnaInvalidVolume(raw: String) = "Invalid volume value: $raw"
+    override fun dlnaUpnpError(code: Int?, description: String?) =
+        "UPnP error ${code ?: ""}: ${description ?: ""}".trim()
+}

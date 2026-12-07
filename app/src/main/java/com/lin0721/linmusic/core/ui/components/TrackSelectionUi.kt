@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lin0721.linmusic.LocalBottomOverlayInset
 import com.lin0721.linmusic.SuppressMiniPlayer
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.ui.interaction.pressable
 import com.lin0721.linmusic.core.ui.theme.MelodiaColors
 import com.lin0721.linmusic.core.ui.theme.MelodiaPress
@@ -84,8 +85,9 @@ fun SelectionHeader(
     onToggleAll: () -> Unit,
     onExit: () -> Unit,
     modifier: Modifier = Modifier,
-    unit: String = "首"
+    unit: String = S.coreUi.trackUnit
 ) {
+    val coreUi = S.coreUi
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -97,10 +99,10 @@ fun SelectionHeader(
             onClick = onExit,
             modifier = Modifier.align(Alignment.CenterStart).padding(start = MelodiaSpacing.xs)
         ) {
-            Icon(MelodiaIcons.Close, contentDescription = "退出多选", tint = MaterialTheme.colorScheme.onSurface)
+            Icon(MelodiaIcons.Close, contentDescription = coreUi.exitSelectionDesc, tint = MaterialTheme.colorScheme.onSurface)
         }
         Text(
-            text = "已选 $count $unit",
+            text = coreUi.selectedCount(count, unit),
             color = MaterialTheme.colorScheme.onSurface,
             fontSize = 17.sp,
             fontWeight = FontWeight.Bold,
@@ -110,7 +112,7 @@ fun SelectionHeader(
             onClick = onToggleAll,
             modifier = Modifier.align(Alignment.CenterEnd).padding(end = MelodiaSpacing.xs)
         ) {
-            Text(if (allSelected) "取消全选" else "全选", color = MaterialTheme.colorScheme.primary, fontSize = 15.sp)
+            Text(if (allSelected) coreUi.deselectAll else coreUi.selectAll, color = MaterialTheme.colorScheme.primary, fontSize = 15.sp)
         }
     }
 }
@@ -194,7 +196,7 @@ fun BoxScope.TrackSelectionOverlay(
     headerColor: Color,
     onToggleSelectAll: (List<Long>) -> Unit,
     onExit: () -> Unit,
-    unit: String = "首"
+    unit: String = S.coreUi.trackUnit
 ) {
     SuppressMiniPlayer(selectionUi.active)
     val count = rememberHeldWhile(selectionUi.active, selectionUi.selectedIds.size)

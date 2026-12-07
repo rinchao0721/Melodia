@@ -29,6 +29,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.plugin.InstalledPlugin
 import com.lin0721.linmusic.core.plugin.PluginCatalogEntry
 import com.lin0721.linmusic.core.plugin.PluginCatalogParser
@@ -60,6 +61,8 @@ internal fun PluginCatalogSheet(controller: PluginSettingsController, onDismiss:
     val busy = controller.step == PluginImportStep.Working
     val updates = pluginUpdates(installed, catalog.entries)
     val entries = filterCatalog(catalog.entries, query)
+    val p = S.settingsDetail.plugins
+    val common = S.common
 
     LaunchedEffect(controller) { controller.loadCatalog() }
 
@@ -77,17 +80,17 @@ internal fun PluginCatalogSheet(controller: PluginSettingsController, onDismiss:
                 .navigationBarsPadding()
                 .padding(bottom = MelodiaSpacing.md)
         ) {
-            Text("插件目录", color = MelodiaColors.TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Text(p.catalogTitle, color = MelodiaColors.TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
             PlaceholderTextField(
                 value = query,
                 onValueChange = { query = it },
-                placeholder = "搜索插件",
+                placeholder = p.catalogSearchPlaceholder,
                 borderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f),
                 modifier = Modifier.padding(top = 12.dp)
             )
             if (!catalog.isDefault) {
                 Text(
-                    "正在使用自定义目录，其中的插件没有经过官方审核",
+                    p.catalogCustomSourceBanner,
                     color = MelodiaColors.Error,
                     fontSize = 12.sp,
                     modifier = Modifier.padding(top = 8.dp)
@@ -100,7 +103,7 @@ internal fun PluginCatalogSheet(controller: PluginSettingsController, onDismiss:
                 PlaceholderTextField(
                     value = urlText,
                     onValueChange = { urlText = it.filterNot(Char::isWhitespace) },
-                    placeholder = "目录地址",
+                    placeholder = p.catalogUrlLabel,
                     borderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f),
                     modifier = Modifier.padding(top = 12.dp)
                 )
@@ -108,18 +111,18 @@ internal fun PluginCatalogSheet(controller: PluginSettingsController, onDismiss:
                     MelodiaOutlinedButton(onClick = {
                         editingUrl = false
                         controller.setCatalogUrl(urlText)
-                    }) { Text("保存", color = MelodiaColors.TextPrimary) }
+                    }) { Text(common.save, color = MelodiaColors.TextPrimary) }
                     MelodiaOutlinedButton(onClick = {
                         editingUrl = false
                         controller.setCatalogUrl(null)
-                    }) { Text("恢复默认", color = MelodiaColors.TextPrimary) }
+                    }) { Text(common.resetToDefault, color = MelodiaColors.TextPrimary) }
                 }
             }
             if (entries.isEmpty()) {
                 val text = when {
-                    catalog.loading -> "正在读取目录…"
-                    catalog.entries.isEmpty() -> "目录里还没有插件"
-                    else -> "没有找到匹配的插件"
+                    catalog.loading -> p.catalogLoading
+                    catalog.entries.isEmpty() -> p.catalogEmpty
+                    else -> p.catalogNoMatches
                 }
                 Text(text, color = MelodiaColors.TextTertiary, fontSize = 13.sp, modifier = Modifier.padding(top = 16.dp))
             } else {
@@ -144,10 +147,10 @@ internal fun PluginCatalogSheet(controller: PluginSettingsController, onDismiss:
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 MelodiaTextButton(onClick = { editingUrl = !editingUrl }) {
-                    Text(if (editingUrl) "收起地址" else "目录地址", color = MelodiaColors.TextPrimary)
+                    Text(if (editingUrl) p.collapseUrlButton else p.catalogUrlLabel, color = MelodiaColors.TextPrimary)
                 }
                 MelodiaTextButton(onClick = controller::loadCatalog, enabled = !catalog.loading) {
-                    Text("刷新", color = MelodiaColors.AccentText)
+                    Text(p.refreshButton, color = MelodiaColors.AccentText)
                 }
             }
         }

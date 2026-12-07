@@ -15,6 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.ui.theme.MelodiaColors
 import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
 import com.lin0721.linmusic.core.ui.icons.ArrowBack
@@ -47,7 +48,7 @@ fun SecondaryScreenScaffold(
                         MelodiaIconButton(onClick = onBack) {
                             Icon(
                                 imageVector = MelodiaIcons.ArrowBack,
-                                contentDescription = "返回",
+                                contentDescription = S.common.back,
                                 tint = MelodiaColors.TextPrimary
                             )
                         }

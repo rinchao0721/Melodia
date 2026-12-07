@@ -58,6 +58,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.log.AppLogger
 import com.lin0721.linmusic.core.ui.back.MelodiaBackHandler
 import com.lin0721.linmusic.core.ui.back.backDismissPreview
@@ -270,7 +271,7 @@ fun RecognitionScreen(
                         .statusBarsPadding()
                 ) {
                     RecognitionTopBar(
-                        title = if (uiState is RecognitionUiState.Found) "识别结果" else "听歌识曲",
+                        title = if (uiState is RecognitionUiState.Found) S.recognition.resultTitle else S.recognition.title,
                         onClose = onClose,
                         onOpenHistory = { showHistory = true }
                     )
@@ -382,7 +383,7 @@ private fun RecognitionTopBar(
             .padding(horizontal = 4.dp)
     ) {
         MelodiaIconButton(onClick = onClose, modifier = Modifier.align(Alignment.CenterStart).size(48.dp)) {
-            Icon(MelodiaIcons.ChevronDown, contentDescription = "收起", tint = MelodiaColors.TextPrimary, modifier = Modifier.size(28.dp))
+            Icon(MelodiaIcons.ChevronDown, contentDescription = S.recognition.collapseDesc, tint = MelodiaColors.TextPrimary, modifier = Modifier.size(28.dp))
         }
         Text(
             text = title,
@@ -392,7 +393,7 @@ private fun RecognitionTopBar(
             modifier = Modifier.align(Alignment.Center)
         )
         MelodiaIconButton(onClick = onOpenHistory, modifier = Modifier.align(Alignment.CenterEnd).size(48.dp)) {
-            Icon(MelodiaIcons.History, contentDescription = "识别历史", tint = MelodiaColors.TextPrimary)
+            Icon(MelodiaIcons.History, contentDescription = S.recognition.historyTitle, tint = MelodiaColors.TextPrimary)
         }
     }
 }

@@ -65,6 +65,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.core.ui.components.PlaylistCollectItem
 import com.lin0721.linmusic.core.ui.components.PlaylistCollectState
@@ -163,7 +164,7 @@ private fun CollectPanel(
         modifier.width(PanelWidth).clip(PanelShape).background(DesktopColors.CardSurface).padding(12.dp)
     ) {
         Text(
-            "加入歌单",
+            S.explore.newWorks.addToPlaylist,
             color = DesktopColors.TextGray,
             fontSize = 13.sp,
             fontWeight = FontWeight.Medium,
@@ -172,13 +173,13 @@ private fun CollectPanel(
         CollectInput(
             value = query,
             onValueChange = { query = it },
-            placeholder = "查找歌单",
+            placeholder = S.coreUi.findPlaylistPlaceholder,
             leading = { Icon(MelodiaIcons.Search, null, tint = DesktopColors.TextGray, modifier = Modifier.size(18.dp)) },
             trailing = if (query.isNotEmpty()) {
                 {
                     Icon(
                         MelodiaIcons.Close,
-                        "清除搜索",
+                        S.desktop.clearSearchDesc,
                         tint = DesktopColors.TextGray,
                         modifier = Modifier.size(16.dp).pointerHoverIcon(PointerIcon.Hand).clickable { query = "" }
                     )
@@ -201,7 +202,7 @@ private fun CollectPanel(
             ) {
                 Icon(MelodiaIcons.Plus, null, tint = DesktopColors.TextPrimary, modifier = Modifier.size(22.dp))
                 Text(
-                    "新建歌单",
+                    S.playlist.newPlaylistAction,
                     color = DesktopColors.TextPrimary,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Medium,
@@ -215,8 +216,8 @@ private fun CollectPanel(
             !ready -> Box(Modifier.fillMaxWidth().height(160.dp), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(color = DesktopColors.Accent, modifier = Modifier.size(28.dp))
             }
-            state.collectItems.isEmpty() -> EmptyHint("还没有自建歌单")
-            visible.isEmpty() -> EmptyHint("未找到匹配的歌单")
+            state.collectItems.isEmpty() -> EmptyHint(S.desktop.noSelfCreatedPlaylistsHint)
+            visible.isEmpty() -> EmptyHint(S.desktop.noPlaylistFoundHint)
             else -> HoverScrollbarBox(listState, Modifier.topScrollShadow(DesktopColors.ShadowSpot) { topShadowAlpha }) {
                 LazyColumn(
                     state = listState,
@@ -224,14 +225,14 @@ private fun CollectPanel(
                     contentPadding = PaddingValues(top = 4.dp, bottom = 4.dp)
                 ) {
                     if (joined.isNotEmpty()) {
-                        item(key = "header_joined") { SectionLabel("已加入 · ${joined.size}") }
+                        item(key = "header_joined") { SectionLabel(S.desktop.collectJoinedSectionLabel(joined.size)) }
                         items(joined, key = { it.playlistId }) { item ->
                             val checked = overrides[item.playlistId] ?: item.isContains
                             CollectRow(item, checked, state.currentPlatform) { overrides[item.playlistId] = !checked }
                         }
                     }
                     if (others.isNotEmpty()) {
-                        if (joined.isNotEmpty()) item(key = "header_others") { SectionLabel("其他歌单") }
+                        if (joined.isNotEmpty()) item(key = "header_others") { SectionLabel(S.desktop.collectOtherPlaylistsLabel) }
                         items(others, key = { it.playlistId }) { item ->
                             val checked = overrides[item.playlistId] ?: item.isContains
                             CollectRow(item, checked, state.currentPlatform) { overrides[item.playlistId] = !checked }
@@ -246,10 +247,10 @@ private fun CollectPanel(
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            DialogButton("取消", onDismiss)
+            DialogButton(S.common.cancel, onDismiss)
             if (changeCount > 0) {
                 DialogButton(
-                    text = "保存 $changeCount 项更改",
+                    text = S.desktop.collectSaveChangesAction(changeCount),
                     onClick = {
                         onSave(state.collectItems.map { it.copy(isContains = overrides[it.playlistId] ?: it.isContains) })
                     },
@@ -282,14 +283,14 @@ private fun CreateRow(name: String, onNameChange: (String) -> Unit, onSubmit: ()
         CollectInput(
             value = name,
             onValueChange = onNameChange,
-            placeholder = "歌单名称",
+            placeholder = S.playlist.playlistNameLabel,
             leading = { Icon(MelodiaIcons.Plus, null, tint = DesktopColors.TextGray, modifier = Modifier.size(18.dp)) },
             modifier = Modifier.weight(1f),
             focusRequester = focusRequester,
             onSubmit = onSubmit
         )
         Spacer(Modifier.width(4.dp))
-        DialogButton("创建", onSubmit, enabled = name.isNotBlank())
+        DialogButton(S.library.createAction, onSubmit, enabled = name.isNotBlank())
     }
 }
 
@@ -385,7 +386,7 @@ private fun CollectRow(item: PlaylistCollectItem, checked: Boolean, currentPlatf
         }
         Icon(
             if (checked) MelodiaIcons.CheckCircleFilled else MelodiaIcons.Unchecked,
-            if (checked) "已加入" else "未加入",
+            if (checked) S.desktop.collectJoinedStateDesc else S.desktop.collectNotJoinedStateDesc,
             tint = if (checked) DesktopColors.Accent else DesktopColors.TextGray,
             modifier = Modifier.size(22.dp)
         )

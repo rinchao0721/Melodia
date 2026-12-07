@@ -24,11 +24,14 @@ sealed interface SongLinkTarget {
 }
 
 val SongLinkTarget.typeLabel: String
-    get() = when (this) {
-        is SongLinkTarget.Song,
-        is SongLinkTarget.ExternalSong -> "单曲"
-        is SongLinkTarget.Playlist -> if (isAlbum) "专辑" else "歌单"
-        is SongLinkTarget.Artist -> "歌手"
+    get() {
+        val common = com.lin0721.linmusic.core.i18n.AppI18n.current.common
+        return when (this) {
+            is SongLinkTarget.Song,
+            is SongLinkTarget.ExternalSong -> common.linkTypeSong
+            is SongLinkTarget.Playlist -> if (isAlbum) common.linkTypeAlbum else common.linkTypePlaylist
+            is SongLinkTarget.Artist -> common.linkTypeArtist
+        }
     }
 
 val SongLinkTarget.isSongTarget: Boolean

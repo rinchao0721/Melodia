@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lin0721.linmusic.LocalBottomOverlayInset
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.model.Track
 import com.lin0721.linmusic.core.ui.components.CollectToggleButton
 import com.lin0721.linmusic.core.ui.components.EmptyState
@@ -110,6 +111,7 @@ internal fun SearchResultsContent(
     onArtistEntityClick: (entityId: String) -> Unit = {}
 ) {
     val motion = LocalUiMotion.current
+    val searchStrings = S.search
     // 「歌词」放在「单曲」后面，仅网易云平台使用
     val types = remember {
         listOf(SearchType.SONG, SearchType.LYRIC) +
@@ -139,7 +141,7 @@ internal fun SearchResultsContent(
                 platform == MusicPlatform.NETEASE -> {
                     Column(modifier = Modifier.fillMaxSize()) {
                         FilterChipsRow(
-                            items = remember { types.map { it.label } },
+                            items = remember(searchStrings) { types.map { searchStrings.searchTypeLabel(it) } },
                             selectedIndex = types.indexOf(selectedType),
                             onSelected = { index -> types.getOrNull(index)?.let(onSelectType) },
                             modifier = Modifier.padding(bottom = MelodiaSpacing.xs)
@@ -155,7 +157,7 @@ internal fun SearchResultsContent(
                             val resultsState by resultsByType.getValue(type).collectAsStateWithLifecycle()
                             SearchResultsList(
                                 state = resultsState,
-                                typeLabel = type.label,
+                                typeLabel = searchStrings.searchTypeLabel(type),
                                 listState = listStates.getValue(type),
                                 currentTrackId = currentTrackId,
                                 isPlaying = isPlaying,
@@ -183,7 +185,7 @@ internal fun SearchResultsContent(
                 platform == MusicPlatform.KUGOU && isKugouEnabled && kugouResultsByType.isNotEmpty() -> {
                     Column(modifier = Modifier.fillMaxSize()) {
                         FilterChipsRow(
-                            items = remember { kugouTypes.map { it.label } },
+                            items = remember(searchStrings) { kugouTypes.map { searchStrings.kugouSearchTypeLabel(it) } },
                             selectedIndex = kugouTypes.indexOf(kugouSelectedType),
                             onSelected = { index -> kugouTypes.getOrNull(index)?.let(onSelectKugouType) },
                             modifier = Modifier.padding(bottom = MelodiaSpacing.xs)
@@ -200,7 +202,7 @@ internal fun SearchResultsContent(
                             val listState = kugouListStates[kType] ?: remember(kType) { LazyListState() }
                             SearchResultsList(
                                 state = resultsState,
-                                typeLabel = kType.label,
+                                typeLabel = searchStrings.kugouSearchTypeLabel(kType),
                                 listState = listState,
                                 currentTrackId = currentTrackId,
                                 isPlaying = isPlaying,
@@ -264,9 +266,10 @@ private fun ExternalSearchResultsList(
         }
         ExternalSearchUiState.Empty -> {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                val searchStrings = S.search
                 EmptyState(
                     icon = MelodiaIcons.SearchOff,
-                    title = "在${platform.displayName}未找到相关歌曲"
+                    title = searchStrings.externalEmptyTitle(searchStrings.platformDisplayName(platform))
                 )
             }
         }
@@ -276,6 +279,7 @@ private fun ExternalSearchResultsList(
             }
         }
         is ExternalSearchUiState.Success -> {
+            val searchStrings = S.search
             val listState = remember(platform) { LazyListState() }
             val shouldLoadMore by remember(state.hasMore, state.isLoadingMore) {
                 derivedStateOf {
@@ -293,7 +297,7 @@ private fun ExternalSearchResultsList(
             ) {
                 item(key = "header") {
                     Text(
-                        "在 ${platform.displayName} 找到 ${state.tracks.size} 首歌曲",
+                        searchStrings.externalResultCount(searchStrings.platformDisplayName(platform), state.tracks.size),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         fontSize = 12.sp,
                         modifier = Modifier.padding(horizontal = MelodiaSpacing.md, vertical = MelodiaSpacing.sm)
@@ -322,7 +326,7 @@ private fun ExternalSearchResultsList(
                             ) {
                                 Icon(
                                     imageVector = MelodiaIcons.MoreVert,
-                                    contentDescription = "更多操作",
+                                    contentDescription = searchStrings.moreActionsDesc,
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(20.dp)
                                 )
@@ -385,7 +389,7 @@ private fun SearchResultsList(
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 EmptyState(
                     icon = MelodiaIcons.SearchOff,
-                    title = "没有找到相关$typeLabel"
+                    title = S.search.resultEmptyTitle(typeLabel)
                 )
             }
         }
@@ -395,6 +399,7 @@ private fun SearchResultsList(
             }
         }
         is SearchResultsUiState.Success -> {
+            val searchStrings = S.search
             val shouldLoadMore by remember(state.hasMore, state.isLoadingMore) {
                 derivedStateOf {
                     val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
@@ -411,7 +416,7 @@ private fun SearchResultsList(
             ) {
                 item(key = "header") {
                     Text(
-                        "找到 ${state.totalCount} 个$typeLabel",
+                        searchStrings.resultTotalCount(state.totalCount, typeLabel),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         fontSize = 12.sp,
                         modifier = Modifier.padding(horizontal = MelodiaSpacing.md, vertical = MelodiaSpacing.sm)
@@ -473,7 +478,7 @@ private fun SearchResultsList(
                                 title = item.playlist.name,
                                 subtitle = listOfNotNull(
                                     item.playlist.creator?.nickname,
-                                    if (item.playlist.trackCount > 0) "${item.playlist.trackCount}首" else null
+                                    if (item.playlist.trackCount > 0) searchStrings.playlistTrackCount(item.playlist.trackCount) else null
                                 ).joinToString(" · "),
                                 coverUrl = item.playlist.coverImgUrl,
                                 coverShape = EntityCoverShape.Rounded
@@ -489,7 +494,7 @@ private fun SearchResultsList(
                                 title = item.radio.name,
                                 subtitle = listOfNotNull(
                                     item.radio.djName.takeIf { it.isNotBlank() },
-                                    item.radio.programCount.takeIf { it > 0 }?.let { "$it 期" }
+                                    item.radio.programCount.takeIf { it > 0 }?.let { searchStrings.radioProgramCount(it) }
                                 ).joinToString(" · "),
                                 coverUrl = item.radio.picUrl,
                                 coverShape = EntityCoverShape.Rounded
@@ -603,7 +608,7 @@ private fun SongTrailingActions(
     ) {
         Icon(
             imageVector = MelodiaIcons.MoreVert,
-            contentDescription = "更多操作",
+            contentDescription = S.search.moreActionsDesc,
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(20.dp)
         )

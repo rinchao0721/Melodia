@@ -6,6 +6,7 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.widget.Toast
+import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.log.AppLogger
 import com.lin0721.linmusic.core.preferences.SettingsPreferences
 import kotlinx.coroutines.CoroutineScope
@@ -42,9 +43,9 @@ class PlaybackNetworkGuard(
 
                     if (wifiOnly) {
                         onPauseRequested()
-                        Toast.makeText(context, "已为暂停播放（开启了“仅Wi-Fi联网播放”）", Toast.LENGTH_LONG).show()
+                        Toast.makeText(context, AppI18n.current.player.core.pausedDueToWifiOnlyToast, Toast.LENGTH_LONG).show()
                     } else if (alertEnabled && isPlaying()) {
-                        Toast.makeText(context, "已切换至移动网络播放", Toast.LENGTH_LONG).show()
+                        Toast.makeText(context, AppI18n.current.player.core.switchedToMobileDataToast, Toast.LENGTH_LONG).show()
                     }
                 }
             }
@@ -102,7 +103,7 @@ class PlaybackNetworkGuard(
     suspend fun blockPlaybackOnMobile(): Boolean {
         val wifiOnly = settingsPreferences.wifiOnlyPlay.first()
         if (wifiOnly && isMobileNetwork()) {
-            Toast.makeText(context, "当前处于移动网络，已开启“仅Wi-Fi下联网播放”", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, AppI18n.current.player.core.blockedOnMobileWifiOnlyToast, Toast.LENGTH_SHORT).show()
             return true
         }
         return false

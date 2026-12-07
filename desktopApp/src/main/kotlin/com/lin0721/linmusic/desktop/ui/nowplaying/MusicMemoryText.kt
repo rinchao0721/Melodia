@@ -1,5 +1,6 @@
 package com.lin0721.linmusic.desktop.ui.nowplaying
 
+import com.lin0721.linmusic.core.i18n.AppI18n
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -14,16 +15,16 @@ fun buildMusicMemoryText(memory: SongMusicMemory, emphasis: SpanStyle): Annotate
             append(date)
             val moment = listOf(memory.season, memory.period)
                 .filter { it.isNotEmpty() }
-                .joinToString("的")
+                .joinToString(AppI18n.current.player.core.musicMemoryMomentJoiner)
             if (moment.isNotEmpty()) {
-                append("，一个")
+                append(AppI18n.current.player.core.musicMemoryMomentPrefix)
                 withStyle(emphasis) { append(moment) }
             }
-            append("，你第一次听到这首歌。")
+            append(AppI18n.current.player.core.musicMemoryFirstHeardSuffix)
         }
         if (memory.playCount > 0) {
-            append(if (date.isNotEmpty()) "至今播放 " else "这首歌你已播放 ")
-            withStyle(emphasis) { append("${memory.playCount} 次") }
+            append(if (date.isNotEmpty()) AppI18n.current.player.core.musicMemorySinceThenPrefix else AppI18n.current.player.core.musicMemoryPlayedTotalPrefix)
+            withStyle(emphasis) { append(AppI18n.current.player.core.musicMemoryPlayCountUnit(memory.playCount)) }
             val analogy = memory.playCountText.trimEnd('。', '，', '！', '.', ',', '!')
             if (analogy.isNotEmpty()) append("，$analogy")
             append("。")

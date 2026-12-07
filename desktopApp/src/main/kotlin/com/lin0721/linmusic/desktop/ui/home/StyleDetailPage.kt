@@ -48,6 +48,8 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import com.lin0721.linmusic.core.i18n.AppI18n
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.model.Track
 import com.lin0721.linmusic.core.player.PlaybackController
 import com.lin0721.linmusic.desktop.ui.components.Cover
@@ -159,7 +161,7 @@ private fun StyleDetailContent(
                             contentPadding = PaddingValues(horizontal = EdgePadding),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            item(key = "all") { OutlineChip("全部", data.selectedChildId == null) { viewModel.selectChild(null) } }
+                            item(key = "all") { OutlineChip(S.home.filterAll, data.selectedChildId == null) { viewModel.selectChild(null) } }
                             items(data.children, key = { it.id }) { child ->
                                 OutlineChip(child.name, data.selectedChildId == child.id) { viewModel.selectChild(child.id) }
                             }
@@ -176,7 +178,7 @@ private fun StyleDetailContent(
             data.playlists.takeIf { it.isNotEmpty() }?.let { playlists ->
                 item(key = "playlists") {
                     Box(Modifier.padding(top = SectionGap)) {
-                        ShelfRow("热门歌单", playlists) { playlist ->
+                        ShelfRow(S.explore.music.hotPlaylists, playlists) { playlist ->
                             CardTile(playlist.coverUrl, playlist.name, playlist.playCount.toPlayCountText()) {
                                 navigator.openPlaylist(playlist.id, playlist.name)
                             }
@@ -187,7 +189,7 @@ private fun StyleDetailContent(
             data.albums.takeIf { it.isNotEmpty() }?.let { albums ->
                 item(key = "albums") {
                     Box(Modifier.padding(top = SectionGap)) {
-                        ShelfRow("热门专辑", albums) { album ->
+                        ShelfRow(S.explore.music.hotAlbums, albums) { album ->
                             val year = album.publishTime.takeIf { it > 0 }
                                 ?.let { Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).year.toString() }
                             CardTile(album.coverUrl, album.name, listOfNotNull(year, album.artistName.ifBlank { null }).joinToString(" · ")) {
@@ -209,7 +211,7 @@ private fun StyleDetailContent(
                         Modifier.fillMaxWidth().padding(end = EdgePadding),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Box(Modifier.weight(1f)) { SectionTitle("歌曲") }
+                        Box(Modifier.weight(1f)) { SectionTitle(S.explore.music.songsTitle) }
                         SortMenu(data.sort, viewModel::selectSort)
                     }
                     SongTableHeader()
@@ -268,7 +270,7 @@ private fun StyleHero(head: StyleHead?, fallbackName: String, accent: Color) {
             )
         }
         Column(Modifier.align(Alignment.BottomStart).padding(EdgePadding).fillMaxWidth(0.85f)) {
-            Text("曲风", color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Text(S.explore.music.styleEyebrow, color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             Text(
                 head?.name ?: fallbackName,
                 color = Color.White,
@@ -296,8 +298,8 @@ private fun StyleHero(head: StyleHead?, fallbackName: String, accent: Color) {
 
 // 带 + 的是服务端封顶值（999999+ / 1000+），各曲风都一样，展示了等于没说
 private fun StyleHead.realStatsOrEmpty(): String = listOfNotNull(
-    songNum.takeIf { it.isNotBlank() && !it.endsWith("+") }?.let { "$it 首歌" },
-    artistNum.takeIf { it.isNotBlank() && !it.endsWith("+") }?.let { "$it 位歌手" }
+    songNum.takeIf { it.isNotBlank() && !it.endsWith("+") }?.let { AppI18n.current.explore.music.styleSongCount(it) },
+    artistNum.takeIf { it.isNotBlank() && !it.endsWith("+") }?.let { AppI18n.current.explore.music.styleArtistCount(it) }
 ).joinToString(" · ")
 
 @Composable
@@ -313,7 +315,7 @@ private fun ActionRow(favourite: Track?, canPlay: Boolean, onPlayAll: () -> Unit
                 .pointerHoverIcon(PointerIcon.Hand).clickable(enabled = canPlay, onClick = onPlayAll),
             contentAlignment = Alignment.Center
         ) {
-            Icon(MelodiaIcons.Play, "播放全部", tint = if (canPlay) DesktopColors.OnAccent else DesktopColors.TextPrimary, modifier = Modifier.size(32.dp))
+            Icon(MelodiaIcons.Play, S.explore.music.playAllDesc, tint = if (canPlay) DesktopColors.OnAccent else DesktopColors.TextPrimary, modifier = Modifier.size(32.dp))
         }
         favourite?.let { FavouriteChip(it, onPlayFavourite) }
     }
@@ -332,7 +334,7 @@ private fun FavouriteChip(track: Track, onPlay: () -> Unit) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(MelodiaIcons.FavoriteFilled, null, tint = DesktopColors.Accent, modifier = Modifier.size(12.dp))
                 Text(
-                    "你在此曲风最爱",
+                    S.explore.music.favouriteInStyle,
                     color = DesktopColors.AccentText,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
@@ -360,7 +362,7 @@ private fun SortMenu(sort: StyleSort, onSelect: (StyleSort) -> Unit) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(sort.label(), color = DesktopColors.TextGray, fontSize = 13.sp)
-            Icon(MelodiaIcons.ChevronDown, "排序方式", tint = DesktopColors.TextGray, modifier = Modifier.size(18.dp))
+            Icon(MelodiaIcons.ChevronDown, S.explore.music.sortDesc, tint = DesktopColors.TextGray, modifier = Modifier.size(18.dp))
         }
         DesktopMenu(expanded = expanded, onDismiss = { expanded = false }, offset = DpOffset(0.dp, 4.dp)) {
             StyleSort.entries.forEach { option ->
@@ -383,8 +385,8 @@ private fun SortMenu(sort: StyleSort, onSelect: (StyleSort) -> Unit) {
 }
 
 private fun StyleSort.label(): String = when (this) {
-    StyleSort.Hot -> "热门"
-    StyleSort.Latest -> "最新"
+    StyleSort.Hot -> AppI18n.current.explore.music.sortHot
+    StyleSort.Latest -> AppI18n.current.home.filterLatest
 }
 
 // 列宽与 TrackRow 一一对应：序号 32 + 封面 16+40 + 标题 0.45 + 专辑 0.35 + 时长 48
@@ -394,10 +396,10 @@ private fun SongTableHeader() {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("#", color = DesktopColors.TextGray, fontSize = 13.sp, textAlign = TextAlign.End, modifier = Modifier.width(32.dp))
             Spacer(Modifier.width(56.dp))
-            Text("标题", color = DesktopColors.TextGray, fontSize = 13.sp, modifier = Modifier.weight(0.45f).padding(start = 12.dp))
-            Text("专辑", color = DesktopColors.TextGray, fontSize = 13.sp, modifier = Modifier.weight(0.35f).padding(horizontal = 12.dp))
+            Text(S.playlist.sortKeyTitle, color = DesktopColors.TextGray, fontSize = 13.sp, modifier = Modifier.weight(0.45f).padding(start = 12.dp))
+            Text(S.home.kindAlbum, color = DesktopColors.TextGray, fontSize = 13.sp, modifier = Modifier.weight(0.35f).padding(horizontal = 12.dp))
             Box(Modifier.width(48.dp), contentAlignment = Alignment.CenterEnd) {
-                Icon(MelodiaIcons.Clock, "时长", tint = DesktopColors.TextGray, modifier = Modifier.size(16.dp))
+                Icon(MelodiaIcons.Clock, S.playlist.sortDuration, tint = DesktopColors.TextGray, modifier = Modifier.size(16.dp))
             }
         }
         HorizontalDivider(color = DesktopColors.SurfaceLight, modifier = Modifier.padding(bottom = 8.dp))
@@ -408,7 +410,7 @@ private fun SongTableHeader() {
 @Composable
 private fun ArtistShelf(artists: List<StyleArtistItem>, onClick: (id: Long, name: String) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        SectionTitle("代表歌手")
+        SectionTitle(S.explore.music.featuredArtists)
         LazyRow(
             contentPadding = PaddingValues(horizontal = EdgePadding),
             horizontalArrangement = Arrangement.spacedBy(16.dp)
@@ -428,7 +430,7 @@ private fun ArtistShelf(artists: List<StyleArtistItem>, onClick: (id: Long, name
                         modifier = Modifier.padding(top = 8.dp)
                     )
                     if (artist.musicSize > 0) {
-                        Text("${artist.musicSize} 首", color = DesktopColors.TextGray, fontSize = 12.sp, maxLines = 1)
+                        Text(S.home.songCountBadge(artist.musicSize), color = DesktopColors.TextGray, fontSize = 12.sp, maxLines = 1)
                     }
                 }
             }
@@ -436,9 +438,5 @@ private fun ArtistShelf(artists: List<StyleArtistItem>, onClick: (id: Long, name
     }
 }
 
-private fun Long.toPlayCountText(): String = when {
-    this >= 100_000_000 -> "${this / 100_000_000} 亿次播放"
-    this >= 10_000 -> "${this / 10_000} 万次播放"
-    this <= 0 -> ""
-    else -> "$this 次播放"
-}
+private fun Long.toPlayCountText(): String =
+    if (this <= 0) "" else AppI18n.current.explore.music.formatStylePlayCount(this)

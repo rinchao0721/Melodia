@@ -42,6 +42,7 @@ import com.lin0721.linmusic.desktop.ui.components.HoverReveal
 import com.lin0721.linmusic.desktop.ui.components.MenuScope
 import com.lin0721.linmusic.desktop.ui.components.onDoubleClick
 import com.lin0721.linmusic.desktop.ui.theme.DesktopColors
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
 import com.lin0721.linmusic.core.ui.icons.MoreHoriz
 
@@ -124,7 +125,7 @@ internal fun SearchResultRow(
                             enabled = hovered || moreMenuOpen,
                             modifier = Modifier.size(MoreButtonSize)
                         ) {
-                            Icon(MelodiaIcons.MoreHoriz, "更多有关《$title》的选项", tint = DesktopColors.TextGray)
+                            Icon(MelodiaIcons.MoreHoriz, S.desktop.playlistMoreOptionsForTrack(title), tint = DesktopColors.TextGray)
                         }
                     }
                     DesktopMenu(expanded = moreMenuOpen, onDismiss = { moreMenuOpen = false }) {

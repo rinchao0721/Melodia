@@ -72,6 +72,8 @@ import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lin0721.linmusic.core.download.ui.DownloadQualityPickerSheet
+import com.lin0721.linmusic.core.i18n.AppI18n
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.lanlink.PlaybackTarget
 import com.lin0721.linmusic.core.lanlink.RoutingPlaybackController
 import com.lin0721.linmusic.core.model.composePlaybackInfoLabel
@@ -297,7 +299,7 @@ private fun FullPlayerScreenContent(
     val currentQueueIndex by viewModel.playerManager.currentIndex.collectAsStateWithLifecycle()
     val currentQueueItem by viewModel.playerManager.currentQueueItem.collectAsStateWithLifecycle()
     val onDislikeNotSupported: () -> Unit = {
-        Toast.makeText(context, "仅私人 FM 支持不喜欢", Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, AppI18n.current.player.core.fmOnlyDislikeToast, Toast.LENGTH_SHORT).show()
     }
     val previousQueueItem by viewModel.playerManager.previousQueueItem.collectAsStateWithLifecycle()
     val nextQueueItem by viewModel.playerManager.nextQueueItem.collectAsStateWithLifecycle()
@@ -400,7 +402,7 @@ private fun FullPlayerScreenContent(
                 )
             }
         when (artists.size) {
-            0 -> ToastManager.showToast("未找到歌手信息")
+            0 -> ToastManager.showToast(AppI18n.current.player.core.artistNotFoundToast)
             1 -> onArtistClick(artists.first().id)
             else -> artistPickerEntries = artists
         }
@@ -415,7 +417,7 @@ private fun FullPlayerScreenContent(
         if (albumId > 0L) {
             onAlbumClick(albumId)
         } else {
-            ToastManager.showToast("未找到专辑信息")
+            ToastManager.showToast(AppI18n.current.player.core.albumNotFoundToast)
         }
     }
     val queueSourceDestination = remember(playSource, playContext, currentQueueItem) {
@@ -439,7 +441,7 @@ private fun FullPlayerScreenContent(
     val onSelectPodcastSpeed: (Float) -> Unit = { speed ->
         viewModel.playerManager.setPlaybackSpeed(speed)
         if (exclusiveOutput && PodcastSpeedPolicy.normalize(speed) != PodcastSpeedPolicy.DEFAULT_SPEED) {
-            ToastManager.showToast("USB 独占输出开启时暂不支持倍速播放")
+            ToastManager.showToast(AppI18n.current.player.core.usbExclusiveSpeedUnsupportedToast)
         }
     }
     // 播客节目没有歌词、歌曲评论与歌手专辑信息，信息卡与小歌词整体不展示
@@ -1566,7 +1568,8 @@ private fun FullPlayerScreenContent(
         val isKugouComment = commentSuccess?.platform == com.lin0721.linmusic.core.source.MusicPlatform.KUGOU
         val currentCommentUserId = if (isKugouComment) kugouAccount?.uid else userProfile?.uid
         val requireCommentLogin = {
-            ToastManager.showToast(if (isKugouComment) "请先登录酷狗账号" else "请先登录账号")
+            val homeStrings = AppI18n.current.home
+            ToastManager.showToast(if (isKugouComment) homeStrings.toastLoginKugouFirst else homeStrings.toastLoginAccountFirst)
         }
 
         AnimatedVisibility(
@@ -1746,6 +1749,9 @@ fun rememberPlaybackQualityDisplay(
     mediaId: String,
     isPodcast: Boolean
 ): PlaybackQualityDisplay? {
+    // 订阅语言变化，确保切换语言时来源与音质文案实时刷新
+    S.player.audio
+    S.settingsDetail.qualitySources
     val showPlaybackQuality by viewModel.showPlaybackQuality.collectAsStateWithLifecycle()
     val playbackQuality by viewModel.playerManager.playbackQuality.collectAsStateWithLifecycle()
     if (!showPlaybackQuality || isPodcast) return null
@@ -1761,6 +1767,9 @@ fun rememberPlaybackInfoDisplay(
     mediaId: String,
     isPodcast: Boolean
 ): PlaybackQualityDisplay? {
+    // 订阅语言变化，确保切换语言时来源与音质文案实时刷新
+    S.player.audio
+    S.settingsDetail.qualitySources
     val showPlaybackQuality by viewModel.showPlaybackQuality.collectAsStateWithLifecycle()
     val showPlaybackSource by viewModel.showPlaybackSource.collectAsStateWithLifecycle()
     val playbackQuality by viewModel.playerManager.playbackQuality.collectAsStateWithLifecycle()

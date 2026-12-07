@@ -1,5 +1,6 @@
 package com.lin0721.linmusic.core.dlna
 
+import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.log.AppLogger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -165,7 +166,7 @@ class DlnaCastSession(
         startPositionMs: Long = 0L,
         playWhenReady: Boolean = true
     ): DlnaLoadResult {
-        if (released) return DlnaLoadResult.Failed("会话已释放")
+        if (released) return DlnaLoadResult.Failed(AppI18n.current.connectivity.dlnaSessionReleased)
 
         val gen = generation.incrementAndGet()
         pollingJob?.cancel()
@@ -196,7 +197,7 @@ class DlnaCastSession(
                 ?: "audio/mpeg"
 
             if (gen != generation.get() || released) {
-                return DlnaLoadResult.Failed("加载已取消")
+                return DlnaLoadResult.Failed(AppI18n.current.connectivity.dlnaLoadCancelled)
             }
 
             if (sinkProtocols.isNotEmpty() && DlnaFormatPolicy.isSupported(sinkProtocols, mime) == false) {
@@ -235,7 +236,7 @@ class DlnaCastSession(
             AppLogger.w(TAG, "加载曲目异常", e)
             _buffering.value = false
             userInitiatedTransition = false
-            DlnaLoadResult.Failed(e.message ?: "加载失败")
+            DlnaLoadResult.Failed(e.message ?: AppI18n.current.connectivity.dlnaLoadFailed)
         } finally {
             // 失败路径也要恢复轮询，否则后续掉线无法感知
             if (gen == generation.get() && !released) {
@@ -254,14 +255,14 @@ class DlnaCastSession(
         didl: String
     ): DlnaLoadResult {
         if (gen != generation.get() || released) {
-            return DlnaLoadResult.Failed("加载已取消")
+            return DlnaLoadResult.Failed(AppI18n.current.connectivity.dlnaLoadCancelled)
         }
         return run {
             // Stop（失败忽略）-> delay 200ms -> SetAVTransportURI
             runCatching { soapClient.stop(device.avTransportControlUrl) }
             delayFn(200L)
             if (gen != generation.get() || released) {
-                return DlnaLoadResult.Failed("加载已取消")
+                return DlnaLoadResult.Failed(AppI18n.current.connectivity.dlnaLoadCancelled)
             }
 
             var setResult = soapClient.setAVTransportUri(device.avTransportControlUrl, audioUrl, didl)
@@ -269,7 +270,7 @@ class DlnaCastSession(
                 runCatching { soapClient.stop(device.avTransportControlUrl) }
                 delayFn(500L)
                 if (gen != generation.get() || released) {
-                    return DlnaLoadResult.Failed("加载已取消")
+                    return DlnaLoadResult.Failed(AppI18n.current.connectivity.dlnaLoadCancelled)
                 }
                 setResult = soapClient.setAVTransportUri(device.avTransportControlUrl, audioUrl, didl)
             }
@@ -563,7 +564,7 @@ class DlnaCastSession(
 
     private fun describeSoapFailure(failure: DlnaSoapResult<*>): String = when (failure) {
         is DlnaSoapResult.Failure.UpnpError ->
-            "UPnP 错误 ${failure.errorCode ?: ""}: ${failure.errorDescription ?: ""}".trim()
+            AppI18n.current.connectivity.dlnaUpnpError(failure.errorCode, failure.errorDescription)
         is DlnaSoapResult.Failure.HttpError -> "HTTP ${failure.httpCode}: ${failure.message}"
         is DlnaSoapResult.Failure.NetworkError -> failure.message
         is DlnaSoapResult.Failure.ParseError -> failure.message

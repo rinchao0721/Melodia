@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.sp
 import coil3.compose.SubcomposeAsyncImage
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.player.PersonalFmMode
 import com.lin0721.linmusic.core.ui.components.CoverPlaceholder
 import com.lin0721.linmusic.core.ui.components.MelodiaIconButton
@@ -170,7 +171,7 @@ private fun DailySpotlightSection(
     cardMinHeight: Dp = 0.dp
 ) {
     Column(modifier = modifier) {
-        HomeSectionTitle(text = "今日为你推荐")
+        HomeSectionTitle(text = S.home.todayForYouTitle)
         DailySpotlightCard(songs = songs, onOpen = onOpen, onPlay = onPlay, minHeight = cardMinHeight)
     }
 }
@@ -220,10 +221,11 @@ internal fun DailySpotlightCard(
     )
     val today = remember { LocalDate.now() }
     val countColor = MelodiaColors.OnCoverCard
-    val trackLine = remember(songs, countColor) {
+    val h = S.home
+    val trackLine = remember(songs, countColor, h) {
         buildAnnotatedString {
             withStyle(SpanStyle(color = countColor, fontWeight = FontWeight.Bold)) {
-                append("${songs.size} 首")
+                append(h.songCountBadge(songs.size))
             }
             songs.take(SPOTLIGHT_TRACK_PREVIEW_COUNT).forEach { song ->
                 append(" · ")
@@ -255,14 +257,14 @@ internal fun DailySpotlightCard(
             )
             Column(modifier = Modifier.weight(1f).padding(start = 12.dp)) {
                 Text(
-                    text = "每日推荐",
+                    text = h.dailyRecommendTitle,
                     color = MelodiaColors.OnCoverCard,
                     fontSize = 17.sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1
                 )
                 Text(
-                    text = "根据你的口味 · ${today.monthValue}月${today.dayOfMonth}日",
+                    text = h.dailyRecommendDateSubtitle(today.monthValue, today.dayOfMonth),
                     color = MelodiaColors.OnCoverCard.copy(alpha = 0.7f),
                     fontSize = 12.sp,
                     maxLines = 1,
@@ -292,7 +294,7 @@ internal fun DailySpotlightCard(
             ) {
                 Icon(
                     imageVector = MelodiaIcons.Play,
-                    contentDescription = "播放每日推荐",
+                    contentDescription = h.playDailyRecommendDesc,
                     tint = MelodiaColors.OnCoverCardInverse,
                     modifier = Modifier.size(24.dp)
                 )

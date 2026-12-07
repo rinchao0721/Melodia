@@ -1,5 +1,6 @@
 package com.lin0721.linmusic.core.player
 
+import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.lanlink.ConnectedPeerInfo
 import com.lin0721.linmusic.core.lanlink.PlaybackTarget
 
@@ -43,7 +44,7 @@ fun resolvePublishedLanLinkRoute(
     volumePercent: Int
 ): LanLinkRouteSnapshot? {
     if (!lanLinkEnabled || !keepaliveEnabled || connectedPeer == null) return null
-    val displayName = connectedPeer.deviceName.ifBlank { "桌面端" }
+    val displayName = connectedPeer.deviceName.ifBlank { AppI18n.current.connectivity.defaultDesktopDeviceName }
     return LanLinkRouteSnapshot(
         routeId = lanLinkRouteIdFor(connectedPeer.deviceId),
         peerDeviceId = connectedPeer.deviceId,

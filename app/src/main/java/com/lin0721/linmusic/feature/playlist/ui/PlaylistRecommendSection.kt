@@ -14,6 +14,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.ui.components.MelodiaIconButton
 import com.lin0721.linmusic.core.model.Track
 import com.lin0721.linmusic.core.ui.components.SongRow
@@ -65,7 +66,7 @@ fun LazyListScope.playlistRecommendItems(
                 ) {
                     Icon(
                         imageVector = MelodiaIcons.Plus,
-                        contentDescription = "添加歌曲到歌单",
+                        contentDescription = S.playlist.addSongToPlaylistDesc,
                         tint = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier
                             .size(22.dp)
@@ -81,6 +82,7 @@ fun LazyListScope.playlistRecommendItems(
 // 推荐板块头部
 @Composable
 private fun RecommendationHeader(onRefresh: () -> Unit) {
+    val p = S.playlist
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -89,7 +91,7 @@ private fun RecommendationHeader(onRefresh: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
-            text = "推荐歌曲",
+            text = p.recommendedSongsTitle,
             color = MaterialTheme.colorScheme.onSurface,
             fontSize = 16.sp,
             fontWeight = FontWeight.Bold
@@ -105,13 +107,13 @@ private fun RecommendationHeader(onRefresh: () -> Unit) {
         ) {
             Icon(
                 imageVector = MelodiaIcons.Refresh,
-                contentDescription = "刷新推荐",
+                contentDescription = p.refreshRecommendationsDesc,
                 tint = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.size(16.dp)
             )
             Spacer(Modifier.width(MelodiaSpacing.xs))
             Text(
-                text = "刷新",
+                text = p.refreshAction,
                 color = MaterialTheme.colorScheme.onSurface,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium

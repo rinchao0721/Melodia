@@ -3,6 +3,7 @@ package com.lin0721.linmusic.feature.localmusic.ui.settings
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.log.AppLogger
 import com.lin0721.linmusic.feature.localmusic.data.DEFAULT_MIN_DURATION_SEC
 import com.lin0721.linmusic.feature.localmusic.data.LocalLibraryRepository
@@ -72,18 +73,17 @@ class LocalMusicSettingsViewModel(
                 Triple(name, result, existed)
             }
                 .onSuccess { (playlistName, result, existed) ->
+                    val strings = AppI18n.current.localMusic
                     val tip = if (existed) {
-                        if (result.addedCount > 0) "已导入 ${result.addedCount} 首歌曲到「$playlistName」"
-                        else "歌单「$playlistName」已存在，没有新的歌曲"
+                        strings.toastAuthorizedFolderImportedToExisting(result.addedCount, playlistName)
                     } else {
-                        if (result.addedCount > 0) "已创建「$playlistName」，导入 ${result.addedCount} 首歌曲"
-                        else "文件夹已授权，已创建「$playlistName」"
+                        strings.toastAuthorizedFolderCreatedPlaylist(result.addedCount, playlistName)
                     }
                     _toastEvent.emit(tip)
                 }
                 .onFailure {
                     AppLogger.e(TAG, "授权文件夹导入失败", it)
-                    _toastEvent.emit("导入失败：${it.message ?: "未知错误"}")
+                    _toastEvent.emit(AppI18n.current.localMusic.toastImportFailed(it.message))
                 }
             _isImporting.value = false
             refreshAuthorizedFolders()
@@ -104,10 +104,10 @@ class LocalMusicSettingsViewModel(
                     }
                 repository.removeAuthorizedFolder(folder.treeUri)
             }
-                .onSuccess { _toastEvent.emit("已移除 ${folder.name}") }
+                .onSuccess { _toastEvent.emit(AppI18n.current.localMusic.toastRemovedFolder(folder.name)) }
                 .onFailure {
                     AppLogger.e(TAG, "移除授权文件夹失败", it)
-                    _toastEvent.emit("移除失败")
+                    _toastEvent.emit(AppI18n.current.localMusic.toastRemoveFailed)
                 }
             refreshAuthorizedFolders()
         }

@@ -13,9 +13,9 @@ object LxScriptSupport {
     const val RESOLVE_TIMEOUT_MS = 12000L
 
     fun parseScriptHeader(script: String): LxPluginInfo {
-        var name = "未命名插件"
+        var name = com.lin0721.linmusic.core.i18n.AppI18n.current.source.unnamedPlugin
         var version = "1.0.0"
-        var author = "未知"
+        var author = com.lin0721.linmusic.core.i18n.AppI18n.current.source.unknownAuthor
         var desc = ""
 
         for (line in script.lines().take(50)) {

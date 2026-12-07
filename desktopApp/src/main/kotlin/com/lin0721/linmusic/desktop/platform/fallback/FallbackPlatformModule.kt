@@ -55,7 +55,8 @@ internal class NoopGlobalHotkeys : GlobalHotkeyService {
 }
 
 internal class UnsupportedAutoStart : AutoStartService {
-    override val unavailableReason: String = "当前系统暂不支持"
+    override val unavailableReason: String
+        get() = com.lin0721.linmusic.core.i18n.AppI18n.current.desktop.autoStartUnsupported
     override fun isEnabled(): Boolean = false
     override fun setEnabled(enabled: Boolean): Boolean = false
 }

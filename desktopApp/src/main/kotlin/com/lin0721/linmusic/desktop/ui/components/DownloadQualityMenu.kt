@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.model.DOWNLOAD_QUALITY_LEVELS
 import com.lin0721.linmusic.core.model.getQualityDisplayName
 import com.lin0721.linmusic.core.model.qualityRank
@@ -13,7 +14,7 @@ import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
 // 右键/更多菜单内的下载音质二级菜单
 @Composable
 fun MenuScope.DownloadQualitySubMenu(
-    label: String = "下载",
+    label: String = S.common.download,
     maxDownloadRank: Int? = null,
     onDismissParent: () -> Unit,
     onSelectQuality: (String) -> Unit

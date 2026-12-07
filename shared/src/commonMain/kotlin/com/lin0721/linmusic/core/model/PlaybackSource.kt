@@ -1,5 +1,6 @@
 package com.lin0721.linmusic.core.model
 
+import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.source.MusicPlatform
 
 // 播放来源类别
@@ -15,22 +16,28 @@ data class PlaybackSourceInfo(
 
 private const val SOURCE_NAME_MAX_CHARS = 6
 
-private fun MusicPlatform.sourceLabel(): String = when (this) {
-    MusicPlatform.NETEASE -> "网易"
-    MusicPlatform.KUGOU -> "酷狗"
-    MusicPlatform.QQ -> "QQ"
-    else -> shortName
+private fun MusicPlatform.sourceLabel(): String {
+    val audio = AppI18n.current.player.audio
+    return when (this) {
+        MusicPlatform.NETEASE -> audio.sourceNeteaseShort
+        MusicPlatform.KUGOU -> audio.sourceKugouShort
+        MusicPlatform.QQ -> audio.sourceQqShort
+        else -> AppI18n.current.search.platformShortName(this)
+    }
 }
 
 // 播放来源文案：官方为平台名，社区为「社区 · 插件短名」，本地与缓存为固定词
-fun playbackSourceLabel(source: PlaybackSourceInfo): String = when (source.kind) {
-    PlaybackSourceKind.OFFICIAL -> source.platform?.sourceLabel() ?: "官方"
-    PlaybackSourceKind.COMMUNITY -> {
-        val name = source.name?.trim()?.takeIf { it.isNotEmpty() }?.take(SOURCE_NAME_MAX_CHARS)
-        if (name == null) "社区" else "社区 · $name"
+fun playbackSourceLabel(source: PlaybackSourceInfo): String {
+    val audio = AppI18n.current.player.audio
+    return when (source.kind) {
+        PlaybackSourceKind.OFFICIAL -> source.platform?.sourceLabel() ?: audio.sourceOfficialFallback
+        PlaybackSourceKind.COMMUNITY -> {
+            val name = source.name?.trim()?.takeIf { it.isNotEmpty() }?.take(SOURCE_NAME_MAX_CHARS)
+            if (name == null) audio.sourceCommunityFallback else audio.sourceCommunityWithName(name)
+        }
+        PlaybackSourceKind.LOCAL -> audio.sourceLocal
+        PlaybackSourceKind.CACHE -> audio.sourceCache
     }
-    PlaybackSourceKind.LOCAL -> "本地"
-    PlaybackSourceKind.CACHE -> "缓存"
 }
 
 // 按两个开关拼接播放页标签，来源在前音质在后，对应部分缺失时只显示另一部分

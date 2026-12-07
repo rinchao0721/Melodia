@@ -1,6 +1,7 @@
 package com.lin0721.linmusic.desktop.data.local
 
 import com.lin0721.linmusic.core.download.DownloadRecord
+import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.download.recognition.LocalAudioEntry
 import com.lin0721.linmusic.core.download.recognition.estimateBitrateKbps
 import com.lin0721.linmusic.core.download.recognition.guessAudioQuality
@@ -210,7 +211,9 @@ class LocalLibraryRepository(
     suspend fun createPlaylist(name: String, folder: File? = null): Long {
         ready.await()
         val folderPath = folder?.invariantSeparatorsPath?.trimEnd('/')
-        val finalName = name.trim().ifBlank { folder?.name.orEmpty() }.ifBlank { "本地歌单" }.take(NAME_MAX_LENGTH)
+        val finalName = name.trim().ifBlank { folder?.name.orEmpty() }
+            .ifBlank { AppI18n.current.desktop.playlistLocalDefaultName }
+            .take(NAME_MAX_LENGTH)
         val createdId = sharedPlaylists.createPlaylist(finalName)
         if (folderPath != null) {
             sharedPlaylists.addFolderSource(createdId, folderPath)
@@ -638,7 +641,7 @@ internal class LibraryView(
             File(path).isFile -> LocalTrack(
                 path = path,
                 title = record.songName.ifBlank { File(path).nameWithoutExtension },
-                artist = record.artistName.ifBlank { UNKNOWN_ARTIST },
+                artist = record.artistName.ifBlank { AppI18n.current.common.unknownArtist },
                 size = record.fileSize,
                 songId = record.songId,
                 matchState = LocalMatchState.MANUAL,
@@ -665,9 +668,10 @@ internal class LibraryView(
             lastPlayedAt = builtins[id]?.lastPlayedAt ?: 0L,
             createdAt = 0L
         )
+        val strings = AppI18n.current
         listOf(
-            builtin(LOCAL_ALL_TRACKS_ID, "全部本地歌曲", allTracks),
-            builtin(LOCAL_DOWNLOADS_ID, "已下载", downloadTracks)
+            builtin(LOCAL_ALL_TRACKS_ID, strings.localMusic.allSongsTitle, allTracks),
+            builtin(LOCAL_DOWNLOADS_ID, strings.download.playContextDownloaded, downloadTracks)
         ) + playlists.map { playlist ->
             val list = playlistTracks[playlist.id].orEmpty()
             LocalPlaylistSummary(

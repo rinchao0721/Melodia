@@ -6,6 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.localmusic.data.LocalPlaylistRepository as SharedLocalPlaylistRepository
 import com.lin0721.linmusic.core.ui.components.ToastManager
 import com.lin0721.linmusic.core.log.AppLogger
@@ -31,10 +32,13 @@ fun rememberLocalLikeTarget(localUri: String?): LocalLikeTarget? {
     return LocalLikeTarget(isLiked = location in likedLocations) {
         scope.launch {
             runCatching { playlistRepository.toggleLiked(location) }
-                .onSuccess { liked -> ToastManager.showToast(if (liked) "已添加到我喜欢的音乐" else "已从我喜欢的音乐中移除") }
+                .onSuccess { liked ->
+                    val strings = AppI18n.current.localMusic
+                    ToastManager.showToast(if (liked) strings.toastAddedToLiked else strings.toastRemovedFromLiked)
+                }
                 .onFailure {
                     AppLogger.e("LocalLikeTarget", "切换本地喜欢失败", it)
-                    ToastManager.showToast("操作失败")
+                    ToastManager.showToast(AppI18n.current.localMusic.toastOperationFailed)
                 }
         }
     }

@@ -1,5 +1,6 @@
 package com.lin0721.linmusic.feature.message.domain
 
+import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.listentogether.domain.ListenTogetherInvite
 import com.lin0721.linmusic.core.share.ShareCardMessageCodec
 import com.lin0721.linmusic.feature.message.data.MessageCommentDto
@@ -81,7 +82,7 @@ private fun parseEventLikeNotice(dto: MessageNoticeDto, root: JsonObject, rootUs
     val inner = parseObject(track.string("json"))
     val songName = inner?.obj("song")?.nonBlankString("name")
     val text = inner?.string("msg")?.let(::cleanDisplayText)?.takeIf { it.isNotEmpty() }
-        ?: songName?.let { "分享单曲《$it》" }
+        ?: songName?.let { AppI18n.current.social.message.sharedSongQuoted(it) }
         .orEmpty()
     return NoticeItem.EventLike(dto.id, dto.time, rootUser, text)
 }
@@ -195,13 +196,14 @@ private fun parsePrivateCard(obj: JsonObject): PrivateCard? {
 private fun summarizePrivateBody(body: PrivateBody?): String? {
     body ?: return null
     val card = body.card
+    val s = AppI18n.current.social.message
     return when {
         body.type == PRIVATE_TYPE_TEXT ->
-            if (body.text != null && ListenTogetherInvite.parse(body.text) != null) "一起听邀请" else body.text
+            if (body.text != null && ListenTogetherInvite.parse(body.text) != null) s.listenInviteTitle else body.text
         card?.kind == PrivateCardKind.Song && ShareCardMessageCodec.decode(body.text).message != null ->
-            "分享卡片：${card.title}"
+            s.shareCardSummary(card.title)
         body.title != null -> body.title
-        card != null && card.title.isNotBlank() -> "分享${card.kind.label}：${card.title}"
+        card != null && card.title.isNotBlank() -> s.shareKindSummary(card.kind.localizedLabel(s), card.title)
         else -> body.text
     }
 }

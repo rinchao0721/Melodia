@@ -31,6 +31,7 @@ import com.lin0721.linmusic.core.download.DownloadPreferences
 import com.lin0721.linmusic.core.download.DownloadRecord
 import com.lin0721.linmusic.core.download.satisfies
 import com.lin0721.linmusic.core.download.skipsDownloadAt
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.model.DOWNLOAD_QUALITY_LEVELS
 import com.lin0721.linmusic.core.model.getQualityDisplayName
 import com.lin0721.linmusic.core.model.qualityRank
@@ -54,20 +55,6 @@ private fun requiredPlanLabel(quality: String): String? = when {
 @Composable
 @ReadOnlyComposable
 private fun requiredPlanColor(quality: String): Color = if (quality in SVIP_TIERS) MelodiaColors.Vip else MelodiaColors.Accent
-
-// 各档位的格式与规格说明
-private fun qualityDescription(quality: String): String = when (quality) {
-    "standard" -> "128kbps · 体积最小"
-    "higher" -> "192kbps"
-    "exhigh" -> "最高 320kbps"
-    "lossless" -> "FLAC · 最高 48kHz/16bit"
-    "hires" -> "FLAC · 最高 192kHz/24bit"
-    "jyeffect" -> "高清环绕声效"
-    "sky" -> "沉浸式空间音频"
-    "dolby" -> "杜比全景声效"
-    "jymaster" -> "母带级 · 最高 192kHz/24bit"
-    else -> ""
-}
 
 // 下载音质选择弹窗
 // 单曲模式传 songId：标出已下载音质，选择已满足的档位不再重复入队；
@@ -132,9 +119,10 @@ fun DownloadQualityPickerSheet(
                 .navigationBarsPadding()
                 .padding(start = MelodiaSpacing.md, end = MelodiaSpacing.md, bottom = MelodiaSpacing.lg)
         ) {
+            val strings = S.download
             Column(modifier = Modifier.padding(horizontal = MelodiaSpacing.sm)) {
                 Text(
-                    text = "选择下载音质",
+                    text = strings.pickQualityTitle,
                     color = MelodiaColors.TextPrimary,
                     fontSize = 20.sp,
                     fontWeight = FontWeight.ExtraBold
@@ -156,7 +144,7 @@ fun DownloadQualityPickerSheet(
                 if (batchSongIds != null) {
                     Spacer(Modifier.height(MelodiaSpacing.xs))
                     Text(
-                        text = "已下载同等或更高音质的歌曲会自动跳过",
+                        text = strings.pickQualityBatchHint,
                         color = MelodiaColors.TextSecondary.copy(alpha = 0.7f),
                         fontSize = 12.sp
                     )
@@ -172,23 +160,27 @@ fun DownloadQualityPickerSheet(
 
                 QualityRow(
                     title = getQualityDisplayName(quality),
-                    description = qualityDescription(quality),
+                    description = strings.qualityDescription(quality),
                     status = when {
-                        singleRecord?.quality == quality -> RowStatus("已下载", highlighted = true)
-                        singleRecord?.satisfies(quality) == true -> RowStatus("已有更高音质")
-                        coveredBySingle -> RowStatus("已存在本地文件")
+                        singleRecord?.quality == quality -> RowStatus(strings.qualityStatusDownloaded, highlighted = true)
+                        singleRecord?.satisfies(quality) == true -> RowStatus(strings.qualityStatusHigherExists)
+                        coveredBySingle -> RowStatus(strings.qualityStatusLocalExists)
                         batchSongIds == null -> null
-                        batchDownloaded == null -> RowStatus("统计中…")
-                        batchTotal in 1..batchDownloaded -> RowStatus("已全部下载", highlighted = true)
-                        batchDownloaded > 0 -> RowStatus("将下载 ${batchTotal - batchDownloaded} 首 · 跳过 $batchDownloaded 首")
+                        batchDownloaded == null -> RowStatus(strings.qualityStatusCalculating)
+                        batchTotal in 1..batchDownloaded -> RowStatus(strings.qualityStatusAllDownloaded, highlighted = true)
+                        batchDownloaded > 0 -> RowStatus(strings.qualityStatusBatchSummary(batchTotal - batchDownloaded, batchDownloaded))
                         else -> null
                     },
-                    planBadge = if (needsHigherPlan) planLabel ?: "会员" else null,
+                    planBadge = if (needsHigherPlan) planLabel ?: strings.planBadgeMemberFallback else null,
                     planColor = requiredPlanColor(quality),
                     dimmed = coveredBySingle && singleRecord?.quality != quality,
                     onClick = {
                         if (coveredBySingle) {
-                            ToastManager.showToast("已下载${getQualityDisplayName(singleRecord?.quality ?: quality)}，无需重复下载")
+                            ToastManager.showToast(
+                                strings.toastAlreadyDownloadedQuality(
+                                    getQualityDisplayName(singleRecord?.quality ?: quality)
+                                )
+                            )
                             onDismiss()
                         } else {
                             onQualitySelected(quality)

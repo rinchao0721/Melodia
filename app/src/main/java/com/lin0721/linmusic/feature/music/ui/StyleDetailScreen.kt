@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lin0721.linmusic.LocalBottomOverlayInset
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.ui.theme.MelodiaColors
 import com.lin0721.linmusic.core.ui.theme.smoothVerticalGradient
 import com.lin0721.linmusic.core.ui.components.MelodiaIconButton
@@ -111,7 +112,7 @@ fun StyleDetailScreen(
                 .clip(CircleShape)
                 .background(Color.Black.copy(alpha = 0.3f))
         ) {
-            Icon(MelodiaIcons.ArrowBack, contentDescription = "返回", tint = Color.White)
+            Icon(MelodiaIcons.ArrowBack, contentDescription = S.common.back, tint = Color.White)
         }
     }
 }
@@ -134,6 +135,7 @@ private fun StyleDetailList(
     onAlbumClick: (Long) -> Unit,
     onArtistClick: (Long) -> Unit
 ) {
+    val m = S.explore.music
     val accent = data.head?.colorHex.toStyleColor()
     val listState = rememberLazyListState()
     val shouldLoadMore by remember(data) {
@@ -185,7 +187,7 @@ private fun StyleDetailList(
         if (data.playlists.isNotEmpty()) {
             item(key = "playlists") {
                 Column {
-                    MusicSectionTitle("热门歌单")
+                    MusicSectionTitle(m.hotPlaylists)
                     MusicPlaylistRow(playlists = data.playlists, onClick = { onPlaylistClick(it.id) })
                 }
             }
@@ -193,7 +195,7 @@ private fun StyleDetailList(
         if (data.albums.isNotEmpty()) {
             item(key = "albums") {
                 Column {
-                    MusicSectionTitle("热门专辑")
+                    MusicSectionTitle(m.hotAlbums)
                     MusicAlbumRow(albums = data.albums, onClick = { onAlbumClick(it.id) })
                 }
             }
@@ -201,7 +203,7 @@ private fun StyleDetailList(
         if (data.artists.isNotEmpty()) {
             item(key = "artists") {
                 Column {
-                    MusicSectionTitle("代表歌手")
+                    MusicSectionTitle(m.featuredArtists)
                     MusicArtistRow(artists = data.artists, onClick = { onArtistClick(it.id) })
                 }
             }
@@ -209,7 +211,7 @@ private fun StyleDetailList(
 
         item(key = "songs_title") {
             Row(verticalAlignment = Alignment.Bottom) {
-                Box(modifier = Modifier.weight(1f)) { MusicSectionTitle("歌曲") }
+                Box(modifier = Modifier.weight(1f)) { MusicSectionTitle(m.songsTitle) }
                 SortMenu(
                     sort = data.sort,
                     onSelect = { viewModel.selectSort(it) },
@@ -261,7 +263,7 @@ private fun ActionRow(data: StyleDetailData, onPlayAll: () -> Unit, onPlayFavour
         ) {
             Icon(
                 imageVector = MelodiaIcons.Play,
-                contentDescription = "播放全部",
+                contentDescription = S.explore.music.playAllDesc,
                 tint = MelodiaColors.OnAccent,
                 modifier = Modifier.size(26.dp)
             )
@@ -274,6 +276,7 @@ private fun ActionRow(data: StyleDetailData, onPlayAll: () -> Unit, onPlayFavour
 
 @Composable
 private fun SortMenu(sort: StyleSort, onSelect: (StyleSort) -> Unit, modifier: Modifier = Modifier) {
+    val m = S.explore.music
     var expanded by remember { mutableStateOf(false) }
     Box(modifier = modifier) {
         Row(
@@ -282,10 +285,10 @@ private fun SortMenu(sort: StyleSort, onSelect: (StyleSort) -> Unit, modifier: M
                 .padding(horizontal = 8.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(text = sort.label(), color = MelodiaColors.TextSecondary, fontSize = 12.sp)
+            Text(text = m.sortLabel(sort), color = MelodiaColors.TextSecondary, fontSize = 12.sp)
             Icon(
                 imageVector = MelodiaIcons.ChevronDown,
-                contentDescription = "排序方式",
+                contentDescription = m.sortDesc,
                 tint = MelodiaColors.TextSecondary,
                 modifier = Modifier.size(16.dp)
             )
@@ -296,7 +299,7 @@ private fun SortMenu(sort: StyleSort, onSelect: (StyleSort) -> Unit, modifier: M
                 DropdownMenuItem(
                     text = {
                         Text(
-                            text = option.label(),
+                            text = m.sortLabel(option),
                             fontSize = 14.sp,
                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
                         )
@@ -321,9 +324,4 @@ private fun SortMenu(sort: StyleSort, onSelect: (StyleSort) -> Unit, modifier: M
             }
         }
     }
-}
-
-private fun StyleSort.label(): String = when (this) {
-    StyleSort.Hot -> "热门"
-    StyleSort.Latest -> "最新"
 }

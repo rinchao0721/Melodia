@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lin0721.linmusic.core.comment.data.CommentSortType
 import com.lin0721.linmusic.core.comment.domain.CommentComposerState
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.model.CommentItem
 import com.lin0721.linmusic.core.ui.components.MelodiaButton
 import com.lin0721.linmusic.core.ui.components.MelodiaIconButton
@@ -73,6 +74,7 @@ fun CommentFullScreen(
     var replyTarget by remember { mutableStateOf<CommentItem?>(null) }
     val focusRequester = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
+    val c = S.social.comment
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -80,7 +82,7 @@ fun CommentFullScreen(
             .statusBarsPadding()
     ) {
         val totalCount = commentsState.totalCount ?: (commentsState as? CommentsState.Success)?.total ?: 0
-        val titleText = if (totalCount > 0) "评论 ($totalCount)" else "评论"
+        val titleText = c.commentsTitle(totalCount)
 
         // 顶部导航栏
         Row(
@@ -93,7 +95,7 @@ fun CommentFullScreen(
             MelodiaIconButton(onClick = onBack) {
                 Icon(
                     imageVector = MelodiaIcons.ArrowBack,
-                    contentDescription = "返回",
+                    contentDescription = S.common.back,
                     tint = MelodiaColors.TextPrimary
                 )
             }
@@ -134,7 +136,7 @@ fun CommentFullScreen(
                         verticalArrangement = Arrangement.Center
                     ) {
                         Text(
-                            text = "加载失败: ${commentsState.message}",
+                            text = c.loadFailedMessage(commentsState.message),
                             color = MelodiaColors.TextSecondary,
                             fontSize = 14.sp,
                             textAlign = TextAlign.Center
@@ -144,7 +146,7 @@ fun CommentFullScreen(
                             onClick = onRetry,
                             colors = ButtonDefaults.buttonColors(containerColor = MelodiaColors.Accent)
                         ) {
-                            Text("重试", color = MelodiaColors.OnAccent)
+                            Text(S.common.retry, color = MelodiaColors.OnAccent)
                         }
                     }
                 }
@@ -158,7 +160,7 @@ fun CommentFullScreen(
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = "暂无评论",
+                                text = c.emptyComments,
                                 color = MelodiaColors.TextSecondary,
                                 fontSize = 14.sp
                             )

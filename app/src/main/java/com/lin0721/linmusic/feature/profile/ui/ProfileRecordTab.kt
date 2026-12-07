@@ -16,6 +16,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -23,6 +24,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lin0721.linmusic.core.i18n.S
+import com.lin0721.linmusic.core.i18n.strings.ProfileStrings
 import com.lin0721.linmusic.core.ui.components.EmptyState
 import com.lin0721.linmusic.core.ui.components.SongRow
 import com.lin0721.linmusic.core.ui.components.SongRowData
@@ -35,8 +38,6 @@ import com.lin0721.linmusic.feature.profile.domain.ProfileListenRankItem
 import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
 import com.lin0721.linmusic.core.ui.icons.Leaderboard
 
-private val RANK_SUB_TABS = listOf("所有时间", "最近一周")
-
 // 「听歌排行」Tab 的内容项，作为外层 LazyColumn 的普通 item 加入，理由同 profilePlaylistItems
 fun LazyListScope.profileRecordItems(
     items: List<ProfileListenRankItem>,
@@ -44,7 +45,8 @@ fun LazyListScope.profileRecordItems(
     subTab: Int,
     onSubTabSelected: (Int) -> Unit,
     // 他人的播放次数拿不到，看别人主页时不展示这一列
-    showPlayCount: Boolean
+    showPlayCount: Boolean,
+    strings: ProfileStrings
 ) {
     item(key = "record_subtabs") {
         ProfileRankSubTabs(subTab = subTab, onSubTabSelected = onSubTabSelected)
@@ -60,7 +62,7 @@ fun LazyListScope.profileRecordItems(
     }
     if (items.isEmpty()) {
         item(key = "record_empty") {
-            EmptyState(icon = MelodiaIcons.Leaderboard, title = "暂无听歌排行数据")
+            EmptyState(icon = MelodiaIcons.Leaderboard, title = strings.emptyListenRankTitle)
         }
         return
     }
@@ -81,7 +83,7 @@ fun LazyListScope.profileRecordItems(
                 trailingSlot = {
                     if (showPlayCount) {
                         Text(
-                            text = "${item.playCount}次",
+                            text = strings.playCountText(item.playCount),
                             color = MelodiaColors.TextSecondary,
                             fontSize = 12.sp
                         )
@@ -100,6 +102,8 @@ private fun ProfileRankSubTabs(
     subTab: Int,
     onSubTabSelected: (Int) -> Unit
 ) {
+    val p = S.social.profile
+    val rankSubTabs = remember(p) { listOf(p.rankAllTime, p.rankRecentWeek) }
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -107,7 +111,7 @@ private fun ProfileRankSubTabs(
         horizontalArrangement = Arrangement.spacedBy(MelodiaSpacing.sm),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        RANK_SUB_TABS.forEachIndexed { index, title ->
+        rankSubTabs.forEachIndexed { index, title ->
             val isSelected = index == subTab
             Box(
                 modifier = Modifier

@@ -36,6 +36,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lin0721.linmusic.core.download.DownloadTask
 import com.lin0721.linmusic.core.download.DownloadTaskStatus
 import com.lin0721.linmusic.core.download.SongDownloadManager
+import com.lin0721.linmusic.core.i18n.S
+import com.lin0721.linmusic.core.i18n.strings.DownloadStrings
 import com.lin0721.linmusic.core.ui.components.MelodiaDragHandle
 import com.lin0721.linmusic.core.ui.components.MelodiaTextButton
 import com.lin0721.linmusic.core.ui.theme.BottomSheetShape
@@ -47,10 +49,16 @@ import org.koin.compose.koinInject
 private val PendingGray: Color @Composable @ReadOnlyComposable get() = MelodiaColors.TextDisabled
 
 // 下载管理面板的分类
-enum class DownloadManagerTab(val label: String) {
-    ACTIVE("进行中"),
-    SUCCEEDED("已完成"),
-    FAILED("失败");
+enum class DownloadManagerTab {
+    ACTIVE,
+    SUCCEEDED,
+    FAILED;
+
+    fun localizedLabel(strings: DownloadStrings): String = when (this) {
+        ACTIVE -> strings.tabActive
+        SUCCEEDED -> strings.tabSucceeded
+        FAILED -> strings.tabFailed
+    }
 
     fun matches(task: DownloadTask): Boolean = when (this) {
         ACTIVE -> task.isUnfinished
@@ -102,6 +110,7 @@ fun DownloadManagerSheet(
     var editing by rememberSaveable { mutableStateOf(false) }
     var selectedIds by remember { mutableStateOf(emptySet<String>()) }
     var showClearFailedDialog by remember { mutableStateOf(false) }
+    val strings = S.download
     val counts = tasks.counts()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
@@ -168,14 +177,14 @@ fun DownloadManagerSheet(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "下载管理",
+                        text = strings.title,
                         color = MelodiaColors.TextPrimary,
                         fontSize = 20.sp,
                         fontWeight = FontWeight.ExtraBold,
                         modifier = Modifier.weight(1f)
                     )
                     if (tasks.isNotEmpty()) {
-                        TextAction("编辑", MelodiaColors.TextPrimary) { editing = true }
+                        TextAction(strings.editAction, MelodiaColors.TextPrimary) { editing = true }
                     }
                 }
             }
@@ -186,7 +195,7 @@ fun DownloadManagerSheet(
                     modifier = Modifier.fillMaxWidth().weight(1f),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(text = "暂无下载任务", color = MutedText, fontSize = 14.sp)
+                    Text(text = strings.noDownloadTasks, color = MutedText, fontSize = 14.sp)
                 }
                 return@Column
             }
@@ -214,7 +223,7 @@ fun DownloadManagerSheet(
                         DownloadManagerTab.FAILED -> counts.failed
                     }
                     TabChip(
-                        text = "${entry.label} $count",
+                        text = strings.tabLabelWithCount(entry.localizedLabel(strings), count),
                         selected = tab == entry,
                         accent = if (entry == DownloadManagerTab.FAILED && count > 0) MelodiaColors.Error else null,
                         onClick = {
@@ -230,7 +239,7 @@ fun DownloadManagerSheet(
                     modifier = Modifier.fillMaxWidth().weight(1f),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(text = "没有${tab.label}的任务", color = MutedText, fontSize = 14.sp)
+                    Text(text = strings.emptyTabTasks(tab.localizedLabel(strings)), color = MutedText, fontSize = 14.sp)
                 }
                 editing -> {
                     EditableTaskList(
@@ -255,10 +264,10 @@ fun DownloadManagerSheet(
     if (showClearFailedDialog) {
         AlertDialog(
             onDismissRequest = { showClearFailedDialog = false },
-            title = { Text("清除失败任务", color = MelodiaColors.TextPrimary, fontWeight = FontWeight.Bold) },
+            title = { Text(strings.clearFailedDialogTitle, color = MelodiaColors.TextPrimary, fontWeight = FontWeight.Bold) },
             text = {
                 Text(
-                    text = if (counts.failed > 0) "确定清除全部 ${counts.failed} 首失败的下载任务吗？" else "确定清除全部失败的下载任务吗？",
+                    text = strings.clearFailedDialogMessage(counts.failed),
                     color = MelodiaColors.TextSecondary,
                     fontSize = 14.sp
                 )
@@ -271,12 +280,12 @@ fun DownloadManagerSheet(
                     },
                     colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
                 ) {
-                    Text("清除", fontWeight = FontWeight.Bold)
+                    Text(strings.clearAction, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
                 MelodiaTextButton(onClick = { showClearFailedDialog = false }) {
-                    Text("取消", color = MaterialTheme.colorScheme.onSurface)
+                    Text(S.common.cancel, color = MaterialTheme.colorScheme.onSurface)
                 }
             },
             containerColor = MaterialTheme.colorScheme.surface,
@@ -293,13 +302,14 @@ private fun GroupedTaskList(
     actions: TaskActions,
     modifier: Modifier = Modifier
 ) {
+    val strings = S.download
     // 等待中的任务按排队顺序编号，tasks 已按排队顺序排列
     val queuePositions = remember(tasks) {
         tasks.filter { it.status == DownloadTaskStatus.WAITING }
             .mapIndexed { index, task -> task.meta.workId to index + 1 }
             .toMap()
     }
-    val groups = tasks.groupBy { it.meta.batchLabel ?: "单曲" }
+    val groups = tasks.groupBy { it.meta.batchLabel ?: strings.groupSingleLabel }
     LazyColumn(
         modifier = modifier.fillMaxWidth(),
         contentPadding = PaddingValues(start = MelodiaSpacing.sm, end = MelodiaSpacing.sm, bottom = MelodiaSpacing.lg)
@@ -347,7 +357,7 @@ private fun EditableTaskList(
 
     if (sortable && ordered.size > 1) {
         Text(
-            text = "拖动右侧把手调整下载顺序，正在下载的任务不受影响",
+            text = S.download.reorderHint,
             color = MutedText,
             fontSize = 12.sp,
             modifier = Modifier.fillMaxWidth().padding(horizontal = MelodiaSpacing.md, vertical = MelodiaSpacing.xs)
@@ -392,20 +402,21 @@ private fun EditableTaskList(
 
 @Composable
 private fun EditHeader(selectedCount: Int, allSelected: Boolean, onToggleAll: () -> Unit, onDone: () -> Unit) {
+    val strings = S.download
     Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = MelodiaSpacing.sm),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        TextAction(if (allSelected) "全不选" else "全选", MelodiaColors.TextPrimary, onToggleAll)
+        TextAction(if (allSelected) strings.deselectAllAction else strings.selectAllAction, MelodiaColors.TextPrimary, onToggleAll)
         Text(
-            text = if (selectedCount > 0) "已选 $selectedCount 项" else "选择任务",
+            text = if (selectedCount > 0) strings.selectedCountTitle(selectedCount) else strings.selectTasksTitle,
             color = MelodiaColors.TextPrimary,
             fontSize = 17.sp,
             fontWeight = FontWeight.Bold,
             textAlign = TextAlign.Center,
             modifier = Modifier.weight(1f)
         )
-        TextAction("完成", MelodiaColors.Accent, onDone)
+        TextAction(strings.doneAction, MelodiaColors.Accent, onDone)
     }
 }
 
@@ -419,6 +430,7 @@ private fun SummaryCard(
     onClearSucceeded: () -> Unit,
     onClearFailed: () -> Unit
 ) {
+    val strings = S.download
     Column(
         modifier = Modifier
             .padding(horizontal = MelodiaSpacing.md)
@@ -430,7 +442,7 @@ private fun SummaryCard(
         Row(verticalAlignment = Alignment.Bottom) {
             Text(text = "${counts.settled}", color = MelodiaColors.TextPrimary, fontSize = 26.sp, fontWeight = FontWeight.Bold)
             Text(
-                text = " / ${counts.total} 首",
+                text = strings.summaryTotalSuffix(counts.total),
                 color = MutedText,
                 fontSize = 15.sp,
                 modifier = Modifier.padding(bottom = 3.dp)
@@ -440,20 +452,20 @@ private fun SummaryCard(
         DownloadSegmentedProgress(counts = counts, height = 6.dp)
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            LegendDot(MelodiaColors.Success, "完成 ${counts.succeeded}")
-            LegendDot(MelodiaColors.TextPrimary, "下载中 ${counts.running}")
-            LegendDot(PendingGray, if (counts.paused > 0) "等待 ${counts.waiting} · 暂停 ${counts.paused}" else "等待 ${counts.waiting}")
-            LegendDot(MelodiaColors.Error, "失败 ${counts.failed}")
+            LegendDot(MelodiaColors.Success, strings.legendSucceeded(counts.succeeded))
+            LegendDot(MelodiaColors.TextPrimary, strings.legendRunning(counts.running))
+            LegendDot(PendingGray, strings.legendWaiting(counts.waiting, counts.paused))
+            LegendDot(MelodiaColors.Error, strings.legendFailed(counts.failed))
         }
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (counts.active == 0 && counts.paused > 0) {
-                ActionPill("全部继续", enabled = true, onClick = onResumeAll, modifier = Modifier.weight(1f))
+                ActionPill(strings.resumeAllAction, enabled = true, onClick = onResumeAll, modifier = Modifier.weight(1f))
             } else {
-                ActionPill("全部暂停", enabled = counts.active > 0, onClick = onPauseAll, modifier = Modifier.weight(1f))
+                ActionPill(strings.pauseAllAction, enabled = counts.active > 0, onClick = onPauseAll, modifier = Modifier.weight(1f))
             }
             ActionPill(
-                text = if (counts.failed > 0) "重试失败 ${counts.failed}" else "重试失败",
+                text = if (counts.failed > 0) strings.retryFailedWithCount(counts.failed) else strings.retryFailedAction,
                 enabled = counts.failed > 0,
                 color = MelodiaColors.Error,
                 onClick = onRetryFailed,
@@ -462,7 +474,7 @@ private fun SummaryCard(
             val showClearFailed = tab == DownloadManagerTab.FAILED || (counts.succeeded == 0 && counts.failed > 0)
             if (showClearFailed) {
                 ActionPill(
-                    text = "清除失败",
+                    text = strings.clearFailedAction,
                     enabled = counts.failed > 0,
                     color = MelodiaColors.Error,
                     onClick = onClearFailed,
@@ -470,7 +482,7 @@ private fun SummaryCard(
                 )
             } else {
                 ActionPill(
-                    text = "清除已完成",
+                    text = strings.clearSucceededAction,
                     enabled = counts.succeeded > 0,
                     onClick = onClearSucceeded,
                     modifier = Modifier.weight(1f)
@@ -567,6 +579,7 @@ private fun GroupHeader(
     onCancel: () -> Unit,
     onRetry: () -> Unit
 ) {
+    val strings = S.download
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -582,18 +595,18 @@ private fun GroupHeader(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            Text(text = "${tasks.size} 首", color = MutedText, fontSize = 12.sp)
+            Text(text = strings.songCount(tasks.size), color = MutedText, fontSize = 12.sp)
         }
         when {
             tab == DownloadManagerTab.ACTIVE && tasks.size > 1 -> {
                 if (tasks.any { it.isActive }) {
-                    TextAction("暂停", MelodiaColors.TextPrimary, onPause)
+                    TextAction(strings.pauseAction, MelodiaColors.TextPrimary, onPause)
                 } else {
-                    TextAction("继续", MelodiaColors.TextPrimary, onResume)
+                    TextAction(strings.resumeAction, MelodiaColors.TextPrimary, onResume)
                 }
-                TextAction("取消", MutedText, onCancel)
+                TextAction(strings.cancelAction, MutedText, onCancel)
             }
-            tab == DownloadManagerTab.FAILED && tasks.size > 1 -> TextAction("全部重试", MelodiaColors.Error, onRetry)
+            tab == DownloadManagerTab.FAILED && tasks.size > 1 -> TextAction(strings.retryAllAction, MelodiaColors.Error, onRetry)
         }
     }
 }

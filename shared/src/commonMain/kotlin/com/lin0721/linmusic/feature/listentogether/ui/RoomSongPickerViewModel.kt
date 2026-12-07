@@ -2,6 +2,7 @@ package com.lin0721.linmusic.feature.listentogether.ui
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.listentogether.ListenTogetherSession
 import com.lin0721.linmusic.core.listentogether.data.RoomSongSource
 import com.lin0721.linmusic.core.network.ResourceProvider
@@ -61,9 +62,23 @@ class RoomSongPickerViewModel(
         .stateIn(viewModelScope, SharingStarted.Eagerly, session.state.value.roomSongIds.toSet())
 
     private var loadJob: Job? = null
+    private var lastLoadedKeywordEmpty: Boolean? = null
+
+    init {
+        viewModelScope.launch {
+            AppI18n.stringsFlow.collect { strings ->
+                val isLikedMode = lastLoadedKeywordEmpty ?: return@collect
+                val s = strings.social.listenTogether
+                _state.update {
+                    it.copy(title = if (isLikedMode) s.pickerLikedTitle else s.pickerSearchResultTitle)
+                }
+            }
+        }
+    }
 
     // 每次打开面板重置为「我喜欢的音乐」
     fun open() {
+        lastLoadedKeywordEmpty = null
         _state.value = RoomSongPickerState()
         load("", debounce = false)
     }
@@ -78,7 +93,12 @@ class RoomSongPickerViewModel(
         _state.update { it.copy(added = it.added + item.songId) }
         viewModelScope.launch {
             session.addToRoomQueue(listOf(item.songId))
-                .onSuccess { count -> _messages.tryEmit(if (count > 0) "已添加《${item.title}》" else "《${item.title}》已在一起听队列中") }
+                .onSuccess { count ->
+                    val s = AppI18n.current.social.listenTogether
+                    _messages.tryEmit(
+                        if (count > 0) s.toastSongAdded(item.title) else s.toastSongAlreadyInQueue(item.title)
+                    )
+                }
                 .onFailure { error ->
                     _state.update { it.copy(added = it.added - item.songId) }
                     _messages.tryEmit(error.toUserMessage(resourceProvider))
@@ -92,14 +112,17 @@ class RoomSongPickerViewModel(
             if (debounce) delay(SEARCH_DEBOUNCE_MS)
             _state.update { it.copy(loading = true, error = null) }
             try {
-                val tracks = if (keyword.isEmpty()) source.liked(LIKED_LIMIT) else source.search(keyword, SEARCH_LIMIT)
+                val isLikedMode = keyword.isEmpty()
+                val tracks = if (isLikedMode) source.liked(LIKED_LIMIT) else source.search(keyword, SEARCH_LIMIT)
                 val validTracks = tracks.filter { track -> track.songId > 0L }
                 songQualityCache?.prefetchIds(validTracks.map { it.songId })
+                lastLoadedKeywordEmpty = isLikedMode
+                val s = AppI18n.current.social.listenTogether
                 _state.update {
                     it.copy(
                         loading = false,
                         tracks = validTracks,
-                        title = if (keyword.isEmpty()) "我喜欢的音乐" else "搜索结果"
+                        title = if (isLikedMode) s.pickerLikedTitle else s.pickerSearchResultTitle
                     )
                 }
             } catch (e: CancellationException) {

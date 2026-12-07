@@ -45,11 +45,3 @@ fun OptionRow(
         )
     }
 }
-
-fun formatPlayCount(count: Long): String {
-    return when {
-        count >= 100000000 -> "${(count / 10000000) / 10.0}亿"
-        count >= 10000 -> "${(count / 1000) / 10.0}万"
-        else -> count.toString()
-    }
-}

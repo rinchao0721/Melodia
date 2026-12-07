@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import coil3.compose.SubcomposeAsyncImage
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.model.Track
 import com.lin0721.linmusic.core.ui.components.CoverPlaceholder
 import com.lin0721.linmusic.core.ui.interaction.pressable
@@ -68,6 +69,7 @@ fun MusicSectionTitle(title: String, trailing: String? = null) {
 // 热门歌单：封面已自带 imageView 查询串，拼参数前必须判断
 @Composable
 fun MusicPlaylistRow(playlists: List<StylePlaylistItem>, onClick: (StylePlaylistItem) -> Unit) {
+    val m = S.explore.music
     LazyRow(
         modifier = Modifier.fillMaxWidth(),
         contentPadding = PaddingValues(horizontal = MusicEdgePadding),
@@ -93,7 +95,7 @@ fun MusicPlaylistRow(playlists: List<StylePlaylistItem>, onClick: (StylePlaylist
                     modifier = Modifier.padding(top = 6.dp)
                 )
                 Text(
-                    text = item.playCount.toPlayCountText(),
+                    text = if (item.playCount > 0) m.formatStylePlayCount(item.playCount) else "",
                     color = MelodiaColors.TextSecondary,
                     fontSize = 11.sp,
                     maxLines = 1,
@@ -197,6 +199,7 @@ fun MusicAlbumRow(albums: List<StyleAlbumItem>, onClick: (StyleAlbumItem) -> Uni
 // 代表歌手：圆形头像，取 1:1 图避免裁脸
 @Composable
 fun MusicArtistRow(artists: List<StyleArtistItem>, onClick: (StyleArtistItem) -> Unit) {
+    val m = S.explore.music
     LazyRow(
         modifier = Modifier.fillMaxWidth(),
         contentPadding = PaddingValues(horizontal = MusicEdgePadding),
@@ -224,7 +227,7 @@ fun MusicArtistRow(artists: List<StyleArtistItem>, onClick: (StyleArtistItem) ->
                 )
                 if (item.musicSize > 0) {
                     Text(
-                        text = "${item.musicSize} 首",
+                        text = m.artistSongCount(item.musicSize),
                         color = MelodiaColors.TextSecondary,
                         fontSize = 10.sp,
                         maxLines = 1
@@ -252,10 +255,3 @@ fun MusicSectionLoading() {
 // 曲风歌单封面自带 ?imageView=… 查询串，无脑追加会拼出两个问号的非法地址
 internal fun String.withStyleCoverParam(param: String): String =
     if (contains('?')) this else "$this?param=$param"
-
-private fun Long.toPlayCountText(): String = when {
-    this >= 100_000_000 -> "${this / 100_000_000} 亿次播放"
-    this >= 10_000 -> "${this / 10_000} 万次播放"
-    this <= 0 -> ""
-    else -> "$this 次播放"
-}

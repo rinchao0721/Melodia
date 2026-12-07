@@ -27,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.model.Track
 import com.lin0721.linmusic.core.platform.repository.UnifiedUserPlaylist
 import com.lin0721.linmusic.core.source.MusicPlatform
@@ -59,7 +60,7 @@ internal fun CollectSubmenuContent(track: Track, actions: TrackActions, onDismis
 
     Column(Modifier.padding(vertical = 2.dp)) {
         SubmenuSearchBox(query) { query = it }
-        SimpleMenuItem("新建歌单", icon = MelodiaIcons.Plus, onClick = {
+        SimpleMenuItem(S.playlist.newPlaylistAction, icon = MelodiaIcons.Plus, onClick = {
             onDismissMenu()
             actions.onCreateCollect(track)
         })
@@ -69,7 +70,7 @@ internal fun CollectSubmenuContent(track: Track, actions: TrackActions, onDismis
                 CircularProgressIndicator(Modifier.size(18.dp), color = DesktopColors.TextGray, strokeWidth = 2.dp)
             }
             visible.isEmpty() -> Box(Modifier.fillMaxWidth().padding(12.dp), contentAlignment = Alignment.Center) {
-                Text(if (items.isEmpty()) "还没有自建歌单" else "没有匹配的歌单", color = DesktopColors.TextGray, fontSize = 12.sp)
+                Text(if (items.isEmpty()) S.desktop.noSelfCreatedPlaylistsHint else S.desktop.noMatchingPlaylistsHint, color = DesktopColors.TextGray, fontSize = 12.sp)
             }
             else -> SubmenuList {
                 visible.forEach { item ->
@@ -89,7 +90,7 @@ internal fun CollectSubmenuContent(track: Track, actions: TrackActions, onDismis
                                 ) {
                                     if (isKugou) PlatformBadge(MusicPlatform.KUGOU)
                                     if (contains) {
-                                        Icon(MelodiaIcons.Check, "已在歌单中", tint = DesktopColors.Accent, modifier = Modifier.size(16.dp))
+                                        Icon(MelodiaIcons.Check, S.desktop.alreadyInPlaylistDesc, tint = DesktopColors.Accent, modifier = Modifier.size(16.dp))
                                     }
                                 }
                             }
@@ -124,14 +125,14 @@ internal fun ImportSubmenuContent(
     val visibleEmpty = if (useUnified) visibleUnified.isEmpty() else visible.isEmpty()
     Column(Modifier.padding(vertical = 2.dp)) {
         SubmenuSearchBox(query) { query = it }
-        SimpleMenuItem("新建歌单", icon = MelodiaIcons.Plus, onClick = onCreate)
+        SimpleMenuItem(S.playlist.newPlaylistAction, icon = MelodiaIcons.Plus, onClick = onCreate)
         MenuDivider()
         when {
             state.isLoading -> Box(Modifier.fillMaxWidth().padding(12.dp), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(Modifier.size(18.dp), color = DesktopColors.TextGray, strokeWidth = 2.dp)
             }
             visibleEmpty -> Box(Modifier.fillMaxWidth().padding(12.dp), contentAlignment = Alignment.Center) {
-                Text(if (totalEmpty) "还没有自建歌单" else "没有匹配的歌单", color = DesktopColors.TextGray, fontSize = 12.sp)
+                Text(if (totalEmpty) S.desktop.noSelfCreatedPlaylistsHint else S.desktop.noMatchingPlaylistsHint, color = DesktopColors.TextGray, fontSize = 12.sp)
             }
             useUnified -> SubmenuList {
                 visibleUnified.forEach { playlist ->
@@ -165,7 +166,7 @@ private fun SubmenuSearchBox(query: String, onQueryChange: (String) -> Unit) {
             showClear = query.isNotEmpty(),
             onQueryChange = onQueryChange,
             onClear = { onQueryChange("") },
-            placeholder = "查找歌单"
+            placeholder = S.coreUi.findPlaylistPlaceholder
         )
     }
 }

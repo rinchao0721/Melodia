@@ -47,6 +47,8 @@ import androidx.compose.ui.text.platform.SystemFont
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lin0721.linmusic.core.i18n.AppI18n
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.preferences.SettingsPreferences
 import com.lin0721.linmusic.core.ui.font.FONT_ID_BUILTIN_DEFAULT
 import com.lin0721.linmusic.core.ui.font.FONT_ID_BUILTIN_FIGTREE
@@ -102,11 +104,13 @@ internal fun FontSetting(
 
     LaunchedEffect(fontStore) { refreshInstalled() }
 
+    val settingsStrings = S.settings
+    val desktop = S.desktop
     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("全局字体", color = DesktopColors.TextPrimary, fontSize = 14.sp)
-                Text("应用内默认字体，未单独指定用途时生效", color = DesktopColors.TextGray, fontSize = 12.sp)
+                Text(desktop.fontGlobalTitle, color = DesktopColors.TextPrimary, fontSize = 14.sp)
+                Text(desktop.fontGlobalSubtitle, color = DesktopColors.TextGray, fontSize = 12.sp)
             }
             FontPickerDropdown(
                 selectedId = fontSettings.globalFontId,
@@ -135,14 +139,20 @@ internal fun FontSetting(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("按用途单独指定（标题 / 歌词 / 数字）", color = DesktopColors.TextPrimary, fontSize = 13.sp)
+                Text(desktop.fontPerRoleSubtitle, color = DesktopColors.TextPrimary, fontSize = 13.sp)
                 Icon(MelodiaIcons.ChevronDown, contentDescription = null, tint = DesktopColors.TextGray, modifier = Modifier.size(18.dp))
             }
             AnimatedVisibility(visible = roleExpanded) {
                 Column(Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     listOf(FontRole.TITLE, FontRole.LYRICS, FontRole.NUMBERS).forEach { role ->
+                        val roleLabel = when (role) {
+                            FontRole.GLOBAL -> settingsStrings.fontRoleGlobal
+                            FontRole.TITLE -> settingsStrings.fontRoleTitle
+                            FontRole.LYRICS -> settingsStrings.fontRoleLyrics
+                            FontRole.NUMBERS -> settingsStrings.fontRoleNumbers
+                        }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Text(role.label, color = DesktopColors.TextPrimary, fontSize = 13.sp)
+                            Text(roleLabel, color = DesktopColors.TextPrimary, fontSize = 13.sp)
                             FontPickerDropdown(
                                 selectedId = fontSettings.fontIdFor(role),
                                 includeSkin = false,
@@ -160,21 +170,29 @@ internal fun FontSetting(
 
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("已导入字体", color = DesktopColors.TextPrimary, fontSize = 14.sp)
-                Text("支持多选 .ttf / .otf，按家族名自动归组", color = DesktopColors.TextGray, fontSize = 12.sp)
+                Text(desktop.fontImportedTitle, color = DesktopColors.TextPrimary, fontSize = 14.sp)
+                Text(desktop.fontImportedSubtitle, color = DesktopColors.TextGray, fontSize = 12.sp)
             }
-            DialogButton("导入字体", onClick = {
+            DialogButton(settingsStrings.fontImport, onClick = {
                 scope.launch {
-                    val files = chooseFiles("选择字体文件", "*.ttf;*.otf")
+                    val cur = AppI18n.current
+                    val curSettings = cur.settings
+                    val curDesktop = cur.desktop
+                    val files = chooseFiles(curDesktop.pickFontFilesTitle, "*.ttf;*.otf")
                     if (files.isEmpty()) return@launch
                     val result = withContext(Dispatchers.IO) { fontStore.importFiles(files) }
                     fontRepository.invalidate()
                     refreshInstalled()
                     val msg = when {
-                        result.imported.isNotEmpty() && result.failures.isEmpty() -> "已导入 ${result.imported.size} 个字体"
-                        result.imported.isNotEmpty() -> "已导入 ${result.imported.size} 个字体，失败 ${result.failures.size} 个：${result.failures.first().reason}"
-                        result.failures.isNotEmpty() -> "导入失败：${result.failures.first().reason}"
-                        else -> "未导入任何字体"
+                        result.imported.isNotEmpty() && result.failures.isEmpty() ->
+                            curSettings.fontImportedToast(result.imported.size)
+                        result.imported.isNotEmpty() -> curDesktop.fontImportedPartialToast(
+                            result.imported.size,
+                            result.failures.size,
+                            result.failures.first().reason
+                        )
+                        result.failures.isNotEmpty() -> curSettings.fontImportReadFailed(result.failures.first().reason)
+                        else -> curDesktop.fontNoneImportedToast
                     }
                     navigator.showMessage(msg)
                 }
@@ -182,7 +200,7 @@ internal fun FontSetting(
         }
 
         if (installedFonts.isEmpty()) {
-            Text("暂无已导入字体", color = DesktopColors.TextGray, fontSize = 12.sp)
+            Text(desktop.fontEmptyList, color = DesktopColors.TextGray, fontSize = 12.sp)
         } else {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 installedFonts.forEach { entry ->
@@ -201,7 +219,7 @@ internal fun FontSetting(
                                     }
                                     fontRepository.invalidate()
                                     refreshInstalled()
-                                    navigator.showMessage("已删除字体「${entry.name}」")
+                                    navigator.showMessage(AppI18n.current.settings.fontDeletedToast(entry.name))
                                 }
                             }
                         }
@@ -223,19 +241,21 @@ private fun FontPickerDropdown(
     systemFonts: List<FontEntry>,
     onSelect: (String) -> Unit
 ) {
+    val settingsStrings = S.settings
+    val desktop = S.desktop
     var open by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     val close = {
         open = false
         query = ""
     }
-    val selectedLabel = remember(selectedId, installedFonts, systemFonts) {
+    val selectedLabel = remember(selectedId, installedFonts, systemFonts, settingsStrings) {
         when (selectedId) {
-            FONT_ID_SKIN -> "跟随皮肤"
-            FONT_ID_FOLLOW -> "跟随全局"
-            FONT_ID_BUILTIN_FIGTREE -> "Figtree"
-            FONT_ID_BUILTIN_DEFAULT -> "系统默认"
-            FONT_ID_BUILTIN_MONOSPACE -> "等宽字体"
+            FONT_ID_SKIN -> settingsStrings.fontFollowSkin
+            FONT_ID_FOLLOW -> settingsStrings.fontFollowGlobal
+            FONT_ID_BUILTIN_FIGTREE -> settingsStrings.fontFigtree
+            FONT_ID_BUILTIN_DEFAULT -> settingsStrings.fontSystemDefault
+            FONT_ID_BUILTIN_MONOSPACE -> settingsStrings.fontMonospace
             else -> installedFonts.firstOrNull { it.id == selectedId }?.name
                 ?: systemFonts.firstOrNull { it.id == selectedId }?.name
                 ?: selectedId.removePrefix("system:")
@@ -267,16 +287,16 @@ private fun FontPickerDropdown(
             DialogTextField(
                 value = query,
                 onValueChange = { query = it },
-                placeholder = "搜索字体",
+                placeholder = desktop.fontSearchPlaceholder,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp)
             )
             val keyword = query.trim()
             val builtins = buildList {
-                if (includeSkin) add(FONT_ID_SKIN to "跟随皮肤")
-                if (includeFollow) add(FONT_ID_FOLLOW to "跟随全局")
-                add(FONT_ID_BUILTIN_FIGTREE to "Figtree")
-                add(FONT_ID_BUILTIN_DEFAULT to "系统默认")
-                add(FONT_ID_BUILTIN_MONOSPACE to "等宽字体")
+                if (includeSkin) add(FONT_ID_SKIN to settingsStrings.fontFollowSkin)
+                if (includeFollow) add(FONT_ID_FOLLOW to settingsStrings.fontFollowGlobal)
+                add(FONT_ID_BUILTIN_FIGTREE to settingsStrings.fontFigtree)
+                add(FONT_ID_BUILTIN_DEFAULT to settingsStrings.fontSystemDefault)
+                add(FONT_ID_BUILTIN_MONOSPACE to settingsStrings.fontMonospace)
             }.filter { keyword.isEmpty() || it.second.contains(keyword, ignoreCase = true) }
             val filteredInstalled = installedFonts.filter { keyword.isEmpty() || it.name.contains(keyword, ignoreCase = true) }
             val filteredSystem = systemFonts.filter { keyword.isEmpty() || it.name.contains(keyword, ignoreCase = true) }
@@ -321,7 +341,7 @@ private fun FontPickerDropdown(
                 }
             }
             if (builtins.isEmpty() && filteredInstalled.isEmpty() && filteredSystem.isEmpty()) {
-                Text("没有匹配的字体", color = DesktopColors.TextGray, fontSize = 12.sp, modifier = Modifier.padding(12.dp))
+                Text(desktop.fontNoSearchMatch, color = DesktopColors.TextGray, fontSize = 12.sp, modifier = Modifier.padding(12.dp))
             }
         }
     }
@@ -329,6 +349,8 @@ private fun FontPickerDropdown(
 
 @Composable
 private fun ImportedFontRow(entry: FontEntry, fontStore: FontStore, onDelete: () -> Unit) {
+    val settingsStrings = S.settings
+    val desktop = S.desktop
     val hoverSource = remember { MutableInteractionSource() }
     val hovered by hoverSource.collectIsHoveredAsState()
     val previewFamily by produceState<FontFamily?>(null, entry.id) {
@@ -362,12 +384,12 @@ private fun ImportedFontRow(entry: FontEntry, fontStore: FontStore, onDelete: ()
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(entry.name, color = DesktopColors.TextPrimary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (entry.hasChinese) {
-                    Text("含中文", color = DesktopColors.TextGray, fontSize = 11.sp)
+                    Text(settingsStrings.fontHasChinese, color = DesktopColors.TextGray, fontSize = 11.sp)
                 }
-                Text("${entry.faces.size} 个字面", color = DesktopColors.TextGray, fontSize = 11.sp)
+                Text(settingsStrings.fontFaceCount(entry.faces.size), color = DesktopColors.TextGray, fontSize = 11.sp)
             }
             Text(
-                "Aa 永和九年 0123",
+                settingsStrings.fontPreviewSample,
                 color = DesktopColors.TextGray,
                 fontSize = 13.sp,
                 fontFamily = previewFamily,
@@ -377,7 +399,7 @@ private fun ImportedFontRow(entry: FontEntry, fontStore: FontStore, onDelete: ()
         }
         HoverReveal(revealed = hovered) {
             IconButton(onClick = onDelete, modifier = Modifier.size(28.dp)) {
-                Icon(MelodiaIcons.Close, contentDescription = "删除字体", tint = DesktopColors.TextGray, modifier = Modifier.size(16.dp))
+                Icon(MelodiaIcons.Close, contentDescription = desktop.fontDeleteDesc, tint = DesktopColors.TextGray, modifier = Modifier.size(16.dp))
             }
         }
     }

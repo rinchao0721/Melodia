@@ -2,6 +2,7 @@ package com.lin0721.linmusic.desktop.ui.settings
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.log.AppLogger
 import com.lin0721.linmusic.core.player.floatinglyric.FloatingLyricStyle
 import com.lin0721.linmusic.desktop.app.DesktopPaths
@@ -86,7 +87,8 @@ class DesktopSettingsViewModel(
     val failedHotkeys: StateFlow<Set<HotkeyAction>> = hotkeys.failed
     val mediaSessionAvailable: StateFlow<Boolean> = mediaSession.available
 
-    val autoStartUnavailableReason: String? = autoStart.unavailableReason
+    val autoStartUnavailableReason: String?
+        get() = autoStart.unavailableReason
 
     // null 表示尚未读到系统中的自启状态
     private val _autoStartEnabled = MutableStateFlow<Boolean?>(null)
@@ -132,7 +134,7 @@ class DesktopSettingsViewModel(
         if (backend == renderBackend.value) return
         viewModelScope.launch {
             desktopPreferences.saveRenderBackend(backend)
-            _messages.tryEmit("渲染方式已更改，重启后生效")
+            _messages.tryEmit(AppI18n.current.desktop.renderBackendChangedToast)
         }
     }
 
@@ -195,7 +197,7 @@ class DesktopSettingsViewModel(
         if (autoStartUnavailableReason != null) return
         viewModelScope.launch {
             val ok = withContext(ioDispatcher) { autoStart.setEnabled(enabled) }
-            if (ok) _autoStartEnabled.value = enabled else _messages.tryEmit("修改开机启动失败")
+            if (ok) _autoStartEnabled.value = enabled else _messages.tryEmit(AppI18n.current.desktop.autoStartUpdateFailedToast)
         }
     }
 
@@ -214,14 +216,15 @@ class DesktopSettingsViewModel(
         if (relocationJob?.isActive == true) return
         relocationJob = viewModelScope.launch {
             _relocation.value = RelocationProgress(0L, 0L)
+            val d = AppI18n.current.desktop
             try {
                 when (val result = relocator.switchTo(selected) { _relocation.value = it }) {
-                    RelocationResult.Unchanged -> _messages.tryEmit("缓存目录已是当前使用的位置")
-                    RelocationResult.Switched -> _messages.tryEmit("缓存目录已更改，重启后生效")
-                    is RelocationResult.Failed -> _messages.tryEmit("更改缓存目录失败：${result.reason}")
+                    RelocationResult.Unchanged -> _messages.tryEmit(d.cacheDirAlreadyActiveToast)
+                    RelocationResult.Switched -> _messages.tryEmit(d.cacheDirChangedToast)
+                    is RelocationResult.Failed -> _messages.tryEmit(d.cacheDirChangeFailedToast(result.reason))
                 }
             } catch (e: CancellationException) {
-                _messages.tryEmit("已取消迁移")
+                _messages.tryEmit(d.cacheRelocationCancelledToast)
                 throw e
             } finally {
                 _relocation.value = null
@@ -242,7 +245,8 @@ class DesktopSettingsViewModel(
                 _cacheUsage.value = after
                 before - after.total
             }
-            _messages.tryEmit(if (freed > 0) "已清除缓存，释放 ${formatFileSize(freed)}" else "没有可清除的缓存")
+            val d = AppI18n.current.desktop
+            _messages.tryEmit(if (freed > 0) d.cacheClearedToast(formatFileSize(freed)) else d.cacheNothingToClearToast)
         }
     }
 

@@ -61,6 +61,8 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.lin0721.linmusic.core.i18n.AppI18n
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.deeplink.SongLinkRequests
 import com.lin0721.linmusic.core.log.AppLogger
 import com.lin0721.linmusic.core.model.Track
@@ -291,16 +293,16 @@ fun ShareCardDialog(
                 val image = capture.capture()
                 when (action) {
                     Export.COPY -> notice = (
-                        if (ShareCardImageIO.copyToClipboard(image)) "已复制图片" else "复制失败"
+                        if (ShareCardImageIO.copyToClipboard(image)) AppI18n.current.desktop.imageCopiedToast else AppI18n.current.desktop.copyFailedToast
                     )
                     Export.SAVE -> {
                         val name = ShareCardImageIO.safeFileName("$songTitle - ${style.label}") + ".png"
-                        val file = chooseSaveFile("保存分享图片", name, "png") ?: return@launch
+                        val file = chooseSaveFile(AppI18n.current.desktop.saveShareImageTitle, name, "png") ?: return@launch
                         if (ShareCardImageIO.savePng(image, file)) {
-                            notice = "已保存到 ${file.name}"
+                            notice = AppI18n.current.desktop.savedToFileToast(file.name)
                             revealInFileManager(file)
                         } else {
-                            notice = "保存失败"
+                            notice = AppI18n.current.player.share.saveFailedToast
                         }
                     }
                 }
@@ -308,7 +310,7 @@ fun ShareCardDialog(
                 throw e
             } catch (e: Exception) {
                 AppLogger.e(TAG, "导出分享卡片失败", e)
-                notice = "生成图片失败"
+                notice = AppI18n.current.player.share.generateImageFailedToast
             } finally {
                 exporting = null
             }
@@ -317,7 +319,7 @@ fun ShareCardDialog(
 
     val showPicker = kind == ShareCardKind.LYRIC && hasLyrics
     DesktopDialog(
-        title = "分享",
+        title = S.playlist.shareDesc,
         onDismiss = onDismiss,
         width = if (showPicker) 940.dp else 680.dp,
         actions = {
@@ -325,18 +327,18 @@ fun ShareCardDialog(
                 Text(it, color = DesktopColors.TextGray, fontSize = 13.sp, modifier = Modifier.weight(1f))
             }
             shareSongLink?.let { link ->
-                DialogButton("复制链接", {
+                DialogButton(S.player.share.copyLinkChip, {
                     val ok = copyTextToClipboard(link)
                     if (ok) {
                         songLinkRequests?.markSelfHandled(link)
                         scope.launch { settingsPreferences.setLastHandledClipboardLink(link) }
                     }
-                    notice = if (ok) "已复制链接" else "复制失败"
+                    notice = if (ok) AppI18n.current.player.share.linkCopiedToast else AppI18n.current.desktop.copyFailedToast
                 })
             }
-            DialogButton("取消", onDismiss)
-            DialogButton("另存为…", { export(Export.SAVE) }, enabled = lyricReady, loading = exporting == Export.SAVE)
-            DialogButton("复制图片", { export(Export.COPY) }, primary = true, enabled = lyricReady, loading = exporting == Export.COPY)
+            DialogButton(S.common.cancel, onDismiss)
+            DialogButton(S.desktop.saveAsAction, { export(Export.SAVE) }, enabled = lyricReady, loading = exporting == Export.SAVE)
+            DialogButton(S.desktop.copyImageAction, { export(Export.COPY) }, primary = true, enabled = lyricReady, loading = exporting == Export.COPY)
         }
     ) {
         Box {
@@ -382,7 +384,7 @@ fun ShareCardDialog(
                                     LyricShareSelection.toggleOriginal(lyrics, pick, index)
                                 }
                                 if (next == pick && index !in pick.lineIndices) {
-                                    notice = "最多选择 ${LyricShareSelection.MAX_LINES} 句"
+                                    notice = AppI18n.current.player.share.maxLinesSelectedToast(LyricShareSelection.MAX_LINES)
                                 }
                                 pick = next
                             },
@@ -402,7 +404,7 @@ fun ShareCardDialog(
                                 qrUrl = activeQrUrl
                             )
                         } else {
-                            Text("在左侧选择要分享的歌词", color = DesktopColors.TextGray, fontSize = 13.sp)
+                            Text(S.desktop.shareSelectLyricsHint, color = DesktopColors.TextGray, fontSize = 13.sp)
                         }
                     }
                     Column(
@@ -410,28 +412,28 @@ fun ShareCardDialog(
                         verticalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
                         if (hasLyrics) {
-                            Section("类型") {
+                            Section(S.desktop.shareSectionType) {
                                 ShareCardKind.entries.forEach { option ->
                                     OutlineChip(option.label, option == kind) { kind = option }
                                 }
                             }
                         }
-                        Section("样式") {
+                        Section(S.desktop.shareSectionStyle) {
                             ShareCardStyle.of(kind).forEach { option ->
                                 OutlineChip(option.label, option == style) { styleByKind = styleByKind + (kind to option) }
                             }
                         }
-                        Section("背景") {
+                        Section(S.desktop.shareSectionBackground) {
                             BackgroundSwatches(art, background) { background = it }
                         }
-                        Section("比例") {
+                        Section(S.desktop.shareSectionAspectRatio) {
                             ShareCardRatio.entries.forEach { option ->
                                 OutlineChip(option.label, option == ratio) { ratio = option }
                             }
                         }
                         if (shareQrUrl != null) {
-                            Section("二维码") {
-                                OutlineChip("二维码", qrEnabled) {
+                            Section(S.desktop.shareSectionQrCode) {
+                                OutlineChip(S.desktop.shareSectionQrCode, qrEnabled) {
                                     val next = !qrEnabled
                                     qrEnabled = next
                                     scope.launch { settingsPreferences.saveShareImageWithLink(next) }
@@ -439,25 +441,25 @@ fun ShareCardDialog(
                             }
                         }
                         if (kind == ShareCardKind.LYRIC) {
-                            Section("歌词字体") {
+                            Section(S.desktop.shareSectionLyricFont) {
                                 ShareFontPicker(fontOption) { option ->
                                     fontOption = option
                                     typography = typography.copy(family = option.family)
                                 }
                             }
-                            Section("字号") {
+                            Section(S.desktop.shareSectionFontSize) {
                                 ShareCardTypographyOptions.scales.forEach { scale ->
                                     OutlineChip(ShareCardTypographyOptions.scaleLabel(scale), scale == typography.scale) {
                                         typography = typography.copy(scale = scale)
                                     }
                                 }
                             }
-                            Section("字重") {
+                            Section(S.desktop.shareSectionFontWeight) {
                                 ShareCardTypographyOptions.weights.forEach { (label, weight) ->
                                     OutlineChip(label, weight == typography.weight) { typography = typography.copy(weight = weight) }
                                 }
                             }
-                            Section("对齐") {
+                            Section(S.desktop.shareSectionAlign) {
                                 ShareCardTypographyOptions.aligns.forEach { (label, align) ->
                                     OutlineChip(label, align == typography.align) { typography = typography.copy(align = align) }
                                 }
@@ -506,7 +508,7 @@ private fun LyricPicker(
         if (position > 2) listState.scrollToItem(position - 2)
     }
     Column(modifier) {
-        DialogLabel("选择歌词 · 已选 ${pick.lineCount}/${LyricShareSelection.MAX_LINES}，原文与翻译可分别点选")
+        DialogLabel(S.desktop.shareSelectLyricsProgress(pick.lineCount, LyricShareSelection.MAX_LINES))
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize().clip(RowShape).background(DesktopColors.Overlay.copy(alpha = 0.04f)),
@@ -551,14 +553,14 @@ private fun BackgroundSwatches(
     onChange: (ShareCardBackground) -> Unit
 ) {
     val base = art.palette.firstOrNull() ?: FallbackBase
-    Swatch(current == ShareCardBackground.Auto, "自动", { onChange(ShareCardBackground.Auto) }) {
+    Swatch(current == ShareCardBackground.Auto, S.desktop.renderBackendAuto, { onChange(ShareCardBackground.Auto) }) {
         Box(Modifier.fillMaxSize().background(lerp(base, Color.Black, 0.25f)), contentAlignment = Alignment.Center) {
             Icon(MelodiaIcons.Sparkle, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
         }
     }
     art.palette.take(ShareCardBackground.PALETTE_SIZE).forEachIndexed { i, color ->
         val option = ShareCardBackground.Palette(i)
-        Swatch(current == option, "封面取色 ${i + 1}", { onChange(option) }) {
+        Swatch(current == option, S.desktop.shareBgCoverColor(i + 1), { onChange(option) }) {
             Box(Modifier.fillMaxSize().background(lerp(color, Color.Black, 0.15f)))
         }
     }
@@ -568,7 +570,7 @@ private fun BackgroundSwatches(
         }
     }
     art.cover?.let { cover ->
-        Swatch(current == ShareCardBackground.BlurCover, "模糊封面", { onChange(ShareCardBackground.BlurCover) }) {
+        Swatch(current == ShareCardBackground.BlurCover, S.desktop.shareBgBlurCover, { onChange(ShareCardBackground.BlurCover) }) {
             Image(cover, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().blur(3.dp))
         }
     }
@@ -643,14 +645,14 @@ private fun ShareFriendBarHost(
             lyricReady = lyricReady,
             onShareToUser = { user ->
                 if (!lyricReady) {
-                    onNotice("在左侧选择要分享的歌词")
+                    onNotice(AppI18n.current.desktop.shareSelectLyricsHint)
                 } else {
                     viewModel.shareSong(user.uid, songId, songTitle, buildNote())
                 }
             },
             onOpenMore = {
                 if (!lyricReady) {
-                    onNotice("在左侧选择要分享的歌词")
+                    onNotice(AppI18n.current.desktop.shareSelectLyricsHint)
                 } else {
                     showMoreFriends = true
                 }
@@ -695,7 +697,7 @@ private fun ShareFriendBar(
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Text(
-            text = "发给好友",
+            text = S.player.share.sendToFriendsHeader,
             color = DesktopColors.TextGray,
             fontSize = 12.sp,
             fontWeight = FontWeight.Medium
@@ -747,7 +749,7 @@ private fun ShareFriendBar(
                 modifier = Modifier.size(15.dp)
             )
             Text(
-                text = "更多",
+                text = S.playlist.moreDesc,
                 color = DesktopColors.TextPrimary,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium
@@ -779,7 +781,7 @@ private fun RecentFriendChip(
     dimmed: Boolean,
     onClick: () -> Unit
 ) {
-    val displayName = user.nickname.ifBlank { "用户 ${user.uid}" }
+    val displayName = user.nickname.ifBlank { S.desktop.userLabel(user.uid) }
     val hoverSource = remember { MutableInteractionSource() }
     val hovered by hoverSource.collectIsHoveredAsState()
 
@@ -847,8 +849,8 @@ private fun BoxScope.ShareSentCapsule(
     SuccessActionCapsule(
         bannerKey = current?.id,
         visible = visible && current != null,
-        message = current?.let { buildSuccessBannerMessage("已发送给 ", it.user.nickname) } ?: AnnotatedString(""),
-        actionLabel = "去聊天 ›",
+        message = current?.let { buildSuccessBannerMessage(S.player.share.sentToPrefix, it.user.nickname) } ?: AnnotatedString(""),
+        actionLabel = S.player.share.goToChatAction,
         onAction = { current?.let { onOpenChat(it.user) } },
         onHide = onHide,
         avatarUrl = current?.user?.avatarUrl,

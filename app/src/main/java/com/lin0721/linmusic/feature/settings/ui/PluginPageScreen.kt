@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil3.compose.AsyncImage
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.plugin.ActivePluginPage
 import com.lin0721.linmusic.core.plugin.PlayerLayoutNode
 import com.lin0721.linmusic.core.plugin.PluginConfirmations
@@ -76,6 +77,8 @@ private const val DEFAULT_IMAGE_SIZE = 120f
 // 插件页面全屏打开，系统返回键关闭
 @Composable
 fun PluginPageDialog(active: ActivePluginPage, host: PluginPageHost, onDismiss: () -> Unit) {
+    val p = S.settingsDetail.plugins
+    val common = S.common
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
@@ -84,7 +87,7 @@ fun PluginPageDialog(active: ActivePluginPage, host: PluginPageHost, onDismiss: 
             Column(modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 4.dp)) {
                     MelodiaIconButton(onClick = onDismiss) {
-                        Icon(MelodiaIcons.ArrowBack, contentDescription = "返回", tint = MelodiaColors.TextPrimary)
+                        Icon(MelodiaIcons.ArrowBack, contentDescription = common.back, tint = MelodiaColors.TextPrimary)
                     }
                     Text(active.page.title, color = MelodiaColors.TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                 }
@@ -95,7 +98,7 @@ fun PluginPageDialog(active: ActivePluginPage, host: PluginPageHost, onDismiss: 
                         .padding(horizontal = MelodiaSpacing.lg, vertical = MelodiaSpacing.sm)
                 ) {
                     if (active.root == null) {
-                        Text("页面描述无效：${active.error.orEmpty()}", color = MelodiaColors.Error, fontSize = 14.sp)
+                        Text(p.pageInvalidDescription(active.error.orEmpty()), color = MelodiaColors.Error, fontSize = 14.sp)
                     } else {
                         PluginPageView(active, host, AndroidPluginPageUi, Modifier.fillMaxWidth())
                     }
@@ -110,6 +113,7 @@ fun PluginPageDialog(active: ActivePluginPage, host: PluginPageHost, onDismiss: 
 fun PluginConfirmDialog(confirmations: PluginConfirmations) {
     val request by confirmations.pending.collectAsState()
     val pending = request ?: return
+    val p = S.settingsDetail.plugins
     AlertDialog(
         onDismissRequest = { confirmations.respond(false) },
         title = { Text(pending.title, fontSize = 18.sp, fontWeight = FontWeight.Bold) },
@@ -119,12 +123,12 @@ fun PluginConfirmDialog(confirmations: PluginConfirmations) {
                 onClick = { confirmations.respond(true) },
                 colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.primary)
             ) {
-                Text("允许", fontWeight = FontWeight.Bold)
+                Text(p.pageAllowButton, fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {
             MelodiaTextButton(onClick = { confirmations.respond(false) }) {
-                Text("拒绝", color = MaterialTheme.colorScheme.onSurface)
+                Text(p.pageDenyButton, color = MaterialTheme.colorScheme.onSurface)
             }
         },
         containerColor = MaterialTheme.colorScheme.surface,
@@ -135,6 +139,8 @@ fun PluginConfirmDialog(confirmations: PluginConfirmations) {
 // 插件设置全屏打开，字段由清单决定
 @Composable
 fun PluginSettingsDialog(manifest: PluginManifest, page: ActivePluginPage?, host: PluginPageHost, onDismiss: () -> Unit) {
+    val p = S.settingsDetail.plugins
+    val common = S.common
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
@@ -143,9 +149,9 @@ fun PluginSettingsDialog(manifest: PluginManifest, page: ActivePluginPage?, host
             Column(modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 4.dp)) {
                     MelodiaIconButton(onClick = onDismiss) {
-                        Icon(MelodiaIcons.ArrowBack, contentDescription = "返回", tint = MelodiaColors.TextPrimary)
+                        Icon(MelodiaIcons.ArrowBack, contentDescription = common.back, tint = MelodiaColors.TextPrimary)
                     }
-                    Text("${manifest.name} 设置", color = MelodiaColors.TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    Text(p.pluginSettingsTitle(manifest.name), color = MelodiaColors.TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                 }
                 Column(
                     modifier = Modifier

@@ -1,5 +1,6 @@
 package com.lin0721.linmusic.desktop.player
 
+import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.player.NowPlaying
 import com.lin0721.linmusic.core.player.PersonalFmMode
 import com.lin0721.linmusic.core.player.PlayMode
@@ -18,7 +19,7 @@ import kotlinx.coroutines.flow.asStateFlow
 class SilentPlaybackController : DesktopPlaybackController {
 
     companion object {
-        const val UNAVAILABLE_MESSAGE = "播放组件加载失败，当前无法播放，详见日志"
+        val UNAVAILABLE_MESSAGE: String get() = AppI18n.current.desktop.playbackComponentUnavailable
     }
 
     private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 4)

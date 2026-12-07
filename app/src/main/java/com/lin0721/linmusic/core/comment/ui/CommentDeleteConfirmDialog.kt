@@ -7,6 +7,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.ui.components.MelodiaTextButton
 import com.lin0721.linmusic.core.ui.theme.MelodiaColors
 
@@ -17,22 +18,23 @@ fun CommentDeleteConfirmDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val c = S.social.comment
     AlertDialog(
         onDismissRequest = { if (!isDeleting) onDismiss() },
-        title = { Text("删除评论", color = MelodiaColors.TextPrimary, fontWeight = FontWeight.Bold) },
-        text = { Text("确定要删除这条评论吗？删除后无法恢复。", color = MelodiaColors.TextSecondary, fontSize = 14.sp) },
+        title = { Text(c.deleteConfirmTitle, color = MelodiaColors.TextPrimary, fontWeight = FontWeight.Bold) },
+        text = { Text(c.deleteConfirmMessage, color = MelodiaColors.TextSecondary, fontSize = 14.sp) },
         confirmButton = {
             MelodiaTextButton(
                 onClick = onConfirm,
                 enabled = !isDeleting,
                 colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
             ) {
-                Text(if (isDeleting) "删除中..." else "是的", fontWeight = FontWeight.Bold)
+                Text(if (isDeleting) c.deletingAction else c.deleteConfirmAction, fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {
             MelodiaTextButton(onClick = onDismiss, enabled = !isDeleting) {
-                Text("取消", color = MaterialTheme.colorScheme.onSurface)
+                Text(S.common.cancel, color = MaterialTheme.colorScheme.onSurface)
             }
         },
         containerColor = MaterialTheme.colorScheme.surface,

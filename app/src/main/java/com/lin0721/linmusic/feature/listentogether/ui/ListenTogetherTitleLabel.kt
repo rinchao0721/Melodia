@@ -21,12 +21,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.listentogether.ListenTogetherState
 import com.lin0721.linmusic.core.ui.theme.MelodiaColors
 
 // 房间中替换播放页顶栏的播放来源标题，排版与 FullPlayerSourceLabel 一致，点击展开房间页
 @Composable
 fun ListenTogetherTitleLabel(state: ListenTogetherState, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val lt = S.social.listenTogether
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
@@ -44,7 +46,7 @@ fun ListenTogetherTitleLabel(state: ListenTogetherState, onClick: () -> Unit, mo
             )
             Spacer(Modifier.width(5.dp))
             Text(
-                text = "一起听",
+                text = lt.title,
                 color = MelodiaColors.TextPrimary.copy(alpha = 0.6f),
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
@@ -53,7 +55,7 @@ fun ListenTogetherTitleLabel(state: ListenTogetherState, onClick: () -> Unit, mo
             )
         }
         Text(
-            text = state.message ?: if (state.isHost) "房主 · ${state.members.size} 人" else "跟随中",
+            text = state.message ?: if (state.isHost) lt.hostMemberCount(state.members.size) else lt.followingLabel,
             color = MelodiaColors.TextPrimary,
             fontSize = 14.sp,
             fontWeight = FontWeight.Bold,

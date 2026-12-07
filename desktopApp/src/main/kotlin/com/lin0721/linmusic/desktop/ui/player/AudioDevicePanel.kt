@@ -31,6 +31,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lin0721.linmusic.core.i18n.AppI18n
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.dlna.DlnaCastManager
 import com.lin0721.linmusic.core.lanlink.LanLinkDesktopHost
 import com.lin0721.linmusic.core.lanlink.LanLinkRemoteCoordinator
@@ -116,20 +118,20 @@ fun AudioDevicePanel(
 
     Column(modifier.fillMaxSize().padding(top = 16.dp)) {
         OverlayPanelHeader(
-            if (peerForSwitch != null || pairedDevices.isNotEmpty() || dlnaCastManager != null) "连接设备" else "输出设备",
-            "关闭设备面板",
+            if (peerForSwitch != null || pairedDevices.isNotEmpty() || dlnaCastManager != null) S.player.core.connectDeviceDesc else S.desktop.audioDevicePanelTitle,
+            S.desktop.audioDeviceCloseDesc,
             onClose,
             Modifier.padding(horizontal = 16.dp)
         )
         if (devices.isEmpty() && peerForSwitch == null && offlinePaired.isEmpty() && activeRemotePeer == null && dlnaCastManager == null) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("未检测到输出设备", color = DesktopColors.TextGray, fontSize = 14.sp)
+                Text(S.desktop.audioDeviceNoneDetected, color = DesktopColors.TextGray, fontSize = 14.sp)
             }
         } else {
             HoverScrollbarBox(scrollState, Modifier.weight(1f).padding(top = 8.dp)) {
                 Column(Modifier.fillMaxSize().verticalScroll(scrollState).padding(horizontal = 8.dp, vertical = 4.dp)) {
                     Text(
-                        "当前播放设备",
+                        S.player.audio.currentOutputDeviceGroup,
                         color = DesktopColors.TextGray,
                         fontSize = 12.sp,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
@@ -138,27 +140,27 @@ fun AudioDevicePanel(
                         CurrentTargetCard(
                             icon = MelodiaIcons.Phone,
                             title = activeRemotePeer.deviceName,
-                            subtitle = "正在输出"
+                            subtitle = S.player.audio.statusOutputting
                         )
                     } else if (activeDlnaDevice != null) {
                         CurrentTargetCard(
                             icon = MelodiaIcons.Tv,
                             title = activeDlnaDevice.friendlyName,
-                            subtitle = "DLNA 投放中"
+                            subtitle = S.desktop.dlnaCastingStatus
                         )
                     } else if (control != null && devices.isNotEmpty()) {
                         CurrentDeviceCard(current)
                     } else {
                         CurrentTargetCard(
                             icon = MelodiaIcons.Computer,
-                            title = "本机",
-                            subtitle = "正在输出"
+                            title = S.player.audio.thisDeviceTitle,
+                            subtitle = S.player.audio.statusOutputting
                         )
                     }
 
                     if (hasOtherDevices) {
                         Text(
-                            "其他设备",
+                            S.player.audio.otherDevicesGroup,
                             color = DesktopColors.TextGray,
                             fontSize = 12.sp,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp)
@@ -167,7 +169,7 @@ fun AudioDevicePanel(
                             PeerDeviceRow(
                                 icon = MelodiaIcons.Phone,
                                 title = peerForSwitch.deviceName,
-                                subtitle = "局域网联动设备",
+                                subtitle = S.player.audio.lanLinkedDeviceSubtitle,
                                 enabled = true,
                                 onClick = { remoteCoordinator.switchToRemote() }
                             )
@@ -177,8 +179,8 @@ fun AudioDevicePanel(
                         ) {
                             PeerDeviceRow(
                                 icon = MelodiaIcons.Computer,
-                                title = "本机",
-                                subtitle = "切换到本机播放",
+                                title = S.player.audio.thisDeviceTitle,
+                                subtitle = S.player.audio.switchToThisDeviceSubtitle,
                                 enabled = true,
                                 onClick = {
                                     if (isDlna) {
@@ -205,10 +207,10 @@ fun AudioDevicePanel(
                             PeerDeviceRow(
                                 icon = MelodiaIcons.WifiOff,
                                 title = paired.deviceName,
-                                subtitle = "不在当前网络",
+                                subtitle = S.player.audio.notOnCurrentNetwork,
                                 enabled = false,
                                 onClick = {
-                                    remoteCoordinator?.emitMessage("需与该设备连接同一 Wi‑Fi 并开启局域网联动")
+                                    remoteCoordinator?.emitMessage(AppI18n.current.player.audio.sameWifiLanRequiredToast)
                                 }
                             )
                         }
@@ -220,20 +222,20 @@ fun AudioDevicePanel(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                "DLNA 设备（测试版）",
+                                S.desktop.dlnaDeviceSectionTitle,
                                 color = DesktopColors.TextGray,
                                 fontSize = 12.sp,
                                 modifier = Modifier.weight(1f)
                             )
                             if (dlnaScanning) {
                                 Text(
-                                    "扫描中…",
+                                    S.desktop.dlnaScanning,
                                     color = DesktopColors.TextGray,
                                     fontSize = 11.sp,
                                     modifier = Modifier.padding(end = 6.dp)
                                 )
                             }
-                            DesktopTooltip("刷新 DLNA 设备", side = TooltipSide.Left) {
+                            DesktopTooltip(S.player.audio.refreshDlnaDesc, side = TooltipSide.Left) {
                                 Box(
                                     Modifier
                                         .size(24.dp)
@@ -244,7 +246,7 @@ fun AudioDevicePanel(
                                 ) {
                                     Icon(
                                         MelodiaIcons.Refresh,
-                                        contentDescription = "刷新 DLNA 设备",
+                                        contentDescription = S.player.audio.refreshDlnaDesc,
                                         tint = DesktopColors.TextGray,
                                         modifier = Modifier.size(15.dp)
                                     )
@@ -255,9 +257,9 @@ fun AudioDevicePanel(
                         if (listedDlnaDevices.isEmpty() && activeDlnaDevice == null) {
                             Text(
                                 if (dlnaScanning) {
-                                    "正在搜索局域网内的 DLNA 设备…"
+                                    S.desktop.dlnaSearchingLan
                                 } else {
-                                    "未发现 DLNA 设备，请确认设备与电脑在同一局域网且已开启投屏或 DLNA 功能"
+                                    S.desktop.dlnaNoDeviceFound
                                 },
                                 color = DesktopColors.TextGray,
                                 fontSize = 12.sp,
@@ -268,7 +270,7 @@ fun AudioDevicePanel(
                                 val subtitle = listOfNotNull(
                                     dlnaDevice.manufacturer.takeIf { it.isNotBlank() },
                                     dlnaDevice.modelName.takeIf { it.isNotBlank() }
-                                ).joinToString(" · ").ifEmpty { "DLNA 投屏设备" }
+                                ).joinToString(" · ").ifEmpty { S.player.audio.dlnaDeviceFallback }
                                 PeerDeviceRow(
                                     icon = MelodiaIcons.Tv,
                                     title = dlnaDevice.friendlyName,
@@ -372,7 +374,7 @@ private fun CurrentDeviceCard(device: AudioDevice) {
                 overflow = TextOverflow.Ellipsis
             )
             Text(
-                listOfNotNull(device.subtitle, "正在输出").joinToString(" · "),
+                listOfNotNull(device.subtitle, S.player.audio.statusOutputting).joinToString(" · "),
                 color = DesktopColors.TextGray,
                 fontSize = 12.sp,
                 maxLines = 1,
