@@ -76,6 +76,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 
@@ -336,9 +337,14 @@ class MpvPlaybackController(
     // 保存的设备已不在系统列表里时保持跟随系统默认，偏好不清除，设备插回后下次启动仍可用
     private suspend fun restoreAudioDevice() {
         val saved = desktopPreferences.audioDevice.first()
-        _audioDevices.value = engine.audioDevices()
-        if (saved == AUTO_AUDIO_DEVICE || _audioDevices.value.none { it.name == saved }) return
-        if (engine.setAudioDevice(saved)) _audioDevice.value = saved
+        val devices = runCatching { withContext(Dispatchers.IO) { engine.audioDevices() } }
+            .onFailure { AppLogger.w(TAG, "初始化枚举音频设备失败", it) }
+            .getOrDefault(emptyList())
+        _audioDevices.value = devices
+        if (saved == AUTO_AUDIO_DEVICE || devices.none { it.name == saved }) return
+        val switched = runCatching { withContext(Dispatchers.IO) { engine.setAudioDevice(saved) } }
+            .getOrDefault(false)
+        if (switched) _audioDevice.value = saved
     }
 
     private suspend fun restoreVolume() {

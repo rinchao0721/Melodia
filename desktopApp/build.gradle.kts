@@ -264,8 +264,16 @@ compose.desktop {
         javaHome = packagingJavaHome.get()
         // 中文系统默认 GBK，统一日志输出编码
         jvmArgs("-Dstdout.encoding=UTF-8", "-Dstderr.encoding=UTF-8", "--enable-native-access=ALL-UNNAMED")
-        // 实测堆不足 200MB，上限只作兜底；空闲时 G1 定期回收并把空闲堆还给系统
-        jvmArgs("-Xmx1g", "-XX:G1PeriodicGCInterval=60000")
+        // 实测堆不足 200MB，上限只作兜底；按需分配初始堆并定期归还空闲内存，启用字符串去重与类数据共享
+        jvmArgs(
+            "-Xms64m",
+            "-Xmx1g",
+            "-XX:MinHeapFreeRatio=15",
+            "-XX:MaxHeapFreeRatio=40",
+            "-XX:+UseStringDeduplication",
+            "-XX:G1PeriodicGCInterval=30000",
+            "-Xshare:auto"
+        )
         // 主窗口销毁后需反射清理 AWT 残留的焦点窗口引用
         jvmArgs("--add-opens=java.desktop/java.awt=ALL-UNNAMED")
         // 发布版打包时用 ProGuard 裁掉未使用的类（图标库等体积大头）
@@ -301,7 +309,7 @@ compose.desktop {
 }
 
 // Compose 1.10.3 内置的 AbstractJLinkTask 仅支持旧版 --compress 2 且属性为 internal，
-// 这里改用 JDK 21 jlink 的 --compress=zip-6 并清理运行期无用的 lib/jvm.lib
+// 这里改用 JDK 21 jlink 的 --compress=zip-0 消除运行时类加载解压开销，并尝试生成 CDS 归档、清理无用可执行文件与 lib/jvm.lib
 abstract class CompressedRuntimeImageTask @Inject constructor(
     private val execOps: ExecOperations
 ) : DefaultTask() {
@@ -320,7 +328,8 @@ abstract class CompressedRuntimeImageTask @Inject constructor(
         outDir.deleteRecursively()
         outDir.parentFile?.mkdirs()
 
-        val jlinkName = if (System.getProperty("os.name").startsWith("Windows")) "jlink.exe" else "jlink"
+        val isWindows = System.getProperty("os.name").startsWith("Windows")
+        val jlinkName = if (isWindows) "jlink.exe" else "jlink"
         val jlink = File(javaHome.get(), "bin/$jlinkName")
         if (!jlink.isFile) {
             throw GradleException("未找到 jlink：${jlink.absolutePath}")
@@ -334,8 +343,7 @@ abstract class CompressedRuntimeImageTask @Inject constructor(
             "--strip-debug",
             "--no-header-files",
             "--no-man-pages",
-            "--strip-native-commands",
-            "--compress=zip-6",
+            "--compress=zip-0",
             "--output",
             outDir.absolutePath,
         )
@@ -349,6 +357,37 @@ abstract class CompressedRuntimeImageTask @Inject constructor(
         }
         if (result.exitValue != 0) {
             throw GradleException("jlink 执行失败（退出码 ${result.exitValue}）：\n$log")
+        }
+
+        // 若运行时未自带基础 CDS 归档，尝试生成一次以加速冷启动类加载；失败仅告警不中断构建
+        val hasCdsArchive = File(outDir, "lib/server/classes.jsa").isFile ||
+            File(outDir, "bin/server/classes.jsa").isFile
+        val javaBin = File(outDir, if (isWindows) "bin/java.exe" else "bin/java")
+        if (!hasCdsArchive && javaBin.isFile) {
+            val dumpLog = ByteArrayOutputStream()
+            val dumpResult = execOps.exec {
+                commandLine(javaBin.absolutePath, "-Xshare:dump")
+                standardOutput = dumpLog
+                errorOutput = dumpLog
+                isIgnoreExitValue = true
+            }
+            if (dumpResult.exitValue != 0) {
+                logger.warn("生成 CDS 归档失败（退出码 ${dumpResult.exitValue}），已跳过：\n$dumpLog")
+            }
+        }
+
+        // 生成 CDS 后清理冗余的命令行可执行文件，等效 --strip-native-commands
+        val binDir = File(outDir, "bin")
+        if (binDir.isDirectory) {
+            binDir.listFiles()?.forEach { file ->
+                if (!file.isFile) return@forEach
+                val isExec = if (isWindows) {
+                    file.extension.equals("exe", ignoreCase = true)
+                } else {
+                    !file.name.contains('.')
+                }
+                if (isExec) file.delete()
+            }
         }
 
         // 仅 C 链接期使用，运行期无用
@@ -420,11 +459,17 @@ afterEvaluate {
             field.set(this, customProvider)
         }
     }
-    // ProGuard 改写类文件却保留签名清单会导致摘要校验失败，同时剔除非 Windows x64 原生库与冷门 ICU 数据
+    // ProGuard 改写类文件却保留签名清单会导致摘要校验失败，同时剔除纯元数据占位 JAR、非 Windows x64 原生库与冷门 ICU 数据
     tasks.matching { it.name == "proguardReleaseJars" }.configureEach {
         val proguardOutDir = layout.buildDirectory.dir("compose/tmp/main-release/proguard")
         doLast {
-            proguardOutDir.get().asFile.listFiles { f -> f.extension == "jar" }.orEmpty().forEach(::processReleaseJar)
+            proguardOutDir.get().asFile.listFiles { f -> f.extension == "jar" }.orEmpty().forEach { jar ->
+                if (isEmptyStubJar(jar)) {
+                    jar.delete()
+                } else {
+                    processReleaseJar(jar)
+                }
+            }
         }
     }
     // gradle run 视为调试环境
@@ -484,6 +529,30 @@ val packageReleaseSetup by tasks.registering(CmakeBinaryTask::class) {
 }
 
 private val jarSignatureEntry = Regex("""META-INF/[^/]+\.(SF|RSA|DSA|EC)""", RegexOption.IGNORE_CASE)
+private val jarStubMetadataEntry = Regex(
+    """META-INF/(MANIFEST\.MF|[^/]+\.kotlin_module|proguard/.+|(?:.+/)?LICENSE(?:\.[^/]+)?)""",
+    RegexOption.IGNORE_CASE
+)
+
+// Compose Multiplatform 过渡期重定向包（如 runtime-desktop-1.10.3、lifecycle-runtime-compose-desktop-2.9.6）
+// 仅含 MANIFEST 与 kotlin_module，无实际字节码；清理后可减少启动时类路径扫描与 Melodia.cfg 冗余条目
+fun isEmptyStubJar(jar: File): Boolean {
+    val name = jar.name
+    if (name == "desktopApp.jar" ||
+        name.startsWith("shared-") ||
+        name.startsWith("plugin-api-") ||
+        name.startsWith("skiko-awt-runtime-")
+    ) {
+        return false
+    }
+    return ZipFile(jar).use { zip ->
+        zip.entries().asSequence()
+            .filterNot { it.isDirectory }
+            .all { entry ->
+                jarStubMetadataEntry.matches(entry.name) || jarSignatureEntry.matches(entry.name)
+            }
+    }
+}
 private val jnaPlatformDirPrefixes = listOf(
     "aix-", "sunos-", "linux-", "darwin-", "freebsd-", "openbsd-", "dragonflybsd-", "netbsd-", "kfreebsd-", "win32-"
 )
