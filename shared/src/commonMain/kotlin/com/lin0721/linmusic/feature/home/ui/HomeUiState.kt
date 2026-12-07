@@ -43,5 +43,6 @@ data class HomeFeedData(
     val kugouDailySongs: List<UnifiedDailySong> = emptyList(),
     val kugouPlaylists: List<UnifiedPlaylist> = emptyList(),
     val kugouToplists: List<UnifiedRank> = emptyList(),
-    val kugouRecentPlaylists: List<com.lin0721.linmusic.core.player.LocalRecentPlaylist> = emptyList()
+    val kugouRecentPlaylists: List<com.lin0721.linmusic.core.player.LocalRecentPlaylist> = emptyList(),
+    val kugouPlaylistPage: Int = 1
 )

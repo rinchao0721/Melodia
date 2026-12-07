@@ -11,6 +11,7 @@ import com.lin0721.linmusic.core.preferences.PlayerButtonLayoutConfig
 import com.lin0721.linmusic.core.preferences.SettingsPreferences
 import com.lin0721.linmusic.core.auth.StoredAccount
 import com.lin0721.linmusic.core.auth.UserPreferences
+import com.lin0721.linmusic.core.kugou.KugouArtistLink
 import com.lin0721.linmusic.core.kugou.KugouArtistService
 import com.lin0721.linmusic.core.kugou.KugouTrackLinkResolver
 import com.lin0721.linmusic.core.kugou.KugouTrackLinks
@@ -21,6 +22,7 @@ import com.lin0721.linmusic.core.platform.UnifiedArtist
 import com.lin0721.linmusic.core.download.DownloadTrackInfo
 import com.lin0721.linmusic.core.download.SongDownloader
 import com.lin0721.linmusic.core.i18n.AppI18n
+import com.lin0721.linmusic.core.download.toDownloadTrackInfo
 import com.lin0721.linmusic.core.model.getQualityDisplayName
 import com.lin0721.linmusic.core.network.NetworkStateProvider
 import com.lin0721.linmusic.core.model.ArtistAlbum
@@ -39,6 +41,7 @@ import com.lin0721.linmusic.core.ui.components.CollectPromptEvent
 import com.lin0721.linmusic.core.ui.components.PlaylistCollectItem
 import com.lin0721.linmusic.core.ui.components.PlaylistCollectState
 import com.lin0721.linmusic.feature.playlist.domain.SongCollectDelegate
+import com.lin0721.linmusic.feature.podcast.domain.PodcastProgressEntry
 import com.lin0721.linmusic.feature.podcast.ui.PodcastPlayerController
 import com.lin0721.linmusic.feature.podcast.ui.PodcastPlayerState
 import com.lin0721.linmusic.core.player.data.PlaybackRepository
@@ -87,7 +90,8 @@ data class ArtistCardItem(
     val artistDetail: ArtistDetailInfo? = null,
     val fansCount: Long? = null,
     val isFollowed: Boolean = false,
-    val isLoading: Boolean = false
+    val isLoading: Boolean = false,
+    val rawArtistId: String = ""
 )
 
 // 当前播放歌曲的详情聚合状态：歌词/歌曲详情/歌手资料等异步分别到达，各自保留独立的 loading/nullable 语义
@@ -111,11 +115,20 @@ data class PlayerSongDetailState(
     val selectedArtistIndex: Int = 0,
     // 未匹配网易云的本地歌曲，没有评论/百科等在线数据
     val isLocalOnly: Boolean = false,
-    // 外部平台歌曲同样没有网易云在线数据，但评论取自 QQ 音乐
+    // 外部平台歌曲同样没有网易云在线数据，但评论取自 QQ 音乐或酷狗
     val isExternal: Boolean = false,
+    val isKugou: Boolean = false,
+    val albumName: String = "",
     // 酷狗曲目的专辑与歌手规范 id，供歌名、歌手跳转
     val kugouLinks: KugouTrackLinks? = null
 ) {
+    val resolvedAlbumName: String
+        get() = songDetail?.al?.name?.takeIf { it.isNotBlank() }
+            ?: albumName.takeIf { it.isNotBlank() }
+            ?: kugouLinks?.albumName?.takeIf { it.isNotBlank() }
+            ?: songWiki?.album?.takeIf { it.isNotBlank() }
+            ?: ""
+
     val currentArtistItem: ArtistCardItem?
         get() = artists.getOrNull(selectedArtistIndex) ?: artists.firstOrNull()
 
@@ -212,6 +225,28 @@ class PlayerViewModel(
         radioId: Long = 0L
     ) {
         viewModelScope.launch {
+            val currentItem = playerManager.currentQueueItem.value
+                ?.takeIf { songId == 0L || it.songId == songId }
+                ?: playerManager.queue.value.firstOrNull { it.songId == songId }
+            val kugouItem = currentItem?.takeIf { !isPodcast && it.effectivePlatform == MusicPlatform.KUGOU }
+            if (kugouItem != null) {
+                val base = kugouItem.toUnifiedTrack().toDownloadTrackInfo()
+                val resolvedAlbum = albumName.ifBlank {
+                    base.albumName.ifBlank { _songDetailState.value.resolvedAlbumName }
+                }
+                songDownloadManager.enqueueSingle(
+                    base.copy(
+                        songName = songName.ifBlank { base.songName },
+                        artistName = artistName.ifBlank { base.artistName },
+                        albumName = resolvedAlbum,
+                        coverUrl = coverUrl?.takeIf { it.isNotBlank() } ?: base.coverUrl,
+                        albumYear = if (albumYear > 0) albumYear else base.albumYear
+                    ),
+                    level
+                )
+                _toastEvent.emit("已加入下载队列（${getQualityDisplayName(level)}）")
+                return@launch
+            }
             if (songId <= 0) {
                 _toastEvent.emit(AppI18n.current.player.core.toastIncompleteDownloadSongInfo)
                 return@launch
@@ -345,10 +380,12 @@ class PlayerViewModel(
 
     // 播客节目的电台订阅状态；非播客播放时 isPodcast 为假
     val podcastState: StateFlow<PodcastPlayerState> = podcastPlayer.state
+    val podcastProgress: StateFlow<Map<Long, PodcastProgressEntry>> = podcastPlayer.progressMap
 
     fun toggleSubscribe() = podcastPlayer.toggleSubscribe { _toastEvent.emit(it) }
 
     private var currentSongId: Long = -1L
+    private var currentQueueAlbumName: String = ""
 
     init {
         loadLikedSongIds()
@@ -474,22 +511,43 @@ class PlayerViewModel(
                             ?: playerManager.queue.value.firstOrNull { it.songId == songId }
                         val external = currentItem?.external
                         val isKugouTrack = currentItem?.effectivePlatform == MusicPlatform.KUGOU
+                        val isExternalTrack = external != null || isKugouTrack
                         val isLiked = (currentItem?.effectiveTrackId in songLikeRepository.likedTrackIds.value) ||
                             ((songId > 0L || isExternalSong(songId)) && songId in songLikeRepository.likedSongIds.value)
-                        val isLocalOnly = songId <= 0L
-                        clearState(isLiked, isLocalOnly, isExternal = external != null || isKugouTrack)
+                        val isLocalOnly = songId <= 0L && !isExternalTrack
+                        val queueAlbumName = currentItem?.albumName?.trim()?.takeIf { it.isNotEmpty() }
+                            ?: currentItem?.kugouMeta?.albumName?.trim()?.takeIf { it.isNotEmpty() }
+                            ?: external?.albumName?.trim()?.takeIf { it.isNotEmpty() }
+                            ?: ""
+                        currentQueueAlbumName = queueAlbumName
+                        clearState(
+                            isLiked = isLiked,
+                            isLocalOnly = isLocalOnly,
+                            isExternal = isExternalTrack,
+                            isKugou = isKugouTrack,
+                            albumName = queueAlbumName
+                        )
                         val kugouEnabled = isKugouTrack && settingsPreferences.kugouPlatformEnabled.first()
                         // 酷狗曲目先带上队列里已有的专辑、歌手 id，界面据此判断是否可点
                         if (isKugouTrack) {
                             val known = kugouTrackLinkResolver?.known(currentItem!!) ?: KugouTrackLinks()
-                            _songDetailState.update { it.copy(kugouLinks = known) }
+                            _songDetailState.update { state ->
+                                state.copy(
+                                    kugouLinks = known,
+                                    albumName = resolveEffectiveAlbumName(
+                                        songDetail = state.songDetail,
+                                        kugouLinks = known,
+                                        songWiki = state.songWiki
+                                    )
+                                )
+                            }
                         }
                         // 全部挂在同一棵子协程树下并发拉取：下一首切歌到达时 collectLatest
                         // 会把这整棵树一起取消，不需要每个加载函数各自手写 songId 比对防止过期数据写回
                         coroutineScope {
                             launch { loadLyrics(songId) }
                             // 负数占位 id 请求网易接口必然失败，歌词由 LyricsResolver 另行处理
-                            if (!isLocalOnly) {
+                            if (songId > 0L) {
                                 launch { loadSongDetail(songId) }
                                 launch { loadSongWiki(songId) }
                                 launch { loadChorus(songId) }
@@ -515,8 +573,30 @@ class PlayerViewModel(
         }
     }
 
-    private fun clearState(isLiked: Boolean = false, isLocalOnly: Boolean = false, isExternal: Boolean = false) {
-        _songDetailState.value = PlayerSongDetailState(isLiked = isLiked, isLocalOnly = isLocalOnly, isExternal = isExternal)
+    private fun resolveEffectiveAlbumName(
+        songDetail: Track?,
+        kugouLinks: KugouTrackLinks?,
+        songWiki: SongWikiData?
+    ): String = songDetail?.al?.name?.takeIf { it.isNotBlank() }
+        ?: currentQueueAlbumName.takeIf { it.isNotBlank() }
+        ?: kugouLinks?.albumName?.takeIf { it.isNotBlank() }
+        ?: songWiki?.album?.takeIf { it.isNotBlank() }
+        ?: ""
+
+    private fun clearState(
+        isLiked: Boolean = false,
+        isLocalOnly: Boolean = false,
+        isExternal: Boolean = false,
+        isKugou: Boolean = false,
+        albumName: String = ""
+    ) {
+        _songDetailState.value = PlayerSongDetailState(
+            isLiked = isLiked,
+            isLocalOnly = isLocalOnly,
+            isExternal = isExternal,
+            isKugou = isKugou,
+            albumName = albumName
+        )
         resetLyricPlayback()
     }
 
@@ -588,7 +668,16 @@ class PlayerViewModel(
     private suspend fun loadSongDetail(songId: Long) {
         playerRepository.getSongDetail(songId).collect { result ->
             result.onSuccess { track ->
-                _songDetailState.update { it.copy(songDetail = track) }
+                _songDetailState.update { state ->
+                    state.copy(
+                        songDetail = track,
+                        albumName = resolveEffectiveAlbumName(
+                            songDetail = track,
+                            kugouLinks = state.kugouLinks,
+                            songWiki = state.songWiki
+                        )
+                    )
+                }
                 val validArtists = track.ar.filter { it.id > 0 }
                 if (validArtists.isNotEmpty()) {
                     val initialItems = validArtists.map { ar ->
@@ -632,7 +721,17 @@ class PlayerViewModel(
     private suspend fun loadSongWiki(songId: Long) {
         _songDetailState.update { it.copy(isSongWikiLoading = true) }
         playerRepository.getSongWiki(songId).collect { result ->
-            _songDetailState.update { it.copy(songWiki = result.getOrNull()) }
+            val wiki = result.getOrNull()
+            _songDetailState.update { state ->
+                state.copy(
+                    songWiki = wiki,
+                    albumName = resolveEffectiveAlbumName(
+                        songDetail = state.songDetail,
+                        kugouLinks = state.kugouLinks,
+                        songWiki = wiki
+                    )
+                )
+            }
         }
         _songDetailState.update { it.copy(isSongWikiLoading = false) }
     }
@@ -695,76 +794,101 @@ class PlayerViewModel(
         }
     }
 
-    // 补全专辑与歌手 id 后再拉艺人卡片与艺人专辑
+    // 补全专辑与歌手 id 后再拉全部艺人卡片与首个艺人专辑
     private suspend fun loadKugouTrackSidebar(item: QueueItem) {
         val links = kugouTrackLinkResolver?.resolve(item) ?: return
-        _songDetailState.update { it.copy(kugouLinks = links) }
+        _songDetailState.update { state ->
+            state.copy(
+                kugouLinks = links,
+                albumName = resolveEffectiveAlbumName(
+                    songDetail = state.songDetail,
+                    kugouLinks = links,
+                    songWiki = state.songWiki
+                )
+            )
+        }
         val service = kugouArtistService ?: return
-        val singerId = links.artists.firstOrNull()?.id ?: return
-        val numericId = singerId.toLongOrNull() ?: 0L
-        val placeholder = ArtistCardItem(
-            artistId = numericId,
-            artistName = item.artist,
-            isLoading = true
-        )
+        if (links.artists.isEmpty()) return
+        val initialItems = links.artists.map { artistLink ->
+            ArtistCardItem(
+                artistId = artistLink.id.toLongOrNull() ?: 0L,
+                artistName = artistLink.name.ifBlank { item.artist },
+                isLoading = true,
+                rawArtistId = artistLink.id
+            )
+        }
         _songDetailState.update {
             it.copy(
-                artists = listOf(placeholder),
+                artists = initialItems,
                 selectedArtistIndex = 0,
                 isArtistAlbumsLoading = true
             )
         }
         coroutineScope {
-            launch {
-                val dto = service.getArtistDetail(singerId).getOrNull()
-                if (dto != null) {
+            links.artists.forEachIndexed { index, artistLink ->
+                launch { loadKugouSingleArtistCard(service, index, artistLink, item.artist) }
+            }
+            launch { loadKugouArtistAlbums(service, links.artists.first().id) }
+        }
+    }
+
+    private suspend fun loadKugouSingleArtistCard(
+        service: KugouArtistService,
+        index: Int,
+        artistLink: KugouArtistLink,
+        fallbackArtistName: String
+    ) {
+        val dto = service.getArtistDetail(artistLink.id).getOrNull()
+        val numericId = artistLink.id.toLongOrNull() ?: 0L
+        _songDetailState.update { state ->
+            val updated = state.artists.mapIndexed { idx, card ->
+                val matched = idx == index || (card.rawArtistId.isNotBlank() && card.rawArtistId == artistLink.id)
+                if (!matched) {
+                    card
+                } else if (dto != null) {
                     val detailInfo = ArtistDetailInfo(
                         id = numericId,
-                        name = dto.name.ifBlank { item.artist },
+                        name = dto.name.ifBlank { artistLink.name.ifBlank { fallbackArtistName } },
                         cover = dto.coverUrl.ifBlank { dto.avatarUrl },
                         avatar = dto.avatarUrl.ifBlank { dto.coverUrl },
                         briefDesc = dto.intro,
                         albumSize = dto.albumCount,
                         musicSize = dto.songCount
                     )
-                    _songDetailState.update { state ->
-                        state.copy(
-                            artists = listOf(
-                                ArtistCardItem(
-                                    artistId = numericId,
-                                    artistName = detailInfo.name,
-                                    artistDetail = detailInfo,
-                                    fansCount = dto.fansCount,
-                                    isFollowed = dto.isFollowed,
-                                    isLoading = false
-                                )
-                            )
-                        )
-                    }
+                    card.copy(
+                        artistId = numericId,
+                        artistName = detailInfo.name,
+                        artistDetail = detailInfo,
+                        fansCount = dto.fansCount,
+                        isFollowed = dto.isFollowed,
+                        isLoading = false,
+                        rawArtistId = artistLink.id
+                    )
                 } else {
-                    _songDetailState.update { state ->
-                        state.copy(artists = state.artists.map { it.copy(isLoading = false) })
-                    }
+                    card.copy(isLoading = false)
                 }
             }
-            launch {
-                val albums = service.getArtistAlbums(singerId, page = 1, pageSize = 10)
-                    .getOrNull()
-                    ?.albums
-                    ?.map { album ->
-                        ArtistAlbum(
-                            id = album.albumId.toLongOrNull() ?: 0L,
-                            name = album.name,
-                            picUrl = album.coverUrl,
-                            publishTime = album.publishTimeMs,
-                            size = album.songCount
-                        )
-                    }
-                    .orEmpty()
-                _songDetailState.update {
-                    it.copy(artistAlbums = albums, isArtistAlbumsLoading = false)
-                }
+            state.copy(artists = updated)
+        }
+    }
+
+    private suspend fun loadKugouArtistAlbums(service: KugouArtistService, singerId: String) {
+        _songDetailState.update { it.copy(isArtistAlbumsLoading = true) }
+        val albums = service.getArtistAlbums(singerId, page = 1, pageSize = 10)
+            .getOrNull()
+            ?.albums
+            ?.map { album ->
+                ArtistAlbum(
+                    id = album.albumId.toLongOrNull() ?: 0L,
+                    name = album.name,
+                    picUrl = album.coverUrl,
+                    publishTime = album.publishTimeMs,
+                    size = album.songCount
+                )
             }
+            .orEmpty()
+        _songDetailState.update {
+            it.copy(artistAlbums = albums, isArtistAlbumsLoading = false)
         }
     }
 
@@ -848,16 +972,37 @@ class PlayerViewModel(
 
     private var artistRelatedJob: Job? = null
 
-    // 切换聚焦选中的艺人，并联动刷新下方的更多专辑与类似艺人
+    // 切换聚焦选中的艺人，按当前曲目平台分流刷新专辑与相似艺人
     fun selectArtist(index: Int) {
         val state = _songDetailState.value
         if (index < 0 || index >= state.artists.size || index == state.selectedArtistIndex) return
         _songDetailState.update { it.copy(selectedArtistIndex = index) }
         val targetArtist = state.artists[index]
+        val isKugou = state.isKugou || playerManager.currentQueueItem.value?.effectivePlatform == MusicPlatform.KUGOU
         artistRelatedJob?.cancel()
         artistRelatedJob = viewModelScope.launch {
-            launch { loadArtistAlbums(targetArtist.artistId) }
-            launch { loadSimilarArtists(targetArtist.artistId) }
+            if (isKugou) {
+                _songDetailState.update { it.copy(similarArtists = emptyList(), isSimilarArtistsLoading = false) }
+                val service = kugouArtistService ?: return@launch
+                val singerId = targetArtist.rawArtistId.takeIf { it.isNotBlank() }
+                    ?: state.kugouLinks?.artists?.getOrNull(index)?.id
+                    ?: targetArtist.artistId.takeIf { it > 0L }?.toString()
+                    ?: return@launch
+                launch { loadKugouArtistAlbums(service, singerId) }
+                if (targetArtist.artistDetail == null && !targetArtist.isLoading) {
+                    launch {
+                        loadKugouSingleArtistCard(
+                            service = service,
+                            index = index,
+                            artistLink = KugouArtistLink(singerId, targetArtist.artistName),
+                            fallbackArtistName = targetArtist.artistName
+                        )
+                    }
+                }
+            } else {
+                launch { loadArtistAlbums(targetArtist.artistId) }
+                launch { loadSimilarArtists(targetArtist.artistId) }
+            }
         }
     }
 
@@ -885,7 +1030,9 @@ class PlayerViewModel(
         }
         viewModelScope.launch {
             if (isKugou && kugouArtistService != null) {
-                val singerId = currentItem?.kugouSingerId?.takeIf { it.isNotBlank() } ?: artistId.toString()
+                val singerId = targetItem.rawArtistId.takeIf { it.isNotBlank() }
+                    ?: currentItem?.kugouSingerId?.takeIf { it.isNotBlank() }
+                    ?: artistId.toString()
                 val kugouAcc = userPreferences.activeAccountOf(MusicPlatform.KUGOU).firstOrNull()
                 val kugouArtistId = ArtistId.kugou(singerId)
                 val res = if (kugouAcc != null && libraryListStore != null) {

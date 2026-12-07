@@ -9,7 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -135,11 +135,14 @@ private fun RecentPlayList(
     ) {
         when (tab) {
             RecentTab.SONG -> {
-                songGroups.forEach { group ->
+                songGroups.forEachIndexed { groupIndex, group ->
                     if (group.label.isNotBlank()) {
-                        stickyHeader(key = "header_${group.label}") { DayHeader(group.label) }
+                        stickyHeader(key = "songs_header_${group.label}_$groupIndex") { DayHeader(group.label) }
                     }
-                    items(group.items, key = { "${group.label}_${it.track.id}" }) { song ->
+                    itemsIndexed(
+                        items = group.items,
+                        key = { index, song -> "song_${groupIndex}_${index}_${song.track.id}" }
+                    ) { _, song ->
                         val track = song.track
                         SongRow(
                             data = SongRowData(
@@ -160,11 +163,14 @@ private fun RecentPlayList(
             }
 
             RecentTab.PLAYLIST -> {
-                playlistGroups.forEach { group ->
+                playlistGroups.forEachIndexed { groupIndex, group ->
                     if (group.label.isNotBlank()) {
-                        stickyHeader(key = "header_${group.label}") { DayHeader(group.label) }
+                        stickyHeader(key = "playlists_header_${group.label}_$groupIndex") { DayHeader(group.label) }
                     }
-                    items(group.items, key = { "${group.label}_${it.id}" }) { playlist ->
+                    itemsIndexed(
+                        items = group.items,
+                        key = { index, playlist -> "playlist_${groupIndex}_${index}_${playlist.id}" }
+                    ) { _, playlist ->
                         EntityRow(
                             data = EntityRowData(
                                 id = playlist.id,
@@ -181,11 +187,14 @@ private fun RecentPlayList(
             }
 
             RecentTab.ALBUM -> {
-                albumGroups.forEach { group ->
+                albumGroups.forEachIndexed { groupIndex, group ->
                     if (group.label.isNotBlank()) {
-                        stickyHeader(key = "header_${group.label}") { DayHeader(group.label) }
+                        stickyHeader(key = "albums_header_${group.label}_$groupIndex") { DayHeader(group.label) }
                     }
-                    items(group.items, key = { "${group.label}_${it.id}" }) { album ->
+                    itemsIndexed(
+                        items = group.items,
+                        key = { index, album -> "album_${groupIndex}_${index}_${album.id}" }
+                    ) { _, album ->
                         EntityRow(
                             data = EntityRowData(
                                 id = album.id,

@@ -412,6 +412,8 @@ object ZhCnStrings : MelodiaStrings {
         override val systemClipboardLinkSubtitle = "切回应用时识别剪贴板中的网易云歌曲、歌单、专辑或歌手链接"
         override val systemImmersiveTitle = "全局沉浸"
         override val systemImmersiveSubtitle = "隐藏系统状态栏与导航栏，边缘滑动呼出"
+        override val systemEdgeToEdgeCardsTitle = "卡片延伸至手势条"
+        override val systemEdgeToEdgeCardsSubtitle = "播放面板展开时，内容延伸到底部小白条下方"
 
         override val searchEntries: List<SettingsSearchEntryText> = listOf(
             SettingsSearchEntryText("account_accounts", "ACCOUNT", 0, "账号", "网易云 酷狗 kugou 多平台 账号 切换 添加 退出登录 游客"),
@@ -502,6 +504,7 @@ object ZhCnStrings : MelodiaStrings {
             SettingsSearchEntryText("system_car_mode", "SYSTEM", 1, "车载模式蓝牙自动启动", "蓝牙 车机 自动播放"),
             SettingsSearchEntryText("system_clipboard_link", "SYSTEM", 1, "自动识别剪贴板链接", "剪贴板 链接 外链 网易云 歌曲 歌单 专辑 歌手"),
             SettingsSearchEntryText("system_immersive", "SYSTEM", 2, "全局沉浸", "状态栏 导航栏 全屏 平板"),
+            SettingsSearchEntryText("system_edge_to_edge_cards", "SYSTEM", 2, "卡片延伸至手势条", "小白条 手势条 导航栏 底部 延伸 平板"),
             SettingsSearchEntryText("system_plugins", "SYSTEM", 3, "插件", "扩展 命令 插件页面 目录"),
 
             SettingsSearchEntryText("about_check_update", "ABOUT", 0, "检查更新", "版本 github 测试版 beta 自动检查"),

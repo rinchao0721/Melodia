@@ -262,15 +262,39 @@ class KugouPlatformCommentRepository(
         }
         emit(
             res.map { page ->
-                UnifiedCommentsPage(
-                    comments = page.comments.map { it.toUnifiedComment() },
-                    hotComments = page.weightComments.map { it.toUnifiedComment() },
-                    totalCount = page.totalCount,
-                    hasMore = page.hasMore,
-                    cursor = pageNo.toString(),
-                    kugouSpecialId = page.specialId.takeIf { it.isNotBlank() },
-                    kugouSpecialName = page.specialName.takeIf { it.isNotBlank() }
-                )
+                val hotList = page.weightComments.map { it.toUnifiedComment() }
+                val normalList = page.comments.map { it.toUnifiedComment() }
+                val specialId = page.specialId.takeIf { it.isNotBlank() }
+                val specialName = page.specialName.takeIf { it.isNotBlank() }
+                when (sortType) {
+                    CommentSortType.HOT -> UnifiedCommentsPage(
+                        comments = if (pageNo <= 1) hotList else emptyList(),
+                        hotComments = emptyList(),
+                        totalCount = page.totalCount,
+                        hasMore = false,
+                        cursor = pageNo.toString(),
+                        kugouSpecialId = specialId,
+                        kugouSpecialName = specialName
+                    )
+                    CommentSortType.LATEST -> UnifiedCommentsPage(
+                        comments = normalList,
+                        hotComments = emptyList(),
+                        totalCount = page.totalCount,
+                        hasMore = page.hasMore,
+                        cursor = pageNo.toString(),
+                        kugouSpecialId = specialId,
+                        kugouSpecialName = specialName
+                    )
+                    CommentSortType.RECOMMEND -> UnifiedCommentsPage(
+                        comments = normalList,
+                        hotComments = if (pageNo <= 1) hotList else emptyList(),
+                        totalCount = page.totalCount,
+                        hasMore = page.hasMore,
+                        cursor = pageNo.toString(),
+                        kugouSpecialId = specialId,
+                        kugouSpecialName = specialName
+                    )
+                }
             }
         )
     }

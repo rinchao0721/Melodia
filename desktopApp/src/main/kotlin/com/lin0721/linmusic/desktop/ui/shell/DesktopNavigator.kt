@@ -46,8 +46,8 @@ class DesktopNavigator(
     // 为指定歌曲打开分享卡片
     val openSongShareCard: (DesktopAppState.ShareSongInfo) -> Unit = {},
     val openListenTogether: () -> Unit,
-    // 当前页面是否为一起听房间页，状态标识据此在打开与返回间切换
-    val isListenTogetherOpen: Boolean = false,
+    // 当前页面是否为一起听房间页，惰性读取避免导航器随路由切换重建
+    private val checkListenTogetherOpen: () -> Boolean = { false },
     val openMessages: (peerUid: Long?, peerName: String, peerAvatar: String) -> Unit = { _, _, _ -> },
     val openCloud: () -> Unit = {},
     val openLocalPlaylist: (id: Long, name: String) -> Unit = { _, _ -> },
@@ -55,6 +55,7 @@ class DesktopNavigator(
     val openDailyRecommend: () -> Unit = {},
     val openCoverPreview: (url: String?, title: String, sourceBounds: CoverPreviewBounds?) -> Unit = { _, _, _ -> }
 ) {
+    val isListenTogetherOpen: Boolean get() = checkListenTogetherOpen()
     val hasCloudAccount: Boolean get() = isLoggedIn || (isKugouEnabled && isKugouLoggedIn)
 }
 

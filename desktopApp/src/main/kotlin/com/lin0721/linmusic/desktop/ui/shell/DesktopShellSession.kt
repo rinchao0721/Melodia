@@ -6,6 +6,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.SaveableStateHolder
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import com.lin0721.linmusic.desktop.data.DesktopStartupSnapshot
 import com.lin0721.linmusic.desktop.ui.lyricsview.LyricsViewState
 import com.lin0721.linmusic.desktop.ui.navigation.DesktopFrameHost
 import kotlinx.coroutines.CoroutineScope
@@ -32,9 +33,13 @@ class DesktopShellSession internal constructor(
 
 // 须在主窗口之外调用，才能跨窗口重建存活
 @Composable
-fun rememberDesktopShellSession(deps: DesktopAppDependencies, lyricsView: LyricsViewState): DesktopShellSession {
+fun rememberDesktopShellSession(
+    deps: DesktopAppDependencies,
+    lyricsView: LyricsViewState,
+    startupSnapshot: DesktopStartupSnapshot? = null
+): DesktopShellSession {
     val scope = rememberCoroutineScope()
-    val pane = rememberPaneLayoutState(deps.desktopPreferences, scope)
+    val pane = rememberPaneLayoutState(deps.desktopPreferences, scope, startupSnapshot)
     val saveableStateHolder = rememberSaveableStateHolder()
     return remember(lyricsView, pane, saveableStateHolder) {
         val state = DesktopAppState(lyricsView, pane, deps.libraryViewModel.asViewControl()) { open ->

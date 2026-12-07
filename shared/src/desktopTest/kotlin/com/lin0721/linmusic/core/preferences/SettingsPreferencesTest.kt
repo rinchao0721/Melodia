@@ -167,4 +167,15 @@ class SettingsPreferencesTest {
         settings.setAppLanguage(AppLanguage.SYSTEM)
         assertEquals(AppLanguage.SYSTEM, settings.appLanguage.first())
     }
+
+    @Test
+    fun tabletEdgeToEdgeCardsDefaultsToFalseAndPersists() = runBlocking {
+        assertFalse(settings.tabletEdgeToEdgeCards.first())
+
+        settings.saveTabletEdgeToEdgeCards(true)
+        assertEquals(true, settings.tabletEdgeToEdgeCards.first())
+
+        settings.saveTabletEdgeToEdgeCards(false)
+        assertFalse(settings.tabletEdgeToEdgeCards.first())
+    }
 }

@@ -1,5 +1,6 @@
 package com.lin0721.linmusic.feature.recent.ui
 
+import com.lin0721.linmusic.core.platform.TrackId
 import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.feature.recent.domain.RecentAlbum
 import com.lin0721.linmusic.feature.recent.domain.RecentPlaylist
@@ -21,7 +22,8 @@ sealed interface RecentPlayUiState {
         val songs: List<RecentSong>,
         val playlists: List<RecentPlaylist>,
         val albums: List<RecentAlbum>,
-        val platform: MusicPlatform = MusicPlatform.NETEASE
+        val platform: MusicPlatform = MusicPlatform.NETEASE,
+        val trackIdByLegacyId: Map<Long, TrackId> = emptyMap()
     ) : RecentPlayUiState
 
     data class Error(val message: String) : RecentPlayUiState

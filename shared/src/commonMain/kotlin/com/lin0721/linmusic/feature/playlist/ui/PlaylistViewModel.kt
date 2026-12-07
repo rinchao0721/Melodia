@@ -610,8 +610,10 @@ class PlaylistViewModel(
                 onSuccess = { dailySongs ->
                     val unifiedList = dailySongs.map { it.track }
                     val displayTracks = unifiedList.map { it.toDisplayTrack() }
+                    songQualityCache?.prefetchTracks(MusicPlatform.KUGOU, unifiedList)
                     _baseUnifiedTracks.value = unifiedList
                     val (artistIds, albumIds) = buildEntityIdMaps(unifiedList, emptyList())
+                    val trackIdMap = buildTrackIdMap(unifiedList)
                     val legacyId = KUGOU_DAILY_RECOMMEND_ID.hashCode().toLong()
                     requestedPlaylistId = legacyId
                     val s = AppI18n.current.playlist
@@ -631,7 +633,8 @@ class PlaylistViewModel(
                             platform = MusicPlatform.KUGOU,
                             artistEntityIds = artistIds,
                             albumEntityIds = albumIds,
-                            isKugouDiscover = true
+                            isKugouDiscover = true,
+                            trackIdByLegacyId = trackIdMap
                         )
                     )
                 },
@@ -666,8 +669,10 @@ class PlaylistViewModel(
                 onSuccess = { page ->
                     val unifiedList = page.tracks
                     val displayTracks = unifiedList.map { it.toDisplayTrack() }
+                    songQualityCache?.prefetchTracks(MusicPlatform.KUGOU, unifiedList)
                     _baseUnifiedTracks.value = unifiedList
                     val (artistIds, albumIds) = buildEntityIdMaps(unifiedList, emptyList())
+                    val trackIdMap = buildTrackIdMap(unifiedList)
                     val legacyId = entityId.hashCode().toLong()
                     requestedPlaylistId = legacyId
                     val detail = PlaylistDetail(
@@ -686,7 +691,8 @@ class PlaylistViewModel(
                             platform = MusicPlatform.KUGOU,
                             artistEntityIds = artistIds,
                             albumEntityIds = albumIds,
-                            isKugouDiscover = true
+                            isKugouDiscover = true,
+                            trackIdByLegacyId = trackIdMap
                         )
                     )
                 },
@@ -877,6 +883,7 @@ class PlaylistViewModel(
         if (content.isAlbum) {
             requestedPlaylistId = content.detail.id
             _baseUnifiedTracks.value = content.unifiedTracks
+            songQualityCache?.prefetchTracks(MusicPlatform.KUGOU, content.unifiedTracks)
             setUiSuccess(
                 PlaylistUiState.Success(
                     playlist = content.detail,
@@ -884,7 +891,8 @@ class PlaylistViewModel(
                     entityId = (key as PlaylistContentKey.Album).albumId.canonical,
                     platform = MusicPlatform.KUGOU,
                     artistEntityIds = content.artistEntityIds,
-                    albumEntityIds = content.albumEntityIds
+                    albumEntityIds = content.albumEntityIds,
+                    trackIdByLegacyId = buildTrackIdMap(content.unifiedTracks)
                 )
             )
             return
@@ -912,6 +920,7 @@ class PlaylistViewModel(
         kugouPlaylistTrackAddedAt = buildKugouTrackAddedAt(baseRemote, kugouPlaylistTrackAddedAt)
         _baseKugouTracks.value = baseRemote
         _baseUnifiedTracks.value = unifiedPlaylist.tracks
+        songQualityCache?.prefetchTracks(MusicPlatform.KUGOU, unifiedPlaylist.tracks)
         val (artistIds, albumIds) = buildEntityIdMaps(unifiedPlaylist.tracks, unifiedPlaylist.artists)
         setUiSuccess(
             PlaylistUiState.Success(
@@ -922,7 +931,8 @@ class PlaylistViewModel(
                 creatorEntityId = unifiedPlaylist.creator?.id?.canonical,
                 artistEntityIds = artistIds,
                 albumEntityIds = albumIds,
-                listVer = unifiedPlaylist.listVer
+                listVer = unifiedPlaylist.listVer,
+                trackIdByLegacyId = buildTrackIdMap(unifiedPlaylist.tracks)
             )
         )
         if (externalPlaylistId != playlistId) {
@@ -957,6 +967,9 @@ class PlaylistViewModel(
                 if (requestedPlaylistId == detail.id) {
                     externalEntries.value = legacyEntries
                     unifiedExternalEntries.value = unifiedEntries
+                    if (unifiedEntries.isNotEmpty()) {
+                        launch { songQualityCache?.prefetchTracks(MusicPlatform.KUGOU, unifiedEntries.map { it.track }) }
+                    }
                 }
             }
         }
@@ -1068,9 +1081,13 @@ class PlaylistViewModel(
             ),
             artistEntityIds = state.artistEntityIds + artistIds,
             albumEntityIds = state.albumEntityIds + albumIds,
-            overlayLikedHeart = false
+            overlayLikedHeart = false,
+            trackIdByLegacyId = state.trackIdByLegacyId + buildTrackIdMap(mergedUnified)
         )
     }
+
+    private fun buildTrackIdMap(tracks: List<UnifiedTrack>): Map<Long, TrackId> =
+        tracks.associate { it.toDisplayTrack().id to it.id }
 
     private fun buildEntityIdMaps(
         tracks: List<UnifiedTrack>,
@@ -1127,7 +1144,8 @@ class PlaylistViewModel(
                 trackIds = playlist.trackIds + entries.toTrackIds(),
                 trackCount = playlist.trackCount + entries.size
             ),
-            overlayLikedHeart = resolvedCover.overlayLikedHeart
+            overlayLikedHeart = resolvedCover.overlayLikedHeart,
+            trackIdByLegacyId = state.trackIdByLegacyId + buildTrackIdMap(unifiedExternalEntries.value.map { it.track })
         )
     }
 
@@ -1398,14 +1416,37 @@ class PlaylistViewModel(
     }
 
     private fun currentPlaySource(): PlaySource? {
-        val playlist = (uiState.value as? PlaylistUiState.Success)?.playlist
-            ?: (_uiState.value as? PlaylistUiState.Success)?.playlist
+        val state = (uiState.value as? PlaylistUiState.Success)
+            ?: (_uiState.value as? PlaylistUiState.Success)
             ?: return null
+        val playlist = state.playlist
+        if (state.platform == MusicPlatform.NETEASE) {
+            return PlaySource(
+                if (isAlbumMode) PlaySource.Kind.ALBUM else PlaySource.Kind.PLAYLIST,
+                playlist.id,
+                playlist.name,
+                playlist.coverImgUrl
+            )
+        }
+        if (state.entityId == KUGOU_DAILY_RECOMMEND_ID) return null
+        val isRank = state.entityId.startsWith(KUGOU_RANK_ENTITY_PREFIX)
+        val kind = when {
+            isAlbumMode -> PlaySource.Kind.ALBUM
+            isRank -> PlaySource.Kind.RANK
+            else -> PlaySource.Kind.PLAYLIST
+        }
+        val rawId = when {
+            isRank -> state.entityId
+            isAlbumMode -> AlbumId.parseOrNull(state.entityId)?.rawId ?: state.entityId
+            else -> PlaylistId.parseOrNull(state.entityId)?.rawId ?: state.entityId
+        }
         return PlaySource(
-            if (isAlbumMode) PlaySource.Kind.ALBUM else PlaySource.Kind.PLAYLIST,
-            playlist.id,
-            playlist.name,
-            playlist.coverImgUrl
+            kind = kind,
+            id = if (isRank) 0L else playlist.id,
+            name = playlist.name,
+            coverUrl = playlist.coverImgUrl,
+            platform = state.platform,
+            rawId = rawId
         )
     }
 
@@ -1805,7 +1846,13 @@ class PlaylistViewModel(
 
     fun batchDownload(level: String) = runBatch { tracks ->
         val playlist = (_uiState.value as? PlaylistUiState.Success)?.playlist ?: return@runBatch false
-        trackBatchActions.download(tracks, level, "playlist_${playlist.id}", playlist.name) { _toastEvent.emit(it) }
+        trackBatchActions.download(
+            tracks = tracks,
+            level = level,
+            batchTag = "playlist_${playlist.id}",
+            batchLabel = playlist.name,
+            unifiedTracks = unifiedTracks.value
+        ) { _toastEvent.emit(it) }
     }
 
     // 仅限歌单创建者可调用（由调用方按 UI 状态判断是否展示入口）
@@ -2516,6 +2563,7 @@ class PlaylistViewModel(
                                 val unifiedList = pageResult.items
                                     .filterIsInstance<UnifiedSearchResultItem.SongItem>()
                                     .map { it.track }
+                                songQualityCache?.prefetchTracks(MusicPlatform.KUGOU, unifiedList)
                                 val displayTracks = unifiedList.map { unified ->
                                     unified.toDisplayTrack().also { _addMusicUnifiedTracks[it.id] = unified }
                                 }
@@ -2686,12 +2734,19 @@ class PlaylistViewModel(
     // 批量下载歌单曲目：超过1000首的歌单先补全全部曲目再入队
     fun downloadPlaylist(playlistId: Long, playlistName: String, level: String) {
         withAllTracks { all ->
-            val tracks = all.filter { it.id > 0L }
-            if (tracks.isEmpty()) {
+            val unifiedMap = unifiedTracks.value
+            val downloadTracks = all.mapNotNull { track ->
+                val unified = unifiedMap[track.id]
+                when {
+                    unified != null && unified.platform == MusicPlatform.KUGOU -> unified.toDownloadTrackInfo()
+                    track.id > 0L -> track.toDownloadTrackInfo()
+                    else -> null
+                }
+            }
+            if (downloadTracks.isEmpty()) {
                 viewModelScope.launch { _toastEvent.emit(AppI18n.current.playlist.toastNoDownloadableTracks) }
                 return@withAllTracks
             }
-            val downloadTracks = tracks.map { it.toDownloadTrackInfo() }
             viewModelScope.launch {
                 val result = songDownloadManager.enqueueBatch(
                     downloadTracks, level, batchTag = "playlist_$playlistId", batchLabel = playlistName
@@ -2703,11 +2758,15 @@ class PlaylistViewModel(
 
     // 下载单首歌曲
     fun downloadTrack(track: Track, level: String) {
-        if (track.id < 0L) {
-            viewModelScope.launch { _toastEvent.emit(AppI18n.current.playlist.toastExternalDownloadUnsupported) }
-            return
+        val unified = unifiedTracks.value[track.id]
+        val downloadTrack = when {
+            unified != null && unified.platform == MusicPlatform.KUGOU -> unified.toDownloadTrackInfo()
+            track.id > 0L -> track.toDownloadTrackInfo()
+            else -> {
+                viewModelScope.launch { _toastEvent.emit(AppI18n.current.playlist.toastExternalDownloadUnsupported) }
+                return
+            }
         }
-        val downloadTrack = track.toDownloadTrackInfo()
         songDownloadManager.enqueueSingle(downloadTrack, level)
         viewModelScope.launch { _toastEvent.emit(AppI18n.current.playlist.toastAddedToDownloadQueue) }
     }

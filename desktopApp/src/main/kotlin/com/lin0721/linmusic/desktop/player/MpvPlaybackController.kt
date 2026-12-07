@@ -34,6 +34,8 @@ import com.lin0721.linmusic.core.player.PlaybackStateStore
 import com.lin0721.linmusic.core.player.PlaybackTrackMeta
 import com.lin0721.linmusic.core.player.PlatformPlaybackRouter
 import com.lin0721.linmusic.core.player.QueueItem
+import com.lin0721.linmusic.core.player.canReuseLoadedTrack
+import com.lin0721.linmusic.core.player.isSamePendingTrack
 import com.lin0721.linmusic.core.source.ExternalTrackResolver
 import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.core.player.SimilarRoamingController
@@ -44,6 +46,10 @@ import com.lin0721.linmusic.core.player.TrackLoudnessMeter
 import com.lin0721.linmusic.core.player.data.PlaybackRepository
 import com.lin0721.linmusic.core.player.data.SongPlaybackInfo
 import com.lin0721.linmusic.core.preferences.SettingsPreferences
+import com.lin0721.linmusic.feature.podcast.data.PodcastProgressPreferences
+import com.lin0721.linmusic.feature.podcast.domain.PodcastProgressEntry
+import com.lin0721.linmusic.feature.podcast.domain.buildPodcastFlushEntry
+import com.lin0721.linmusic.feature.podcast.domain.resolvePodcastResumePosition
 import com.lin0721.linmusic.desktop.data.CacheLimits
 import com.lin0721.linmusic.desktop.data.DesktopCacheManager
 import com.lin0721.linmusic.desktop.data.DesktopPreferences
@@ -71,6 +77,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 
@@ -127,7 +134,8 @@ class MpvPlaybackController(
     private val platformPlaybackRouter: PlatformPlaybackRouter? = null,
     private val userPreferences: UserPreferences? = null,
     private val platformDiscoverRouter: PlatformDiscoverRouter? = null,
-    private val dlnaCastManager: DlnaCastManager? = null
+    private val dlnaCastManager: DlnaCastManager? = null,
+    private val podcastProgressPreferences: PodcastProgressPreferences? = null
 ) : DesktopPlaybackController, MpvEngine.Listener {
 
     private val playbackQueue = PlaybackQueue()
@@ -263,6 +271,9 @@ class MpvPlaybackController(
     private var dlnaFirewallHintShown = false
     private var dlnaDisconnectedHandled = false
 
+    @Volatile
+    private var podcastProgressMap: Map<Long, PodcastProgressEntry> = emptyMap()
+
     // 必须最后创建：mpv 事件线程一启动就可能回调，此前所有状态字段须已初始化
     private val engine = MpvEnginePair(this, scope, engineOptions, onRecordingFinished = ::commitRecording)
 
@@ -284,6 +295,13 @@ class MpvPlaybackController(
         scope.launch { settingsPreferences.crossfadeDurationMs.collect { crossfadeSettingMs = it } }
         scope.launch { settingsPreferences.smartCrossfadeEnabled.collect { smartCrossfadeEnabled = it } }
         scope.launch { settingsPreferences.previousRestartsTrack.collect { previousRestartsTrack = it } }
+        if (podcastProgressPreferences != null) {
+            scope.launch {
+                podcastProgressPreferences.entries.collect { entries ->
+                    podcastProgressMap = entries.associateBy(PodcastProgressEntry::songId)
+                }
+            }
+        }
         scope.launch {
             settingsPreferences.exclusiveOutput.collect { enabled ->
                 exclusiveEnabled = enabled
@@ -320,9 +338,14 @@ class MpvPlaybackController(
     // 保存的设备已不在系统列表里时保持跟随系统默认，偏好不清除，设备插回后下次启动仍可用
     private suspend fun restoreAudioDevice() {
         val saved = desktopPreferences.audioDevice.first()
-        _audioDevices.value = engine.audioDevices()
-        if (saved == AUTO_AUDIO_DEVICE || _audioDevices.value.none { it.name == saved }) return
-        if (engine.setAudioDevice(saved)) _audioDevice.value = saved
+        val devices = runCatching { withContext(Dispatchers.IO) { engine.audioDevices() } }
+            .onFailure { AppLogger.w(TAG, "初始化枚举音频设备失败", it) }
+            .getOrDefault(emptyList())
+        _audioDevices.value = devices
+        if (saved == AUTO_AUDIO_DEVICE || devices.none { it.name == saved }) return
+        val switched = runCatching { withContext(Dispatchers.IO) { engine.setAudioDevice(saved) } }
+            .getOrDefault(false)
+        if (switched) _audioDevice.value = saved
     }
 
     private suspend fun restoreVolume() {
@@ -474,6 +497,35 @@ class MpvPlaybackController(
         }
 
         val playingSongId = _nowPlaying.value?.songId
+        val loadedItemBeforeReplace = playbackQueue.currentItem()
+        val loadedMediaIdBeforeReplace =
+            (loadedSongId ?: _nowPlaying.value?.songId?.takeIf { activeDlnaSession != null })?.toString()
+        val isLoadedBeforeReplace = loadedSongId != null || (activeDlnaSession != null && _nowPlaying.value != null)
+        val isPendingBeforeReplace = playJob?.isActive == true
+        val targetBeforeReplace = items[startIndex.coerceIn(items.indices)]
+        val willReuseLoaded = canReuseLoadedTrack(
+            loadedMediaId = loadedMediaIdBeforeReplace,
+            loadedItem = loadedItemBeforeReplace,
+            isLoaded = isLoadedBeforeReplace,
+            isPendingSwitch = isPendingBeforeReplace,
+            target = targetBeforeReplace,
+            playContext = playContext,
+            startPositionMs = startPositionMs
+        )
+        val willReusePending = _playWhenReady.value && isSamePendingTrack(
+            isPendingSwitch = isPendingBeforeReplace,
+            pendingItem = loadedItemBeforeReplace,
+            target = targetBeforeReplace,
+            playContext = playContext,
+            startPositionMs = startPositionMs
+        )
+        val isSeedBeforeReplace =
+            (playContext == CONTEXT_INTELLIGENCE || playContext == SimilarRoamingController.CONTEXT_ROAMING) &&
+                targetBeforeReplace.songId == playingSongId
+        if (!willReuseLoaded && !willReusePending && !isSeedBeforeReplace) {
+            flushCurrentPodcastProgress(markFinished = false)
+        }
+
         playbackQueue.setPlayContext(playContext)
         playbackQueue.setPlaySource(source)
         playbackQueue.replaceAll(items, startIndex)
@@ -489,7 +541,14 @@ class MpvPlaybackController(
             prefetchRoaming(target.songId)
             return
         }
-        playIndex(index, startPositionMs.coerceAtLeast(0L))
+        if (willReuseLoaded) {
+            if (!_playWhenReady.value) resume()
+            return
+        }
+        if (willReusePending) {
+            return
+        }
+        playIndex(index, podcastStartPositionFor(index, startPositionMs, playContext))
     }
 
     override fun playAudio(
@@ -549,31 +608,64 @@ class MpvPlaybackController(
     }
 
     override fun playNext() {
+        flushCurrentPodcastProgress(markFinished = false)
         consecutiveFailures = 0
-        nextIndex(fromUser = true)?.let { playIndex(it) }
+        nextIndex(fromUser = true)?.let { playIndex(it, podcastStartPositionFor(it)) }
     }
 
     override fun playPrevious() {
         if (personalFm.isPersonalFm || playbackQueue.isEmpty) return
+        flushCurrentPodcastProgress(markFinished = false)
         consecutiveFailures = 0
-        playIndex(playbackQueue.previousIndex())
+        val prevIndex = playbackQueue.previousIndex()
+        playIndex(prevIndex, podcastStartPositionFor(prevIndex))
     }
 
     override fun skipToPrevious() {
         if (personalFm.isPersonalFm) return
-        if (previousRestartsTrack && _currentPosition.value > RESTART_THRESHOLD_MS) seekTo(0) else playPrevious()
+        if (previousRestartsTrack &&
+            playbackQueue.playContext.value != CONTEXT_PODCAST &&
+            _currentPosition.value > RESTART_THRESHOLD_MS
+        ) {
+            seekTo(0)
+        } else {
+            playPrevious()
+        }
     }
 
     override fun playAtIndex(index: Int) {
         if (index !in 0 until playbackQueue.size) return
         consecutiveFailures = 0
-        playIndex(index)
+        if (index == playbackQueue.currentIndex.value) {
+            val currentItem = playbackQueue.currentItem()
+            val targetItem = playbackQueue.itemAt(index)
+            val playContext = playbackQueue.playContext.value
+            if (canReuseCurrentTrack(targetItem, playContext, 0L)) {
+                if (!_playWhenReady.value) resume()
+                return
+            }
+            if (_playWhenReady.value && isSamePendingTrack(
+                    isPendingSwitch = playJob?.isActive == true,
+                    pendingItem = currentItem,
+                    target = targetItem,
+                    playContext = playContext,
+                    startPositionMs = 0L
+                )
+            ) {
+                return
+            }
+        }
+        flushCurrentPodcastProgress(markFinished = false)
+        playIndex(index, podcastStartPositionFor(index))
     }
 
     override fun removeFromQueue(index: Int) {
         if (index !in 0 until playbackQueue.size || playbackQueue.size <= 1) return
+        if (index == playbackQueue.currentIndex.value) {
+            flushCurrentPodcastProgress(markFinished = false)
+        }
         val replayIndex = playbackQueue.removeAt(index)
-        if (replayIndex >= 0) playIndex(replayIndex)
+        if (replayIndex >= 0) playIndex(replayIndex, podcastStartPositionFor(replayIndex))
         saveQueueState()
     }
 
@@ -670,6 +762,7 @@ class MpvPlaybackController(
     }
 
     override fun pause() {
+        flushCurrentPodcastProgress(markFinished = false)
         val dlna = activeDlnaSession
         if (dlna != null) {
             _playWhenReady.value = false
@@ -972,13 +1065,73 @@ class MpvPlaybackController(
         }
     }
 
+    private fun canReuseCurrentTrack(
+        target: QueueItem?,
+        playContext: String?,
+        startPositionMs: Long
+    ): Boolean {
+        val loadedMediaId =
+            (loadedSongId ?: _nowPlaying.value?.songId?.takeIf { activeDlnaSession != null })?.toString()
+        val isLoaded = loadedSongId != null || (activeDlnaSession != null && _nowPlaying.value != null)
+        return canReuseLoadedTrack(
+            loadedMediaId = loadedMediaId,
+            loadedItem = playbackQueue.currentItem(),
+            isLoaded = isLoaded,
+            isPendingSwitch = playJob?.isActive == true,
+            target = target,
+            playContext = playContext,
+            startPositionMs = startPositionMs
+        )
+    }
+
+    private fun flushCurrentPodcastProgress(markFinished: Boolean = false) {
+        if (playbackQueue.playContext.value != CONTEXT_PODCAST) return
+        if (!markFinished && loadedSongId == null && activeDlnaSession == null) return
+        val currentItem = playbackQueue.currentItem() ?: return
+        val loadedId = loadedSongId ?: _nowPlaying.value?.songId
+        if (loadedId != null && loadedId != currentItem.songId) return
+        val dur = _duration.value.coerceAtLeast(currentItem.durationMs)
+        val entry = buildPodcastFlushEntry(
+            songId = currentItem.songId,
+            title = currentItem.title,
+            subtitle = currentItem.artist,
+            coverUrl = currentItem.coverUrl,
+            radioId = currentItem.radioId,
+            positionMs = _currentPosition.value,
+            durationMs = dur,
+            nowMs = System.currentTimeMillis(),
+            markFinished = markFinished
+        ) ?: return
+        podcastProgressMap = podcastProgressMap + (entry.songId to entry)
+        val prefs = podcastProgressPreferences ?: return
+        scope.launch {
+            try {
+                prefs.upsert(entry)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                AppLogger.w(TAG, "播客进度立即落盘失败 songId=${entry.songId}", e)
+            }
+        }
+    }
+
+    private fun podcastStartPositionFor(
+        index: Int,
+        explicitStartMs: Long = 0L,
+        playContext: String? = playbackQueue.playContext.value
+    ): Long {
+        val item = playbackQueue.itemAt(index) ?: return 0L
+        return resolvePodcastResumePosition(item.songId, playContext, explicitStartMs, podcastProgressMap)
+    }
+
     override fun onEnded(isError: Boolean) {
         scope.launch {
             if (isError) {
                 AppLogger.w(TAG, "音频解码失败，跳到下一首")
                 handleFailure(AppI18n.current.desktop.playbackTrackUnavailable)
             } else {
-                nextIndex(fromUser = false)?.let { playIndex(it) } ?: run { _isPlaying.value = false }
+                flushCurrentPodcastProgress(markFinished = true)
+                nextIndex(fromUser = false)?.let { playIndex(it, podcastStartPositionFor(it)) } ?: run { _isPlaying.value = false }
             }
         }
     }
@@ -1174,7 +1327,8 @@ class MpvPlaybackController(
                 newSession.events.collect { event ->
                     when (event) {
                         DlnaCastEvent.TrackEnded -> {
-                            nextIndex(fromUser = false)?.let { playIndex(it) } ?: run { _isPlaying.value = false }
+                            flushCurrentPodcastProgress(markFinished = true)
+                            nextIndex(fromUser = false)?.let { playIndex(it, podcastStartPositionFor(it)) } ?: run { _isPlaying.value = false }
                         }
                         is DlnaCastEvent.Disconnected -> {
                             dlnaDisconnectedHandled = true

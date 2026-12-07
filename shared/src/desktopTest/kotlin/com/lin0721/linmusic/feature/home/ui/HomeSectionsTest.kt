@@ -285,7 +285,7 @@ class HomeSectionsTest {
             netease = object : com.lin0721.linmusic.core.platform.repository.PlatformDiscoverRepository {
                 override fun getDiscoverFeed(platform: MusicPlatform, refresh: Boolean) = flowOf(Result.success(UnifiedDiscoverFeed(platform = MusicPlatform.NETEASE)))
                 override fun getDailyRecommendSongs(platform: MusicPlatform) = flowOf(Result.success(emptyList<UnifiedDailySong>()))
-                override fun getRecommendedPlaylists(platform: MusicPlatform, page: Int, pageSize: Int) = flowOf(Result.failure<com.lin0721.linmusic.core.platform.repository.UnifiedDiscoverPlaylistPage>(IllegalStateException()))
+                override fun getRecommendedPlaylists(platform: MusicPlatform, page: Int, pageSize: Int, categoryId: Int, sort: Int) = flowOf(Result.failure<com.lin0721.linmusic.core.platform.repository.UnifiedDiscoverPlaylistPage>(IllegalStateException()))
                 override fun getRankList(platform: MusicPlatform) = flowOf(Result.success(emptyList<UnifiedRank>()))
                 override fun getRankTracks(rank: UnifiedRank, page: Int, pageSize: Int) = flowOf(Result.failure<UnifiedRankTracksPage>(IllegalStateException()))
                 override fun getPersonalFmSongs(platform: MusicPlatform, mode: com.lin0721.linmusic.core.player.PersonalFmMode) = flowOf(Result.success(emptyList<UnifiedTrack>()))
@@ -307,7 +307,7 @@ class HomeSectionsTest {
                     )
                 )
                 override fun getDailyRecommendSongs(platform: MusicPlatform) = flowOf(Result.success(emptyList<UnifiedDailySong>()))
-                override fun getRecommendedPlaylists(platform: MusicPlatform, page: Int, pageSize: Int) = flowOf(Result.failure<com.lin0721.linmusic.core.platform.repository.UnifiedDiscoverPlaylistPage>(IllegalStateException()))
+                override fun getRecommendedPlaylists(platform: MusicPlatform, page: Int, pageSize: Int, categoryId: Int, sort: Int) = flowOf(Result.failure<com.lin0721.linmusic.core.platform.repository.UnifiedDiscoverPlaylistPage>(IllegalStateException()))
                 override fun getRankList(platform: MusicPlatform) = flowOf(Result.success(listOf(rank)))
                 override fun getRankTracks(rank: UnifiedRank, page: Int, pageSize: Int) =
                     flowOf(Result.success(UnifiedRankTracksPage(rank = rank, tracks = listOf(discoverTrack), hasMore = false)))
@@ -445,7 +445,7 @@ class HomeSectionsTest {
                 Result.success(UnifiedDiscoverFeed(platform = platform))
             )
             override fun getDailyRecommendSongs(platform: MusicPlatform) = flowOf(Result.success(emptyList<UnifiedDailySong>()))
-            override fun getRecommendedPlaylists(platform: MusicPlatform, page: Int, pageSize: Int) =
+            override fun getRecommendedPlaylists(platform: MusicPlatform, page: Int, pageSize: Int, categoryId: Int, sort: Int) =
                 flowOf(Result.failure<com.lin0721.linmusic.core.platform.repository.UnifiedDiscoverPlaylistPage>(IllegalStateException()))
             override fun getRankList(platform: MusicPlatform) = flowOf(Result.success(emptyList<UnifiedRank>()))
             override fun getRankTracks(rank: UnifiedRank, page: Int, pageSize: Int) =

@@ -26,7 +26,25 @@ private const val CACHE_STALL_WARN_MS = 10_000L
 
 // 纯音频播放内核：只负责“播这个地址/暂停/跳转/音量”，队列与取地址由上层决定
 // 仅测试用：初始化前写入的额外选项
-class MpvEngine(private val listener: Listener, extraOptions: Map<String, String> = emptyMap()) {
+class MpvEngine private constructor(
+    private val listener: Listener,
+    extraOptions: Map<String, String>,
+    private val mpv: LibMpv
+) {
+
+    constructor(listener: Listener, extraOptions: Map<String, String> = emptyMap()) : this(
+        listener,
+        extraOptions,
+        LibMpv.load()
+    )
+
+    internal companion object {
+        internal fun createWith(
+            listener: Listener,
+            extraOptions: Map<String, String>,
+            mpv: LibMpv
+        ): MpvEngine = MpvEngine(listener, extraOptions, mpv)
+    }
 
     interface Listener {
         fun onPositionChanged(positionMs: Long)
@@ -42,7 +60,6 @@ class MpvEngine(private val listener: Listener, extraOptions: Map<String, String
         fun onAudioOutputFailed() = onEnded(isError = true)
     }
 
-    private val mpv: LibMpv = LibMpv.load()
     private val ctx: Pointer = mpv.mpv_create() ?: throw IllegalStateException("mpv_create 返回空句柄")
     private val running = AtomicBoolean(true)
     private val eventThread: Thread

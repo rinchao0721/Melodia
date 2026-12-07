@@ -32,16 +32,28 @@ internal val CLOUD_FILTER_LABEL: String get() = AppI18n.current.desktop.shortcut
 internal const val CLOUD_ITEM_ID = "cloud:"
 internal val CLOUD_TITLE: String get() = AppI18n.current.nav.tabCloud
 
-// 音乐库侧栏里的本地歌单与云盘入口：胶囊选中态、打开与播放
+// 音乐库侧栏里的本地歌单与云盘入口：胶囊选中态、打开与播放；按需懒取动作对象以避免首帧主线程初始化
 @Stable
 class LibraryExtrasEntry(
-    val local: LocalMusicActions,
-    val cloud: CloudMusicActions,
+    private val localProvider: () -> LocalMusicActions,
+    private val cloudProvider: () -> CloudMusicActions,
     val selected: LibraryExtraFilter?,
     val onToggle: (LibraryExtraFilter) -> Unit,
     val onOpenLocal: (id: Long, name: String) -> Unit,
     val onOpenCloud: () -> Unit
-)
+) {
+    constructor(
+        local: LocalMusicActions,
+        cloud: CloudMusicActions,
+        selected: LibraryExtraFilter?,
+        onToggle: (LibraryExtraFilter) -> Unit,
+        onOpenLocal: (id: Long, name: String) -> Unit,
+        onOpenCloud: () -> Unit
+    ) : this({ local }, { cloud }, selected, onToggle, onOpenLocal, onOpenCloud)
+
+    val local: LocalMusicActions get() = localProvider()
+    val cloud: CloudMusicActions get() = cloudProvider()
+}
 
 internal val LibraryItem.isCloud: Boolean get() = id == CLOUD_ITEM_ID
 

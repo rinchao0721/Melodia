@@ -12,6 +12,7 @@ data class KugouTrackMeta(
     val mixSongId: Long? = null,
     val albumAudioId: Long? = null,
     val albumId: String? = null,
+    val albumName: String? = null,
     val playlistFileId: Long? = null,
     val playlistAddTimeMs: Long? = null,
     val isCloudTrack: Boolean = false,

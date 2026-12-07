@@ -44,7 +44,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil3.compose.SubcomposeAsyncImage
+import coil3.compose.AsyncImage
+import coil3.compose.LocalPlatformContext
+import coil3.request.ImageRequest
 import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.format.formatCompactCount
@@ -147,12 +149,22 @@ private fun ArtistPage(item: ArtistCardItem, onToggleFollow: (Long) -> Unit, kug
             }
     ) {
         Box(Modifier.fillMaxWidth().height(HeroHeight).background(DesktopColors.CoverPlaceholder)) {
-            SubcomposeAsyncImage(
-                model = sizedCoverUrl(heroUrl, HERO_REQUEST_PX),
-                contentDescription = detail.name,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
-            )
+            val heroModel = sizedCoverUrl(heroUrl, HERO_REQUEST_PX)
+            if (heroModel != null) {
+                val context = LocalPlatformContext.current
+                val heroRequest = remember(heroModel, context) {
+                    ImageRequest.Builder(context)
+                        .data(heroModel)
+                        .size(HERO_REQUEST_PX, HERO_REQUEST_PX)
+                        .build()
+                }
+                AsyncImage(
+                    model = heroRequest,
+                    contentDescription = detail.name,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
             // 顶部压一层渐变，保证标题在亮图上也可读
             Box(
                 Modifier.fillMaxWidth().height(60.dp)

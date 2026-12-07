@@ -33,6 +33,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.ui.components.MelodiaIconButton
@@ -49,6 +50,8 @@ import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.core.songquality.qualitySongId
 import com.lin0721.linmusic.core.player.formatSleepTimerRemaining
 import com.lin0721.linmusic.core.player.rememberQueueItemCoverUrl
+import com.lin0721.linmusic.feature.podcast.domain.PodcastProgressEntry
+import com.lin0721.linmusic.feature.podcast.domain.formatQueuePodcastMeta
 import com.lin0721.linmusic.core.ui.components.DraggableSongRow
 import com.lin0721.linmusic.core.ui.components.SongRowData
 import com.lin0721.linmusic.core.ui.components.MelodiaDragHandle
@@ -58,6 +61,7 @@ import com.lin0721.linmusic.core.ui.components.SwipeDeleteBackground
 import com.lin0721.linmusic.core.ui.theme.MelodiaColors
 import kotlin.math.max
 import kotlin.math.min
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import com.lin0721.linmusic.core.ui.theme.MelodiaSpacing
@@ -88,6 +92,9 @@ fun PlayQueueSheet(
     onSourceClick: (() -> Unit)? = null,
     isPlaying: Boolean,
     sleepTimerRemaining: Long,
+    podcastProgress: Map<Long, PodcastProgressEntry> = emptyMap(),
+    currentPositionFlow: StateFlow<Long>? = null,
+    currentDurationMs: Long = 0L,
     onPlayAtIndex: (Int) -> Unit,
     // 按 songId 删，连划时下标会过期；返回 false 则回弹
     onRemoveSong: (Long) -> Boolean,
@@ -108,20 +115,7 @@ fun PlayQueueSheet(
     val scope = rememberCoroutineScope()
     val isRoaming = playContext == "similar_roaming"
     val isPersonalFm = playContext == PlaybackController.CONTEXT_PERSONAL_FM
-    var reverseRevision by remember { mutableIntStateOf(0) }
-    // 翻转队列时重建 LazyListState，配合 key(reverseRevision) 彻底清理旧 animateItem 退场残留层
-    val listState = remember(reverseRevision) { LazyListState() }
-
-    LaunchedEffect(currentIndex, isPersonalFm, reverseRevision) {
-        if (isRoaming || isPersonalFm) {
-            listState.scrollToItem(0)
-        } else if (currentIndex in queue.indices) {
-            // 已播放占用的项数 = 1 (已播放头部) + currentIndex (已播放的歌曲数量)
-            val scrollIndex = if (currentIndex > 0) currentIndex + 1 else 0
-            listState.scrollToItem(scrollIndex)
-        }
-    }
-
+    val isPodcastContext = playContext == PlaybackController.CONTEXT_PODCAST
     // 拖拽状态
     var draggedIndex by remember { mutableIntStateOf(-1) }
     var dragOffset by remember { mutableFloatStateOf(0f) }
@@ -131,6 +125,31 @@ fun PlayQueueSheet(
     val haptic = LocalHapticFeedback.current
     val density = LocalDensity.current
     var showClearConfirmDialog by remember { mutableStateOf(false) }
+
+    var listRevision by remember { mutableIntStateOf(0) }
+    val isShuffle = playMode == PlayMode.SHUFFLE
+    var lastIsShuffle by remember { mutableStateOf(isShuffle) }
+    var lastPlayContext by remember { mutableStateOf(playContext) }
+    // 切换随机、反转队列或切换播放上下文时重建 LazyListState，配合 key(listRevision) 清理旧 animateItem 退场残留层
+    if (isShuffle != lastIsShuffle || playContext != lastPlayContext) {
+        lastIsShuffle = isShuffle
+        lastPlayContext = playContext
+        draggedIndex = -1
+        settlingIndex = -1
+        dragOffset = 0f
+        listRevision++
+    }
+    val listState = remember(listRevision) { LazyListState() }
+
+    LaunchedEffect(currentIndex, isPersonalFm, listRevision) {
+        if (isRoaming || isPersonalFm) {
+            listState.scrollToItem(0)
+        } else if (currentIndex in queue.indices) {
+            // 已播放占用的项数 = 1 (已播放头部) + currentIndex (已播放的歌曲数量)
+            val scrollIndex = if (currentIndex > 0) currentIndex + 1 else 0
+            listState.scrollToItem(scrollIndex)
+        }
+    }
 
     // 只有"接下来播放"段可拖，越界判定全部以这段的首尾为准
     val upcomingStart = currentIndex + 1
@@ -323,7 +342,7 @@ fun PlayQueueSheet(
                     dragOffset = 0f
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     onReverseQueue?.invoke()
-                    reverseRevision++
+                    listRevision++
                 },
                 onClearClick = { showClearConfirmDialog = true },
                 onDismiss = onDismiss
@@ -370,7 +389,7 @@ fun PlayQueueSheet(
                 modifier = Modifier.padding(horizontal = MelodiaSpacing.md)
             )
 
-            key(reverseRevision) {
+            key(listRevision) {
                 LazyColumn(
                     state = listState,
                     // 拖拽时滚动完全交给自动滚屏协程接管
@@ -402,13 +421,11 @@ fun PlayQueueSheet(
                             enableDismissFromStartToEnd = false
                         ) {
                             DraggableSongRow(
-                                data = SongRowData(
-                                    id = item.songId,
-                                    title = item.title,
-                                    artist = item.artist,
-                                    coverUrl = rememberQueueItemCoverUrl(item.coverUrl, item.songId, item.localUri),
-                                    platform = item.effectivePlatform.takeIf { it != MusicPlatform.NETEASE },
-                                    qualitySongId = item.qualitySongId()
+                                data = rememberQueueSongRowData(
+                                    item = item,
+                                    isCurrent = false,
+                                    isPodcastContext = isPodcastContext,
+                                    podcastProgress = podcastProgress
                                 ),
                                 isCurrent = false,
                                 isPlaying = false,
@@ -430,19 +447,25 @@ fun PlayQueueSheet(
                         SectionLabel(queueStrings.sectionNowPlaying)
                     }
                     item(key = "current_${queue[currentIndex].songId}") {
+                        val currentItem = queue[currentIndex]
+                        val isCurrentPodcast = isPodcastContext || currentItem.radioId > 0L
+                        val livePositionMs = if (isCurrentPodcast && currentPositionFlow != null) {
+                            currentPositionFlow.collectAsStateWithLifecycle().value
+                        } else {
+                            0L
+                        }
+                        val currentRowData = rememberQueueSongRowData(
+                            item = currentItem,
+                            isCurrent = true,
+                            isPodcastContext = isPodcastContext,
+                            podcastProgress = podcastProgress,
+                            currentPositionMs = livePositionMs,
+                            currentDurationMs = currentDurationMs
+                        )
                         if (isRoaming || isPersonalFm) {
                             // 漫游及私人FM模式下禁用侧滑删除
                             DraggableSongRow(
-                                data = SongRowData(
-                                    id = queue[currentIndex].songId,
-                                    title = queue[currentIndex].title,
-                                    artist = queue[currentIndex].artist,
-                                    coverUrl = rememberQueueItemCoverUrl(
-                                        queue[currentIndex].coverUrl, queue[currentIndex].songId, queue[currentIndex].localUri
-                                    ),
-                                    platform = queue[currentIndex].effectivePlatform.takeIf { it != MusicPlatform.NETEASE },
-                                    qualitySongId = queue[currentIndex].qualitySongId()
-                                ),
+                                data = currentRowData,
                                 isCurrent = true,
                                 isPlaying = isPlaying,
                                 isPlayed = false,
@@ -457,7 +480,7 @@ fun PlayQueueSheet(
                             val dismissState = rememberSwipeToDismissBoxState(
                                 confirmValueChange = { value ->
                                     if (value == SwipeToDismissBoxValue.EndToStart) {
-                                        onRemoveSong(queue[currentIndex].songId)
+                                        onRemoveSong(currentItem.songId)
                                     } else false
                                 }
                             )
@@ -467,16 +490,7 @@ fun PlayQueueSheet(
                                 enableDismissFromStartToEnd = false
                             ) {
                                 DraggableSongRow(
-                                    data = SongRowData(
-                                        id = queue[currentIndex].songId,
-                                        title = queue[currentIndex].title,
-                                        artist = queue[currentIndex].artist,
-                                        coverUrl = rememberQueueItemCoverUrl(
-                                            queue[currentIndex].coverUrl, queue[currentIndex].songId, queue[currentIndex].localUri
-                                        ),
-                                        platform = queue[currentIndex].effectivePlatform.takeIf { it != MusicPlatform.NETEASE },
-                                        qualitySongId = queue[currentIndex].qualitySongId()
-                                    ),
+                                    data = currentRowData,
                                     isCurrent = true,
                                     isPlaying = isPlaying,
                                     isPlayed = false,
@@ -530,13 +544,11 @@ fun PlayQueueSheet(
                                     enableDismissFromEndToStart = !isDraggingActive
                                 ) {
                                     DraggableSongRow(
-                                        data = SongRowData(
-                                            id = item.songId,
-                                            title = item.title,
-                                            artist = item.artist,
-                                            coverUrl = rememberQueueItemCoverUrl(item.coverUrl, item.songId, item.localUri),
-                                            platform = item.effectivePlatform.takeIf { it != MusicPlatform.NETEASE },
-                                            qualitySongId = item.qualitySongId()
+                                        data = rememberQueueSongRowData(
+                                            item = item,
+                                            isCurrent = false,
+                                            isPodcastContext = isPodcastContext,
+                                            podcastProgress = podcastProgress
                                         ),
                                         isCurrent = false,
                                         isPlaying = false,
@@ -773,6 +785,7 @@ private fun SectionLabel(text: String) {
         fontSize = 12.sp,
         modifier = Modifier
             .fillMaxWidth()
+            .zIndex(0.5f)
             .background(MelodiaColors.Background)
             .padding(horizontal = 20.dp, vertical = 10.dp)
     )
@@ -860,5 +873,36 @@ private fun BottomActionRow(
             Text(timerText, color = MelodiaColors.TextPrimary, fontSize = 13.sp)
         }
     }
+}
+
+@Composable
+private fun rememberQueueSongRowData(
+    item: QueueItem,
+    isCurrent: Boolean,
+    isPodcastContext: Boolean,
+    podcastProgress: Map<Long, PodcastProgressEntry>,
+    currentPositionMs: Long = 0L,
+    currentDurationMs: Long = 0L
+): SongRowData {
+    val isPodcastItem = isPodcastContext || item.radioId > 0L
+    val podcastMetaText = if (isPodcastItem) {
+        formatQueuePodcastMeta(
+            itemDurationMs = item.durationMs,
+            progress = podcastProgress[item.songId],
+            livePositionMs = if (isCurrent) currentPositionMs else null,
+            liveDurationMs = if (isCurrent) currentDurationMs else null
+        ).displayText
+    } else {
+        null
+    }
+    return SongRowData(
+        id = item.songId,
+        title = item.title,
+        artist = item.artist,
+        coverUrl = rememberQueueItemCoverUrl(item.coverUrl, item.songId, item.localUri),
+        platform = item.effectivePlatform.takeIf { it != MusicPlatform.NETEASE },
+        qualitySongId = if (isPodcastItem) null else item.qualitySongId(),
+        subtitleSuffix = podcastMetaText
+    )
 }
 

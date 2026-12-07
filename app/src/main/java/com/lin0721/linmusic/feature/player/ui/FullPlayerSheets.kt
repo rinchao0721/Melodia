@@ -16,6 +16,8 @@ import com.lin0721.linmusic.core.ui.components.PlaylistCollectItem
 import com.lin0721.linmusic.core.ui.components.PlaylistCollectSheet
 import com.lin0721.linmusic.core.ui.components.PlaylistCollectState
 import com.lin0721.linmusic.core.ui.theme.BottomSheetShape
+import com.lin0721.linmusic.feature.podcast.domain.PodcastProgressEntry
+import kotlinx.coroutines.flow.StateFlow
 
 // 全屏播放器的底部弹层：播放队列、更多操作、收藏到歌单、睡眠定时、连接设备、私人FM模式、音质详情
 @Composable
@@ -43,6 +45,9 @@ fun FullPlayerSheets(
     askDownloadQuality: Boolean = true,
     showMiniLyric: Boolean = true,
     isPodcast: Boolean = false,
+    podcastProgress: Map<Long, PodcastProgressEntry> = emptyMap(),
+    currentPositionFlow: StateFlow<Long>? = null,
+    currentDurationMs: Long = 0L,
     playbackSpeed: Float = 1.0f,
     showSpeedSheet: Boolean = false,
     onSpeedClick: (() -> Unit)? = null,
@@ -97,6 +102,9 @@ fun FullPlayerSheets(
             onSourceClick = onSourceClick,
             isPlaying = isPlaying,
             sleepTimerRemaining = sleepTimerRemaining,
+            podcastProgress = podcastProgress,
+            currentPositionFlow = currentPositionFlow,
+            currentDurationMs = currentDurationMs,
             onPlayAtIndex = onPlayAtIndex,
             onRemoveSong = onRemoveSong,
             onMoveItem = onMoveQueueItem,

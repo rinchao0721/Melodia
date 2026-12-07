@@ -70,7 +70,8 @@ data class UnifiedDiscoverFeed(
     val discoverTracks: List<UnifiedTrack> = emptyList(),
     val newSongs: List<UnifiedTrack> = emptyList(),
     val newAlbums: List<UnifiedAlbum> = emptyList(),
-    val styleRecommend: UnifiedStyleRecommend? = null
+    val styleRecommend: UnifiedStyleRecommend? = null,
+    val recommendPlaylistsHasMore: Boolean = false
 )
 
 // 跨平台发现、每日推荐、私人 FM、歌单广场与排行榜契约
@@ -91,7 +92,9 @@ interface PlatformDiscoverRepository {
     fun getRecommendedPlaylists(
         platform: MusicPlatform,
         page: Int = 1,
-        pageSize: Int = 30
+        pageSize: Int = 30,
+        categoryId: Int = 0,
+        sort: Int = 1
     ): Flow<Result<UnifiedDiscoverPlaylistPage>>
 
     fun getRankList(platform: MusicPlatform): Flow<Result<List<UnifiedRank>>>
@@ -139,7 +142,9 @@ class NeteasePlatformDiscoverRepository(
     override fun getRecommendedPlaylists(
         platform: MusicPlatform,
         page: Int,
-        pageSize: Int
+        pageSize: Int,
+        categoryId: Int,
+        sort: Int
     ): Flow<Result<UnifiedDiscoverPlaylistPage>> =
         homeRepository.getPersonalizedPlaylists().map { res ->
             res.map { data ->
@@ -317,14 +322,21 @@ class KugouPlatformDiscoverRepository(
     override fun getRecommendedPlaylists(
         platform: MusicPlatform,
         page: Int,
-        pageSize: Int
+        pageSize: Int,
+        categoryId: Int,
+        sort: Int
     ): Flow<Result<UnifiedDiscoverPlaylistPage>> = flow {
         if (!isEnabled()) {
             emit(Result.failure(IllegalStateException("酷狗音乐平台已关闭")))
             return@flow
         }
         emit(
-            discoverService.getRecommendedPlaylists(page = page, pageSize = pageSize).map { res ->
+            discoverService.getRecommendedPlaylists(
+                categoryId = categoryId,
+                page = page,
+                pageSize = pageSize,
+                sort = sort
+            ).map { res ->
                 UnifiedDiscoverPlaylistPage(
                     playlists = res.playlists.map { dto ->
                         UnifiedPlaylist(
@@ -489,7 +501,8 @@ class KugouPlatformDiscoverRepository(
                             title = res.title,
                             tracks = res.tracks.map { it.toUnifiedTrack() }
                         )
-                    }
+                    },
+                    recommendPlaylistsHasMore = playlistRes.getOrNull()?.hasMore ?: false
                 )
             }
         }
@@ -539,9 +552,13 @@ class PlatformDiscoverRouter(
     override fun getRecommendedPlaylists(
         platform: MusicPlatform,
         page: Int,
-        pageSize: Int
+        pageSize: Int,
+        categoryId: Int,
+        sort: Int
     ): Flow<Result<UnifiedDiscoverPlaylistPage>> =
-        routeWithFallback(platform) { repo, target -> repo.getRecommendedPlaylists(target, page, pageSize) }
+        routeWithFallback(platform) { repo, target ->
+            repo.getRecommendedPlaylists(target, page, pageSize, categoryId, sort)
+        }
 
     override fun getRankList(platform: MusicPlatform): Flow<Result<List<UnifiedRank>>> =
         routeWithFallback(platform) { repo, target -> repo.getRankList(target) }

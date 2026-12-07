@@ -31,6 +31,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -108,6 +109,8 @@ private fun MusicBrowseList(
     onStyleClick: (id: Long, name: String) -> Unit,
     onRequestStyleCover: (Long) -> Unit
 ) {
+    val preferenceRows = remember(data.preferences, preferenceColumns) { data.preferences.chunked(preferenceColumns) }
+    val styleRows = remember(data.styles, styleColumns) { data.styles.chunked(styleColumns) }
     HoverScrollbarBox(listState) {
         LazyColumn(
             state = listState,
@@ -122,7 +125,7 @@ private fun MusicBrowseList(
                         data.portrait?.let { PortraitSummary(it) }
                     }
                 }
-                items(data.preferences.chunked(preferenceColumns), key = { row -> "pref_${row.first().id}" }) { row ->
+                items(preferenceRows, key = { row -> "pref_${row.first().id}" }) { row ->
                     TileRow(row, preferenceColumns) { pref ->
                         PreferenceTile(pref, data.styleCovers[pref.id]) { onStyleClick(pref.id, pref.name) }
                     }
@@ -130,7 +133,7 @@ private fun MusicBrowseList(
                 item(key = "styles_gap") { Spacer(Modifier.height(8.dp)) }
             }
             item(key = "styles_title") { SectionTitle(S.explore.music.allStyles) }
-            items(data.styles.chunked(styleColumns), key = { row -> "style_${row.first().id}" }) { row ->
+            items(styleRows, key = { row -> "style_${row.first().id}" }) { row ->
                 TileRow(row, styleColumns) { style ->
                     LaunchedEffect(style.id) { onRequestStyleCover(style.id) }
                     StyleTile(style, data.styleCovers[style.id]) { onStyleClick(style.id, style.name) }

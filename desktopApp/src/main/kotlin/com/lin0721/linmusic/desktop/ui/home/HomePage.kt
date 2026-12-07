@@ -1,8 +1,9 @@
 ﻿package com.lin0721.linmusic.desktop.ui.home
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
@@ -127,6 +128,7 @@ import com.lin0721.linmusic.feature.music.ui.MusicViewModel
 import com.lin0721.linmusic.feature.newworks.ui.NewWorksViewModel
 import com.lin0721.linmusic.feature.podcast.ui.PodcastHomeViewModel
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 import com.lin0721.linmusic.desktop.ui.components.copyTextToClipboard
 import java.time.LocalDate
 import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
@@ -149,13 +151,14 @@ private const val RECENT_MAX_COLUMNS = 4
 private val RecentTileMinWidth = 200.dp
 private val RecentGridGap = 8.dp
 private val RecentGridPadding = 24.dp
-// 格子高度（即封面边长）与字号随格子宽度在区间内线性变化，宽屏下不显得扁长
+// 格子高度（即封面边长）与字号按离散阶梯随格子宽度变化，避免窗口缩放每像素全组重组
 private val RecentTileMinHeight = 48.dp
 private val RecentTileMaxHeight = 72.dp
 private val RecentTileScaleStartWidth = 200.dp
 private val RecentTileScaleEndWidth = 420.dp
 private const val RECENT_TITLE_MIN_SP = 13f
 private const val RECENT_TITLE_MAX_SP = 16f
+private const val RECENT_SCALE_STEPS = 4
 
 private val TileRadius = 6.dp
 private const val HOVER_FADE_MS = 150
@@ -551,52 +554,90 @@ private fun RecentGrid(
         val columns = ((available + RecentGridGap) / (RecentTileMinWidth + RecentGridGap)).toInt()
             .coerceIn(RECENT_MIN_COLUMNS, RECENT_MAX_COLUMNS)
         val tileWidth = (available - RecentGridGap * (columns - 1)) / columns
-        val scale = ((tileWidth - RecentTileScaleStartWidth) / (RecentTileScaleEndWidth - RecentTileScaleStartWidth))
+        val rawScale = ((tileWidth - RecentTileScaleStartWidth) / (RecentTileScaleEndWidth - RecentTileScaleStartWidth))
             .coerceIn(0f, 1f)
-        val tileHeight = lerp(RecentTileMinHeight, RecentTileMaxHeight, scale)
-        val titleSize = (RECENT_TITLE_MIN_SP + (RECENT_TITLE_MAX_SP - RECENT_TITLE_MIN_SP) * scale).sp
-        Column(Modifier.padding(horizontal = RecentGridPadding), verticalArrangement = Arrangement.spacedBy(RecentGridGap)) {
-            SectionTitle(S.explore.recent.title, horizontalPadding = 0)
-            // 列数变化时格子从旧位置平滑移到新位置，整体高度同步过渡
-            FlowRow(
-                modifier = Modifier.fillMaxWidth().then(
-                    if (LocalPaneResizing.current) Modifier
-                    else Modifier.animateContentSize(uiTween(LAYOUT_REFLOW_MS, easing = FastOutSlowInEasing))
-                ),
-                horizontalArrangement = Arrangement.spacedBy(RecentGridGap),
-                verticalArrangement = Arrangement.spacedBy(RecentGridGap),
-                maxItemsInEachRow = columns
-            ) {
-                val shown = section.items.take(RECENT_ITEM_COUNT)
-                shown.forEach { card ->
-                    key("${card.platform}_${card.entityId}") {
-                        val playCard: () -> Unit = { viewModel.playCard(card, section.items, AppI18n.current.explore.recent.title) }
-                        RecentTile(
-                            card = card,
-                            viewModel = viewModel,
-                            navigator = navigator,
-                            isFmActive = isFmActive,
-                            height = tileHeight,
-                            titleSize = titleSize,
-                            modifier = Modifier.weight(1f),
-                            onClick = {
-                                val target = viewModel.openTargetOf(card)
-                                handleHomeCardTarget(
-                                    target = target,
-                                    navigator = navigator,
-                                    onPlaylistClick = onPlaylistClick,
-                                    onPlayFallback = playCard,
-                                    onJumpToToplists = onJumpToToplists
-                                )
-                            },
-                            onPlay = playCard,
-                            onHover = { isHovered -> onTileHover(card.coverUrl, isHovered) }
-                        )
-                    }
+        val stepScale = (rawScale * RECENT_SCALE_STEPS).roundToInt() / RECENT_SCALE_STEPS.toFloat()
+        val tileHeight = lerp(RecentTileMinHeight, RecentTileMaxHeight, stepScale)
+        val titleSize = (RECENT_TITLE_MIN_SP + (RECENT_TITLE_MAX_SP - RECENT_TITLE_MIN_SP) * stepScale).sp
+        RecentGridContent(
+            section = section,
+            viewModel = viewModel,
+            navigator = navigator,
+            isFmActive = isFmActive,
+            columns = columns,
+            tileHeight = tileHeight,
+            titleSize = titleSize,
+            onPlaylistClick = onPlaylistClick,
+            onJumpToToplists = onJumpToToplists,
+            onTileHover = onTileHover
+        )
+    }
+}
+
+@Composable
+private fun RecentGridContent(
+    section: HomeSection.Quick,
+    viewModel: HomeViewModel,
+    navigator: DesktopNavigator,
+    isFmActive: Boolean,
+    columns: Int,
+    tileHeight: Dp,
+    titleSize: TextUnit,
+    onPlaylistClick: (id: Long, title: String) -> Unit,
+    onJumpToToplists: () -> Unit,
+    onTileHover: (coverUrl: String, isHovered: Boolean) -> Unit
+) {
+    val subscribedPlaylistIds by viewModel.subscribedPlaylistIds.collectAsState()
+    val shown = remember(section.items) { section.items.take(RECENT_ITEM_COUNT) }
+    val rowCount = if (shown.isEmpty()) 0 else (shown.size + columns - 1) / columns
+    val targetHeight = if (rowCount > 0) tileHeight * rowCount + RecentGridGap * (rowCount - 1) else 0.dp
+    // 仅在列数或离散阶梯变化时平滑过渡高度，避免宽度连续缩放引发抖动
+    val gridHeight by animateDpAsState(
+        targetValue = targetHeight,
+        animationSpec = if (LocalPaneResizing.current) snap() else uiTween(LAYOUT_REFLOW_MS, easing = FastOutSlowInEasing),
+        label = "recentGridHeight"
+    )
+    val heightModifier = if (gridHeight != targetHeight) Modifier.height(gridHeight).clipToBounds() else Modifier
+    Column(Modifier.padding(horizontal = RecentGridPadding), verticalArrangement = Arrangement.spacedBy(RecentGridGap)) {
+        SectionTitle(S.explore.recent.title, horizontalPadding = 0)
+        FlowRow(
+            modifier = Modifier.fillMaxWidth().then(heightModifier),
+            horizontalArrangement = Arrangement.spacedBy(RecentGridGap),
+            verticalArrangement = Arrangement.spacedBy(RecentGridGap),
+            maxItemsInEachRow = columns
+        ) {
+            shown.forEach { card ->
+                key("${card.platform}_${card.entityId}") {
+                    val neteaseId = if (card.platform == MusicPlatform.NETEASE) card.entityId.toLongOrNull() else null
+                    val isSubscribed = neteaseId != null && neteaseId in subscribedPlaylistIds
+                    val playCard: () -> Unit = { viewModel.playCard(card, section.items, AppI18n.current.explore.recent.title) }
+                    RecentTile(
+                        card = card,
+                        viewModel = viewModel,
+                        navigator = navigator,
+                        isFmActive = isFmActive,
+                        neteaseId = neteaseId,
+                        isSubscribed = isSubscribed,
+                        height = tileHeight,
+                        titleSize = titleSize,
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            val target = viewModel.openTargetOf(card)
+                            handleHomeCardTarget(
+                                target = target,
+                                navigator = navigator,
+                                onPlaylistClick = onPlaylistClick,
+                                onPlayFallback = playCard,
+                                onJumpToToplists = onJumpToToplists
+                            )
+                        },
+                        onPlay = playCard,
+                        onHover = { isHovered -> onTileHover(card.coverUrl, isHovered) }
+                    )
                 }
-                // 末行不足时补位，保持列宽一致
-                repeat((columns - shown.size % columns) % columns) { Spacer(Modifier.weight(1f)) }
             }
+            // 末行不足时补位，保持列宽一致
+            repeat((columns - shown.size % columns) % columns) { Spacer(Modifier.weight(1f)) }
         }
     }
 }
@@ -608,6 +649,8 @@ private fun RecentTile(
     viewModel: HomeViewModel,
     navigator: DesktopNavigator,
     isFmActive: Boolean,
+    neteaseId: Long?,
+    isSubscribed: Boolean,
     height: Dp,
     titleSize: TextUnit,
     modifier: Modifier,
@@ -616,9 +659,6 @@ private fun RecentTile(
     onHover: (Boolean) -> Unit = {}
 ) {
     val isFmHighlighted = false
-    val subscribedPlaylistIds by viewModel.subscribedPlaylistIds.collectAsState()
-    val neteaseId = if (card.platform == MusicPlatform.NETEASE) card.entityId.toLongOrNull() else null
-    val isSubscribed = neteaseId != null && neteaseId in subscribedPlaylistIds
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
 

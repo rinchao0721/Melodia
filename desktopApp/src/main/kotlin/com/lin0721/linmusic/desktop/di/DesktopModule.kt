@@ -158,7 +158,8 @@ private fun createPlaybackController(
     platformPlaybackRouter: PlatformPlaybackRouter? = null,
     userPreferences: UserPreferences? = null,
     platformDiscoverRouter: com.lin0721.linmusic.core.platform.repository.PlatformDiscoverRouter? = null,
-    dlnaCastManager: DlnaCastManager? = null
+    dlnaCastManager: DlnaCastManager? = null,
+    podcastProgressPreferences: PodcastProgressPreferences? = null
 ): DesktopPlaybackController = try {
     MpvPlaybackController(
         repository, settingsPreferences, playbackPreferences, desktopPreferences,
@@ -177,7 +178,8 @@ private fun createPlaybackController(
         platformPlaybackRouter = platformPlaybackRouter,
         userPreferences = userPreferences,
         platformDiscoverRouter = platformDiscoverRouter,
-        dlnaCastManager = dlnaCastManager
+        dlnaCastManager = dlnaCastManager,
+        podcastProgressPreferences = podcastProgressPreferences
     )
 } catch (e: LinkageError) {
     AppLogger.e(TAG, "libmpv 加载失败，播放不可用", e)
@@ -291,13 +293,12 @@ val desktopPlatformModule = module {
     single { DesktopDownloadFolderScanner(get()) }
     single {
         val downloadPreferences = get<DesktopDownloadPreferences>()
-        val localLibrary = get<LocalLibraryRepository>()
         DownloadRecognizer(
             indexStore = get(),
             records = { downloadPreferences.records.first() },
             addRecords = downloadPreferences::addRecords,
             isAlive = downloadPreferences::fileExists,
-            extraEntries = { localLibrary.matchedEntries() }
+            extraEntries = { get<LocalLibraryRepository>().matchedEntries() }
         )
     }
     single<SongDownloader> { get<DesktopSongDownloader>() }
@@ -314,7 +315,8 @@ val desktopPlatformModule = module {
     single<DesktopPlaybackController>(named("local")) {
         createPlaybackController(
             get(), get(), get(), get(), get(), get(), get(), get(), get(),
-            getOrNull(), getOrNull(), getOrNull(), getOrNull<DlnaCastManager>()
+            getOrNull(), getOrNull(), getOrNull(), getOrNull<DlnaCastManager>(),
+            getOrNull<PodcastProgressPreferences>()
         )
     }
     single { DesktopVolumeBridge(get(named("local"))) }
@@ -356,8 +358,8 @@ val desktopPlatformModule = module {
     single { LocalMatchService(get()) }
     single { SharedLocalLibraryRepository(trackDao = get()) }
     single { LocalPlaylistRepository(playlistDao = get(), libraryRepository = get()) }
-    // 启动即加载并后台扫描
-    single(createdAtStart = true) {
+    // 首帧后按需预热：避免启动 DI 装配期间同步打开 Room 数据库与扫描磁盘
+    single {
         LocalLibraryRepository(
             sharedLibrary = get(),
             sharedPlaylists = get(),
@@ -379,8 +381,8 @@ val desktopPlatformModule = module {
     }
     single { LocalMusicActions(get(), get<PlaybackController>(), CoroutineScope(SupervisorJob() + Dispatchers.Main)) }
     single { LocalLibraryDesktopViewModel(get(), get<PlaybackController>()) }
-    // 启动即监听账号变化，退出登录时清空云盘数据与上传队列
-    single(createdAtStart = true) { CloudLibrary(get(), get(), get(), get(), CoroutineScope(SupervisorJob() + Dispatchers.Main), cloudStore = getOrNull()) }
+    // 首帧后预热以监听账号变化，退出登录时清空云盘数据与上传队列
+    single { CloudLibrary(get(), get(), get(), get(), CoroutineScope(SupervisorJob() + Dispatchers.Main), cloudStore = getOrNull()) }
     single {
         CloudMusicActions(
             library = get(),
@@ -413,7 +415,6 @@ val desktopPlatformModule = module {
         val amllLyricsClient = get<AmllLyricsClient>()
         val settingsPreferences = get<SettingsPreferences>()
         val qqLyricsSource = get<QqLyricsSource>()
-        val localLibrary = get<LocalLibraryRepository>()
         val neteaseLookup = get<NeteaseSongLookup>()
         val pluginLyrics = get<PluginLyricsSource>()
         // 播放器创建时不依赖歌词，延迟到查询时再取，避免组装顺序问题
@@ -421,8 +422,8 @@ val desktopPlatformModule = module {
         val platformRouter = getOrNull<PlatformPlaybackRouter>()
         LyricsResolver(
             playbackRepository = get(),
-            readLocalLyrics = { path -> withContext(Dispatchers.IO) { localLibrary.readLyrics(path) } },
-            localUriOf = localLibrary::pathForSongId,
+            readLocalLyrics = { path -> withContext(Dispatchers.IO) { get<LocalLibraryRepository>().readLyrics(path) } },
+            localUriOf = { songId -> get<LocalLibraryRepository>().pathForSongId(songId) },
             readAmllLyrics = { songId -> amllLyricsClient.fetch(songId) },
             isAmllEnabled = { settingsPreferences.amllLyricsEnabled.first() },
             isQqEnabled = { settingsPreferences.qqLyricsEnabled.first() },

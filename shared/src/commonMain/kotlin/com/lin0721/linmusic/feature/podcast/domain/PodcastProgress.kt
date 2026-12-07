@@ -1,5 +1,6 @@
 package com.lin0721.linmusic.feature.podcast.domain
 
+import com.lin0721.linmusic.core.player.PlaybackController
 import kotlinx.serialization.Serializable
 import kotlin.math.abs
 
@@ -17,7 +18,61 @@ object PodcastProgressRules {
     // 暂停与临近结尾时的落盘粒度
     const val FINE_WRITE_STEP_MS = 1_000L
 
-    const val MAX_ENTRIES = 100
+    const val MAX_ENTRIES = 500
+}
+
+// 切歌、暂停或播完时立即构造待落盘的进度条目，避免采样间隔丢进度
+fun buildPodcastFlushEntry(
+    songId: Long,
+    title: String,
+    subtitle: String,
+    coverUrl: String,
+    radioId: Long,
+    positionMs: Long,
+    durationMs: Long,
+    nowMs: Long,
+    markFinished: Boolean = false
+): PodcastProgressEntry? {
+    val safeDuration = durationMs.coerceAtLeast(0L)
+    if (markFinished) {
+        if (safeDuration <= 0L) return null
+        return PodcastProgressEntry(
+            songId = songId,
+            title = title,
+            subtitle = subtitle,
+            coverUrl = coverUrl,
+            durationMs = safeDuration,
+            positionMs = safeDuration,
+            updatedAtMs = nowMs,
+            radioId = radioId
+        )
+    }
+    if (positionMs < PodcastProgressRules.MIN_RECORD_POSITION_MS) return null
+    val safePosition = if (safeDuration > 0L) positionMs.coerceIn(0L, safeDuration) else positionMs
+    return PodcastProgressEntry(
+        songId = songId,
+        title = title,
+        subtitle = subtitle,
+        coverUrl = coverUrl,
+        durationMs = safeDuration,
+        positionMs = safePosition,
+        updatedAtMs = nowMs,
+        radioId = radioId
+    )
+}
+
+// 解析目标节目起播进度：显式起播位置优先，其次在播客上下文下取未听完的记忆进度
+fun resolvePodcastResumePosition(
+    songId: Long,
+    playContext: String?,
+    explicitStartPositionMs: Long,
+    progress: Map<Long, PodcastProgressEntry>
+): Long {
+    val safeExplicit = explicitStartPositionMs.coerceAtLeast(0L)
+    if (safeExplicit > 0L) return safeExplicit
+    if (playContext != PlaybackController.CONTEXT_PODCAST) return 0L
+    val entry = progress[songId] ?: return 0L
+    return if (entry.isFinished) 0L else entry.positionMs
 }
 
 // 一期节目的本地收听进度，同时带够渲染「继续收听」所需的快照

@@ -45,6 +45,7 @@ profileinstaller = "1.4.1"
 baselineprofile = "1.5.0"
 benchmarkMacroJunit4 = "1.5.0"
 uiautomator = "2.3.0"
+testRetry = "1.6.6"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -150,3 +151,4 @@ compose-multiplatform = { id = "org.jetbrains.compose", version.ref = "composeMu
 kotlin-multiplatform = { id = "org.jetbrains.kotlin.multiplatform", version.ref = "kotlin" }
 android-kotlin-multiplatform-library = { id = "com.android.kotlin.multiplatform.library", version.ref = "agp" }
 ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
+gradle-test-retry = { id = "org.gradle.test-retry", version.ref = "testRetry" }

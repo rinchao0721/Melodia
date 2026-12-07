@@ -1424,6 +1424,12 @@ private fun FullPlayerScreenContent(
             )
         }
 
+        val queuePodcastProgress = if (showQueueSheet) {
+            viewModel.podcastProgress.collectAsStateWithLifecycle().value
+        } else {
+            emptyMap()
+        }
+
         FullPlayerSheets(
             songState = effectiveSongDetailState,
             showQueueSheet = showQueueSheet,
@@ -1448,6 +1454,9 @@ private fun FullPlayerScreenContent(
             askDownloadQuality = askDownloadQuality,
             showMiniLyric = showMiniLyric,
             isPodcast = podcast.isPodcast,
+            podcastProgress = queuePodcastProgress,
+            currentPositionFlow = viewModel.playerManager.currentPosition,
+            currentDurationMs = duration,
             playbackSpeed = playbackSpeed,
             showSpeedSheet = showSpeedSheet,
             onSpeedClick = openSpeedPicker,
