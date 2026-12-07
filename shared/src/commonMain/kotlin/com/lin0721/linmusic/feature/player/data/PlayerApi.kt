@@ -31,6 +31,12 @@ interface PlayerApi {
     suspend fun getSongChorus(
         @Body body: SongChorusRequest
     ): SongChorusResponse
+
+    // 获取歌曲动态封面（需登录）
+    @POST("/eapi/songplay/dynamic-cover")
+    suspend fun getSongDynamicCover(
+        @Body body: SongDynamicCoverRequest
+    ): SongDynamicCoverResponse
 }
 
 // ======================= 歌曲百科简要信息 DTO =======================
@@ -172,4 +178,26 @@ data class SongChorusItem(
     val id: Long = 0L,
     val startTime: Long = 0L,
     val endTime: Long = 0L
+)
+
+// ======================= 歌曲动态封面 DTO =======================
+
+@Serializable
+data class SongDynamicCoverRequest(
+    val songId: Long
+)
+
+// 结构待真机确认
+@Serializable
+data class SongDynamicCoverResponse(
+    val code: Int = 0,
+    val data: SongDynamicCoverData? = null
+) {
+    val isSuccess: Boolean get() = code == 200
+}
+
+// 结构待真机确认
+@Serializable
+data class SongDynamicCoverData(
+    val videoPlayUrl: String? = null
 )

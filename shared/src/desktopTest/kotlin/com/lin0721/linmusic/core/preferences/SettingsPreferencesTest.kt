@@ -167,4 +167,15 @@ class SettingsPreferencesTest {
         settings.setAppLanguage(AppLanguage.SYSTEM)
         assertEquals(AppLanguage.SYSTEM, settings.appLanguage.first())
     }
+
+    @Test
+    fun dynamicCoverEnabledDefaultsToFalseAndPersists() = runBlocking {
+        assertFalse(settings.dynamicCoverEnabled.first())
+
+        settings.saveDynamicCoverEnabled(true)
+        assertEquals(true, settings.dynamicCoverEnabled.first())
+
+        settings.saveDynamicCoverEnabled(false)
+        assertFalse(settings.dynamicCoverEnabled.first())
+    }
 }

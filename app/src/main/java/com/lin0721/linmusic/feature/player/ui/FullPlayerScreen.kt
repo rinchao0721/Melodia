@@ -168,12 +168,14 @@ fun FullPlayerScreen(
     onLyricsFullScreenChange: (Boolean) -> Unit = {},
     onLyricsControlsVisibilityChange: (Boolean) -> Unit = {}
 ) {
-    // 播放区透出皮肤背景图时整页按沉浸区深色配色（深色遮罩配白字），浅色主题下也一样
+    // 播放区透出皮肤背景图或动态封面视频就绪时按深色配色渲染，保证浅色主题下的可读性
+    var isDynamicCoverImmersive by remember { mutableStateOf(false) }
     val playerBackdrop = isCoverBackdrop(CoverGroup.PLAYER) &&
         LocalPlayerLayouts.current.androidPlayerLayout(
             rememberMelodiaOrientationClass() == MelodiaOrientationClass.Landscape)?.canvasScript == null
-    LightStatusBarIconsWhile(isPlayerOpen && playerBackdrop && onToggleSidebarFullscreen == null)
-    PlayerTintScope(playerBackdrop) {
+    val immersiveActive = playerBackdrop || isDynamicCoverImmersive
+    LightStatusBarIconsWhile(isPlayerOpen && immersiveActive && onToggleSidebarFullscreen == null)
+    PlayerTintScope(immersiveActive) {
         FullPlayerScreenContent(
             currentTrack = currentTrack,
             isPlaying = isPlaying,
@@ -202,7 +204,8 @@ fun FullPlayerScreen(
             fullscreenContentWidth = fullscreenContentWidth,
             isPlayerVisible = isPlayerVisible,
             onLyricsFullScreenChange = onLyricsFullScreenChange,
-            onLyricsControlsVisibilityChange = onLyricsControlsVisibilityChange
+            onLyricsControlsVisibilityChange = onLyricsControlsVisibilityChange,
+            onDynamicCoverImmersiveChange = { isDynamicCoverImmersive = it }
         )
     }
 }
@@ -248,7 +251,8 @@ private fun FullPlayerScreenContent(
     fullscreenContentWidth: Dp = Dp.Unspecified,
     isPlayerVisible: Boolean = isPlayerOpen,
     onLyricsFullScreenChange: (Boolean) -> Unit = {},
-    onLyricsControlsVisibilityChange: (Boolean) -> Unit = {}
+    onLyricsControlsVisibilityChange: (Boolean) -> Unit = {},
+    onDynamicCoverImmersiveChange: (Boolean) -> Unit = {}
 ) {
     val motion = LocalUiMotion.current
     if (currentTrack == null) return
@@ -457,6 +461,8 @@ private fun FullPlayerScreenContent(
     }
     val storedShowMiniLyric by viewModel.showMiniLyric.collectAsStateWithLifecycle()
     val showMiniLyric = storedShowMiniLyric && !podcast.isPodcast
+    val dynamicCoverEnabled by viewModel.dynamicCoverEnabled.collectAsStateWithLifecycle()
+    val dynamicCoverUrl by viewModel.dynamicCoverUrl.collectAsStateWithLifecycle()
     val connectedDevice = rememberCurrentOutputDevice()
 
     LaunchedEffect(viewModel) {
@@ -696,13 +702,6 @@ private fun FullPlayerScreenContent(
     val pluginLyricsLayout = pluginLayouts[PlayerLayoutArea.ANDROID_LYRICS]
     // 插件关掉卡片流时首屏就是整页
     val showInfoCards = pluginFullLayout?.frame?.cards != false
-    val coverFitInsetPx = rememberCoverFitInsetPx(
-        listState = listState,
-        // 插件布局的首屏高度固定为一屏，不存在需要缩封面的情况
-        enabled = pluginFullLayout?.hostContent != false && (fitCoverToViewport || fitCoverAboveNavigationBar),
-        bottomReservePx = if (fitCoverAboveNavigationBar) with(density) { navigationBarBottomPadding.toPx() } else 0f
-    )
-    val coverExtraInset = with(density) { coverFitInsetPx.toDp() }
     val allCardsHidden = cardLayout.none { it.visible }
     val fillTail = MelodiaSpacing.md + navigationBarBottomPadding
     val fillGap = rememberFullPlayerFillGap(
@@ -761,6 +760,29 @@ private fun FullPlayerScreenContent(
     val showWideLayout by remember(canUseWideLayout) {
         derivedStateOf { canUseWideLayout && fullscreenProgress() > WideCrossfadeSplit }
     }
+    val allowDynamicCover = showColumnLayout && !canUseWideLayout && pluginFullLayout == null
+    var isDynamicCoverReady by remember { mutableStateOf(false) }
+    LaunchedEffect(allowDynamicCover, dynamicCoverEnabled, dynamicCoverUrl) {
+        if (!allowDynamicCover || !dynamicCoverEnabled || dynamicCoverUrl.isNullOrBlank()) {
+            isDynamicCoverReady = false
+        }
+    }
+    val hasDynamicCover = allowDynamicCover && dynamicCoverEnabled && isDynamicCoverReady
+    LaunchedEffect(hasDynamicCover) {
+        onDynamicCoverImmersiveChange(hasDynamicCover)
+    }
+    DisposableEffect(Unit) {
+        onDispose {
+            onDynamicCoverImmersiveChange(false)
+        }
+    }
+    val coverFitInsetPx = rememberCoverFitInsetPx(
+        listState = listState,
+        // 动态封面激活与插件布局均无需缩小方形封面
+        enabled = !hasDynamicCover && pluginFullLayout?.hostContent != false && (fitCoverToViewport || fitCoverAboveNavigationBar),
+        bottomReservePx = if (fitCoverAboveNavigationBar) with(density) { navigationBarBottomPadding.toPx() } else 0f
+    )
+    val coverExtraInset = with(density) { coverFitInsetPx.toDp() }
     // 竖屏全屏：铺开到位后竖排列表放宽到卡片宽度的一定比例并居中，这一帧重排用一次轻微淡入盖住
     val fullscreenColumnMaxWidth = if (fullscreenContentWidth.isSpecified) {
         fullscreenContentWidth * PortraitFullscreenColumnFraction
@@ -968,6 +990,15 @@ private fun FullPlayerScreenContent(
             translationYProvider = { if (showColumnLayout) scrollMetrics.backgroundTranslationY else 0f }
         )
 
+        if (allowDynamicCover && dynamicCoverEnabled) {
+            DynamicCoverBackground(
+                videoUrl = dynamicCoverUrl,
+                shouldPlay = isPlaying && !isLyricsFullScreen && isPlayerVisible,
+                onVideoReadyChanged = { isDynamicCoverReady = it },
+                modifier = Modifier.matchParentSize()
+            )
+        }
+
         // 竖排列表：手机、侧栏与竖屏全屏。横屏铺开时贴面板停靠侧固定不动、随进度淡出，让位给宽屏两栏
         if (showColumnLayout) {
             BoxWithConstraints(
@@ -1000,6 +1031,55 @@ private fun FullPlayerScreenContent(
                     !canUseWideLayout -> sideSpace / 2
                     isPanelAtStart -> sideSpace
                     else -> 0.dp
+                }
+                var sourceBarHeightPx by remember { mutableIntStateOf(0) }
+                var staticCoverAreaHeightPx by remember { mutableIntStateOf(0) }
+                var songInfoHeightPx by remember { mutableIntStateOf(0) }
+                var miniLyricHeightPx by remember { mutableIntStateOf(0) }
+                var progressHeightPx by remember { mutableIntStateOf(0) }
+                var controlsHeightPx by remember { mutableIntStateOf(0) }
+                var actionsHeightPx by remember { mutableIntStateOf(0) }
+
+                val viewportHeightPx = constraints.maxHeight
+                val statusBarTopPx = with(density) { melodiaStatusBarTopPadding().roundToPx() }
+                val coverColumnVerticalPaddingPx = with(density) { (MelodiaSpacing.md + MelodiaSpacing.sm).roundToPx() }
+                val itemGapTotalPx = if (animatedItemGap > 0.dp) {
+                    with(density) { animatedItemGap.roundToPx() } * FullPlayerFillGapCount
+                } else {
+                    0
+                }
+                val playbackAreaHeightPx = songInfoHeightPx + miniLyricHeightPx + progressHeightPx + controlsHeightPx + actionsHeightPx + itemGapTotalPx
+                val bottomReservePx = with(density) { (MelodiaSpacing.md + navigationBarBottomPadding).roundToPx() }
+
+                val estimatedStaticSlotDp = (maxWidth - sideSpace - (animatedCoverPadding + coverExtraInset) * 2).coerceAtLeast(160.dp) + 44.dp
+                val staticSlotDp = if (staticCoverAreaHeightPx > 0) {
+                    with(density) { staticCoverAreaHeightPx.toDp() }
+                } else {
+                    estimatedStaticSlotDp
+                }
+                val measuredDynamicSpacerDp = if (viewportHeightPx > 0 && sourceBarHeightPx > 0 && playbackAreaHeightPx > 0) {
+                    with(density) {
+                        (viewportHeightPx - statusBarTopPx - coverColumnVerticalPaddingPx - sourceBarHeightPx - playbackAreaHeightPx - bottomReservePx)
+                            .coerceAtLeast(0)
+                            .toDp()
+                    }
+                } else {
+                    Dp.Unspecified
+                }
+                val targetCoverSlotDp = if (hasDynamicCover && measuredDynamicSpacerDp.isSpecified) {
+                    measuredDynamicSpacerDp
+                } else {
+                    staticSlotDp
+                }
+                val animatedCoverSlotDp by animateDpAsState(
+                    targetValue = targetCoverSlotDp,
+                    animationSpec = uiTween(durationMillis = 300, easing = FastOutSlowInEasing),
+                    label = "dynamic_cover_spacer"
+                )
+                val coverSlotOverrideHeight = if (!hasDynamicCover && kotlin.math.abs(animatedCoverSlotDp.value - staticSlotDp.value) > 0.5f) {
+                    animatedCoverSlotDp
+                } else {
+                    Dp.Unspecified
                 }
                 LazyColumn(
                     state = listState,
@@ -1086,7 +1166,7 @@ private fun FullPlayerScreenContent(
                         showMiniLyric = showMiniLyric,
                         baseCoverPadding = animatedCoverPadding,
                         itemGap = animatedItemGap,
-                        fillGap = if (allCardsHidden) fillGap else null,
+                        fillGap = if (allCardsHidden && !hasDynamicCover) fillGap else null,
                         fillTail = fillTail,
                         onCoverLongClick = onCoverLongClick,
                         playerButtonLayout = playerButtonLayout,
@@ -1097,7 +1177,17 @@ private fun FullPlayerScreenContent(
                         onSleepTimerClick = { showTimerSheet = true },
                         onCommentsClick = { showCommentsSheet = true },
                         onLyricsClick = { isLyricsFullScreen = true },
-                        onDislikeNotSupported = onDislikeNotSupported
+                        onDislikeNotSupported = onDislikeNotSupported,
+                        hasDynamicCover = hasDynamicCover,
+                        dynamicCoverSpacerHeight = animatedCoverSlotDp,
+                        coverSlotOverrideHeight = coverSlotOverrideHeight,
+                        onSourceBarHeightChanged = { sourceBarHeightPx = it },
+                        onStaticCoverAreaHeightChanged = { staticCoverAreaHeightPx = it },
+                        onSongInfoHeightChanged = { songInfoHeightPx = it },
+                        onMiniLyricHeightChanged = { miniLyricHeightPx = it },
+                        onProgressHeightChanged = { progressHeightPx = it },
+                        onControlsHeightChanged = { controlsHeightPx = it },
+                        onActionsHeightChanged = { actionsHeightPx = it }
                     )
 
                     if (showInfoCards) fullPlayerInfoSection(
@@ -1447,6 +1537,7 @@ private fun FullPlayerScreenContent(
             defaultDownloadQuality = defaultDownloadQuality,
             askDownloadQuality = askDownloadQuality,
             showMiniLyric = showMiniLyric,
+            dynamicCoverEnabled = dynamicCoverEnabled,
             isPodcast = podcast.isPodcast,
             playbackSpeed = playbackSpeed,
             showSpeedSheet = showSpeedSheet,
@@ -1458,6 +1549,7 @@ private fun FullPlayerScreenContent(
             qualityDetail = if (showQualityDetailSheet) qualityDisplay else null,
             onQualityDetailDismiss = { showQualityDetailSheet = false },
             onToggleMiniLyric = viewModel::toggleMiniLyric,
+            onToggleDynamicCover = viewModel::toggleDynamicCover,
             onPlayAtIndex = { viewModel.playerManager.playAtIndex(it) },
             onRemoveSong = { songId ->
                 // 用实时队列定位，避免高速连划时拿到的下标已经过期

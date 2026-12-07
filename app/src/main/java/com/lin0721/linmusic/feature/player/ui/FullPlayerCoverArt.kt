@@ -16,12 +16,15 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.sp
 import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.player.playSourceText
@@ -71,7 +74,12 @@ fun FullPlayerCoverArt(
     onPlaylistClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     onCancelSwipe: () -> Boolean = { false },
-    onCoverLongClick: ((CoverPreviewBounds?) -> Unit)? = null
+    onCoverLongClick: ((CoverPreviewBounds?) -> Unit)? = null,
+    hasDynamicCover: Boolean = false,
+    dynamicCoverSpacerHeight: Dp = 0.dp,
+    coverSlotOverrideHeight: Dp = Dp.Unspecified,
+    onSourceBarHeightChanged: (Int) -> Unit = {},
+    onStaticCoverAreaHeightChanged: (Int) -> Unit = {}
 ) {
     Column(
         modifier = modifier
@@ -89,28 +97,52 @@ fun FullPlayerCoverArt(
             onPlaylistClick = onPlaylistClick,
             modifier = Modifier
                 .fillMaxWidth()
+                .onSizeChanged { onSourceBarHeightChanged(it.height) }
                 .padding(horizontal = MelodiaSpacing.lg)
-                .padding(bottom = 44.dp)
         )
 
-        SwipeToSkipCover(
-            coverUrl = coverUrl,
-            previousCoverUrl = previousCoverUrl,
-            nextCoverUrl = nextCoverUrl,
-            onConfirmPrevious = onSwipeToPrevious,
-            onConfirmNext = onSwipeToNext,
-            currentKey = currentKey,
-            previousKey = previousKey,
-            nextKey = nextKey,
-            contentPadding = baseCoverPadding + coverExtraInset,
-            contentScale = ContentScale.Crop,
-            shape = RoundedCornerShape(RadiusCompact),
-            elevation = 6.dp,
-            modifier = Modifier.fillMaxWidth(),
-            onCancelPending = onCancelSwipe,
-            queueTarget = queueTarget,
-            onLongClick = onCoverLongClick
-        )
+        if (hasDynamicCover) {
+            Spacer(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(dynamicCoverSpacerHeight)
+            )
+        } else {
+            val slotModifier = if (coverSlotOverrideHeight.isSpecified) {
+                Modifier
+                    .fillMaxWidth()
+                    .height(coverSlotOverrideHeight)
+                    .clipToBounds()
+            } else {
+                Modifier
+                    .fillMaxWidth()
+                    .onSizeChanged { onStaticCoverAreaHeightChanged(it.height) }
+            }
+            Column(
+                modifier = slotModifier,
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Spacer(modifier = Modifier.height(44.dp))
+                SwipeToSkipCover(
+                    coverUrl = coverUrl,
+                    previousCoverUrl = previousCoverUrl,
+                    nextCoverUrl = nextCoverUrl,
+                    onConfirmPrevious = onSwipeToPrevious,
+                    onConfirmNext = onSwipeToNext,
+                    currentKey = currentKey,
+                    previousKey = previousKey,
+                    nextKey = nextKey,
+                    contentPadding = baseCoverPadding + coverExtraInset,
+                    contentScale = ContentScale.Crop,
+                    shape = RoundedCornerShape(RadiusCompact),
+                    elevation = 6.dp,
+                    modifier = Modifier.fillMaxWidth(),
+                    onCancelPending = onCancelSwipe,
+                    queueTarget = queueTarget,
+                    onLongClick = onCoverLongClick
+                )
+            }
+        }
     }
 }
 

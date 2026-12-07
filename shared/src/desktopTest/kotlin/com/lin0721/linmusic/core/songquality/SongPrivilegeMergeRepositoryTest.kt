@@ -18,6 +18,8 @@ import com.lin0721.linmusic.feature.player.data.SongChorusRequest
 import com.lin0721.linmusic.feature.player.data.SongChorusResponse
 import com.lin0721.linmusic.feature.player.data.SongCreatorsRequest
 import com.lin0721.linmusic.feature.player.data.SongCreatorsResponse
+import com.lin0721.linmusic.feature.player.data.SongDynamicCoverRequest
+import com.lin0721.linmusic.feature.player.data.SongDynamicCoverResponse
 import com.lin0721.linmusic.feature.player.data.SongWikiSummaryRequest
 import com.lin0721.linmusic.feature.player.data.SongWikiSummaryResponse
 import com.lin0721.linmusic.feature.playlist.data.AlbumDetailResponse
@@ -71,6 +73,7 @@ private class StubPlayerApi(
     override suspend fun getSongWikiSummary(body: SongWikiSummaryRequest): SongWikiSummaryResponse = error("unused")
     override suspend fun getSongCreators(body: SongCreatorsRequest): SongCreatorsResponse = error("unused")
     override suspend fun getSongChorus(body: SongChorusRequest): SongChorusResponse = error("unused")
+    override suspend fun getSongDynamicCover(body: SongDynamicCoverRequest): SongDynamicCoverResponse = error("unused")
 }
 
 private class StubPlaylistApi(
