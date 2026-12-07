@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
@@ -16,11 +17,15 @@ import com.lin0721.linmusic.desktop.ui.palette.FallbackBase
 import com.lin0721.linmusic.desktop.ui.palette.extractShareColors
 import com.lin0721.linmusic.desktop.ui.palette.shareColorsFrom
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Collections
 
 private const val PALETTE_SIZE = 128
+private const val EXTRA_COVER_SIZE = 540
 private const val PALETTE_CACHE_MAX = 64
 
 private val DefaultPalette: List<Color> = shareColorsFrom(FallbackBase)
@@ -37,7 +42,8 @@ private val PaletteCache: MutableMap<String, List<Color>> = Collections.synchron
 @Composable
 internal fun rememberShareCardArt(
     coverUrl: String?,
-    coverSize: Int
+    coverSize: Int,
+    extraCoverUrls: List<String> = emptyList()
 ): ShareCardArt {
     val cleanUrl = coverUrl?.trim().orEmpty()
     val cachedPalette = remember(cleanUrl) { if (cleanUrl.isEmpty()) DefaultPalette else PaletteCache[cleanUrl] }
@@ -66,6 +72,14 @@ internal fun rememberShareCardArt(
         }
     }
 
+    val extraCovers by produceState(emptyList<Painter>(), extraCoverUrls) {
+        value = coroutineScope {
+            extraCoverUrls.map { url -> async { ShareCardImageIO.loadImage(url, EXTRA_COVER_SIZE) } }
+                .awaitAll()
+                .mapNotNull { image -> image?.let { BitmapPainter(it) } }
+        }
+    }
+
     val cover = remember(coverImage) { coverImage?.let { BitmapPainter(it) } }
-    return remember(cover, palette) { ShareCardArt(cover, AppLogoPainter, palette) }
+    return remember(cover, palette, extraCovers) { ShareCardArt(cover, AppLogoPainter, palette, extraCovers) }
 }

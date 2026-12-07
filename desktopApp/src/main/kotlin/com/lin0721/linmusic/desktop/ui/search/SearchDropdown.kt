@@ -76,6 +76,7 @@ import com.lin0721.linmusic.desktop.ui.components.Cover
 import com.lin0721.linmusic.desktop.ui.components.HoverReveal
 import com.lin0721.linmusic.desktop.ui.components.LocalUiMotion
 import com.lin0721.linmusic.desktop.ui.shell.LocalDesktopNavigator
+import com.lin0721.linmusic.desktop.ui.shell.openExternalCollection
 import com.lin0721.linmusic.desktop.ui.theme.DesktopColors
 import com.lin0721.linmusic.feature.search.domain.SearchSuggestion
 import com.lin0721.linmusic.feature.search.domain.SuggestionHighlightSpan
@@ -269,8 +270,7 @@ fun SearchDropdown(
                         if (target.isAlbum) navigator.openAlbum(target.id, title) else navigator.openPlaylist(target.id, title)
                     }
                     is SongLinkTarget.Artist -> navigator.openArtist(target.id, preview?.title.orEmpty())
-                    // 酷狗合集页尚未接入，暂不跳转
-                    is SongLinkTarget.ExternalCollection -> Unit
+                    is SongLinkTarget.ExternalCollection -> navigator.openExternalCollection(target)
                 }
             }
         }

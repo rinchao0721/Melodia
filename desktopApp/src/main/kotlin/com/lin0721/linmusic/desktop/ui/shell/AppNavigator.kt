@@ -71,6 +71,7 @@ internal fun desktopNavigator(
         isCommentsPanelOpen = state::isCommentsPanelOpen,
         openShareCard = { kind -> state.shareCardTarget = DesktopAppState.ShareCardTarget(kind) },
         openSongShareCard = { song -> state.shareCardTarget = DesktopAppState.ShareCardTarget(ShareCardKind.SONG, song) },
+        openCollectionShareCard = { info -> state.collectionShareTarget = info },
         openListenTogether = { state.navigate(DesktopRoute.ListenTogether) },
         checkListenTogetherOpen = { state.backStack.current == DesktopRoute.ListenTogether },
         openMessages = { peerUid, peerName, peerAvatar ->

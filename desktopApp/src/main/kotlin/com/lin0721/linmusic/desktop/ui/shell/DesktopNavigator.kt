@@ -4,10 +4,13 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.compositionLocalOf
 import com.lin0721.linmusic.core.model.Track
 import com.lin0721.linmusic.core.player.QueueSourceDestination
+import com.lin0721.linmusic.core.deeplink.SongLinkTarget
 import com.lin0721.linmusic.core.share.ShareCardKind
+import com.lin0721.linmusic.core.share.ShareCollectionKind
 import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.core.ui.components.CoverPreviewBounds
 import com.lin0721.linmusic.desktop.ui.comments.CommentsHost
+import com.lin0721.linmusic.desktop.ui.share.CollectionShareInfo
 import com.lin0721.linmusic.feature.profile.ui.FollowListMode
 
 // 跨页面跳转与全局提示，避免逐层透传回调
@@ -45,6 +48,8 @@ class DesktopNavigator(
     val openShareCard: (ShareCardKind) -> Unit,
     // 为指定歌曲打开分享卡片
     val openSongShareCard: (DesktopAppState.ShareSongInfo) -> Unit = {},
+    // 为歌单、专辑、歌手打开分享卡片
+    val openCollectionShareCard: (CollectionShareInfo) -> Unit = {},
     val openListenTogether: () -> Unit,
     // 当前页面是否为一起听房间页，惰性读取避免导航器随路由切换重建
     private val checkListenTogetherOpen: () -> Boolean = { false },
@@ -74,5 +79,16 @@ fun DesktopNavigator.openQueueSource(destination: QueueSourceDestination) {
         is QueueSourceDestination.PlaylistEntity -> {
             openPlaylistEntity(destination.entityId, destination.label, destination.isAlbum)
         }
+    }
+}
+
+// 酷狗等非网易云平台的合集链接，按平台实体标识跳到对应页面
+fun DesktopNavigator.openExternalCollection(target: SongLinkTarget.ExternalCollection) {
+    val entityId = "${target.platform.key}:${target.id}"
+    val title = target.title.orEmpty()
+    when (target.kind) {
+        ShareCollectionKind.PLAYLIST -> openPlaylistEntity(entityId, title, false)
+        ShareCollectionKind.ALBUM -> openPlaylistEntity(entityId, title, true)
+        ShareCollectionKind.ARTIST -> openArtistEntity(entityId, title)
     }
 }

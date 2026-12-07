@@ -92,6 +92,7 @@ import com.lin0721.linmusic.desktop.ui.onboarding.OnboardingScreenState
 import com.lin0721.linmusic.desktop.ui.onboarding.resolveOnboardingScreen
 import com.lin0721.linmusic.desktop.ui.recognition.RecognitionDialog
 import com.lin0721.linmusic.desktop.ui.search.SearchDropdown
+import com.lin0721.linmusic.desktop.ui.share.CollectionShareCardDialog
 import com.lin0721.linmusic.desktop.ui.share.ShareCardDialog
 import com.lin0721.linmusic.desktop.ui.search.SearchDropdownState
 import com.lin0721.linmusic.desktop.ui.theme.DesktopColors
@@ -358,8 +359,10 @@ fun WindowScope.MelodiaDesktopApp(
                         }
                         controller.playLinkQueueItem(item, AppI18n.current.common.linkSourceLabel)
                     }
-                    // 酷狗合集页尚未接入
-                    is SongLinkTarget.ExternalCollection -> state.showMessage(AppI18n.current.common.unsupportedOrExpiredLink)
+                    is SongLinkTarget.ExternalCollection -> {
+                        lyricsView.close()
+                        navigator.openExternalCollection(target)
+                    }
                 }
             }
         }
@@ -572,7 +575,10 @@ private fun DesktopClipboardLinkBanner(
                     lyricsView.close()
                     navigator.openArtist(target.id, readyPreview?.title.orEmpty())
                 }
-                is SongLinkTarget.ExternalCollection -> state.showMessage(AppI18n.current.common.unsupportedOrExpiredLink)
+                is SongLinkTarget.ExternalCollection -> {
+                    lyricsView.close()
+                    navigator.openExternalCollection(target)
+                }
             }
         },
         onEnqueueNext = {
@@ -688,6 +694,14 @@ private fun DesktopModalDialogsHost(state: DesktopAppState, deps: DesktopAppDepe
             controller = deps.playbackController,
             songActions = deps.songActions,
             onDismiss = { state.showRecognition = false }
+        )
+    }
+    state.collectionShareTarget?.let { info ->
+        CollectionShareCardDialog(
+            info = info,
+            settingsPreferences = deps.settingsPreferences,
+            songLinkRequests = deps.songLinkRequests,
+            onDismiss = { state.collectionShareTarget = null }
         )
     }
     state.shareCardTarget?.let { target ->

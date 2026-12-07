@@ -144,10 +144,12 @@ import com.lin0721.linmusic.core.ui.icons.Download
 import com.lin0721.linmusic.core.ui.icons.Edit
 import com.lin0721.linmusic.core.ui.icons.Link
 import com.lin0721.linmusic.core.ui.icons.MoreHoriz
+import com.lin0721.linmusic.core.ui.icons.Share
 import com.lin0721.linmusic.core.ui.icons.PlaylistAdd
 import com.lin0721.linmusic.core.ui.icons.Clock
 import com.lin0721.linmusic.core.ui.icons.Comment
 import com.lin0721.linmusic.core.ui.icons.List as ListIcon
+import com.lin0721.linmusic.desktop.ui.share.playlistShareInfo
 import com.lin0721.linmusic.desktop.ui.track.platformScopedLabel
 
 // 距离列表底部还剩几项时加载下一页曲目
@@ -463,6 +465,7 @@ private fun PlaylistContent(
     val showComments = !state.isReadOnlyKugou && (isKugou || playlist.id > 0)
     val canCopyLink = !isKugou && playlist.id > 0
     val canDownload = !isKugou && !isPluginCollectionId(playlist.id)
+    val shareInfo = remember(state, isAlbum) { playlistShareInfo(state, isAlbum) }
 
     val removeTrack: ((Track) -> Unit)? = if (isOwned) {
         fun(track: Track) = viewModel.removeTrackFromPlaylist(playlist.id, track.id)
@@ -637,6 +640,7 @@ private fun PlaylistContent(
                         onCopyLink = {
                             navigator.showMessage(if (copyPlaylistLink(isAlbum, playlist.id)) AppI18n.current.player.share.linkCopiedToast else AppI18n.current.desktop.copyFailedToast)
                         },
+                        onShareCard = shareInfo?.let { info -> { navigator.openCollectionShareCard(info) } },
                         onQueryChange = { query = it },
                         onOrderChange = { order = it },
                         onEnterSelection = { viewModel.enterSelection() }
@@ -989,6 +993,7 @@ private fun PlaylistActionBar(
     canCopyLink: Boolean,
     canDownload: Boolean,
     onCopyLink: () -> Unit,
+    onShareCard: (() -> Unit)?,
     onQueryChange: (String) -> Unit,
     onOrderChange: (PlaylistSortOrder) -> Unit,
     onEnterSelection: () -> Unit
@@ -1035,7 +1040,7 @@ private fun PlaylistActionBar(
         }
         PlaylistMoreMenu(
             resourceLabel, canDelete, canCopyLink, onPlayNextAll,
-            importState, onPrepareImport, onImportTo, onImportToUnified, onCreateImport, onCopyLink, onDelete
+            importState, onPrepareImport, onImportTo, onImportToUnified, onCreateImport, onCopyLink, onShareCard, onDelete
         )
         Spacer(Modifier.weight(1f))
         ActionIcon(MelodiaIcons.Checklist, S.podcast.multiSelect, iconSize = 20.dp, onClick = onEnterSelection)
@@ -1073,6 +1078,7 @@ private fun PlaylistMoreMenu(
     onImportToUnified: ((UnifiedUserPlaylist) -> Unit)?,
     onCreateImport: () -> Unit,
     onCopyLink: () -> Unit,
+    onShareCard: (() -> Unit)?,
     onDelete: () -> Unit
 ) {
     val navigator = LocalDesktopNavigator.current
@@ -1114,6 +1120,12 @@ private fun PlaylistMoreMenu(
                 MenuItem(S.desktop.copyResourceLinkAction(resourceLabel), icon = MelodiaIcons.Link, onClick = {
                     expanded = false
                     onCopyLink()
+                })
+            }
+            if (onShareCard != null) {
+                MenuItem(S.playlist.shareAction, icon = MelodiaIcons.Share, onClick = {
+                    expanded = false
+                    onShareCard()
                 })
             }
             if (canDelete) {
