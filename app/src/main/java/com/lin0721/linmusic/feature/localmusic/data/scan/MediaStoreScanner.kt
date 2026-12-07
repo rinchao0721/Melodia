@@ -5,17 +5,17 @@ import android.content.Context
 import android.database.Cursor
 import android.os.Build
 import android.provider.MediaStore
+import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.log.AppLogger
 import com.lin0721.linmusic.core.localmusic.db.LocalTrackEntity
 import com.lin0721.linmusic.feature.localmusic.data.metadata.WavMetadata
 import com.lin0721.linmusic.feature.localmusic.data.metadata.mergeWavMetadata
 import com.lin0721.linmusic.feature.localmusic.data.metadata.readWavTags
 import com.lin0721.linmusic.feature.localmusic.domain.LocalTrackSource
+import com.lin0721.linmusic.feature.localmusic.domain.UNKNOWN_ARTIST_NAME
 import com.lin0721.linmusic.feature.localmusic.domain.folderPathOf
 
 private const val TAG = "MediaStoreScanner"
-private const val UNKNOWN_TITLE = "未知曲目"
-private const val UNKNOWN_ARTIST = "未知艺术家"
 
 class MediaStoreScanner(private val context: Context) {
 
@@ -105,7 +105,7 @@ class MediaStoreScanner(private val context: Context) {
                     }
                     val (artist, title) = resolveArtistAndTitle(
                         rawArtist = metadata.artist.orEmpty(),
-                        rawTitle = metadata.title ?: UNKNOWN_TITLE
+                        rawTitle = metadata.title ?: AppI18n.current.localMusic.unknownTrack
                     )
                     val cachedQuality = existingByUri[uriString]?.takeIf {
                         !it.qualityLevel.isNullOrBlank() &&
@@ -155,10 +155,10 @@ private fun Cursor.getIntOrNull(index: Int): Int? = if (isNull(index)) null else
 
 // 歌手缺失且标题形如"歌手 - 歌名"时，从标题拆出歌手
 internal fun resolveArtistAndTitle(rawArtist: String, rawTitle: String): Pair<String, String> {
-    val artistMissing = rawArtist.isBlank() || rawArtist == "<unknown>" || rawArtist == UNKNOWN_ARTIST
+    val artistMissing = rawArtist.isBlank() || rawArtist == "<unknown>" || rawArtist == UNKNOWN_ARTIST_NAME
     if (artistMissing && rawTitle.contains(" - ")) {
         val parts = rawTitle.split(" - ", limit = 2)
-        return parts[0].trim().ifBlank { UNKNOWN_ARTIST } to parts[1].trim().ifBlank { rawTitle }
+        return parts[0].trim().ifBlank { UNKNOWN_ARTIST_NAME } to parts[1].trim().ifBlank { rawTitle }
     }
-    return rawArtist.ifBlank { UNKNOWN_ARTIST } to rawTitle
+    return rawArtist.ifBlank { UNKNOWN_ARTIST_NAME } to rawTitle
 }

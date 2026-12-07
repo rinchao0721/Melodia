@@ -20,6 +20,7 @@ import com.lin0721.linmusic.core.download.data.notBetterThan
 import com.lin0721.linmusic.core.download.recognition.DownloadRecognizer
 import com.lin0721.linmusic.core.download.recognition.RecognitionTarget
 import com.lin0721.linmusic.core.download.recognition.SONG_ID_TAG
+import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.log.AppLogger
 import com.lin0721.linmusic.core.platform.KugouTrackMeta
 import com.lin0721.linmusic.core.platform.TrackId
@@ -146,7 +147,7 @@ class SongDownloadWorker(
     private val durationMs: Long get() = inputData.getLong(KEY_DURATION_MS, 0)
     private val level: String get() = inputData.getString(KEY_LEVEL) ?: "standard"
     private val batchTag: String? get() = inputData.getString(KEY_BATCH_TAG)
-    private val batchLabel: String get() = inputData.getString(KEY_BATCH_LABEL) ?: "歌曲"
+    private val batchLabel: String get() = inputData.getString(KEY_BATCH_LABEL) ?: AppI18n.current.download.defaultBatchLabel
     private val isPodcast: Boolean get() = inputData.getBoolean(KEY_IS_PODCAST, false)
     private val radioId: Long get() = inputData.getLong(KEY_RADIO_ID, 0L)
     private val effectiveTrackId: TrackId
@@ -170,7 +171,7 @@ class SongDownloadWorker(
         val trackId = effectiveTrackId
         if (trackId.platform == MusicPlatform.NETEASE && songId <= 0) {
             AppLogger.e(TAG, "下载任务参数缺失 songId=$songId")
-            return Result.failure(workDataOf(KEY_ERROR to "参数缺失"))
+            return Result.failure(workDataOf(KEY_ERROR to AppI18n.current.download.workerErrorMissingParams))
         }
 
         // 已下载同等或更高音质、或目录里已有识别出的同一首时直接跳过，避免重复下载产生多份文件
@@ -228,7 +229,7 @@ class SongDownloadWorker(
             partial = partialFile
             val downloadedSize = downloadToFile(partialFile, source.url, source.size, source.headers)
             if (downloadedSize == null) {
-                return fail("下载中断")
+                return fail(AppI18n.current.download.workerErrorInterrupted)
             }
 
             // 下载完成后改名，标签写入与拷贝在独立文件上进行，断点文件只存原始数据
@@ -247,7 +248,8 @@ class SongDownloadWorker(
             val finalUri: Uri? = if (customFolderUri != null) {
                 val directory = resolveCustomDirectory(customFolderUri)
                 if (directory == null) {
-                    return fail("自定义下载目录不可用，请到设置里重新选择", "自定义下载目录不可用")
+                    val msg = AppI18n.current.download.workerErrorCustomDirUnavailable
+                    return fail(msg, msg)
                 }
                 val reusableDoc = findReusableDocument(directory, displayName)
                 if (reusableDoc != null) {
@@ -257,7 +259,7 @@ class SongDownloadWorker(
                     val finalName = uniqueNameIn(directory, displayName)
                     val doc = runCatching { directory.createFile(mimeType, finalName) }.getOrNull()
                     if (doc == null) {
-                        return fail("创建本地文件失败", "SAF createFile 失败")
+                        return fail(AppI18n.current.download.workerErrorCreateFileFailed, "SAF createFile failed")
                     }
                     cleanup = { doc.delete() }
                     if (copyFileToUri(tempFile, doc.uri)) {
@@ -276,7 +278,7 @@ class SongDownloadWorker(
                 } else {
                     val uri = insertPendingMediaStoreEntry(displayName, mimeType)
                     if (uri == null) {
-                        return fail("创建本地文件失败", "MediaStore insert 失败")
+                        return fail(AppI18n.current.download.workerErrorCreateFileFailed, "MediaStore insert failed")
                     }
                     cleanup = { applicationContext.contentResolver.delete(uri, null, null) }
                     if (copyFileToUri(tempFile, uri)) {
@@ -290,7 +292,7 @@ class SongDownloadWorker(
 
             if (finalUri == null) {
                 cleanup?.invoke()
-                return fail("下载中断")
+                return fail(AppI18n.current.download.workerErrorInterrupted)
             }
 
             // 记录实际下发的音质档位
@@ -331,7 +333,8 @@ class SongDownloadWorker(
                 keepPartial = true
                 Result.retry()
             } else {
-                fail(if (e is IOException) "网络异常，请检查网络后重试" else "下载异常", e.message ?: "下载异常")
+                val strings = AppI18n.current.download
+                fail(if (e is IOException) strings.workerErrorNetwork else strings.workerErrorUnknown, e.message ?: strings.workerErrorUnknown)
             }
         } finally {
             localTemp?.delete()

@@ -42,6 +42,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lin0721.linmusic.LocalBottomOverlayInset
+import com.lin0721.linmusic.core.i18n.S
+import com.lin0721.linmusic.core.i18n.strings.LocalMusicStrings
 import com.lin0721.linmusic.core.ui.components.EmptyState
 import com.lin0721.linmusic.core.ui.components.CoverPreviewBounds
 import com.lin0721.linmusic.core.ui.components.LocalCoverPreview
@@ -97,10 +99,11 @@ fun LocalArtistScreen(
         artist?.tracks?.mapNotNull { library.album(it.albumKey) }?.filterNot { it.isUnknown }?.distinctBy { it.key }.orEmpty()
     }
 
+    val strings = S.localMusic
     Box(modifier = Modifier.fillMaxSize().background(MelodiaColors.PageFill)) {
         LocalLibraryStateGate(viewModel) { state ->
             if (artist == null) {
-                MissingContent(title = "该歌手已没有本地歌曲", onBack = navigation.onBack)
+                MissingContent(title = strings.artistMissingTitle, onBack = navigation.onBack)
                 return@LocalLibraryStateGate
             }
             LazyColumn(contentPadding = PaddingValues(bottom = LocalBottomOverlayInset.current + MelodiaSpacing.md)) {
@@ -120,7 +123,7 @@ fun LocalArtistScreen(
                             Spacer(Modifier.width(MelodiaSpacing.md))
                             Column {
                                 Text(
-                                    text = artist.name,
+                                    text = strings.displayArtist(artist.name),
                                     color = MelodiaColors.TextPrimary,
                                     fontSize = 24.sp,
                                     fontWeight = FontWeight.Bold,
@@ -128,7 +131,7 @@ fun LocalArtistScreen(
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
-                                    text = "${artist.tracks.size} 首 · ${artist.albumCount} 张专辑",
+                                    text = strings.artistSummary(artist.tracks.size, artist.albumCount),
                                     color = MelodiaColors.TextPrimary.copy(alpha = 0.7f),
                                     fontSize = 13.sp
                                 )
@@ -142,7 +145,7 @@ fun LocalArtistScreen(
                     }
                 }
                 if (albums.isNotEmpty()) {
-                    item(key = "albums_header") { LocalSectionHeader("专辑") }
+                    item(key = "albums_header") { LocalSectionHeader(strings.tabAlbums) }
                     item(key = "albums") {
                         LazyRow(
                             contentPadding = PaddingValues(horizontal = MelodiaSpacing.md),
@@ -151,8 +154,8 @@ fun LocalArtistScreen(
                             items(albums, key = { it.key }) { album ->
                                 LocalAlbumCard(
                                     coverSourceUri = album.coverSourceUri,
-                                    title = album.name,
-                                    subtitle = albumMeta(album),
+                                    title = strings.displayAlbum(album.name),
+                                    subtitle = albumMeta(album, strings),
                                     width = ArtistAlbumCardWidth,
                                     onClick = { navigation.openAlbum(album.key) }
                                 )
@@ -160,10 +163,10 @@ fun LocalArtistScreen(
                         }
                     }
                 }
-                item(key = "songs_header") { LocalSectionHeader("歌曲") }
+                item(key = "songs_header") { LocalSectionHeader(strings.tabSongs) }
                 trackItems(
                     tracks = artist.tracks,
-                    subtitleOf = { it.albumName },
+                    subtitleOf = { strings.displayAlbum(it.albumName) },
                     playingMediaId = playingMediaId,
                     isPlaying = isPlaying,
                     viewModel = viewModel,
@@ -202,10 +205,11 @@ fun LocalAlbumScreen(
     LocalSelectionLifecycle(viewModel, selecting = success?.isSelectionMode == true)
     val album = library.album(albumKey)
 
+    val strings = S.localMusic
     Box(modifier = Modifier.fillMaxSize().background(MelodiaColors.PageFill)) {
         LocalLibraryStateGate(viewModel) { state ->
             if (album == null) {
-                MissingContent(title = "该专辑已没有本地歌曲", onBack = navigation.onBack)
+                MissingContent(title = strings.albumMissingTitle, onBack = navigation.onBack)
                 return@LocalLibraryStateGate
             }
             LazyColumn(contentPadding = PaddingValues(bottom = LocalBottomOverlayInset.current + MelodiaSpacing.md)) {
@@ -232,7 +236,7 @@ fun LocalAlbumScreen(
                                                 detectTapGestures(
                                                     onLongPress = {
                                                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                        coverPreview.open(coverUrl, album.name, coverBounds)
+                                                        coverPreview.open(coverUrl, strings.displayAlbum(album.name), coverBounds)
                                                     }
                                                 )
                                             }
@@ -244,7 +248,7 @@ fun LocalAlbumScreen(
                             Spacer(Modifier.width(MelodiaSpacing.md))
                             Column {
                                 Text(
-                                    text = album.name,
+                                    text = strings.displayAlbum(album.name),
                                     color = MelodiaColors.TextPrimary,
                                     fontSize = 20.sp,
                                     fontWeight = FontWeight.Bold,
@@ -252,7 +256,7 @@ fun LocalAlbumScreen(
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
-                                    text = "${album.artist} ›",
+                                    text = "${strings.displayArtist(album.artist)} ›",
                                     color = MelodiaColors.TextPrimary.copy(alpha = 0.85f),
                                     fontSize = 14.sp,
                                     maxLines = 1,
@@ -264,7 +268,7 @@ fun LocalAlbumScreen(
                                         }
                                 )
                                 Text(
-                                    text = albumMeta(album, withDuration = true),
+                                    text = albumMeta(album, strings, withDuration = true),
                                     color = MelodiaColors.TextPrimary.copy(alpha = 0.6f),
                                     fontSize = 12.sp,
                                     modifier = Modifier.padding(top = 2.dp)
@@ -280,7 +284,7 @@ fun LocalAlbumScreen(
                 }
                 trackItems(
                     tracks = album.tracks,
-                    subtitleOf = { it.artist },
+                    subtitleOf = { strings.displayArtist(it.artist) },
                     playingMediaId = playingMediaId,
                     isPlaying = isPlaying,
                     viewModel = viewModel,
@@ -345,7 +349,7 @@ private fun LocalSelectionLifecycle(viewModel: LocalMusicViewModel, selecting: B
 private fun MissingContent(title: String, onBack: () -> Unit) {
     Column(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
         MelodiaIconButton(onClick = onBack, modifier = Modifier.padding(MelodiaSpacing.xs)) {
-            Icon(MelodiaIcons.ArrowBack, contentDescription = "返回", tint = MelodiaColors.TextPrimary)
+            Icon(MelodiaIcons.ArrowBack, contentDescription = S.localMusic.backDesc, tint = MelodiaColors.TextPrimary)
         }
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             EmptyState(icon = MelodiaIcons.Library, title = title)
@@ -353,8 +357,8 @@ private fun MissingContent(title: String, onBack: () -> Unit) {
     }
 }
 
-private fun albumMeta(album: LocalAlbum, withDuration: Boolean = false): String = listOfNotNull(
+private fun albumMeta(album: LocalAlbum, strings: LocalMusicStrings, withDuration: Boolean = false): String = listOfNotNull(
     album.year?.toString(),
-    "${album.tracks.size} 首",
-    album.totalDurationMs.takeIf { withDuration && it > 0 }?.let { "${(it / 60_000).coerceAtLeast(1)} 分钟" }
+    strings.songCount(album.tracks.size),
+    album.totalDurationMs.takeIf { withDuration && it > 0 }?.let { strings.durationMinutes((it / 60_000).coerceAtLeast(1)) }
 ).joinToString(" · ")

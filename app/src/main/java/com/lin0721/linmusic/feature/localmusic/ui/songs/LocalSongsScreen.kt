@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lin0721.linmusic.LocalBottomOverlayInset
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.ui.components.EmptyState
 import com.lin0721.linmusic.core.ui.components.MelodiaIconButton
 import com.lin0721.linmusic.core.ui.components.MelodiaTextButton
@@ -80,6 +81,7 @@ fun LocalSongsScreen(
     val isPlaying by viewModel.isPlaying.collectAsStateWithLifecycle()
     var confirmDeleteSelected by remember { mutableStateOf(false) }
     val success = uiState as? LocalMusicUiState.Success
+    val strings = S.localMusic
 
     // 多选/搜索状态在 ViewModel 里跨页共享，返回前先退出
     BackHandler(enabled = success?.isSelectionMode == true || success?.isSearchActive == true) {
@@ -87,7 +89,7 @@ fun LocalSongsScreen(
     }
 
     SecondaryScreenScaffold(
-        title = "全部歌曲",
+        title = strings.allSongsTitle,
         onBack = navigation.onBack,
         actions = {
             if (success == null || success.tracks.isEmpty()) return@SecondaryScreenScaffold
@@ -96,28 +98,28 @@ fun LocalSongsScreen(
                     MelodiaIconButton(onClick = {
                         viewModel.openPlaylistPicker(success.filteredTracks.filter { it.uri.toString() in success.selectedUris })
                     }) {
-                        Icon(MelodiaIcons.PlaylistAdd, contentDescription = "加入本地歌单", tint = MelodiaColors.TextPrimary)
+                        Icon(MelodiaIcons.PlaylistAdd, contentDescription = strings.optionAddToLocalPlaylist, tint = MelodiaColors.TextPrimary)
                     }
                 }
                 MelodiaIconButton(onClick = {
                     if (success.selectedUris.isEmpty()) viewModel.toggleSelectionMode() else confirmDeleteSelected = true
                 }) {
                     if (success.selectedUris.isEmpty()) {
-                        Icon(MelodiaIcons.Close, contentDescription = "退出多选", tint = MelodiaColors.TextPrimary)
+                        Icon(MelodiaIcons.Close, contentDescription = strings.exitMultiSelectDesc, tint = MelodiaColors.TextPrimary)
                     } else {
-                        Icon(MelodiaIcons.Delete, contentDescription = "删除选中", tint = MaterialTheme.colorScheme.error)
+                        Icon(MelodiaIcons.Delete, contentDescription = strings.deleteSelectedDesc, tint = MaterialTheme.colorScheme.error)
                     }
                 }
             } else {
                 MelodiaIconButton(onClick = { viewModel.toggleSearch() }) {
                     Icon(
                         if (success.isSearchActive) MelodiaIcons.Close else MelodiaIcons.Search,
-                        contentDescription = if (success.isSearchActive) "关闭搜索" else "搜索",
+                        contentDescription = if (success.isSearchActive) strings.closeSearchDesc else strings.searchDesc,
                         tint = MelodiaColors.TextPrimary
                     )
                 }
                 MelodiaIconButton(onClick = { viewModel.toggleSelectionMode() }) {
-                    Icon(MelodiaIcons.Checklist, contentDescription = "多选", tint = MelodiaColors.TextPrimary)
+                    Icon(MelodiaIcons.Checklist, contentDescription = strings.multiSelectDesc, tint = MelodiaColors.TextPrimary)
                 }
             }
         }
@@ -133,7 +135,7 @@ fun LocalSongsScreen(
                         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             EmptyState(
                                 icon = MelodiaIcons.Library,
-                                title = if (state.tracks.isEmpty()) "还没有本地音频文件" else "没有匹配的结果"
+                                title = if (state.tracks.isEmpty()) strings.emptyNoLocalAudio else strings.noMatchingResults
                             )
                         }
                         return@Column
@@ -152,7 +154,7 @@ fun LocalSongsScreen(
                         items(list, key = { it.uri.toString() }) { track ->
                             LocalTrackRow(
                                 track = track,
-                                subtitle = track.artist,
+                                subtitle = strings.displayArtist(track.artist),
                                 playingMediaId = playingMediaId,
                                 isPlaying = isPlaying,
                                 selectionMode = state.isSelectionMode,
@@ -178,18 +180,18 @@ fun LocalSongsScreen(
             onDismissRequest = { confirmDeleteSelected = false },
             containerColor = MaterialTheme.colorScheme.surface,
             shape = MaterialTheme.shapes.medium,
-            title = { Text("批量处理", fontWeight = FontWeight.Bold) },
-            text = { Text("确定要处理选中的 $count 首歌曲吗？普通本地文件会被永久删除，导入的歌曲将被移出列表。") },
+            title = { Text(strings.batchProcessDialogTitle, fontWeight = FontWeight.Bold) },
+            text = { Text(strings.batchProcessDialogMessage(count)) },
             confirmButton = {
                 MelodiaTextButton(onClick = {
                     viewModel.deleteSelected()
                     confirmDeleteSelected = false
                 }) {
-                    Text("确定", color = MaterialTheme.colorScheme.error)
+                    Text(S.common.confirm, color = MaterialTheme.colorScheme.error)
                 }
             },
             dismissButton = {
-                MelodiaTextButton(onClick = { confirmDeleteSelected = false }) { Text("取消", color = MaterialTheme.colorScheme.onSurface) }
+                MelodiaTextButton(onClick = { confirmDeleteSelected = false }) { Text(S.common.cancel, color = MaterialTheme.colorScheme.onSurface) }
             }
         )
     }
@@ -206,7 +208,7 @@ private fun LocalSearchField(query: String, onQueryChange: (String) -> Unit) {
             .padding(horizontal = MelodiaSpacing.md, vertical = 10.dp)
     ) {
         if (query.isEmpty()) {
-            Text("按歌名/歌手搜索本地文件", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
+            Text(S.localMusic.searchSongsPlaceholder, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
         }
         BasicTextField(
             value = query,
@@ -227,6 +229,7 @@ private fun PlayAllRow(
     onShuffle: () -> Unit,
     onSortSelected: (LocalMusicSortOrder) -> Unit
 ) {
+    val strings = S.localMusic
     var showSortMenu by remember { mutableStateOf(false) }
     Row(
         modifier = Modifier
@@ -249,11 +252,11 @@ private fun PlayAllRow(
                 Icon(MelodiaIcons.Play, contentDescription = null, tint = MelodiaColors.OnAccent, modifier = Modifier.size(16.dp))
             }
             Spacer(Modifier.width(MelodiaSpacing.sm))
-            Text("播放全部", color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Text(strings.playAll, color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp, fontWeight = FontWeight.Bold)
             Text(" ($count)", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
         }
         MelodiaIconButton(onClick = onShuffle) {
-            Icon(MelodiaIcons.Shuffle, contentDescription = "随机播放", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+            Icon(MelodiaIcons.Shuffle, contentDescription = strings.shufflePlayDesc, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
         }
         Box {
             Row(
@@ -262,13 +265,13 @@ private fun PlayAllRow(
                     .padding(horizontal = MelodiaSpacing.sm, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(sortOrder.label, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.5.sp)
+                Text(sortOrder.localizedLabel(strings), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.5.sp)
                 Spacer(Modifier.width(4.dp))
-                Icon(MelodiaIcons.Sort, contentDescription = "排序", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(15.dp))
+                Icon(MelodiaIcons.Sort, contentDescription = strings.sortDesc, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(15.dp))
             }
             DropdownMenu(expanded = showSortMenu, onDismissRequest = { showSortMenu = false }) {
                 LocalMusicSortOrder.entries.forEach { order ->
-                    DropdownMenuItem(text = { Text(order.label) }, onClick = {
+                    DropdownMenuItem(text = { Text(order.localizedLabel(strings)) }, onClick = {
                         showSortMenu = false
                         onSortSelected(order)
                     })

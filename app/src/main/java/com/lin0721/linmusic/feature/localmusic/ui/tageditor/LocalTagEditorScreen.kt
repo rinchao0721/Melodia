@@ -51,6 +51,8 @@ import com.canhub.cropper.CropImageOptions
 import com.canhub.cropper.CropImageView
 import com.lin0721.linmusic.LocalBottomOverlayInset
 import com.lin0721.linmusic.LocalGlobalOverlayOpen
+import com.lin0721.linmusic.core.i18n.AppI18n
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.ui.components.EmptyState
 import com.lin0721.linmusic.core.ui.components.MelodiaTextButton
 import com.lin0721.linmusic.core.ui.components.PlaceholderTextField
@@ -73,6 +75,7 @@ fun LocalTagEditorScreen(
     navigation: LocalMusicNavigation,
     viewModel: LocalTagEditorViewModel = koinViewModel()
 ) {
+    val strings = S.localMusic
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
@@ -87,7 +90,7 @@ fun LocalTagEditorScreen(
         if (result.resultCode == Activity.RESULT_OK) {
             viewModel.retrySave()
         } else {
-            ToastManager.showToast("未获得修改权限")
+            ToastManager.showToast(AppI18n.current.localMusic.toastNoEditPermission)
         }
     }
 
@@ -95,7 +98,7 @@ fun LocalTagEditorScreen(
         if (granted) {
             viewModel.retrySave()
         } else {
-            ToastManager.showToast("未获得修改权限")
+            ToastManager.showToast(AppI18n.current.localMusic.toastNoEditPermission)
         }
     }
 
@@ -109,7 +112,7 @@ fun LocalTagEditorScreen(
         viewModel.event.collect { event ->
             when (event) {
                 is LocalTagEditorEvent.Saved -> {
-                    ToastManager.showToast("已保存")
+                    ToastManager.showToast(AppI18n.current.localMusic.toastTagSaved)
                     navigation.onBack()
                 }
                 is LocalTagEditorEvent.RequestConsent -> {
@@ -133,19 +136,19 @@ fun LocalTagEditorScreen(
             onDismissRequest = { showReauthorizeDialog = false },
             containerColor = MaterialTheme.colorScheme.surface,
             shape = MaterialTheme.shapes.medium,
-            title = { Text("需要重新授权", fontWeight = FontWeight.Bold) },
-            text = { Text("这首歌是导入的，需要重新选择该文件授权写入。") },
+            title = { Text(strings.tagReauthTitle, fontWeight = FontWeight.Bold) },
+            text = { Text(strings.tagReauthMessage) },
             confirmButton = {
                 MelodiaTextButton(onClick = {
                     showReauthorizeDialog = false
                     documentLauncher.launch(arrayOf("audio/*"))
                 }) {
-                    Text("去授权")
+                    Text(strings.goAuthorizeAction)
                 }
             },
             dismissButton = {
                 MelodiaTextButton(onClick = { showReauthorizeDialog = false }) {
-                    Text("取消", color = MaterialTheme.colorScheme.onSurface)
+                    Text(S.common.cancel, color = MaterialTheme.colorScheme.onSurface)
                 }
             }
         )
@@ -164,11 +167,11 @@ fun LocalTagEditorScreen(
         }
         val croppedUri = result.uriContent ?: return@rememberLauncherForActivityResult
         val bytes = runCatching { context.contentResolver.openInputStream(croppedUri)?.use { it.readBytes() } }.getOrNull()
-        if (bytes != null) viewModel.replaceCover(bytes) else ToastManager.showToast("读取封面失败")
+        if (bytes != null) viewModel.replaceCover(bytes) else ToastManager.showToast(AppI18n.current.localMusic.toastReadCoverFailed)
     }
 
     SecondaryScreenScaffold(
-        title = "编辑标签",
+        title = strings.tagEditorTitle,
         onBack = onBackClick,
         actions = {
             if (uiState is LocalTagEditorUiState.Editing) {
@@ -181,7 +184,7 @@ fun LocalTagEditorScreen(
                     )
                 } else {
                     MelodiaTextButton(onClick = { viewModel.save() }) {
-                        Text("保存", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                        Text(S.common.save, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -193,7 +196,11 @@ fun LocalTagEditorScreen(
                     CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
                 }
                 is LocalTagEditorUiState.Error -> {
-                    EmptyState(icon = MelodiaIcons.Info, title = state.message, modifier = Modifier.align(Alignment.Center))
+                    val errorTitle = when (state.reason) {
+                        LocalTagEditorErrorReason.TRACK_NOT_FOUND -> strings.errorTrackNotFound
+                        LocalTagEditorErrorReason.CANNOT_READ_TAGS -> strings.errorCannotReadTags
+                    }
+                    EmptyState(icon = MelodiaIcons.Info, title = errorTitle, modifier = Modifier.align(Alignment.Center))
                 }
                 is LocalTagEditorUiState.Editing -> {
                     if (showDiscardDialog) {
@@ -201,18 +208,18 @@ fun LocalTagEditorScreen(
                             onDismissRequest = { showDiscardDialog = false },
                             containerColor = MaterialTheme.colorScheme.surface,
                             shape = MaterialTheme.shapes.medium,
-                            title = { Text("放弃修改？", fontWeight = FontWeight.Bold) },
-                            text = { Text("确认放弃未保存的更改吗？") },
+                            title = { Text(strings.discardEditTitle, fontWeight = FontWeight.Bold) },
+                            text = { Text(strings.discardEditMessage) },
                             confirmButton = {
                                 MelodiaTextButton(onClick = {
                                     showDiscardDialog = false
                                     navigation.onBack()
                                 }) {
-                                    Text("确认", color = MaterialTheme.colorScheme.error)
+                                    Text(S.common.confirm, color = MaterialTheme.colorScheme.error)
                                 }
                             },
                             dismissButton = {
-                                MelodiaTextButton(onClick = { showDiscardDialog = false }) { Text("取消", color = MaterialTheme.colorScheme.onSurface) }
+                                MelodiaTextButton(onClick = { showDiscardDialog = false }) { Text(S.common.cancel, color = MaterialTheme.colorScheme.onSurface) }
                             }
                         )
                     }
@@ -287,26 +294,26 @@ fun LocalTagEditorScreen(
                                                 )
                                             )
                                         )
-                                    }) { Text("更换封面") }
+                                    }) { Text(strings.replaceCoverAction) }
                                     Spacer(modifier = Modifier.width(MelodiaSpacing.sm))
-                                    MelodiaTextButton(onClick = { viewModel.removeCover() }) { Text("移除封面") }
+                                    MelodiaTextButton(onClick = { viewModel.removeCover() }) { Text(strings.removeCoverAction) }
                                 }
                             }
                         }
 
-                        TagField(label = "标题", value = state.form.title, onValueChange = viewModel::updateTitle)
-                        TagField(label = "歌手", hint = "多位歌手用 / 分隔", value = state.form.artist, onValueChange = viewModel::updateArtist)
-                        TagField(label = "专辑", value = state.form.album, onValueChange = viewModel::updateAlbum)
-                        TagField(label = "专辑歌手", value = state.form.albumArtist, onValueChange = viewModel::updateAlbumArtist)
+                        TagField(label = strings.tagFieldTitle, value = state.form.title, onValueChange = viewModel::updateTitle)
+                        TagField(label = strings.tagFieldArtist, hint = strings.tagFieldArtistHint, value = state.form.artist, onValueChange = viewModel::updateArtist)
+                        TagField(label = strings.tagFieldAlbum, value = state.form.album, onValueChange = viewModel::updateAlbum)
+                        TagField(label = strings.tagFieldAlbumArtist, value = state.form.albumArtist, onValueChange = viewModel::updateAlbumArtist)
                         Row(modifier = Modifier.fillMaxWidth()) {
                             Box(modifier = Modifier.weight(1f)) {
-                                TagField(label = "年份", value = state.form.year, onValueChange = viewModel::updateYear, keyboardType = KeyboardType.Number)
+                                TagField(label = strings.tagFieldYear, value = state.form.year, onValueChange = viewModel::updateYear, keyboardType = KeyboardType.Number)
                             }
                             Box(modifier = Modifier.weight(1f)) {
-                                TagField(label = "音轨号", value = state.form.trackNumber, onValueChange = viewModel::updateTrackNumber, keyboardType = KeyboardType.Number)
+                                TagField(label = strings.tagFieldTrackNumber, value = state.form.trackNumber, onValueChange = viewModel::updateTrackNumber, keyboardType = KeyboardType.Number)
                             }
                         }
-                        TagField(label = "歌词", value = state.form.lyrics, onValueChange = viewModel::updateLyrics, singleLine = false, minLines = 6)
+                        TagField(label = strings.tagFieldLyrics, value = state.form.lyrics, onValueChange = viewModel::updateLyrics, singleLine = false, minLines = 6)
                     }
                 }
             }

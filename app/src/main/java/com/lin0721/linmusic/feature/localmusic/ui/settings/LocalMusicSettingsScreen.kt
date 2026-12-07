@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lin0721.linmusic.LocalBottomOverlayInset
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.ui.components.MelodiaIconButton
 import com.lin0721.linmusic.core.ui.components.MelodiaTextButton
 import com.lin0721.linmusic.core.ui.components.SecondaryScreenScaffold
@@ -61,7 +62,7 @@ fun LocalMusicSettingsScreen(
     onBack: () -> Unit,
     viewModel: LocalMusicSettingsViewModel = koinViewModel()
 ) {
-    SecondaryScreenScaffold(title = "扫描设置", onBack = onBack) {
+    SecondaryScreenScaffold(title = S.localMusic.scanSettingsTitle, onBack = onBack) {
         LocalMusicSettingsContent(
             contentPadding = PaddingValues(
                 start = MelodiaSpacing.md,
@@ -80,6 +81,7 @@ fun LocalMusicSettingsContent(
     contentPadding: PaddingValues,
     viewModel: LocalMusicSettingsViewModel = koinViewModel()
 ) {
+    val strings = S.localMusic
     val minDurationSec by viewModel.minDurationSec.collectAsStateWithLifecycle()
     val hiddenCount by viewModel.hiddenCount.collectAsStateWithLifecycle()
     val folders by viewModel.folders.collectAsStateWithLifecycle()
@@ -100,7 +102,7 @@ fun LocalMusicSettingsContent(
         contentPadding = contentPadding
     ) {
         item(key = "filter") {
-            SettingsGroupCard("过滤") {
+            SettingsGroupCard(strings.filterGroupTitle) {
                 Column(modifier = Modifier.padding(vertical = 14.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -108,15 +110,15 @@ fun LocalMusicSettingsContent(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("忽略短于此时长的音频", color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp)
+                            Text(strings.ignoreShortAudioTitle, color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp)
                             Text(
-                                text = if (hiddenCount > 0) "当前已隐藏 $hiddenCount 首" else "过滤铃声、录音等短音频",
+                                text = if (hiddenCount > 0) strings.hiddenTracksSubtitle(hiddenCount) else strings.ignoreShortAudioSubtitleDefault,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 fontSize = 12.sp
                             )
                         }
                         Text(
-                            text = if (minDurationSec == 0) "不过滤" else "$minDurationSec 秒",
+                            text = if (minDurationSec == 0) strings.noFilterLabel else strings.secondsLabel(minDurationSec),
                             color = MaterialTheme.colorScheme.primary,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Bold
@@ -131,17 +133,17 @@ fun LocalMusicSettingsContent(
                         },
                         valueRange = 0f..MAX_MIN_DURATION_SEC.toFloat(),
                         startLabel = "0",
-                        endLabel = "3分"
+                        endLabel = strings.threeMinutesLabel
                     )
                 }
             }
         }
 
         item(key = "folders") {
-            SettingsGroupCard("扫描目录") {
+            SettingsGroupCard(strings.scanFoldersGroupTitle) {
                 if (folders.isEmpty()) {
                     Text(
-                        text = "还没有扫描到音频文件",
+                        text = strings.noScannedAudioFolders,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         fontSize = 13.sp,
                         modifier = Modifier.padding(vertical = 14.dp)
@@ -151,7 +153,7 @@ fun LocalMusicSettingsContent(
                     if (index > 0) HorizontalDivider(color = DividerColor)
                     SettingsSwitchRow(
                         title = folder.name,
-                        subtitle = "${folder.trackCount} 首 · ${folder.path}",
+                        subtitle = strings.folderTrackCountPath(folder.trackCount, folder.path),
                         checked = !folder.excluded,
                         onCheckedChange = { viewModel.setFolderIncluded(folder, it) }
                     )
@@ -160,7 +162,7 @@ fun LocalMusicSettingsContent(
         }
 
         item(key = "authorized") {
-            SettingsGroupCard("授权文件夹") {
+            SettingsGroupCard(strings.authorizedFoldersGroupTitle) {
                 authorizedFolders.forEach { folder ->
                     AuthorizedFolderRow(folder = folder, onRemove = { removeTarget = folder })
                     HorizontalDivider(color = DividerColor)
@@ -176,12 +178,12 @@ fun LocalMusicSettingsContent(
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(MelodiaSpacing.sm))
-                        Text("正在导入…", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
+                        Text(strings.importingLabel, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
                     }
                 } else {
                     SettingsRow(
-                        title = "添加文件夹",
-                        subtitle = "导入其中的歌曲，并读取同名 .lrc 歌词",
+                        title = strings.addFolderTitle,
+                        subtitle = strings.addFolderSubtitle,
                         onClick = { folderPicker.launch(null) }
                     )
                 }
@@ -194,23 +196,20 @@ fun LocalMusicSettingsContent(
             onDismissRequest = { removeTarget = null },
             containerColor = MaterialTheme.colorScheme.surface,
             shape = MaterialTheme.shapes.medium,
-            title = { Text("移除授权文件夹", fontWeight = FontWeight.Bold) },
+            title = { Text(strings.removeAuthorizedFolderTitle, fontWeight = FontWeight.Bold) },
             text = {
-                Text(
-                    if (target.importedCount > 0) "从该文件夹导入的 ${target.importedCount} 首歌曲会一并移出本地音乐，文件本身不会删除。"
-                    else "移除后将不再读取该文件夹。"
-                )
+                Text(strings.removeAuthorizedFolderMessage(target.importedCount))
             },
             confirmButton = {
                 MelodiaTextButton(onClick = {
                     viewModel.removeAuthorizedFolder(target)
                     removeTarget = null
                 }) {
-                    Text("移除", color = MaterialTheme.colorScheme.error)
+                    Text(strings.removeAction, color = MaterialTheme.colorScheme.error)
                 }
             },
             dismissButton = {
-                MelodiaTextButton(onClick = { removeTarget = null }) { Text("取消", color = MaterialTheme.colorScheme.onSurface) }
+                MelodiaTextButton(onClick = { removeTarget = null }) { Text(S.common.cancel, color = MaterialTheme.colorScheme.onSurface) }
             }
         )
     }
@@ -218,6 +217,7 @@ fun LocalMusicSettingsContent(
 
 @Composable
 private fun AuthorizedFolderRow(folder: AuthorizedFolder, onRemove: () -> Unit) {
+    val strings = S.localMusic
     Row(
         modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -231,7 +231,7 @@ private fun AuthorizedFolderRow(folder: AuthorizedFolder, onRemove: () -> Unit) 
                 overflow = TextOverflow.Ellipsis
             )
             Text(
-                text = "已导入 ${folder.importedCount} 首",
+                text = strings.importedTrackCount(folder.importedCount),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontSize = 12.sp
             )
@@ -239,7 +239,7 @@ private fun AuthorizedFolderRow(folder: AuthorizedFolder, onRemove: () -> Unit) 
         MelodiaIconButton(onClick = onRemove) {
             Icon(
                 MelodiaIcons.Close,
-                contentDescription = "移除 ${folder.name}",
+                contentDescription = strings.removeFolderDesc(folder.name),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(20.dp)
             )

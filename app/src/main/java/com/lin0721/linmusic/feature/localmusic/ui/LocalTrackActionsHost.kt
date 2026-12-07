@@ -19,6 +19,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.lin0721.linmusic.core.i18n.AppI18n
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.ui.components.LoginBottomSheet
 import com.lin0721.linmusic.core.ui.components.MelodiaTextButton
 import com.lin0721.linmusic.core.ui.components.PlaylistCollectSheet
@@ -77,6 +79,7 @@ fun LocalTrackActionsHost(
         )
     }
 
+    val strings = S.localMusic
     val state = uiState as? LocalMusicUiState.Success ?: return
 
     when (val menu = state.menuState) {
@@ -113,24 +116,24 @@ fun LocalTrackActionsHost(
                 onRequireLogin = { showLoginSheet = true },
                 onShareClick = { shareTarget = it },
                 extraOptions = {
-                    OptionRow(icon = MelodiaIcons.PlaylistAdd, text = "加入本地歌单") {
+                    OptionRow(icon = MelodiaIcons.PlaylistAdd, text = strings.optionAddToLocalPlaylist) {
                         viewModel.openPlaylistPicker(listOf(track))
                     }
                     menu.playlistId?.let { playlistId ->
-                        OptionRow(icon = MelodiaIcons.PlaylistRemove, text = "从歌单移除") {
+                        OptionRow(icon = MelodiaIcons.PlaylistRemove, text = strings.optionRemoveFromPlaylist) {
                             viewModel.removeFromPlaylist(playlistId, track)
                         }
                     }
-                    OptionRow(icon = MelodiaIcons.Edit, text = "编辑标签") {
+                    OptionRow(icon = MelodiaIcons.Edit, text = strings.optionEditTags) {
                         viewModel.closeTrackMenu()
                         navigation.openTagEditor(track.uri.toString())
                     }
-                    OptionRow(icon = MelodiaIcons.Info, text = "查看详情") {
+                    OptionRow(icon = MelodiaIcons.Info, text = strings.optionViewDetails) {
                         viewModel.openDetail(track)
                     }
                     OptionRow(
                         icon = MelodiaIcons.Delete,
-                        text = "删除本地文件",
+                        text = strings.optionDeleteLocalFile,
                         iconTint = MaterialTheme.colorScheme.error
                     ) {
                         viewModel.closeTrackMenu()
@@ -195,11 +198,11 @@ fun LocalTrackActionsHost(
             onDismissRequest = { deleteTarget = null },
             containerColor = MaterialTheme.colorScheme.surface,
             shape = MaterialTheme.shapes.medium,
-            title = { Text(if (imported) "移除歌曲" else "删除文件", fontWeight = FontWeight.Bold) },
+            title = { Text(if (imported) strings.removeTrackDialogTitle else strings.deleteFileDialogTitle, fontWeight = FontWeight.Bold) },
             text = {
                 Text(
-                    if (imported) "确定要从本地音乐移除「${target.title}」吗？不会删除您的原始音频文件。"
-                    else "确定要删除「${target.title}」吗？本地文件会被永久删除，不可恢复。"
+                    if (imported) strings.removeTrackDialogMessage(target.title)
+                    else strings.deleteFileDialogMessage(target.title)
                 )
             },
             confirmButton = {
@@ -207,11 +210,11 @@ fun LocalTrackActionsHost(
                     viewModel.deleteTrack(target)
                     deleteTarget = null
                 }) {
-                    Text(if (imported) "移除" else "删除", color = MaterialTheme.colorScheme.error)
+                    Text(if (imported) strings.removeAction else S.common.delete, color = MaterialTheme.colorScheme.error)
                 }
             },
             dismissButton = {
-                MelodiaTextButton(onClick = { deleteTarget = null }) { Text("取消", color = MaterialTheme.colorScheme.onSurface) }
+                MelodiaTextButton(onClick = { deleteTarget = null }) { Text(S.common.cancel, color = MaterialTheme.colorScheme.onSurface) }
             }
         )
     }
@@ -251,5 +254,5 @@ private fun shareLocalTrackFile(context: Context, track: LocalTrack) {
         putExtra(Intent.EXTRA_STREAM, track.uri)
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
-    context.startActivity(Intent.createChooser(intent, "分享「${track.title}」"))
+    context.startActivity(Intent.createChooser(intent, AppI18n.current.localMusic.shareTrackChooserTitle(track.title)))
 }

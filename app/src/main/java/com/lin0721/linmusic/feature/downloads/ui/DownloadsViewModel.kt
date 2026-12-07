@@ -6,6 +6,7 @@ import com.lin0721.linmusic.core.download.DownloadPreferences
 import com.lin0721.linmusic.core.download.DownloadRecord
 import com.lin0721.linmusic.core.download.DownloadTask
 import com.lin0721.linmusic.core.download.SongDownloadManager
+import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.player.PlaySource
 import com.lin0721.linmusic.core.player.PlaybackController
 import com.lin0721.linmusic.core.player.QueueItem
@@ -45,7 +46,8 @@ class DownloadsViewModel(
     fun delete(record: DownloadRecord) {
         viewModelScope.launch {
             val deleted = downloadPreferences.deleteDownload(record)
-            _toastEvent.emit(if (deleted) "已删除「${record.displayName()}」" else "删除失败，可在系统文件管理中删除")
+            val strings = AppI18n.current.download
+            _toastEvent.emit(if (deleted) strings.toastDeleted(record.displayName()) else strings.toastDeleteFailed)
         }
     }
 
@@ -53,11 +55,12 @@ class DownloadsViewModel(
     fun play(record: DownloadRecord? = null) {
         val records = downloads.value.orEmpty()
         if (records.isEmpty()) return
+        val strings = AppI18n.current.download
         if (record != null && record.isPodcast) {
             val podcastRecords = records.filter { it.isPodcast }
             val startIndex = podcastRecords.indexOfFirst { it.storageKey == record.storageKey }.coerceAtLeast(0)
             val source = record.radioId.takeIf { it > 0L }?.let { rid ->
-                PlaySource(PlaySource.Kind.RADIO, rid, record.artistName.substringBefore(" · ").ifBlank { "播客" })
+                PlaySource(PlaySource.Kind.RADIO, rid, record.artistName.substringBefore(" · ").ifBlank { strings.podcastBadge })
             }
             playerManager.playQueue(
                 items = podcastRecords.map { it.toQueueItem() },
@@ -70,7 +73,7 @@ class DownloadsViewModel(
         val queue = records.map { it.toQueueItem() }
         val startIndex = record?.let { target -> records.indexOfFirst { it.storageKey == target.storageKey } }
             ?.coerceAtLeast(0) ?: 0
-        playerManager.playQueue(queue, startIndex, PLAY_CONTEXT)
+        playerManager.playQueue(queue, startIndex, strings.playContextDownloaded)
     }
 
     private fun DownloadRecord.toQueueItem() = QueueItem(
@@ -80,11 +83,7 @@ class DownloadsViewModel(
         coverUrl = "",
         radioId = radioId
     )
-
-    companion object {
-        private const val PLAY_CONTEXT = "已下载"
-    }
 }
 
 // 早期版本的下载记录没有歌名，兜底展示
-fun DownloadRecord.displayName(): String = songName.ifBlank { "未知歌曲 $songId" }
+fun DownloadRecord.displayName(): String = songName.ifBlank { AppI18n.current.download.unknownSongWithId(songId) }

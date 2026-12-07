@@ -1,9 +1,16 @@
 package com.lin0721.linmusic.feature.localmusic.ui
 
+import com.lin0721.linmusic.core.i18n.strings.LocalMusicStrings
 import com.lin0721.linmusic.feature.localmusic.domain.LocalTrack
 
-enum class LocalMusicSortOrder(val label: String) {
-    DATE_DESC("最近添加"), NAME_ASC("按名称"), SIZE_DESC("按大小")
+enum class LocalMusicSortOrder {
+    DATE_DESC, NAME_ASC, SIZE_DESC;
+
+    fun localizedLabel(strings: LocalMusicStrings): String = when (this) {
+        DATE_DESC -> strings.sortDateDesc
+        NAME_ASC -> strings.sortNameAsc
+        SIZE_DESC -> strings.sortSizeDesc
+    }
 }
 
 fun sortTracks(tracks: List<LocalTrack>, order: LocalMusicSortOrder): List<LocalTrack> = when (order) {

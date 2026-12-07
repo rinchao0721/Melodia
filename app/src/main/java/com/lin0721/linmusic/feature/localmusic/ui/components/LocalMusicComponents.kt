@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.SubcomposeAsyncImage
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.ui.components.MelodiaButton
 import com.lin0721.linmusic.core.ui.components.MelodiaIconButton
 import com.lin0721.linmusic.core.ui.components.MelodiaTextButton
@@ -153,7 +154,7 @@ fun LocalTrackRow(
             if (selectionMode) {
                 Icon(
                     imageVector = if (selected) MelodiaIcons.CheckCircle else MelodiaIcons.Unchecked,
-                    contentDescription = if (selected) "已选中" else "未选中",
+                    contentDescription = if (selected) S.localMusic.selectedDesc else S.localMusic.unselectedDesc,
                     tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(start = MelodiaSpacing.sm, end = MelodiaSpacing.md).size(20.dp)
                 )
@@ -161,7 +162,7 @@ fun LocalTrackRow(
                 MelodiaIconButton(onClick = { onMoreClick(coverUrl) }) {
                     Icon(
                         MelodiaIcons.MoreVert,
-                        contentDescription = "更多",
+                        contentDescription = S.localMusic.moreDesc,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -184,7 +185,7 @@ fun LocalPlayShuffleButtons(
         ) {
             Icon(MelodiaIcons.Play, contentDescription = null, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(MelodiaSpacing.xs))
-            Text("播放", fontWeight = FontWeight.Bold)
+            Text(S.localMusic.play, fontWeight = FontWeight.Bold)
         }
         MelodiaButton(
             onClick = onShuffle,
@@ -196,7 +197,7 @@ fun LocalPlayShuffleButtons(
         ) {
             Icon(MelodiaIcons.Shuffle, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(MelodiaSpacing.xs))
-            Text("随机", fontWeight = FontWeight.Bold)
+            Text(S.localMusic.shuffle, fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -229,7 +230,7 @@ fun LocalHeroHeader(
             verticalAlignment = Alignment.CenterVertically
         ) {
             MelodiaIconButton(onClick = onBack) {
-                Icon(MelodiaIcons.ArrowBack, contentDescription = "返回", tint = MelodiaColors.TextPrimary)
+                Icon(MelodiaIcons.ArrowBack, contentDescription = S.localMusic.backDesc, tint = MelodiaColors.TextPrimary)
             }
             Spacer(Modifier.weight(1f))
             actions()
@@ -257,7 +258,7 @@ fun LocalSectionHeader(title: String, onMoreClick: (() -> Unit)? = null) {
         )
         if (onMoreClick != null) {
             MelodiaTextButton(onClick = onMoreClick) {
-                Text("全部", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+                Text(S.localMusic.allAction, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
             }
         }
     }

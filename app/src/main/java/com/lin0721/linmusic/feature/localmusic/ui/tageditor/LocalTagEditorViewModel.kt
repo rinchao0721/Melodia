@@ -4,6 +4,7 @@ import android.content.IntentSender
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.log.AppLogger
 import com.lin0721.linmusic.feature.localmusic.data.LocalLibraryRepository
 import com.lin0721.linmusic.feature.localmusic.data.tags.LocalTagCoverChange
@@ -36,6 +37,11 @@ val LocalTagEditorUiState.Editing.isDirty: Boolean
 
 private const val TAG = "LocalTagEditorVM"
 
+enum class LocalTagEditorErrorReason {
+    TRACK_NOT_FOUND,
+    CANNOT_READ_TAGS
+}
+
 sealed interface LocalTagEditorUiState {
     data object Loading : LocalTagEditorUiState
     data class Editing(
@@ -45,7 +51,7 @@ sealed interface LocalTagEditorUiState {
         val coverPreview: ByteArray?,
         val isSaving: Boolean
     ) : LocalTagEditorUiState
-    data class Error(val message: String) : LocalTagEditorUiState
+    data class Error(val reason: LocalTagEditorErrorReason) : LocalTagEditorUiState
 }
 
 sealed interface LocalTagEditorEvent {
@@ -72,12 +78,12 @@ class LocalTagEditorViewModel(
             _uiState.value = LocalTagEditorUiState.Loading
             val track = repository.tracks.first().find { it.uri.toString() == uri }
             if (track == null) {
-                _uiState.value = LocalTagEditorUiState.Error("找不到这首歌")
+                _uiState.value = LocalTagEditorUiState.Error(LocalTagEditorErrorReason.TRACK_NOT_FOUND)
                 return@launch
             }
             val snapshot = editor.read(track.uri)
             if (snapshot == null) {
-                _uiState.value = LocalTagEditorUiState.Error("无法读取该文件的标签")
+                _uiState.value = LocalTagEditorUiState.Error(LocalTagEditorErrorReason.CANNOT_READ_TAGS)
                 return@launch
             }
             val form = LocalTagForm(
@@ -188,10 +194,10 @@ class LocalTagEditorViewModel(
             if (success) {
                 retrySave()
             } else {
-                viewModelScope.launch { _event.emit(LocalTagEditorEvent.Toast("获取权限失败")) }
+                viewModelScope.launch { _event.emit(LocalTagEditorEvent.Toast(AppI18n.current.localMusic.toastAcquirePermissionFailed)) }
             }
         } else {
-            viewModelScope.launch { _event.emit(LocalTagEditorEvent.Toast("请选择同一个文件")) }
+            viewModelScope.launch { _event.emit(LocalTagEditorEvent.Toast(AppI18n.current.localMusic.toastSelectSameFile)) }
         }
     }
 }

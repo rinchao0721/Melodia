@@ -13,6 +13,7 @@ import android.provider.OpenableColumns
 import androidx.core.content.ContextCompat
 import com.kyant.taglib.Picture
 import com.kyant.taglib.TagLib
+import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.log.AppLogger
 import com.lin0721.linmusic.feature.localmusic.domain.LocalTrackSource
 import kotlinx.coroutines.Dispatchers
@@ -101,12 +102,12 @@ class LocalTagEditor(private val context: Context) {
 
         try {
             val pfd = resolver.openFileDescriptor(uri, "rw")
-                ?: return@withContext LocalTagWriteResult.Failed("无法打开文件")
+                ?: return@withContext LocalTagWriteResult.Failed(AppI18n.current.localMusic.tagErrorCannotOpenFile)
             pfd.use {
                 // TagLib 每次调用都会关闭传入的 fd，读写各自 dup 一份
                 val existing = TagLib.getMetadata(it.dup().detachFd(), readPictures = false)?.propertyMap ?: emptyMap()
                 if (!TagLib.savePropertyMap(it.dup().detachFd(), buildTagPropertyMap(existing, form))) {
-                    return@withContext LocalTagWriteResult.Failed("写入失败，文件格式可能不支持")
+                    return@withContext LocalTagWriteResult.Failed(AppI18n.current.localMusic.tagErrorUnsupportedFormat)
                 }
                 when (val cover = form.cover) {
                     is LocalTagCoverChange.Replace ->
@@ -126,7 +127,7 @@ class LocalTagEditor(private val context: Context) {
                     LocalTagWriteResult.NeedsUserConsent(e.userAction.actionIntent.intentSender)
                 else -> {
                     AppLogger.w(TAG, "标签写入无权限 uri=$uri", e)
-                    LocalTagWriteResult.Failed("没有写入权限")
+                    LocalTagWriteResult.Failed(AppI18n.current.localMusic.tagErrorNoWritePermission)
                 }
             }
         } catch (e: FileNotFoundException) {
@@ -134,11 +135,11 @@ class LocalTagEditor(private val context: Context) {
                 LocalTagWriteResult.NeedsReauthorize
             } else {
                 AppLogger.w(TAG, "标签写入找不到文件 uri=$uri", e)
-                LocalTagWriteResult.Failed("找不到该文件")
+                LocalTagWriteResult.Failed(AppI18n.current.localMusic.tagErrorFileNotFound)
             }
         } catch (e: Exception) {
             AppLogger.e(TAG, "标签写入失败 uri=$uri", e)
-            LocalTagWriteResult.Failed("写入失败")
+            LocalTagWriteResult.Failed(AppI18n.current.localMusic.tagErrorWriteFailed)
         }
     }
 
@@ -168,17 +169,18 @@ internal fun buildTagPropertyMap(existing: Map<String, Array<String>>, form: Loc
 }
 
 internal fun validateTagForm(form: LocalTagForm): String? {
-    if (form.title.trim().isEmpty()) return "标题不能为空"
+    val strings = AppI18n.current.localMusic
+    if (form.title.trim().isEmpty()) return strings.tagValidationTitleEmpty
     val year = form.year.trim()
     if (year.isNotEmpty()) {
         val y = year.toIntOrNull()
-        if (y == null || y !in 1..9999) return "年份格式不正确"
+        if (y == null || y !in 1..9999) return strings.tagValidationYearInvalid
     }
     val trackNum = form.trackNumber.trim()
     if (trackNum.isNotEmpty()) {
         val numPart = trackNum.substringBefore('/')
         val num = numPart.toIntOrNull()
-        if (num == null || num <= 0) return "音轨号格式不正确"
+        if (num == null || num <= 0) return strings.tagValidationTrackNumberInvalid
     }
     return null
 }
