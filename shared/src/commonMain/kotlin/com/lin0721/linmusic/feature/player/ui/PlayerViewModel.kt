@@ -405,9 +405,8 @@ class PlayerViewModel(
                     }
                     playerRepository.getDynamicCover(songId).collect { result ->
                         result.onSuccess { url ->
-                            val validUrl = url?.trim()?.takeIf { it.isNotEmpty() }
-                            dynamicCoverCache[songId] = validUrl
-                            _dynamicCoverUrl.value = validUrl
+                            dynamicCoverCache[songId] = url
+                            _dynamicCoverUrl.value = url
                         }.onFailure {
                             _dynamicCoverUrl.value = null
                         }

@@ -20,6 +20,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.fadeIn
@@ -1071,12 +1072,25 @@ private fun FullPlayerScreenContent(
                 } else {
                     staticSlotDp
                 }
-                val animatedCoverSlotDp by animateDpAsState(
-                    targetValue = targetCoverSlotDp,
-                    animationSpec = uiTween(durationMillis = 300, easing = FastOutSlowInEasing),
-                    label = "dynamic_cover_spacer"
-                )
-                val coverSlotOverrideHeight = if (!hasDynamicCover && kotlin.math.abs(animatedCoverSlotDp.value - staticSlotDp.value) > 0.5f) {
+                // 只在动态/静态封面切换时做高度动画，其余实测高度变化直接跟随，避免静态封面被固定高度裁切
+                val coverSlotAnim = remember { Animatable(targetCoverSlotDp, Dp.VectorConverter) }
+                var coverSlotAnimating by remember { mutableStateOf(false) }
+                var lastHasDynamicCover by remember { mutableStateOf(hasDynamicCover) }
+                val coverSlotSpec = uiTween<Dp>(durationMillis = 300, easing = FastOutSlowInEasing)
+                LaunchedEffect(targetCoverSlotDp, hasDynamicCover) {
+                    if (hasDynamicCover != lastHasDynamicCover) {
+                        lastHasDynamicCover = hasDynamicCover
+                        coverSlotAnimating = true
+                    }
+                    if (coverSlotAnimating) {
+                        coverSlotAnim.animateTo(targetCoverSlotDp, coverSlotSpec)
+                        coverSlotAnimating = false
+                    } else {
+                        coverSlotAnim.snapTo(targetCoverSlotDp)
+                    }
+                }
+                val animatedCoverSlotDp = coverSlotAnim.value
+                val coverSlotOverrideHeight = if (!hasDynamicCover && coverSlotAnimating) {
                     animatedCoverSlotDp
                 } else {
                     Dp.Unspecified
