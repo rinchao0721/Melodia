@@ -25,7 +25,10 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import coil3.compose.SubcomposeAsyncImage
+import coil3.compose.AsyncImage
+import coil3.compose.AsyncImagePainter
+import coil3.compose.LocalPlatformContext
+import coil3.request.ImageRequest
 import com.lin0721.linmusic.core.ui.components.CoverPreviewBounds
 import com.lin0721.linmusic.core.ui.components.toCoverPreviewBounds
 import com.lin0721.linmusic.core.ui.icons.FavoriteFilled
@@ -43,6 +46,11 @@ fun sizedCoverUrl(url: String?, px: Int): String? {
 }
 
 private val SquareCoverShape = RoundedCornerShape(0.dp)
+
+// 非快照持有点击预览坐标，避免窗口缩放时所有封面写快照状态触发重组
+private class BoundsRef {
+    var value: CoverPreviewBounds? = null
+}
 
 @Composable
 fun Cover(
@@ -62,26 +70,50 @@ fun Cover(
     } else {
         shape
     }
-    var bounds by remember { mutableStateOf<CoverPreviewBounds?>(null) }
+    val boundsRef = if (onClick != null) remember { BoundsRef() } else null
+    val sizeModifier = if (size != Dp.Unspecified) Modifier.size(size) else Modifier
     Box(
         modifier
-            .size(size)
-            .onGloballyPositioned { bounds = it.toCoverPreviewBounds() }
+            .then(sizeModifier)
+            .then(
+                if (boundsRef != null) {
+                    Modifier.onGloballyPositioned { boundsRef.value = it.toCoverPreviewBounds() }
+                } else {
+                    Modifier
+                }
+            )
             .clip(effectiveShape)
             .background(DesktopColors.CoverPlaceholder)
             .then(
-                if (onClick != null) Modifier.pointerHoverIcon(PointerIcon.Hand).clickable { onClick(bounds) } else Modifier
+                if (onClick != null && boundsRef != null) {
+                    Modifier.pointerHoverIcon(PointerIcon.Hand).clickable { onClick(boundsRef.value) }
+                } else {
+                    Modifier
+                }
             )
     ) {
-        val model = sizedCoverUrl(url, (requestSize.value * 2).toInt())
+        val decodePx = (if (requestSize != Dp.Unspecified) requestSize.value * 2 else 160f).toInt().coerceAtLeast(1)
+        val model = sizedCoverUrl(url, decodePx)
         if (model != null) {
-            SubcomposeAsyncImage(
-                model = model,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-                error = { CoverFallback(size) }
-            )
+            val context = LocalPlatformContext.current
+            val request = remember(model, decodePx, context) {
+                ImageRequest.Builder(context)
+                    .data(model)
+                    .size(decodePx, decodePx)
+                    .build()
+            }
+            var isError by remember(request) { mutableStateOf(false) }
+            if (isError) {
+                CoverFallback(size)
+            } else {
+                AsyncImage(
+                    model = request,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    onState = { state -> isError = state is AsyncImagePainter.State.Error },
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
             if (overlayLikedHeart) {
                 Box(
                     Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.22f)),
@@ -91,7 +123,7 @@ fun Cover(
                         MelodiaIcons.FavoriteFilled,
                         null,
                         tint = Color.White.copy(alpha = 0.92f),
-                        modifier = Modifier.size(size * 0.44f)
+                        modifier = if (size != Dp.Unspecified) Modifier.size(size * 0.44f) else Modifier.fillMaxSize(0.44f)
                     )
                 }
             }
@@ -104,6 +136,11 @@ fun Cover(
 @Composable
 private fun CoverFallback(size: Dp) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Icon(MelodiaIcons.MusicNote, null, tint = DesktopColors.TextGray, modifier = Modifier.size(size * 0.4f))
+        Icon(
+            MelodiaIcons.MusicNote,
+            null,
+            tint = DesktopColors.TextGray,
+            modifier = if (size != Dp.Unspecified) Modifier.size(size * 0.4f) else Modifier.fillMaxSize(0.4f)
+        )
     }
 }

@@ -10,11 +10,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.lin0721.linmusic.desktop.data.DesktopPreferences
+import com.lin0721.linmusic.desktop.data.DesktopStartupSnapshot
 import com.lin0721.linmusic.desktop.data.LibraryMode
 import com.lin0721.linmusic.desktop.data.LibraryViewMode
 import com.lin0721.linmusic.desktop.ui.theme.DesktopDimens
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 
@@ -199,17 +199,20 @@ class PaneLayoutState(
     }
 }
 
-// 启动时同步读到上次的形态与宽度，避免先按默认值排版再动画过去
+// 启动时复用首帧前已读取的快照，避免组合期间多次阻塞读取 DataStore
 @Composable
-fun rememberPaneLayoutState(preferences: DesktopPreferences, scope: CoroutineScope): PaneLayoutState =
-    remember(preferences) {
-        runBlocking {
-            PaneLayoutState(
-                initialMode = preferences.libraryMode.first(),
-                initialViewMode = preferences.libraryViewMode.first(),
-                initialLibraryWidth = (preferences.libraryWidth.first() ?: DesktopDimens.SidebarWidth.value).dp,
-                initialDockWidth = (preferences.nowPlayingWidth.first() ?: DesktopDimens.NowPlayingWidth.value).dp,
-                persistence = PreferencesPaneLayoutPersistence(preferences, scope)
-            )
-        }
+fun rememberPaneLayoutState(
+    preferences: DesktopPreferences,
+    scope: CoroutineScope,
+    startupSnapshot: DesktopStartupSnapshot? = null
+): PaneLayoutState =
+    remember(preferences, startupSnapshot) {
+        val snapshot = startupSnapshot ?: runBlocking { preferences.loadStartupSnapshot() }
+        PaneLayoutState(
+            initialMode = snapshot.libraryMode,
+            initialViewMode = snapshot.libraryViewMode,
+            initialLibraryWidth = (snapshot.libraryWidthDp ?: DesktopDimens.SidebarWidth.value).dp,
+            initialDockWidth = (snapshot.nowPlayingWidthDp ?: DesktopDimens.NowPlayingWidth.value).dp,
+            persistence = PreferencesPaneLayoutPersistence(preferences, scope)
+        )
     }

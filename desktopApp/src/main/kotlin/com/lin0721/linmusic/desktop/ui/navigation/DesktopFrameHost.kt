@@ -18,7 +18,7 @@ import kotlinx.coroutines.launch
 import kotlin.reflect.KClass
 
 // 最多保留现场的非根栈帧数
-private const val MAX_RETAINED_FRAMES = 8
+private const val MAX_RETAINED_FRAMES = 4
 
 // 按栈帧保存页面现场：滚动位置等 rememberSaveable 状态，以及页面专属 ViewModel
 @Stable

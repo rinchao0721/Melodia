@@ -11,8 +11,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
@@ -40,8 +42,10 @@ import com.lin0721.linmusic.feature.library.ui.LibraryItemType
 import com.lin0721.linmusic.feature.library.ui.LibrarySortOrder
 import com.lin0721.linmusic.feature.library.ui.LibraryUiState
 import com.lin0721.linmusic.feature.library.ui.LibraryViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.text.Collator
 import java.util.Locale
@@ -324,19 +328,24 @@ internal fun rememberLibraryDisplayItems(
     hasCloudAccount: Boolean = isLoggedIn
 ): List<LibraryItem>? {
     val uiState by viewModel.uiState.collectAsState()
-    val summaries by extras.local.repository.summaries.collectAsState()
     val filter by viewModel.selectedFilter.collectAsState()
     val query by viewModel.searchQuery.collectAsState()
     val sort by viewModel.sortOrder.collectAsState()
-    val cloudDrive by extras.cloud.library.state.collectAsState()
     val cloudSelected = extras.selected == LibraryExtraFilter.CLOUD
-    LaunchedEffect(cloudSelected, isLoggedIn) {
-        if (cloudSelected && isLoggedIn) extras.cloud.library.ensureLoaded()
-    }
     if (cloudSelected) {
+        val cloudDrive by extras.cloud.library.state.collectAsState()
+        LaunchedEffect(isLoggedIn) {
+            if (isLoggedIn) extras.cloud.library.ensureLoaded()
+        }
         return remember(cloudDrive, query, isLoggedIn) {
             if (!isLoggedIn) emptyList() else listOf(cloudLibraryItem(cloudDrive)).filter { query.isBlank() || it.title.contains(query, ignoreCase = true) }
         }
+    }
+    // 首帧绘制后再到 IO 线程解包本地库，避免 Room 建库阻塞主线程首帧
+    val summaries by produceState<List<LocalPlaylistSummary>>(initialValue = emptyList()) {
+        withFrameNanos { }
+        val local = withContext(Dispatchers.IO) { extras.local }
+        local.repository.summaries.collect { value = it }
     }
     // 未登录任一云端账号时只剩本地歌单；云端仍在加载或出错时返回 null，交给原有状态展示
     val cloud = when {
