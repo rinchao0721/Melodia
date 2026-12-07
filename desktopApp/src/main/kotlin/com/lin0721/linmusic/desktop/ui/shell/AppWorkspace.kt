@@ -10,7 +10,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -23,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -46,14 +46,12 @@ import com.lin0721.linmusic.desktop.ui.nowplaying.rememberNowPlayingDockState
 import com.lin0721.linmusic.desktop.ui.theme.DesktopColors
 import com.lin0721.linmusic.desktop.ui.theme.DesktopDimens
 
-private const val PAGE_ENTER_MS = 220
-private const val PAGE_EXIT_MS = 120
-private const val PAGE_ENTER_SCALE = 0.98f
+private const val PAGE_ENTER_MS = 140
+private const val PAGE_EXIT_MS = 90
 
-// 新页淡入并从略小放大到原尺寸，旧页只淡出；两页同尺寸，不需要尺寸过渡
+// 轻量快速淡入淡出，避免切页期间缩放整页产生离屏合成开销
 private val PageTransform = ContentTransform(
-    targetContentEnter = fadeIn(tween(PAGE_ENTER_MS, easing = LinearOutSlowInEasing)) +
-        scaleIn(tween(PAGE_ENTER_MS, easing = FastOutSlowInEasing), initialScale = PAGE_ENTER_SCALE),
+    targetContentEnter = fadeIn(tween(PAGE_ENTER_MS, easing = LinearOutSlowInEasing)),
     initialContentExit = fadeOut(tween(PAGE_EXIT_MS)),
     sizeTransform = null
 )
@@ -86,8 +84,9 @@ internal fun Workspace(
             pane.libraryMode, available, dockState, measure.libraryDefaultWidth,
             pane.libraryStretch, pane.librarySpring, pane.resizing, pane::settleLibrarySpring
         )
+        val paneWidthExtra = remember(workspace) { { workspace.centerWidthExtra } }
         CompositionLocalProvider(
-            LocalPaneWidthExtra provides { workspace.centerWidthExtra },
+            LocalPaneWidthExtra provides paneWidthExtra,
             LocalPaneResizing provides pane.resizing
         ) {
             val isLoggedIn = LocalDesktopNavigator.current.isLoggedIn

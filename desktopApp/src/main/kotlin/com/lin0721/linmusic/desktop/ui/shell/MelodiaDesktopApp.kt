@@ -34,7 +34,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -99,13 +101,16 @@ import com.lin0721.linmusic.desktop.ui.update.openInBrowser
 import com.lin0721.linmusic.feature.library.ui.LibraryUiState
 import java.awt.event.WindowAdapter
 import java.awt.event.WindowEvent
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -145,7 +150,9 @@ fun WindowScope.MelodiaDesktopApp(
     val browsePlatform by deps.homeViewModel.browsePlatform.collectAsState()
     val downloadLevel by deps.settingsPreferences.wifiQuality.collectAsState(initial = "standard")
     val defaultPlaylistPrivate by deps.settingsPreferences.defaultPlaylistPrivate.collectAsState(initial = false)
-    val nowPlaying by controller.nowPlaying.collectAsState()
+    val hasNowPlaying by remember(controller) {
+        controller.nowPlaying.map { it != null }.distinctUntilChanged()
+    }.collectAsState(initial = controller.nowPlaying.value != null)
     val snackbarHostState = remember { SnackbarHostState() }
     val searchDropdown = remember { SearchDropdownState() }
     val appScope = rememberCoroutineScope()
@@ -157,7 +164,7 @@ fun WindowScope.MelodiaDesktopApp(
     }
 
     // 没有曲目时歌词界面无内容可看，自动收起
-    LaunchedEffect(nowPlaying == null) { if (nowPlaying == null) lyricsView.close() }
+    LaunchedEffect(hasNowPlaying) { if (!hasNowPlaying) lyricsView.close() }
     // 不经记录入口的界面变化（Esc 收起歌词、拖拽改排序等）并入当前步骤，后退时不会被还原回去
     LaunchedEffect(state) {
         combine(
@@ -239,39 +246,25 @@ fun WindowScope.MelodiaDesktopApp(
         browsePlatform = browsePlatform
     )
     val frameHost = session.frameHost
-    val liveEntryIds = state.backStack.liveEntryIds
-    LaunchedEffect(navigator) {
+    val currentNavigator by rememberUpdatedState(navigator)
+    LaunchedEffect(state) {
         KoinPlatform.getKoin().get<FontRepository>().fallbackEvents.collect { event ->
-            navigator.showMessage("字体「${event.fontName ?: event.fontId}」加载失败（${event.reason}），已回退")
+            currentNavigator.showMessage("字体「${event.fontName ?: event.fontId}」加载失败（${event.reason}），已回退")
         }
     }
-    LaunchedEffect(liveEntryIds) { frameHost.reconcile() }
+    LaunchedEffect(frameHost, state) {
+        snapshotFlow { state.backStack.liveEntryIds }
+            .distinctUntilChanged()
+            .collect { frameHost.reconcile() }
+    }
 
     val isMaximized = windowState.placement == WindowPlacement.Maximized
     val isFullscreen = fullscreen.isFullscreen
 
     val pluginLayouts by deps.plugins.layouts.collectAsState()
-    val alwaysShowLikedBadge by deps.commonSettingsViewModel.alwaysShowLikedBadge.collectAsState()
-    val libraryUiState by deps.libraryViewModel.uiState.collectAsState()
-    val collectState by deps.songActions.collect.state.collectAsState()
-    val collectPromptEvents = remember(deps, state) {
-        merge(
-            deps.playerViewModel.collectPromptEvent,
-            deps.homeViewModel.collectPromptEvent,
-            deps.searchViewModel.collectPromptEvent,
-            deps.newWorksViewModel.collectPromptEvent,
-            deps.songActions.collect.collectPromptEvent,
-            state.collectPromptEvents
-        )
-    }
+    val alwaysShowLikedBadge by deps.settingsPreferences.alwaysShowLikedBadge.collectAsState(initial = true)
     val pluginCards = remember(deps) { PluginCardContext(deps.playerCards, deps.pluginPages, DesktopPluginPageUi) }
     val currentAccountPlatform by deps.userPreferences.currentPlatform.collectAsState(MusicPlatform.NETEASE)
-    val likedCoverUrl = (libraryUiState as? LibraryUiState.Success)
-        ?.allItems
-        ?.filter { it.isLikedSongs }
-        ?.let { liked -> liked.firstOrNull { it.platform == currentAccountPlatform } ?: liked.firstOrNull() }
-        ?.coverUrl
-        .orEmpty()
     CompositionLocalProvider(
         LocalCurrentAccountPlatform provides currentAccountPlatform,
         LocalDesktopNavigator provides navigator,
@@ -285,10 +278,10 @@ fun WindowScope.MelodiaDesktopApp(
         LocalAlwaysShowLikedBadge provides alwaysShowLikedBadge
     ) {
         val scope = rememberCoroutineScope()
-        var clipboardCheckJob by remember { mutableStateOf<Job?>(null) }
+        val clipboardCheckJob = remember { JobRef() }
         fun checkClipboardOnFocus() {
-            clipboardCheckJob?.cancel()
-            clipboardCheckJob = scope.launch {
+            clipboardCheckJob.value?.cancel()
+            clipboardCheckJob.value = scope.launch {
                 if (!deps.settingsPreferences.clipboardLinkEnabled.first()) return@launch
                 val text = withContext(Dispatchers.IO) { readTextFromClipboard() }
                 if (text.isBlank()) return@launch
@@ -358,24 +351,15 @@ fun WindowScope.MelodiaDesktopApp(
                 }
             }
         }
-        val clipboardLink by deps.songLinkRequests.pendingClipboard.collectAsState()
-        var clipboardPreviewState by remember { mutableStateOf<LinkPreviewState>(LinkPreviewState.Loading) }
-        LaunchedEffect(clipboardLink) {
-            val current = clipboardLink ?: return@LaunchedEffect
-            clipboardPreviewState = LinkPreviewState.Loading
-            val preview = deps.linkPreviewResolver.resolve(current.target)
-            clipboardPreviewState = if (preview != null) LinkPreviewState.Ready(preview) else LinkPreviewState.Failed
-        }
-
-        LaunchedEffect(deps) { deps.pluginCommands.notices.messages.collect { navigator.showMessage(it) } }
+        LaunchedEffect(deps) { deps.pluginCommands.notices.messages.collect { currentNavigator.showMessage(it) } }
         LaunchedEffect(deps) {
             deps.pluginCommands.content.opens.collect { state.navigate(DesktopRoute.Playlist(it.id, it.title)) }
         }
         LaunchedEffect(deps) {
-            deps.pluginCommands.links.opens.collect { if (!openInBrowser(it)) navigator.showMessage("无法打开浏览器") }
+            deps.pluginCommands.links.opens.collect { if (!openInBrowser(it)) currentNavigator.showMessage("无法打开浏览器") }
         }
         PluginConfirmDialog(deps.pluginCommands.confirmations)
-        var titleBarBounds by remember { mutableStateOf(Rect.Zero) }
+        val titleBarBounds = remember { RectRef() }
         LaunchedEffect(isFullscreen, lyricsView.isImmersive) {
             if (isFullscreen || lyricsView.isImmersive) state.titleBarEditMode = false
         }
@@ -388,7 +372,7 @@ fun WindowScope.MelodiaDesktopApp(
                     if (state.coverPreview != null) return@onPointerEvent
                     val pos = event.changes.firstOrNull()?.position
                     pos?.let(searchDropdown::onWindowPress)
-                    if (state.titleBarEditMode && !event.buttons.isSecondaryPressed && pos != null && !titleBarBounds.contains(pos)) {
+                    if (state.titleBarEditMode && !event.buttons.isSecondaryPressed && pos != null && !titleBarBounds.value.contains(pos)) {
                         state.titleBarEditMode = false
                     }
                     when (event.awtEventOrNull?.button) {
@@ -450,11 +434,11 @@ fun WindowScope.MelodiaDesktopApp(
                                 userProfile = userProfile,
                                 searchFocusRequests = searchFocusRequests,
                                 dropdown = searchDropdown,
-                                onTitleBarBoundsChange = { titleBarBounds = it },
+                                onTitleBarBoundsChange = { titleBarBounds.value = it },
                                 onClose = onClose
                             )
                         }
-                        Workspace(state, deps, frameHost, audioOutput, hasNowPlaying = nowPlaying != null, isFullscreen, Modifier.weight(1f))
+                        Workspace(state, deps, frameHost, audioOutput, hasNowPlaying = hasNowPlaying, isFullscreen, Modifier.weight(1f))
                         AnimatedVisibility(
                             visible = !lyricsView.isImmersive,
                             enter = uiEnter(ChromeEnter),
@@ -463,135 +447,17 @@ fun WindowScope.MelodiaDesktopApp(
                             AppPlayerBar(state, deps, audioOutput, fullscreen, onEnterMiniPlayer)
                         }
                     }
-                    SearchDropdown(searchDropdown, deps.searchViewModel) { keyword ->
-                        state.navigate(DesktopRoute.Search)
-                        deps.searchViewModel.searchWithKeyword(keyword)
-                    }
+                    DesktopSearchDropdownHost(searchDropdown, state, deps)
                 }
             }
-            CoverPreviewOverlay(
-                request = state.coverPreview,
-                onDismiss = { state.coverPreview = null },
-                onMessage = state::showMessage
-            )
+            DesktopCoverPreviewHost(state)
             Column(
                 modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 96.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                ClipboardLinkBanner(
-                    link = clipboardLink,
-                    previewState = clipboardPreviewState,
-                    onPrimaryAction = {
-                        val current = deps.songLinkRequests.takeClipboard() ?: return@ClipboardLinkBanner
-                        val readyPreview = (clipboardPreviewState as? LinkPreviewState.Ready)?.preview
-                        when (val target = current.target) {
-                            is SongLinkTarget.Song -> {
-                                val readyTrack = readyPreview?.track
-                                if (readyTrack != null) {
-                                    controller.playLinkTrack(readyTrack, "链接")
-                                } else {
-                                    deps.songLinkRequests.request(target)
-                                }
-                            }
-                            is SongLinkTarget.ExternalSong -> {
-                                val item = readyPreview?.queueItem
-                                    ?: if (clipboardPreviewState is LinkPreviewState.Loading) null else target.toFallbackQueueItem()
-                                if (item != null) {
-                                    controller.playLinkQueueItem(item, "链接")
-                                } else {
-                                    deps.songLinkRequests.request(target)
-                                }
-                            }
-                            is SongLinkTarget.Playlist -> {
-                                lyricsView.close()
-                                val title = readyPreview?.title.orEmpty()
-                                if (target.isAlbum) navigator.openAlbum(target.id, title) else navigator.openPlaylist(target.id, title)
-                            }
-                            is SongLinkTarget.Artist -> {
-                                lyricsView.close()
-                                navigator.openArtist(target.id, readyPreview?.title.orEmpty())
-                            }
-                        }
-                    },
-                    onEnqueueNext = {
-                        val current = deps.songLinkRequests.takeClipboard() ?: return@ClipboardLinkBanner
-                        val readyPreview = (clipboardPreviewState as? LinkPreviewState.Ready)?.preview
-                        when (val target = current.target) {
-                            is SongLinkTarget.Song -> {
-                                val readyTrack = readyPreview?.track
-                                if (readyTrack != null) {
-                                    controller.enqueueLinkTrackNext(readyTrack)
-                                    state.showMessage("已添加至下一首播放")
-                                } else {
-                                    scope.launch {
-                                        val track = deps.playbackRepository.getSongDetail(target.id).firstOrNull()?.getOrNull()
-                                        if (track != null) {
-                                            controller.enqueueLinkTrackNext(track)
-                                            state.showMessage("已添加至下一首播放")
-                                        } else {
-                                            state.showMessage("这首歌打不开，可能已下架")
-                                        }
-                                    }
-                                }
-                            }
-                            is SongLinkTarget.ExternalSong -> {
-                                val readyItem = readyPreview?.queueItem
-                                if (readyItem != null) {
-                                    controller.enqueueLinkQueueItemNext(readyItem)
-                                    state.showMessage("已添加至下一首播放")
-                                } else {
-                                    scope.launch {
-                                        val item = deps.linkPreviewResolver.resolve(target)?.queueItem ?: target.toFallbackQueueItem()
-                                        if (item != null) {
-                                            controller.enqueueLinkQueueItemNext(item)
-                                            state.showMessage("已添加至下一首播放")
-                                        } else {
-                                            state.showMessage("这首歌打不开，可能已下架")
-                                        }
-                                    }
-                                }
-                            }
-                            else -> Unit
-                        }
-                    },
-                    onDismiss = { deps.songLinkRequests.dismissClipboard() }
-                )
-                CollectPromptHost(
-                    promptEvents = collectPromptEvents,
-                    likedCoverUrl = likedCoverUrl,
-                    collectState = collectState,
-                    onPrepareCollect = { songId ->
-                        scope.launch {
-                            deps.songActions.collect.prepare(
-                                songId = songId,
-                                likedSongIds = deps.songActions.likes.likedSongIds.value,
-                                onToast = { state.showMessage(it) }
-                            )
-                        }
-                    },
-                    onSaveCollect = { songId, items ->
-                        scope.launch {
-                            deps.songActions.collect.save(
-                                songId = songId,
-                                items = items,
-                                likedSongIds = deps.songActions.likes.likedSongIds.value,
-                                onToast = { state.showMessage(it) },
-                                onLikedChanged = { deps.songActions.likes.syncLikedSongIds(it) }
-                            )
-                        }
-                    },
-                    onCreateAndAdd = { name, songId ->
-                        scope.launch {
-                            deps.songActions.collect.createAndAdd(
-                                name = name,
-                                songId = songId,
-                                likedSongIds = deps.songActions.likes.likedSongIds.value,
-                                onToast = { state.showMessage(it) }
-                            )
-                        }
-                    }
-                )
+                DesktopClipboardLinkBanner(state, deps, lyricsView, scope)
+                DesktopCollectPromptHost(state, deps, scope)
                 SnackbarHost(snackbarHostState) { data ->
                     Snackbar(data, containerColor = DesktopColors.PopupSurface, contentColor = DesktopColors.TextPrimary)
                 }
@@ -599,29 +465,232 @@ fun WindowScope.MelodiaDesktopApp(
             WindowResizeHandles(enabled = !isMaximized && !isFullscreen)
         }
         // 弹窗内的歌曲菜单依赖导航器，须放在 Provider 内
-        if (state.showRecognition) {
-            RecognitionDialog(
-                recognition = deps.recognition,
-                controller = deps.playbackController,
-                songActions = deps.songActions,
-                onDismiss = { state.showRecognition = false }
-            )
-        }
-        state.shareCardTarget?.let { target ->
-            ShareCardDialog(
-                initialKind = target.kind,
-                targetSong = target.song,
-                controller = deps.playbackController,
-                playerViewModel = deps.playerViewModel,
-                lyricsResolver = deps.lyricsResolver,
-                pageViewModels = deps.pageViewModels,
-                settingsPreferences = deps.settingsPreferences,
-                songLinkRequests = deps.songLinkRequests,
-                onDismiss = { state.shareCardTarget = null }
-            )
-        }
+        DesktopModalDialogsHost(state, deps)
     }
 
+    DesktopUpdateDialogHost(state, deps)
+    DesktopLoginDialogsHost(state, deps, appScope)
+}
+
+private class JobRef(var value: Job? = null)
+
+private class RectRef(var value: Rect = Rect.Zero)
+
+@Composable
+private fun DesktopSearchDropdownHost(
+    dropdown: SearchDropdownState,
+    state: DesktopAppState,
+    deps: DesktopAppDependencies
+) {
+    // 仅搜索框聚焦时挂载下拉层，避免首帧触发 SearchViewModel 初始化并订阅输入状态
+    if (!dropdown.focused) {
+        SideEffect {
+            dropdown.visible = false
+            dropdown.pointerInPanel = false
+        }
+        return
+    }
+    SearchDropdown(dropdown, deps.searchViewModel) { keyword ->
+        state.navigate(DesktopRoute.Search)
+        deps.searchViewModel.searchWithKeyword(keyword)
+    }
+}
+
+@Composable
+private fun DesktopCoverPreviewHost(state: DesktopAppState) {
+    CoverPreviewOverlay(
+        request = state.coverPreview,
+        onDismiss = { state.coverPreview = null },
+        onMessage = state::showMessage
+    )
+}
+
+@Composable
+private fun DesktopClipboardLinkBanner(
+    state: DesktopAppState,
+    deps: DesktopAppDependencies,
+    lyricsView: LyricsViewState,
+    scope: CoroutineScope
+) {
+    val controller = deps.playbackController
+    val navigator = LocalDesktopNavigator.current
+    val clipboardLink by deps.songLinkRequests.pendingClipboard.collectAsState()
+    var clipboardPreviewState by remember { mutableStateOf<LinkPreviewState>(LinkPreviewState.Loading) }
+    LaunchedEffect(clipboardLink) {
+        val current = clipboardLink ?: return@LaunchedEffect
+        clipboardPreviewState = LinkPreviewState.Loading
+        val preview = deps.linkPreviewResolver.resolve(current.target)
+        clipboardPreviewState = if (preview != null) LinkPreviewState.Ready(preview) else LinkPreviewState.Failed
+    }
+    ClipboardLinkBanner(
+        link = clipboardLink,
+        previewState = clipboardPreviewState,
+        onPrimaryAction = {
+            val current = deps.songLinkRequests.takeClipboard() ?: return@ClipboardLinkBanner
+            val readyPreview = (clipboardPreviewState as? LinkPreviewState.Ready)?.preview
+            when (val target = current.target) {
+                is SongLinkTarget.Song -> {
+                    val readyTrack = readyPreview?.track
+                    if (readyTrack != null) {
+                        controller.playLinkTrack(readyTrack, "链接")
+                    } else {
+                        deps.songLinkRequests.request(target)
+                    }
+                }
+                is SongLinkTarget.ExternalSong -> {
+                    val item = readyPreview?.queueItem
+                        ?: if (clipboardPreviewState is LinkPreviewState.Loading) null else target.toFallbackQueueItem()
+                    if (item != null) {
+                        controller.playLinkQueueItem(item, "链接")
+                    } else {
+                        deps.songLinkRequests.request(target)
+                    }
+                }
+                is SongLinkTarget.Playlist -> {
+                    lyricsView.close()
+                    val title = readyPreview?.title.orEmpty()
+                    if (target.isAlbum) navigator.openAlbum(target.id, title) else navigator.openPlaylist(target.id, title)
+                }
+                is SongLinkTarget.Artist -> {
+                    lyricsView.close()
+                    navigator.openArtist(target.id, readyPreview?.title.orEmpty())
+                }
+            }
+        },
+        onEnqueueNext = {
+            val current = deps.songLinkRequests.takeClipboard() ?: return@ClipboardLinkBanner
+            val readyPreview = (clipboardPreviewState as? LinkPreviewState.Ready)?.preview
+            when (val target = current.target) {
+                is SongLinkTarget.Song -> {
+                    val readyTrack = readyPreview?.track
+                    if (readyTrack != null) {
+                        controller.enqueueLinkTrackNext(readyTrack)
+                        state.showMessage("已添加至下一首播放")
+                    } else {
+                        scope.launch {
+                            val track = deps.playbackRepository.getSongDetail(target.id).firstOrNull()?.getOrNull()
+                            if (track != null) {
+                                controller.enqueueLinkTrackNext(track)
+                                state.showMessage("已添加至下一首播放")
+                            } else {
+                                state.showMessage("这首歌打不开，可能已下架")
+                            }
+                        }
+                    }
+                }
+                is SongLinkTarget.ExternalSong -> {
+                    val readyItem = readyPreview?.queueItem
+                    if (readyItem != null) {
+                        controller.enqueueLinkQueueItemNext(readyItem)
+                        state.showMessage("已添加至下一首播放")
+                    } else {
+                        scope.launch {
+                            val item = deps.linkPreviewResolver.resolve(target)?.queueItem ?: target.toFallbackQueueItem()
+                            if (item != null) {
+                                controller.enqueueLinkQueueItemNext(item)
+                                state.showMessage("已添加至下一首播放")
+                            } else {
+                                state.showMessage("这首歌打不开，可能已下架")
+                            }
+                        }
+                    }
+                }
+                else -> Unit
+            }
+        },
+        onDismiss = { deps.songLinkRequests.dismissClipboard() }
+    )
+}
+
+@Composable
+private fun DesktopCollectPromptHost(
+    state: DesktopAppState,
+    deps: DesktopAppDependencies,
+    scope: CoroutineScope
+) {
+    val currentAccountPlatform = LocalCurrentAccountPlatform.current
+    val libraryUiState by deps.libraryViewModel.uiState.collectAsState()
+    val collectState by deps.songActions.collect.state.collectAsState()
+    val collectPromptEvents = remember(deps, state) {
+        merge(
+            deps.playerViewModel.collectPromptEvent,
+            deps.homeViewModel.collectPromptEvent,
+            deps.searchViewModel.collectPromptEvent,
+            deps.newWorksViewModel.collectPromptEvent,
+            deps.songActions.collect.collectPromptEvent,
+            state.collectPromptEvents
+        )
+    }
+    val likedCoverUrl = (libraryUiState as? LibraryUiState.Success)
+        ?.allItems
+        ?.filter { it.isLikedSongs }
+        ?.let { liked -> liked.firstOrNull { it.platform == currentAccountPlatform } ?: liked.firstOrNull() }
+        ?.coverUrl
+        .orEmpty()
+    CollectPromptHost(
+        promptEvents = collectPromptEvents,
+        likedCoverUrl = likedCoverUrl,
+        collectState = collectState,
+        onPrepareCollect = { songId ->
+            scope.launch {
+                deps.songActions.collect.prepare(
+                    songId = songId,
+                    likedSongIds = deps.songActions.likes.likedSongIds.value,
+                    onToast = { state.showMessage(it) }
+                )
+            }
+        },
+        onSaveCollect = { songId, items ->
+            scope.launch {
+                deps.songActions.collect.save(
+                    songId = songId,
+                    items = items,
+                    likedSongIds = deps.songActions.likes.likedSongIds.value,
+                    onToast = { state.showMessage(it) },
+                    onLikedChanged = { deps.songActions.likes.syncLikedSongIds(it) }
+                )
+            }
+        },
+        onCreateAndAdd = { name, songId ->
+            scope.launch {
+                deps.songActions.collect.createAndAdd(
+                    name = name,
+                    songId = songId,
+                    likedSongIds = deps.songActions.likes.likedSongIds.value,
+                    onToast = { state.showMessage(it) }
+                )
+            }
+        }
+    )
+}
+
+@Composable
+private fun DesktopModalDialogsHost(state: DesktopAppState, deps: DesktopAppDependencies) {
+    if (state.showRecognition) {
+        RecognitionDialog(
+            recognition = deps.recognition,
+            controller = deps.playbackController,
+            songActions = deps.songActions,
+            onDismiss = { state.showRecognition = false }
+        )
+    }
+    state.shareCardTarget?.let { target ->
+        ShareCardDialog(
+            initialKind = target.kind,
+            targetSong = target.song,
+            controller = deps.playbackController,
+            playerViewModel = deps.playerViewModel,
+            lyricsResolver = deps.lyricsResolver,
+            pageViewModels = deps.pageViewModels,
+            settingsPreferences = deps.settingsPreferences,
+            songLinkRequests = deps.songLinkRequests,
+            onDismiss = { state.shareCardTarget = null }
+        )
+    }
+}
+
+@Composable
+private fun DesktopUpdateDialogHost(state: DesktopAppState, deps: DesktopAppDependencies) {
     val availableUpdate by deps.updateChecker.availableUpdate.collectAsState()
     val isUpdateDialogVisible by deps.updateChecker.isDialogVisible.collectAsState()
     availableUpdate?.takeIf { isUpdateDialogVisible }?.let { info ->
@@ -633,7 +702,14 @@ fun WindowScope.MelodiaDesktopApp(
             onMessage = state::showMessage
         )
     }
+}
 
+@Composable
+private fun DesktopLoginDialogsHost(
+    state: DesktopAppState,
+    deps: DesktopAppDependencies,
+    appScope: CoroutineScope
+) {
     if (state.showLogin) {
         LoginDialog(
             viewModel = deps.loginViewModel,

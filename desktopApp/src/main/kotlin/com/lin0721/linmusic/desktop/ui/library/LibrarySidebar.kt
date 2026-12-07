@@ -3,7 +3,6 @@ package com.lin0721.linmusic.desktop.ui.library
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -18,11 +17,11 @@ import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -83,8 +82,10 @@ import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.layout.LookaheadScope
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.util.lerp
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -455,22 +456,34 @@ private fun LibraryCompactToolbar(
     LaunchedEffect(searching) {
         if (searching) runCatching { focusRequester.requestFocus() } else focusedOnce = false
     }
-    BoxWithConstraints(
-        Modifier.fillMaxWidth().padding(start = edgePadding, end = edgePadding, top = 8.dp, bottom = 4.dp)
+    val expandFraction by animateFloatAsState(
+        if (searching) 1f else 0f,
+        uiTween(SEARCH_ANIMATION_MS, easing = FastOutSlowInEasing),
+        label = "librarySearchExpand"
+    )
+    val background by animateColorAsState(
+        if (searching) DesktopColors.Surface else DesktopColors.Surface.copy(alpha = 0f),
+        uiTween(SEARCH_ANIMATION_MS),
+        label = "librarySearchBackground"
+    )
+    // 折叠与展开态均在布局阶段按比例计算宽度，避免缩放侧栏时重组工具行
+    Row(
+        Modifier.fillMaxWidth().padding(start = edgePadding, end = edgePadding, top = 8.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        val fieldWidth by animateDpAsState(
-            if (searching) maxWidth - SearchHeight - 8.dp else SearchHeight,
-            uiTween(SEARCH_ANIMATION_MS, easing = FastOutSlowInEasing),
-            label = "librarySearchWidth"
-        )
-        val background by animateColorAsState(
-            if (searching) DesktopColors.Surface else DesktopColors.Surface.copy(alpha = 0f),
-            uiTween(SEARCH_ANIMATION_MS),
-            label = "librarySearchBackground"
-        )
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f)) {
             Box(
-                Modifier.width(fieldWidth).height(SearchHeight).clip(RoundedCornerShape(16.dp)).background(background)
+                Modifier
+                    .height(SearchHeight)
+                    .layout { measurable, constraints ->
+                        val collapsedPx = SearchHeight.roundToPx()
+                        val expandedPx = constraints.maxWidth.coerceAtLeast(collapsedPx)
+                        val widthPx = lerp(collapsedPx, expandedPx, expandFraction)
+                        val placeable = measurable.measure(constraints.copy(minWidth = widthPx, maxWidth = widthPx))
+                        layout(widthPx, placeable.height) { placeable.placeRelative(0, 0) }
+                    }
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(background)
                     .then(
                         if (searching) Modifier else Modifier.pointerHoverIcon(PointerIcon.Hand).clickable { searching = true }
                     )
@@ -496,9 +509,9 @@ private fun LibraryCompactToolbar(
                     }
                 }
             }
-            Spacer(Modifier.weight(1f))
-            LibrarySortViewMenu(currentSortLabel, sortOptions, onSelectSortIndex, viewMode, onViewModeChange, showSortLabel = !searching)
         }
+        Spacer(Modifier.width(8.dp))
+        LibrarySortViewMenu(currentSortLabel, sortOptions, onSelectSortIndex, viewMode, onViewModeChange, showSortLabel = !searching)
     }
 }
 
@@ -1109,13 +1122,14 @@ private fun LibraryCoverTile(item: LibraryItem, onClick: () -> Unit) {
     DesktopTooltip(tooltipContent = { LibraryItemTooltipCard(item) }, side = TooltipSide.Right) {
         val shape = coverShape(item)
         Box(Modifier.padding(SmallTileInset).clip(shape).pointerHoverIcon(PointerIcon.Hand).clickable(onClick = onClick)) {
-            BoxWithConstraints(Modifier.fillMaxWidth()) {
-                Cover(
-                    item.coverUrl, maxWidth, modifier = Modifier.libraryCoverElement(item.id), shape = shape,
-                    requestSize = GridCoverRequestSize,
-                    overlayLikedHeart = item.overlayLikedHeart
-                )
-            }
+            Cover(
+                item.coverUrl,
+                Dp.Unspecified,
+                modifier = Modifier.fillMaxWidth().aspectRatio(1f).libraryCoverElement(item.id),
+                shape = shape,
+                requestSize = GridCoverRequestSize,
+                overlayLikedHeart = item.overlayLikedHeart
+            )
         }
     }
 }
@@ -1123,13 +1137,14 @@ private fun LibraryCoverTile(item: LibraryItem, onClick: () -> Unit) {
 @Composable
 private fun LibraryCard(item: LibraryItem, onClick: () -> Unit) {
     Column(Modifier.clip(RoundedCornerShape(6.dp)).clickable(onClick = onClick).padding(LargeCardInset)) {
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
-            Cover(
-                item.coverUrl, maxWidth, modifier = Modifier.libraryCoverElement(item.id), shape = coverShape(item),
-                requestSize = GridCoverRequestSize,
-                overlayLikedHeart = item.overlayLikedHeart
-            )
-        }
+        Cover(
+            item.coverUrl,
+            Dp.Unspecified,
+            modifier = Modifier.fillMaxWidth().aspectRatio(1f).libraryCoverElement(item.id),
+            shape = coverShape(item),
+            requestSize = GridCoverRequestSize,
+            overlayLikedHeart = item.overlayLikedHeart
+        )
         Text(
             item.title,
             color = DesktopColors.TextPrimary,
