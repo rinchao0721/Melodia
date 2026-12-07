@@ -7,6 +7,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -18,6 +20,7 @@ import com.lin0721.linmusic.core.ui.theme.MelodiaSpacing
 import com.lin0721.linmusic.core.model.ArtistDetailInfo
 import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
 import com.lin0721.linmusic.core.ui.icons.CheckCircle
+import com.lin0721.linmusic.core.ui.icons.Share
 import com.lin0721.linmusic.core.ui.icons.Warning
 
 // ────────────────────────────────────────────────────────────────────────────
@@ -67,6 +70,7 @@ fun ArtistBioDialog(
 fun ArtistMoreMenuSheet(
     isBlocked: Boolean,
     onBlockClick: () -> Unit,
+    onShareClick: (() -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     val a = S.artist
@@ -92,36 +96,68 @@ fun ArtistMoreMenuSheet(
                 modifier = Modifier.padding(bottom = MelodiaSpacing.md)
             )
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable {
-                        onDismiss()
-                        onBlockClick()
-                    }
-                    .padding(vertical = MelodiaSpacing.sm),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    imageVector = if (isBlocked) MelodiaIcons.CheckCircle else MelodiaIcons.Warning,
-                    contentDescription = if (isBlocked) a.unblockDesc else a.blockDesc,
-                    tint = if (isBlocked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(24.dp)
-                )
-                Spacer(modifier = Modifier.width(MelodiaSpacing.md))
-                Column {
-                    Text(
-                        text = if (isBlocked) a.unblockAllSongs else a.blockAllSongs,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = if (isBlocked) a.unblockHint else a.blockHint,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontSize = 12.sp
-                    )
+            if (onShareClick != null) {
+                ArtistMenuRow(
+                    icon = MelodiaIcons.Share,
+                    iconDescription = S.playlist.shareTitle(S.common.linkTypeArtist),
+                    iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    title = S.playlist.shareTitle(S.common.linkTypeArtist),
+                    subtitle = null
+                ) {
+                    onDismiss()
+                    onShareClick()
                 }
+            }
+            ArtistMenuRow(
+                icon = if (isBlocked) MelodiaIcons.CheckCircle else MelodiaIcons.Warning,
+                iconDescription = if (isBlocked) a.unblockDesc else a.blockDesc,
+                iconTint = if (isBlocked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                title = if (isBlocked) a.unblockAllSongs else a.blockAllSongs,
+                subtitle = if (isBlocked) a.unblockHint else a.blockHint
+            ) {
+                onDismiss()
+                onBlockClick()
+            }
+        }
+    }
+}
+
+@Composable
+private fun ArtistMenuRow(
+    icon: ImageVector,
+    iconDescription: String,
+    iconTint: Color,
+    title: String,
+    subtitle: String?,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = MelodiaSpacing.sm),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = iconDescription,
+            tint = iconTint,
+            modifier = Modifier.size(24.dp)
+        )
+        Spacer(modifier = Modifier.width(MelodiaSpacing.md))
+        Column {
+            Text(
+                text = title,
+                color = MaterialTheme.colorScheme.onSurface,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold
+            )
+            if (subtitle != null) {
+                Text(
+                    text = subtitle,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 12.sp
+                )
             }
         }
     }

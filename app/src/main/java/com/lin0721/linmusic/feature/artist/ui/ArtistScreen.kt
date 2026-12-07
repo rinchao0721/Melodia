@@ -24,7 +24,10 @@ import com.lin0721.linmusic.core.ui.components.MelodiaTextButton
 import com.lin0721.linmusic.core.ui.components.SelectionAction
 import com.lin0721.linmusic.core.ui.components.TrackSelectionUi
 import com.lin0721.linmusic.core.download.ui.DownloadQualityPickerSheet
+import com.lin0721.linmusic.core.platform.ArtistId
 import com.lin0721.linmusic.core.share.SongShareLink
+import com.lin0721.linmusic.feature.player.share.CollectionShareRequest
+import com.lin0721.linmusic.feature.player.share.CollectionShareSheet
 import com.lin0721.linmusic.core.ui.theme.MelodiaColors
 import com.lin0721.linmusic.core.ui.theme.uiTween
 import com.lin0721.linmusic.feature.playlist.ui.PlaylistImportTargetSheet
@@ -86,6 +89,7 @@ fun ArtistScreen(
     var showWebViewLogin by remember { mutableStateOf(false) }
     var showBatchTargetSheet by remember { mutableStateOf(false) }
     var showBatchDownloadSheet by remember { mutableStateOf(false) }
+    var shareRequest by remember { mutableStateOf<CollectionShareRequest?>(null) }
 
     LaunchedEffect(viewModel) {
         viewModel.toastEvent.collect { ToastManager.showToast(it) }
@@ -135,6 +139,7 @@ fun ArtistScreen(
                 } else {
                     val isKugou = state.platform == MusicPlatform.KUGOU
                     val blockedArtistIds by viewModel.blockedArtistIds.collectAsStateWithLifecycle()
+                    val shareRawId = state.shareRawId()
                     ArtistContent(
                         artist = state.artist,
                         isFollowed = state.isFollowed,
@@ -214,6 +219,9 @@ fun ArtistScreen(
                         onExitSelection = viewModel::exitSelection,
                         onNavigateToPrivateChat = onNavigateToPrivateChat,
                         isKugou = isKugou,
+                        onShareArtistClick = shareRawId?.let {
+                            { shareRequest = CollectionShareRequest.forArtist(state.platform, it, state.artist, state.topSongs) }
+                        },
                         albumEntityIds = state.albumEntityIds,
                         similarArtistEntityIds = state.similarArtistEntityIds,
                         onArtistEntityClick = onArtistEntityClick,
@@ -265,6 +273,10 @@ fun ArtistScreen(
             )
         }
 
+        shareRequest?.let { request ->
+            CollectionShareSheet(request = request, onDismiss = { shareRequest = null })
+        }
+
         if (showLoginSheet) {
             LoginBottomSheet(
                 onDismiss = { showLoginSheet = false },
@@ -294,4 +306,11 @@ fun ArtistScreen(
             )
         }
     }
+}
+
+// 分享用的平台 id：网易云取数字 id，酷狗取 artistEntityId 中的原始 id
+private fun ArtistUiState.Success.shareRawId(): String? = when (platform) {
+    MusicPlatform.NETEASE -> artist.id.takeIf { it > 0L }?.toString()
+    MusicPlatform.KUGOU -> ArtistId.parseOrNull(artistEntityId)?.takeIf { it.platform == MusicPlatform.KUGOU }?.rawId
+    else -> null
 }

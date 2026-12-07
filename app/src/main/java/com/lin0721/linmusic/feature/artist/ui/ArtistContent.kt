@@ -103,7 +103,8 @@ fun ArtistContent(
     similarArtistEntityIds: Map<Long, String> = emptyMap(),
     onArtistEntityClick: ((String) -> Unit)? = null,
     onAlbumEntityClick: ((String) -> Unit)? = null,
-    resolveSongLink: ((Track) -> String?)? = null
+    resolveSongLink: ((Track) -> String?)? = null,
+    onShareArtistClick: (() -> Unit)? = null
 ) {
     val density = LocalDensity.current
     val listState = rememberLazyListState()
@@ -393,6 +394,7 @@ fun ArtistContent(
             ArtistMoreMenuSheet(
                 isBlocked = blockedArtistIds.contains(artist.id),
                 onBlockClick = onBlockClick,
+                onShareClick = onShareArtistClick,
                 onDismiss = { showMoreMenuSheet = false }
             )
         }

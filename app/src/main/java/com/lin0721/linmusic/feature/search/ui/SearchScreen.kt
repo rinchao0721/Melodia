@@ -52,6 +52,7 @@ import com.lin0721.linmusic.feature.playlist.ui.OptionRow
 import com.lin0721.linmusic.feature.playlist.ui.PlaylistSongOptionsSheet
 import com.lin0721.linmusic.feature.search.domain.SearchType
 import org.koin.androidx.compose.koinViewModel
+import com.lin0721.linmusic.core.deeplink.openEntity
 import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
 
 private const val ANIM_DURATION = 250
@@ -226,8 +227,8 @@ fun SearchScreen(
                                     onPlaylistClick(target.id, target.isAlbum)
                                 is com.lin0721.linmusic.core.deeplink.SongLinkTarget.Artist ->
                                     onArtistClick(target.id)
-                                // 酷狗合集页尚未接入，暂不跳转
-                                is com.lin0721.linmusic.core.deeplink.SongLinkTarget.ExternalCollection -> Unit
+                                is com.lin0721.linmusic.core.deeplink.SongLinkTarget.ExternalCollection ->
+                                    target.openEntity(onArtistEntityClick, onPlaylistEntityClick)
                             }
                         },
                         onEnqueueLinkNext = { target, cachedPreview ->
