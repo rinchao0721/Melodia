@@ -58,11 +58,11 @@ class SkinSettingsController(
                 withContext(Dispatchers.IO) { open() }
             } catch (e: IOException) {
                 AppLogger.w(TAG, "打开皮肤文件失败", e)
-                step = SkinImportStep.Failed("无法打开所选文件")
+                step = SkinImportStep.Failed(com.lin0721.linmusic.core.i18n.AppI18n.current.common.skinCannotOpenFile)
                 return@launch
             } catch (e: SecurityException) {
                 AppLogger.w(TAG, "没有读取皮肤文件的权限", e)
-                step = SkinImportStep.Failed("没有读取所选文件的权限")
+                step = SkinImportStep.Failed(com.lin0721.linmusic.core.i18n.AppI18n.current.common.skinNoReadPermission)
                 return@launch
             }
             if (input == null) {
@@ -81,7 +81,7 @@ class SkinSettingsController(
         scope.launch {
             step = SkinImportStep.Working
             val skin = repository.installAndApply(preview.staged, replace, isDark)
-            step = if (skin == null) SkinImportStep.Failed("安装皮肤失败") else SkinImportStep.Idle
+            step = if (skin == null) SkinImportStep.Failed(com.lin0721.linmusic.core.i18n.AppI18n.current.common.skinInstallFailed) else SkinImportStep.Idle
         }
     }
 
@@ -110,12 +110,12 @@ class SkinSettingsController(
                 withContext(Dispatchers.IO) { open() }
             } catch (e: IOException) {
                 AppLogger.w(TAG, "创建导出文件失败", e)
-                null.also { exportMessage = "无法写入所选位置" }
+                null.also { exportMessage = com.lin0721.linmusic.core.i18n.AppI18n.current.common.skinCannotWriteFile }
             } catch (e: SecurityException) {
                 AppLogger.w(TAG, "没有写入导出文件的权限", e)
-                null.also { exportMessage = "没有写入所选位置的权限" }
+                null.also { exportMessage = com.lin0721.linmusic.core.i18n.AppI18n.current.common.skinNoWritePermission }
             } ?: return@launch
-            exportMessage = if (repository.export(output, settings, skin)) "已导出当前主题" else "导出失败"
+            exportMessage = if (repository.export(output, settings, skin)) com.lin0721.linmusic.core.i18n.AppI18n.current.common.skinExported else com.lin0721.linmusic.core.i18n.AppI18n.current.common.skinExportFailed
         }
     }
 

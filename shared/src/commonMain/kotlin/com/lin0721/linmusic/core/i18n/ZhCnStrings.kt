@@ -1,7 +1,11 @@
 package com.lin0721.linmusic.core.i18n
 
 import com.lin0721.linmusic.core.i18n.strings.ArtistStrings
+import com.lin0721.linmusic.core.i18n.strings.AuthUiStrings
+import com.lin0721.linmusic.core.i18n.strings.CloudStrings
 import com.lin0721.linmusic.core.i18n.strings.CommonStrings
+import com.lin0721.linmusic.core.i18n.strings.ConnectivityStrings
+import com.lin0721.linmusic.core.i18n.strings.CoreUiStrings
 import com.lin0721.linmusic.core.i18n.strings.DownloadStrings
 import com.lin0721.linmusic.core.i18n.strings.ErrorStrings
 import com.lin0721.linmusic.core.i18n.strings.ExploreStrings
@@ -12,12 +16,14 @@ import com.lin0721.linmusic.core.i18n.strings.NavStrings
 import com.lin0721.linmusic.core.i18n.strings.PlayerStrings
 import com.lin0721.linmusic.core.i18n.strings.PlaylistStrings
 import com.lin0721.linmusic.core.i18n.strings.PodcastStrings
+import com.lin0721.linmusic.core.i18n.strings.RecognitionStrings
 import com.lin0721.linmusic.core.i18n.strings.SearchStrings
 import com.lin0721.linmusic.core.i18n.strings.SettingsDetailStrings
 import com.lin0721.linmusic.core.i18n.strings.SettingsSearchEntryText
 import com.lin0721.linmusic.core.i18n.strings.SettingsStrings
 import com.lin0721.linmusic.core.i18n.strings.SettingsSubMenuText
 import com.lin0721.linmusic.core.i18n.strings.SocialStrings
+import com.lin0721.linmusic.core.i18n.strings.SourceStrings
 import com.lin0721.linmusic.core.i18n.strings.SystemStrings
 
 object ZhCnStrings : MelodiaStrings {
@@ -34,6 +40,12 @@ object ZhCnStrings : MelodiaStrings {
     override val social: SocialStrings = ZhCnSocialStrings
     override val localMusic: LocalMusicStrings = ZhCnLocalMusicStrings
     override val download: DownloadStrings = ZhCnDownloadStrings
+    override val cloud: CloudStrings = ZhCnCloudStrings
+    override val recognition: RecognitionStrings = ZhCnRecognitionStrings
+    override val source: SourceStrings = ZhCnSourceStrings
+    override val connectivity: ConnectivityStrings = ZhCnConnectivityStrings
+    override val auth: AuthUiStrings = ZhCnAuthUiStrings
+    override val coreUi: CoreUiStrings = ZhCnCoreUiStrings
 
     override val common: CommonStrings = object : CommonStrings {
         override val appName = "Melodia"
@@ -55,12 +67,18 @@ object ZhCnStrings : MelodiaStrings {
         override val loading = "加载中…"
         override val unknownTitle = "未知歌名"
         override val unknownArtist = "未知歌手"
+        override val unknownSong = "未知歌曲"
+        override val unknownAlbum = "未知专辑"
+        override val unknownPlaylist = "未知歌单"
         override val noData = "暂无数据"
 
         override val cannotOpenBrowser = "无法打开浏览器"
         override val unsupportedOrExpiredLink = "暂不支持该链接或链接已失效"
         override val songUnavailable = "这首歌打不开，可能已下架"
         override val linkSourceLabel = "链接"
+        override val linkFallbackKugouTrack = "酷狗单曲"
+        override val linkFallbackQqTrack = "QQ 音乐单曲"
+        override val linkFallbackNeteaseTrack = "网易云单曲"
         override val overlayPermissionRequiredForDesktopLyric = "请开启悬浮窗权限以显示桌面歌词"
 
         override val clipboardResolvingSubtitle = "正在解析…"
@@ -103,6 +121,15 @@ object ZhCnStrings : MelodiaStrings {
         override val skinNoWritePermission = "没有写入所选位置的权限"
         override val skinExported = "已导出当前主题"
         override val skinExportFailed = "导出失败"
+        override val skinDefaultExportName = "我的主题"
+
+        override val fontFallbackSystemUnavailable = "系统字体不可用或已被卸载"
+        override val fontFallbackMissingOrDeleted = "字体不存在或已被删除"
+        override val fontFallbackLoadFailed = "字体文件丢失或加载失败"
+
+        override fun linkSongCount(count: Int) = "$count 首"
+        override fun linkArtistSongCount(count: Int) = "$count 首单曲"
+        override fun linkArtistAlbumCount(count: Int) = "$count 张专辑"
 
         override fun fontFallbackToast(roleLabel: String, fontName: String, reason: String) =
             "${roleLabel}字体「${fontName}」${reason}，已回退"

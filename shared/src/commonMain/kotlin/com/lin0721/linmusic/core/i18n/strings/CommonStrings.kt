@@ -24,12 +24,18 @@ interface CommonStrings {
     val loading: String
     val unknownTitle: String
     val unknownArtist: String
+    val unknownSong: String
+    val unknownAlbum: String
+    val unknownPlaylist: String
     val noData: String
 
     val cannotOpenBrowser: String
     val unsupportedOrExpiredLink: String
     val songUnavailable: String
     val linkSourceLabel: String
+    val linkFallbackKugouTrack: String
+    val linkFallbackQqTrack: String
+    val linkFallbackNeteaseTrack: String
     val overlayPermissionRequiredForDesktopLyric: String
 
     val clipboardResolvingSubtitle: String
@@ -72,7 +78,15 @@ interface CommonStrings {
     val skinNoWritePermission: String
     val skinExported: String
     val skinExportFailed: String
+    val skinDefaultExportName: String
 
+    val fontFallbackSystemUnavailable: String
+    val fontFallbackMissingOrDeleted: String
+    val fontFallbackLoadFailed: String
+
+    fun linkSongCount(count: Int): String
+    fun linkArtistSongCount(count: Int): String
+    fun linkArtistAlbumCount(count: Int): String
     fun fontFallbackToast(roleLabel: String, fontName: String, reason: String): String
     fun clipboardLoadingTitle(typeLabel: String): String
     fun ffmpegDialogMessage(codecLabel: String, sizeText: String?): String

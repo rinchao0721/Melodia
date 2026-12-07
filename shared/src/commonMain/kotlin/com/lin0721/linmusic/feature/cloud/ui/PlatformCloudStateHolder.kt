@@ -104,7 +104,7 @@ class PlatformCloudStateHolder(
         scope.launch {
             val resolved = cloudRouter.resolveCloudPlatform(platform)
             if (platform == MusicPlatform.KUGOU && resolved != MusicPlatform.KUGOU) {
-                _toastEvent.emit("酷狗音乐平台未启用")
+                _toastEvent.emit(com.lin0721.linmusic.core.i18n.AppI18n.current.cloud.kugouDisabledToast)
                 if (_activePlatform.value != MusicPlatform.NETEASE) {
                     _activePlatform.value = MusicPlatform.NETEASE
                     load(refresh = true)
@@ -253,7 +253,7 @@ class PlatformCloudStateHolder(
                             isDeleting = false
                         )
                     }
-                    _toastEvent.emit("已从云盘移除 ${tracks.size} 首歌曲")
+                    _toastEvent.emit(com.lin0721.linmusic.core.i18n.AppI18n.current.cloud.toastRemovedTracks(tracks.size))
                     onComplete(true)
                 },
                 onFailure = { err ->

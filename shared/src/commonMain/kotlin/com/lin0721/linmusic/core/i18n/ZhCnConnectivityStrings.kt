@@ -1,0 +1,73 @@
+package com.lin0721.linmusic.core.i18n
+
+import com.lin0721.linmusic.core.i18n.strings.ConnectivityStrings
+
+internal object ZhCnConnectivityStrings : ConnectivityStrings {
+    override val defaultAndroidDeviceName = "Android 设备"
+    override val defaultDesktopDeviceName = "桌面端"
+    override val lanLinkRouteDescription = "Melodia 局域网联动"
+
+    override val lanLinkDisabled = "已关闭"
+    override val lanLinkNoPairedDesktop = "未配对桌面端设备"
+    override val lanLinkEnableFirst = "请先开启局域网联动"
+    override val lanLinkEnterSixDigitCode = "请输入 6 位数字配对码"
+    override val lanLinkConnectionLost = "连接已断开"
+    override val lanLinkDesktopPairingDisabled = "桌面端未开启配对"
+    override val lanLinkDesktopUnexpectedResponse = "桌面端配对响应异常"
+    override val lanLinkPairingInterrupted = "配对中断"
+    override val lanLinkInvalidPairingResult = "配对结果无效"
+    override val lanLinkPairingCodeVerifyFailed = "配对码校验失败"
+    override val lanLinkDesktopSignatureFailed = "桌面端签名校验失败"
+    override val lanLinkPairingIncomplete = "配对未完成"
+    override val lanLinkNotConnected = "未连接"
+    override val lanLinkUnpaired = "已取消配对"
+    override val lanLinkNetworkLost = "网络已断开"
+    override val lanLinkPairedDesktopNotFound = "未找到已配对的桌面端，将自动重连"
+    override val lanLinkDisconnectedReconnecting = "已断开，准备重连"
+    override val lanLinkCheckingAccount = "已连接，正在核对账号…"
+    override val lanLinkNotLoggedInNoSync = "未登录账号，暂不同步"
+    override val lanLinkAccountMismatchNoSync = "账号不一致，未同步"
+    override val lanLinkSynced = "已连接 · 同步正常"
+    override val lanLinkWaitingPhone = "等待手机连接"
+    override val lanLinkPortListenFailed = "端口监听失败"
+    override val lanLinkDesktopPairingUnavailable = "桌面端未开启配对或配对码已失效"
+    override val lanLinkInvalidHandshake = "无效的握手参数"
+    override val lanLinkTooManyAttemptsToast = "配对码错误次数过多，已作废"
+    override val lanLinkTooManyAttemptsError = "错误次数过多，配对码已作废"
+    override val lanLinkPairingExpired = "配对码已失效或过期"
+    override val lanLinkDeviceNotPaired = "设备未配对"
+    override val lanLinkInvalidCredentials = "认证凭据无效"
+    override val lanLinkDeviceKeyMismatch = "设备密钥校验失败"
+    override val lanLinkConnectDeviceFirst = "请先连接局域网联动设备"
+    override val lanLinkLocalTrackUnsupported = "本地歌曲无法在远程设备播放"
+    override val lanLinkSessionClosed = "会话已关闭"
+    override val lanLinkPeerUnpairedReason = "对方已取消配对"
+
+    override val dlnaDeviceFallback = "DLNA 设备"
+    override val remoteDeviceFallback = "远程设备"
+    override val dlnaSessionReleased = "会话已释放"
+    override val dlnaLoadCancelled = "加载已取消"
+    override val dlnaLoadFailed = "加载失败"
+    override val dlnaCastLoadFailed = "投屏加载失败"
+    override val dlnaInvalidControlUrl = "无效的控制地址"
+    override val dlnaSoapParseFailed = "SOAP 响应 XML 解析失败"
+    override val dlnaSoapRequestFailed = "SOAP 请求异常"
+    override val dlnaTransportMissingState = "GetTransportInfo 响应缺少状态字段"
+    override val dlnaMuteMissingField = "GetMute 响应缺少 CurrentMute"
+
+    override fun lanLinkPairingWith(deviceName: String) = "正在配对 ${deviceName}…"
+    override fun lanLinkPairedWith(deviceName: String) = "已配对 $deviceName"
+    override fun lanLinkHostPairedWith(deviceName: String) = "已与 $deviceName 完成配对"
+    override fun lanLinkConnectingTo(deviceName: String) = "正在连接 ${deviceName}…"
+    override fun lanLinkPeerUnpaired(peerName: String) = "$peerName 已取消配对"
+    override fun lanLinkPeerExited(peerName: String) = "$peerName 已退出"
+    override fun lanLinkPeerDisconnected(peerName: String) = "$peerName 已断开连接"
+    override fun lanLinkDiscoveryPortBusy(port: Int) = "发现端口 $port 被占用"
+    override fun lanLinkWrongCodeRemaining(remainingAttempts: Int) =
+        "配对码错误，还剩 $remainingAttempts 次机会"
+
+    override fun dlnaPlayingOnDevice(deviceName: String) = "在 $deviceName 上播放"
+    override fun dlnaInvalidVolume(raw: String) = "无效的音量值: $raw"
+    override fun dlnaUpnpError(code: Int?, description: String?) =
+        "UPnP 错误 ${code ?: ""}: ${description ?: ""}".trim()
+}

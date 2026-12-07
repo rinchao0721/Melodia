@@ -165,7 +165,7 @@ class FontRepository(
                             role = role,
                             fontId = fontId,
                             fontName = systemName,
-                            reason = "系统字体不可用或已被卸载"
+                            reason = com.lin0721.linmusic.core.i18n.AppI18n.current.common.fontFallbackSystemUnavailable
                         )
                     )
                     LoadResult(null, ok = false)
@@ -181,7 +181,7 @@ class FontRepository(
                             role = role,
                             fontId = fontId,
                             fontName = null,
-                            reason = "字体不存在或已被删除"
+                            reason = com.lin0721.linmusic.core.i18n.AppI18n.current.common.fontFallbackMissingOrDeleted
                         )
                     )
                     return LoadResult(null, ok = false)
@@ -193,7 +193,7 @@ class FontRepository(
                             role = role,
                             fontId = fontId,
                             fontName = entry.name,
-                            reason = "字体文件丢失或加载失败"
+                            reason = com.lin0721.linmusic.core.i18n.AppI18n.current.common.fontFallbackLoadFailed
                         )
                     )
                     LoadResult(null, ok = false)

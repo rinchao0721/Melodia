@@ -50,6 +50,30 @@ internal val ZhCnPlayerStrings: PlayerStrings = object : PlayerStrings {
         override val toastNoSimilarToInsert = "暂无相似歌曲可插播"
         override val toastUnavailableInLocalMode = "本地模式下不可用"
 
+        override val noResumableTrackError = "没有可恢复的歌曲"
+        override val pausedDueToWifiOnlyToast = "已为暂停播放（开启了“仅Wi-Fi联网播放”）"
+        override val switchedToMobileDataToast = "已切换至移动网络播放"
+        override val blockedOnMobileWifiOnlyToast = "当前处于移动网络，已开启“仅Wi-Fi下联网播放”"
+        override val heartModeFallbackToast = "心动推荐获取失败，已按原队列播放"
+        override val fallbackFailedTrialOnlyToast = "换源失败，当前仅可试听"
+        override val noPlayableSourceForPlatform = "当前平台暂无可用播放源"
+        override val offlineNoCachedSongsToast = "离线状态下没有可播放的已缓存歌曲"
+        override val cannotGetSongUrlError = "无法获取该歌曲的播放链接"
+        override val loginNeteaseFirstToast = "请先登录网易云账号"
+        override val heartModeNeteaseOnlyToast = "仅网易云歌曲支持心动模式"
+        override val heartModeEnabledToast = "已开启心动模式"
+        override val heartModeFetchFailedToast = "获取心动推荐失败"
+        override val heartModeLikedOnlyToast = "播放「我喜欢的音乐」时生效"
+        override val trackUnplayableAutoSkippedToast = "当前歌曲无法播放，已自动跳过"
+        override val playerErrorFormatUnsupported = "设备不支持该音频格式"
+        override val playerErrorDecoderLowerQualityHint = "设备无法解码当前音质，可尝试调低播放音质"
+        override val playerErrorConsecutiveFailures = "连续多首歌曲无法播放"
+        override val ffmpegCreateDirFailed = "无法创建组件目录"
+        override val ffmpegChecksumFailed = "组件 SHA-256 校验失败"
+        override val ffmpegInstalledFallback = "已安装"
+        override val ffmpegNetworkError = "网络错误"
+        override val ffmpegWriteFileFailed = "写入文件失败"
+
         override val editCardsButton = "编辑卡片"
         override val editCardsTitle = "编辑卡片"
         override val editCardsDragHint = "长按拖动调整顺序"
@@ -151,6 +175,15 @@ internal val ZhCnPlayerStrings: PlayerStrings = object : PlayerStrings {
         }
 
         override fun artistMoreAlbumsTitle(artistName: String) = "${artistName}的更多专辑"
+        override fun sourceUnreachableMessage(host: String) = "音源服务器无响应（$host）"
+        override fun sourceUnreachableAutoSkippedToast(unreachableMessage: String) =
+            "$unreachableMessage，已自动跳过"
+
+        override fun ffmpegSizeMismatch(expectedBytes: Long, actualBytes: Long) =
+            "组件大小校验失败（期望 $expectedBytes 字节，实际 $actualBytes 字节）"
+
+        override fun ffmpegDownloadFailed(reason: String) = "下载组件失败：$reason"
+        override fun ffmpegInstallFailed(reason: String) = "安装组件失败：$reason"
     }
 
     override val lyrics: PlayerLyricStrings = object : PlayerLyricStrings {
@@ -207,6 +240,15 @@ internal val ZhCnPlayerStrings: PlayerStrings = object : PlayerStrings {
         override val badgeRomaPrimary = "音"
         override val badgeTranslationPrimary = "文"
         override val badgeSecondaryChar = "A"
+
+        override val statusBarLyricChannelName = "状态栏歌词"
+        override val statusBarLyricChannelDesc = "在状态栏胶囊中显示当前歌词"
+        override val floatingResizeDesc = "缩放歌词"
+        override val floatingPlayDesc = "播放"
+        override val floatingPauseDesc = "暂停"
+        override val floatingLockDesc = "锁定歌词"
+        override val floatingSettingsDesc = "歌词设置"
+        override val floatingCloseDesc = "关闭悬浮歌词"
 
         override fun unavailableSuffix(label: String) = "$label(无)"
     }
@@ -326,6 +368,16 @@ internal val ZhCnPlayerStrings: PlayerStrings = object : PlayerStrings {
         override val remoteLocalSongUnsupportedToast = "本地歌曲无法在远程设备播放"
         override val remoteHeartModeUnsupportedToast = "远程播放暂不支持开启心动模式"
 
+        override val outputDeviceUnknown = "未知设备"
+        override val outputDeviceThisPhone = "此手机"
+        override val outputDeviceBluetooth = "蓝牙设备"
+        override val outputDeviceWired = "有线耳机"
+        override val outputDeviceUsbHeadset = "USB 耳机"
+        override val outputDeviceUsbAudio = "USB 音频"
+        override val usbFallbackNoPermission = "未获得 USB 授权，使用系统输出"
+        override val usbFallbackNotSupported = "该 USB 设备不支持独占输出，使用系统输出"
+        override val usbFallbackOpenFailed = "无法接管 USB 设备，使用系统输出"
+
         override fun channelCount(count: Int) = when (count) {
             1 -> channelMono
             2 -> channelStereo
@@ -351,6 +403,8 @@ internal val ZhCnPlayerStrings: PlayerStrings = object : PlayerStrings {
         override fun dlnaCannotConnect(deviceName: String) = "无法连接到 $deviceName"
         override fun dlnaTakenOver(deviceName: String) = "$deviceName 已被其他应用占用，已切回本机"
         override fun dlnaDisconnected(deviceName: String) = "与 $deviceName 的连接已断开，已切回本机"
+        override fun usbFallbackUnsupportedFormat(rateText: String) =
+            "USB 设备不支持 $rateText，这首歌使用系统输出"
     }
 
     override val share: PlayerShareStrings = object : PlayerShareStrings {

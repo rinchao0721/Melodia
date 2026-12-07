@@ -5,6 +5,8 @@ import androidx.lifecycle.viewModelScope
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.MultiFormatWriter
 import com.google.zxing.common.BitMatrix
+import com.lin0721.linmusic.core.i18n.AppI18n
+import com.lin0721.linmusic.core.i18n.strings.AuthUiStrings
 import com.lin0721.linmusic.core.log.AppLogger
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -12,6 +14,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -41,22 +44,43 @@ class LoginViewModel(
     val qrState: StateFlow<QrLoginState> = _qrState.asStateFlow()
 
     private var pollJob: Job? = null
+    private var i18nJob: Job? = null
+    private var qrErrorBuilder: ((AuthUiStrings) -> String)? = null
+
+    private fun ensureI18nObserver() {
+        if (i18nJob?.isActive == true) return
+        i18nJob = viewModelScope.launch(Dispatchers.Unconfined) {
+            AppI18n.stringsFlow.drop(1).collect { strings ->
+                val builder = qrErrorBuilder ?: return@collect
+                if (_qrState.value is QrLoginState.Error) {
+                    _qrState.value = QrLoginState.Error(builder(strings.auth))
+                }
+            }
+        }
+    }
+
+    private fun setQrError(builder: (AuthUiStrings) -> String) {
+        qrErrorBuilder = builder
+        _qrState.value = QrLoginState.Error(builder(AppI18n.current.auth))
+    }
 
     // 开始二维码登录：取 key → 本地生成二维码 → 轮询扫码状态
     fun startQrLogin(onLoginSuccess: (String) -> Unit) {
+        ensureI18nObserver()
         stopQrPolling()
+        qrErrorBuilder = null
         _qrState.value = QrLoginState.Loading
         viewModelScope.launch {
             val key = authRepository.getQrKey().first().getOrNull()?.unikey
             if (key.isNullOrEmpty()) {
-                _qrState.value = QrLoginState.Error("二维码生成失败，请重试")
+                setQrError { it.qrGenerateFailedRetry }
                 return@launch
             }
             val matrix = try {
                 withContext(Dispatchers.Default) { generateQrMatrix(QR_LOGIN_URL_PREFIX + key) }
             } catch (e: Exception) {
                 AppLogger.e(TAG, "二维码点阵生成失败", e)
-                _qrState.value = QrLoginState.Error("二维码生成失败，请重试")
+                setQrError { it.qrGenerateFailedRetry }
                 return@launch
             }
             _qrState.value = QrLoginState.WaitingScan(matrix)
@@ -73,7 +97,7 @@ class LoginViewModel(
                 if (response == null) {
                     consecutiveFailures++
                     if (consecutiveFailures >= MAX_CONSECUTIVE_POLL_FAILURES) {
-                        _qrState.value = QrLoginState.Error("网络异常，请重试")
+                        setQrError { it.networkErrorRetry }
                         return@launch
                     }
                     continue
@@ -81,25 +105,39 @@ class LoginViewModel(
                 consecutiveFailures = 0
                 when (response.code) {
                     800 -> {
+                        qrErrorBuilder = null
                         _qrState.value = QrLoginState.Expired
                         return@launch
                     }
-                    801 -> _qrState.value = QrLoginState.WaitingScan(matrix)
-                    802 -> _qrState.value = QrLoginState.WaitingConfirm(matrix)
+                    801 -> {
+                        qrErrorBuilder = null
+                        _qrState.value = QrLoginState.WaitingScan(matrix)
+                    }
+                    802 -> {
+                        qrErrorBuilder = null
+                        _qrState.value = QrLoginState.WaitingConfirm(matrix)
+                    }
                     803 -> {
                         val cookies = response.cookies
                         if (cookies.isNullOrEmpty()) {
                             AppLogger.e(TAG, "二维码登录返回 803 但未解析到 Set-Cookie")
-                            _qrState.value = QrLoginState.Error("登录成功但未获取到会话，请重试")
+                            setQrError { it.loginSuccessNoSessionRetry }
                         } else {
+                            qrErrorBuilder = null
                             onLoginSuccess(cookies)
                         }
                         return@launch
                     }
                     else -> {
-                        val errorMsg = response.message?.takeIf { it.isNotBlank() } ?: "扫码异常(${response.code})"
-                        AppLogger.w(TAG, "二维码轮询异常响应: code=${response.code}, message=$errorMsg")
-                        _qrState.value = QrLoginState.Error(errorMsg)
+                        val serverMsg = response.message?.takeIf { it.isNotBlank() }
+                        val logMsg = serverMsg ?: AppI18n.current.auth.qrScanAbnormal(response.code)
+                        AppLogger.w(TAG, "二维码轮询异常响应: code=${response.code}, message=$logMsg")
+                        if (serverMsg != null) {
+                            qrErrorBuilder = null
+                            _qrState.value = QrLoginState.Error(serverMsg)
+                        } else {
+                            setQrError { it.qrScanAbnormal(response.code) }
+                        }
                         return@launch
                     }
                 }
@@ -115,6 +153,7 @@ class LoginViewModel(
     // 弹窗关闭/切换登录方式时重置，避免下次打开残留上一次的二维码画面
     fun resetQrState() {
         stopQrPolling()
+        qrErrorBuilder = null
         _qrState.value = QrLoginState.Idle
     }
 
@@ -137,6 +176,8 @@ class LoginViewModel(
 
     override fun onCleared() {
         stopQrPolling()
+        i18nJob?.cancel()
+        i18nJob = null
         super.onCleared()
     }
 }

@@ -927,6 +927,96 @@ class AppI18nTest {
             add(EnStrings.download.notificationSuccessTitle("SongA"))
             add(EnStrings.download.notificationAlreadyDownloadedTitle("SongA"))
             add(EnStrings.download.notificationFailedTitle("SongA"))
+
+            add(EnStrings.common.linkSongCount(12))
+            add(EnStrings.common.linkArtistSongCount(25))
+            add(EnStrings.common.linkArtistAlbumCount(4))
+            add(EnStrings.common.fontFallbackToast("Global", "Inter", EnStrings.common.fontFallbackSystemUnavailable))
+
+            add(EnStrings.cloud.gbUsedOfTotal(100))
+            listOf(1, 5).forEach { count -> add(EnStrings.cloud.totalSongCount(count)) }
+            add(EnStrings.cloud.kugouQuotaSummary(12, "1.2 GB"))
+            add(EnStrings.cloud.batchDownloadSupporting(3))
+            add(EnStrings.cloud.deleteBatchMessage(3))
+            add(EnStrings.cloud.deleteSingleMessage("SongA"))
+            add(EnStrings.cloud.matchSheetTitle("SongA"))
+            add(EnStrings.cloud.matchConfirmMessage("FileA", "SongA"))
+            add(EnStrings.cloud.uploadProgressCount(1, 3))
+            add(EnStrings.cloud.uploadNotificationTitle(1, 3))
+            add(EnStrings.cloud.uploadNotificationFailedSummary(1))
+            add(EnStrings.cloud.uploadNotificationSucceededText(3, 3))
+            add(EnStrings.cloud.uploadErrorCheckFailed(500))
+            add(EnStrings.cloud.uploadErrorRegisterFailed(500))
+            add(EnStrings.cloud.uploadErrorPublishFailed(500))
+            add(EnStrings.cloud.uploadErrorNosHttp(403))
+            add(EnStrings.cloud.toastAddedPlayNext(3))
+            add(EnStrings.cloud.toastRemovedTracks(2))
+            add(EnStrings.cloud.toastRemovedTracksPartial(2, 1))
+            add(EnStrings.cloud.minutesAgo(5L))
+            add(EnStrings.cloud.hoursAgo(2L))
+            add(EnStrings.cloud.daysAgo(3L))
+
+            add(EnStrings.recognition.recordedSeconds(4))
+            add(EnStrings.recognition.recordedWaitWindow(2, 5))
+            add(EnStrings.recognition.recordedMatchingAttempt(5, 1))
+            add(EnStrings.recognition.roundProgress(1, "Matching..."))
+            add(EnStrings.recognition.playbackListeningSubtitle("Round 1"))
+            add(EnStrings.recognition.attemptRangeSeconds(0, 5))
+            add(EnStrings.recognition.attemptMatching("0-5s"))
+            add(EnStrings.recognition.attemptMissed("0-5s"))
+            add(EnStrings.recognition.attemptSilent("0-5s"))
+            add(EnStrings.recognition.attemptHit("5-10s"))
+            add(EnStrings.recognition.hitAtSecond(7, 5))
+            add(EnStrings.recognition.candidateSubtitle("ArtistA", "0:42"))
+            add(EnStrings.recognition.playCandidateFromDesc("0:42", "SongA"))
+            add(EnStrings.recognition.coverContentDesc("SongA"))
+            add(EnStrings.recognition.matchedPosition("0:42"))
+            add(EnStrings.recognition.playFromPosition("0:42"))
+            add(EnStrings.recognition.notFoundMultiRound(2, 15))
+            add(EnStrings.recognition.notFoundSingleRound(15, 3))
+            add(EnStrings.recognition.clearHistoryDialogMessage(10))
+            add(EnStrings.recognition.historyFooterNote(100))
+            add(EnStrings.recognition.formatHistoryDate(null, 9, 20))
+            add(EnStrings.recognition.formatHistoryDate(2025, 12, 31))
+            add(EnStrings.recognition.errorRecorderReadFailed(-3))
+            add(EnStrings.recognition.errorMatchServerCode(502))
+
+            add(EnStrings.source.scriptFailureEntry("a.js", "err"))
+            add(EnStrings.source.remoteUnmSourceLabel("auto"))
+            add(EnStrings.source.communitySourceLabel("NetEase"))
+            add(EnStrings.source.directPluginUnavailable("SongA"))
+            add(EnStrings.source.externalResolveFailed("SongA"))
+            add(EnStrings.source.archiveReadFailed("EOF"))
+            add(EnStrings.source.archiveParseFailed(EnStrings.source.archiveKind7z, "bad"))
+            add(EnStrings.source.archiveParseFailed(EnStrings.source.archiveKindGeneric, "bad"))
+            add(EnStrings.source.archiveTooManyEntries(1000))
+            MusicPlatform.entries.forEach {
+                add(EnStrings.source.platformDisplayName(it))
+                add(EnStrings.source.platformShortName(it))
+            }
+
+            add(EnStrings.connectivity.lanLinkPairingWith("Desktop"))
+            add(EnStrings.connectivity.lanLinkPairedWith("Desktop"))
+            add(EnStrings.connectivity.lanLinkHostPairedWith("Phone"))
+            add(EnStrings.connectivity.lanLinkConnectingTo("Desktop"))
+            add(EnStrings.connectivity.lanLinkPeerUnpaired("Desktop"))
+            add(EnStrings.connectivity.lanLinkPeerExited("Desktop"))
+            add(EnStrings.connectivity.lanLinkPeerDisconnected("Desktop"))
+            add(EnStrings.connectivity.lanLinkDiscoveryPortBusy(18920))
+            add(EnStrings.connectivity.lanLinkWrongCodeRemaining(2))
+            add(EnStrings.connectivity.dlnaPlayingOnDevice("Living Room TV"))
+            add(EnStrings.connectivity.dlnaInvalidVolume("abc"))
+            add(EnStrings.connectivity.dlnaUpnpError(705, "Locked"))
+            add(EnStrings.connectivity.dlnaUpnpError(null, null))
+
+            add(EnStrings.auth.qrScanAbnormal(404))
+            add(EnStrings.auth.kugouQrConfirmingWithName("Alice"))
+            add(EnStrings.auth.kugouQrSuccess("Alice"))
+
+            add(EnStrings.coreUi.playlistSongCount("12"))
+            add(EnStrings.coreUi.selectedCount(3, EnStrings.coreUi.trackUnit))
+            add(EnStrings.coreUi.selectedSongCount(3))
+            add(EnStrings.coreUi.copiedLabelToast(EnStrings.coreUi.copyLabelTitle))
         }
         enOutputs.forEach { output ->
             assertFalse("Unexpected CJK in parameterized English output: $output", containsCjk(output))
@@ -934,7 +1024,7 @@ class AppI18nTest {
 
         // 播放来源键在英文下应映射到英文文案，不泄露中文键名
         AppI18n.update(AppLanguage.EN)
-        listOf("音乐新作", "最近播放", "听歌排行", "听歌数据", "私信", "style_favourite", "style_曲风").forEach { key ->
+        listOf("音乐新作", "最近播放", "听歌排行", "听歌数据", "私信", "我的云盘", "酷狗云盘", "链接", "style_favourite", "style_曲风").forEach { key ->
             val (prefix, name) = playSourceText(key, "")
             assertFalse("Unexpected CJK prefix for $key: $prefix", containsCjk(prefix))
             assertFalse("Unexpected CJK name for $key: $name", name != null && containsCjk(name))
@@ -961,6 +1051,49 @@ class AppI18nTest {
             )
         )!!
         assertFalse(containsCjk(resumeFallback.trackTitle))
+    }
+
+    @Test
+    fun `batch 4b string tables are non-blank and english omits unexpected cjk`() {
+        listOf(ZhCnStrings, EnStrings).forEach { bundle ->
+            assertAllStringGettersNonBlank("common", bundle.common)
+            assertAllStringGettersNonBlank("player.core", bundle.player.core)
+            assertAllStringGettersNonBlank("player.lyrics", bundle.player.lyrics)
+            assertAllStringGettersNonBlank("player.audio", bundle.player.audio)
+            assertAllStringGettersNonBlank("cloud", bundle.cloud)
+            assertAllStringGettersNonBlank("recognition", bundle.recognition)
+            assertAllStringGettersNonBlank("source", bundle.source)
+            assertAllStringGettersNonBlank("connectivity", bundle.connectivity)
+            assertAllStringGettersNonBlank("auth", bundle.auth)
+            assertAllStringGettersNonBlank("coreUi", bundle.coreUi)
+        }
+        assertNoUnexpectedCjk("common", EnStrings.common)
+        assertNoUnexpectedCjk("player.core", EnStrings.player.core)
+        assertNoUnexpectedCjk("player.lyrics", EnStrings.player.lyrics)
+        assertNoUnexpectedCjk("player.audio", EnStrings.player.audio)
+        assertNoUnexpectedCjk("cloud", EnStrings.cloud)
+        assertNoUnexpectedCjk("recognition", EnStrings.recognition)
+        assertNoUnexpectedCjk("source", EnStrings.source)
+        assertNoUnexpectedCjk("connectivity", EnStrings.connectivity)
+        assertNoUnexpectedCjk("auth", EnStrings.auth)
+        assertNoUnexpectedCjk("coreUi", EnStrings.coreUi)
+
+        try {
+            AppI18n.update(AppLanguage.EN)
+            FloatingLyricSecondary.entries.forEach {
+                assertFalse(containsCjk(it.localizedLabel()))
+            }
+            FloatingLyricAlign.entries.forEach {
+                assertFalse(containsCjk(it.localizedLabel()))
+            }
+            assertFalse(
+                containsCjk(
+                    com.lin0721.linmusic.core.player.floatinglyric.FloatingLyricFrames.idleText()
+                )
+            )
+        } finally {
+            AppI18n.update(AppLanguage.ZH_CN)
+        }
     }
 
     private fun assertAllStringGettersNonBlank(sectionName: String, instance: Any) {

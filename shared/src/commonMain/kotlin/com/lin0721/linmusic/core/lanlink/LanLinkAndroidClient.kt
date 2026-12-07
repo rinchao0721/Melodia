@@ -1,6 +1,8 @@
 package com.lin0721.linmusic.core.lanlink
 
 import com.lin0721.linmusic.core.auth.UserPreferences
+import com.lin0721.linmusic.core.i18n.AppI18n
+import com.lin0721.linmusic.core.i18n.strings.ConnectivityStrings
 import com.lin0721.linmusic.core.log.AppLogger
 import com.lin0721.linmusic.core.playlistexternal.PlaylistExternalTrackStore
 import com.lin0721.linmusic.core.preferences.SettingsPreferences
@@ -21,6 +23,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -124,7 +127,10 @@ class LanLinkAndroidClient(
     private val _syncState = MutableStateFlow(LanLinkSyncState.IDLE)
     val syncState: StateFlow<LanLinkSyncState> = _syncState.asStateFlow()
 
-    private val _syncStatusMessage = MutableStateFlow("已关闭")
+    @Volatile
+    private var statusMessageBuilder: (ConnectivityStrings) -> String = { it.lanLinkDisabled }
+
+    private val _syncStatusMessage = MutableStateFlow(AppI18n.current.connectivity.lanLinkDisabled)
     val syncStatusMessage: StateFlow<String> = _syncStatusMessage.asStateFlow()
 
     private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
@@ -137,6 +143,7 @@ class LanLinkAndroidClient(
 
     private var started = false
     private var lifecycleJob: Job? = null
+    private var i18nJob: Job? = null
     private var reconnectJob: Job? = null
     private val wifiDebouncer = LanLinkWifiReconnectDebouncer(scope) {
         if (enabled.value && pairedDevices.value.isNotEmpty()) {
@@ -150,10 +157,21 @@ class LanLinkAndroidClient(
     @Volatile
     private var activeSessionJob: Job? = null
 
+    private fun setSyncStatus(builder: (ConnectivityStrings) -> String) {
+        statusMessageBuilder = builder
+        _syncStatusMessage.value = builder(AppI18n.current.connectivity)
+    }
+
     @Synchronized
     fun start() {
         if (started) return
         started = true
+        i18nJob?.cancel()
+        i18nJob = scope.launch {
+            AppI18n.stringsFlow.drop(1).collect { strings ->
+                _syncStatusMessage.value = statusMessageBuilder(strings.connectivity)
+            }
+        }
         lifecycleJob = scope.launch {
             cachedLocalDeviceId = lanLinkPreferences.ensureLocalDeviceId()
             combine(settingsPreferences.lanLinkEnabled, lanLinkPreferences.pairedDevices) { on, paired -> on to paired }
@@ -171,7 +189,7 @@ class LanLinkAndroidClient(
                             _connectedDevice.value = null
                             _connectionState.value = LanLinkConnectionState.IDLE
                             _syncState.value = LanLinkSyncState.IDLE
-                            _syncStatusMessage.value = "未配对桌面端设备"
+                            setSyncStatus { it.lanLinkNoPairedDesktop }
                             s
                         }
                         previous?.close()
@@ -188,6 +206,8 @@ class LanLinkAndroidClient(
     fun stop() {
         started = false
         wifiDebouncer.cancel()
+        i18nJob?.cancel()
+        i18nJob = null
         lifecycleJob?.cancel()
         lifecycleJob = null
         scope.launch { shutdownConnectionLoop(sendBye = true, reason = "stop") }
@@ -198,6 +218,8 @@ class LanLinkAndroidClient(
         synchronized(this) {
             started = false
             wifiDebouncer.cancel()
+            i18nJob?.cancel()
+            i18nJob = null
             lifecycleJob?.cancel()
             lifecycleJob = null
         }
@@ -232,10 +254,11 @@ class LanLinkAndroidClient(
     }
 
     suspend fun pairWithDevice(device: DiscoveredLanDevice, code: String): Result<PairedLanDevice> {
-        if (!enabled.value) return Result.failure(IllegalStateException("请先开启局域网联动"))
+        val c = AppI18n.current.connectivity
+        if (!enabled.value) return Result.failure(IllegalStateException(c.lanLinkEnableFirst))
         val trimmedCode = code.trim()
         if (trimmedCode.length != 6 || trimmedCode.any { !it.isDigit() }) {
-            return Result.failure(IllegalArgumentException("请输入 6 位数字配对码"))
+            return Result.failure(IllegalArgumentException(c.lanLinkEnterSixDigitCode))
         }
 
         return withContext(Dispatchers.IO) {
@@ -246,7 +269,8 @@ class LanLinkAndroidClient(
             var handedOff = false
             try {
                 _connectionState.value = LanLinkConnectionState.CONNECTING
-                _syncStatusMessage.value = "正在配对 ${device.deviceName}…"
+                val pairingDeviceName = device.deviceName
+                setSyncStatus { it.lanLinkPairingWith(pairingDeviceName) }
                 socket.connect(InetSocketAddress(device.hostAddress, device.tcpPort), TCP_CONNECT_TIMEOUT_MS)
                 runCatching {
                     socket.keepAlive = true
@@ -265,13 +289,15 @@ class LanLinkAndroidClient(
                 )
 
                 val challengeFrame = LanLinkFrameCodec.readFrame(socket.getInputStream())
-                    ?: return@withContext Result.failure(IOException("连接已断开"))
+                    ?: return@withContext Result.failure(IOException(AppI18n.current.connectivity.lanLinkConnectionLost))
                 val challengeMsg = LanLinkJson.decodeFromString<LanLinkMessage>(challengeFrame.decodeToString())
                 if (challengeMsg is LanLinkMessage.PairGrant && !challengeMsg.success) {
-                    return@withContext Result.failure(IllegalStateException(challengeMsg.error.ifBlank { "桌面端未开启配对" }))
+                    return@withContext Result.failure(
+                        IllegalStateException(challengeMsg.error.ifBlank { AppI18n.current.connectivity.lanLinkDesktopPairingDisabled })
+                    )
                 }
                 if (challengeMsg !is LanLinkMessage.PairChallenge) {
-                    return@withContext Result.failure(IllegalStateException("桌面端配对响应异常"))
+                    return@withContext Result.failure(IllegalStateException(AppI18n.current.connectivity.lanLinkDesktopUnexpectedResponse))
                 }
 
                 val serverNonce = LanLinkCrypto.fromBase64(challengeMsg.serverNonceBase64)
@@ -292,12 +318,14 @@ class LanLinkAndroidClient(
                     )
 
                     val grantFrame = LanLinkFrameCodec.readFrame(socket.getInputStream())
-                        ?: return@withContext Result.failure(IOException("配对中断"))
+                        ?: return@withContext Result.failure(IOException(AppI18n.current.connectivity.lanLinkPairingInterrupted))
                     val grant = LanLinkJson.decodeFromString<LanLinkMessage>(grantFrame.decodeToString()) as? LanLinkMessage.PairGrant
-                        ?: return@withContext Result.failure(IllegalStateException("配对结果无效"))
+                        ?: return@withContext Result.failure(IllegalStateException(AppI18n.current.connectivity.lanLinkInvalidPairingResult))
 
                     if (!grant.success) {
-                        return@withContext Result.failure(IllegalStateException(grant.error.ifBlank { "配对码校验失败" }))
+                        return@withContext Result.failure(
+                            IllegalStateException(grant.error.ifBlank { AppI18n.current.connectivity.lanLinkPairingCodeVerifyFailed })
+                        )
                     }
 
                     val serverProof = LanLinkCrypto.fromBase64(grant.serverProofBase64)
@@ -309,7 +337,7 @@ class LanLinkAndroidClient(
                         serverDeviceId = challengeMsg.serverDeviceId
                     )
                     if (!LanLinkCrypto.constantTimeEquals(expectedServerProof, serverProof)) {
-                        return@withContext Result.failure(IllegalStateException("桌面端签名校验失败"))
+                        return@withContext Result.failure(IllegalStateException(AppI18n.current.connectivity.lanLinkDesktopSignatureFailed))
                     }
 
                     val sealedKey = LanLinkCrypto.fromBase64(grant.encryptedDeviceKeyBase64)
@@ -333,7 +361,7 @@ class LanLinkAndroidClient(
                         paired.deviceName,
                         peerProtocolVersion = challengeMsg.protocolVersion
                     )
-                    _messages.tryEmit("已配对 ${paired.deviceName}")
+                    _messages.tryEmit(AppI18n.current.connectivity.lanLinkPairedWith(paired.deviceName))
                     Result.success(paired)
                 } finally {
                     pairingKey.fill(0)
@@ -345,7 +373,7 @@ class LanLinkAndroidClient(
                     runCatching { socket.close() }
                     if (activeSession == null) {
                         _connectionState.value = if (enabled.value) LanLinkConnectionState.IDLE else LanLinkConnectionState.DISABLED
-                        _syncStatusMessage.value = if (enabled.value) "配对未完成" else "已关闭"
+                        setSyncStatus { if (enabled.value) it.lanLinkPairingIncomplete else it.lanLinkDisabled }
                     }
                 }
             }
@@ -370,10 +398,10 @@ class LanLinkAndroidClient(
                     _connectedDevice.value = null
                     _connectionState.value = if (enabled.value) LanLinkConnectionState.IDLE else LanLinkConnectionState.DISABLED
                     _syncState.value = LanLinkSyncState.IDLE
-                    _syncStatusMessage.value = if (enabled.value) "未连接" else "已关闭"
+                    setSyncStatus { if (enabled.value) it.lanLinkNotConnected else it.lanLinkDisabled }
                 }
             }
-            _messages.tryEmit("已取消配对")
+            _messages.tryEmit(AppI18n.current.connectivity.lanLinkUnpaired)
         }
     }
 
@@ -395,7 +423,7 @@ class LanLinkAndroidClient(
             _connectedDevice.value = null
             _syncState.value = LanLinkSyncState.IDLE
             _connectionState.value = if (enabled.value) LanLinkConnectionState.IDLE else LanLinkConnectionState.DISABLED
-            _syncStatusMessage.value = if (enabled.value) "网络已断开" else "已关闭"
+            setSyncStatus { if (enabled.value) it.lanLinkNetworkLost else it.lanLinkDisabled }
             s
         }
         previous?.close()
@@ -433,7 +461,7 @@ class LanLinkAndroidClient(
                 val paired = pairedDevices.value
                 if (paired.isEmpty()) {
                     _connectionState.value = LanLinkConnectionState.IDLE
-                    _syncStatusMessage.value = "未配对桌面端设备"
+                    setSyncStatus { it.lanLinkNoPairedDesktop }
                     break
                 }
                 if (activeSession != null) {
@@ -453,7 +481,7 @@ class LanLinkAndroidClient(
                 val waitMs = RECONNECT_BACKOFF_MS[backoffIdx.coerceAtMost(RECONNECT_BACKOFF_MS.lastIndex)]
                 if (backoffIdx < RECONNECT_BACKOFF_MS.lastIndex) backoffIdx++
                 _connectionState.value = LanLinkConnectionState.IDLE
-                _syncStatusMessage.value = "未找到已配对的桌面端，将自动重连"
+                setSyncStatus { it.lanLinkPairedDesktopNotFound }
                 delay(waitMs)
             }
         }
@@ -492,7 +520,8 @@ class LanLinkAndroidClient(
         var handedOff = false
         try {
             _connectionState.value = LanLinkConnectionState.CONNECTING
-            _syncStatusMessage.value = "正在连接 ${paired.deviceName}…"
+            val pairedName = paired.deviceName
+            setSyncStatus { it.lanLinkConnectingTo(pairedName) }
             socket.connect(InetSocketAddress(host, port), TCP_CONNECT_TIMEOUT_MS)
             runCatching {
                 socket.keepAlive = true
@@ -513,7 +542,7 @@ class LanLinkAndroidClient(
             val challengeFrame = LanLinkFrameCodec.readFrame(socket.getInputStream()) ?: return@withContext false
             val challengeMsg = LanLinkJson.decodeFromString<LanLinkMessage>(challengeFrame.decodeToString())
             if (challengeMsg is LanLinkMessage.AuthResult && !challengeMsg.success) {
-                if (challengeMsg.error.contains("未配对")) {
+                if (isUnpairedAuthError(challengeMsg.error)) {
                     lanLinkPreferences.removePairedDevice(paired.deviceId)
                     knownEndpoints.remove(paired.deviceId)
                 }
@@ -548,7 +577,7 @@ class LanLinkAndroidClient(
             val result = LanLinkJson.decodeFromString<LanLinkMessage>(resultFrame.decodeToString()) as? LanLinkMessage.AuthResult
                 ?: return@withContext false
             if (!result.success) {
-                if (result.error.contains("未配对")) {
+                if (isUnpairedAuthError(result.error)) {
                     lanLinkPreferences.removePairedDevice(paired.deviceId)
                     knownEndpoints.remove(paired.deviceId)
                 }
@@ -594,7 +623,7 @@ class LanLinkAndroidClient(
                     _connectedDevice.value = null
                     _syncState.value = LanLinkSyncState.IDLE
                     _connectionState.value = if (enabled.value) LanLinkConnectionState.IDLE else LanLinkConnectionState.DISABLED
-                    _syncStatusMessage.value = if (enabled.value) "已断开，准备重连" else "已关闭"
+                    setSyncStatus { if (enabled.value) it.lanLinkDisconnectedReconnecting else it.lanLinkDisabled }
                     cleared = true
                 }
             }
@@ -632,11 +661,11 @@ class LanLinkAndroidClient(
             onUnpairedByPeer = {
                 knownEndpoints.remove(peerDeviceId)
                 lanLinkPreferences.removePairedDevice(peerDeviceId)
-                _messages.tryEmit("$peerDeviceName 已取消配对")
+                _messages.tryEmit(AppI18n.current.connectivity.lanLinkPeerUnpaired(peerDeviceName))
             },
-            onSyncStateChanged = { state, message ->
+            onSyncStateChanged = { state, _ ->
                 _syncState.value = state
-                _syncStatusMessage.value = message
+                setSyncStatus { it.syncStatusLabel(state) }
             },
             onMessageReceived = { message ->
                 _incomingMessages.emit(
@@ -647,7 +676,7 @@ class LanLinkAndroidClient(
                 )
             },
             onByeByPeer = {
-                _syncStatusMessage.value = "$peerDeviceName 已退出"
+                setSyncStatus { it.lanLinkPeerExited(peerDeviceName) }
             }
         )
 
@@ -659,7 +688,7 @@ class LanLinkAndroidClient(
             _sessionSequence.value += 1L
             _connectedDevice.value = ConnectedPeerInfo(peerDeviceId, peerDeviceName)
             _connectionState.value = LanLinkConnectionState.CONNECTED
-            _syncStatusMessage.value = "已连接，正在核对账号…"
+            setSyncStatus { it.lanLinkCheckingAccount }
             job = scope.launch(Dispatchers.IO) {
                 try {
                     session.run()
@@ -677,7 +706,7 @@ class LanLinkAndroidClient(
                             _connectedDevice.value = null
                             _syncState.value = LanLinkSyncState.IDLE
                             _connectionState.value = if (enabled.value) LanLinkConnectionState.IDLE else LanLinkConnectionState.DISABLED
-                            _syncStatusMessage.value = if (enabled.value) "已断开，准备重连" else "已关闭"
+                            setSyncStatus { if (enabled.value) it.lanLinkDisconnectedReconnecting else it.lanLinkDisabled }
                             disconnected = true
                         }
                     }
@@ -714,8 +743,12 @@ class LanLinkAndroidClient(
         _isDiscovering.value = false
         _connectionState.value = LanLinkConnectionState.DISABLED
         _syncState.value = LanLinkSyncState.IDLE
-        _syncStatusMessage.value = "已关闭"
+        setSyncStatus { it.lanLinkDisabled }
     }
+
+    // 兼容中英文对端返回的未配对错误信息
+    private fun isUnpairedAuthError(error: String): Boolean =
+        error.contains("未配对") || error.contains("not paired", ignoreCase = true)
 
     private fun runUdpDiscovery(localDeviceId: String): List<DiscoveredLanDevice> {
         val results = LinkedHashMap<String, DiscoveredLanDevice>()

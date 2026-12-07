@@ -127,7 +127,7 @@ class CloudUploadRunner(
 
             val md5 = requireNotNull(task.md5)
             val fileSize = requireNotNull(task.fileSize)
-            if (fileSize <= 0L) throw IOException("文件为空或无法读取")
+            if (fileSize <= 0L) throw IOException(com.lin0721.linmusic.core.i18n.AppI18n.current.cloud.uploadErrorEmptyOrUnreadable)
             val ext = fileExtension(task.fileName)
 
             if (task.checkedSongId == null) {
@@ -135,7 +135,7 @@ class CloudUploadRunner(
                 val checkResp = api.checkUpload(
                     CloudUploadCheckRequest(bitrate = UPLOAD_BITRATE, length = fileSize, md5 = md5)
                 )
-                if (!checkResp.isSuccess) throw IOException("查重失败 code=${checkResp.code}")
+                if (!checkResp.isSuccess) throw IOException(com.lin0721.linmusic.core.i18n.AppI18n.current.cloud.uploadErrorCheckFailed(checkResp.code))
                 apply { it.copy(checkedSongId = checkResp.songId, needUpload = checkResp.needUpload) }
             }
 
@@ -145,11 +145,11 @@ class CloudUploadRunner(
             // token 不缓存，每次重新申请
             apply { it.copy(status = UploadStatus.ALLOCATING_TOKEN, progress = 0f) }
             val tokenResp = api.allocNosToken(NosTokenRequest(ext = ext, filename = task.fileName, md5 = md5))
-            val tokenResult = tokenResp.result ?: throw IOException("申请上传凭证失败")
+            val tokenResult = tokenResp.result ?: throw IOException(com.lin0721.linmusic.core.i18n.AppI18n.current.cloud.uploadErrorAllocToken)
             val bucket = tokenResult.bucket.ifBlank { NOS_BUCKET }
 
             if (needUpload) {
-                val host = nos.fetchUploadHosts(bucket).firstOrNull() ?: throw IOException("获取上传服务器地址失败")
+                val host = nos.fetchUploadHosts(bucket).firstOrNull() ?: throw IOException(com.lin0721.linmusic.core.i18n.AppI18n.current.cloud.uploadErrorFetchHost)
                 apply { it.copy(status = UploadStatus.UPLOADING) }
                 nos.uploadBytes(
                     host = host,
@@ -178,17 +178,17 @@ class CloudUploadRunner(
                     songid = checkedSongId,
                     filename = task.fileName,
                     song = metadata?.title ?: task.fileName.substringBeforeLast('.', task.fileName),
-                    album = metadata?.album ?: "未知专辑",
-                    artist = metadata?.artist ?: "未知艺术家",
+                    album = metadata?.album ?: com.lin0721.linmusic.core.i18n.AppI18n.current.cloud.uploadUnknownAlbum,
+                    artist = metadata?.artist ?: com.lin0721.linmusic.core.i18n.AppI18n.current.cloud.uploadUnknownArtist,
                     bitrate = UPLOAD_BITRATE,
                     resourceId = tokenResult.resourceId
                 )
             )
-            if (!infoResp.isSuccess) throw IOException("登记歌曲信息失败 code=${infoResp.code}")
+            if (!infoResp.isSuccess) throw IOException(com.lin0721.linmusic.core.i18n.AppI18n.current.cloud.uploadErrorRegisterFailed(infoResp.code))
 
             apply { it.copy(status = UploadStatus.PUBLISHING) }
             val pubResp = api.publishCloud(CloudPublishRequest(songid = infoResp.songId))
-            if (!pubResp.isSuccess) throw IOException("发布失败 code=${pubResp.code}")
+            if (!pubResp.isSuccess) throw IOException(com.lin0721.linmusic.core.i18n.AppI18n.current.cloud.uploadErrorPublishFailed(pubResp.code))
 
             apply { it.copy(status = UploadStatus.SUCCESS, progress = 1f) }
             manager.notifyPublished()
@@ -197,7 +197,7 @@ class CloudUploadRunner(
             throw e
         } catch (e: Exception) {
             AppLogger.w(TAG, "上传失败 file=${task.fileName}", e)
-            apply { it.copy(status = UploadStatus.FAILED, errorMessage = e.message ?: "上传失败") }
+            apply { it.copy(status = UploadStatus.FAILED, errorMessage = e.message ?: com.lin0721.linmusic.core.i18n.AppI18n.current.cloud.uploadErrorFailed) }
             false
         }
     }

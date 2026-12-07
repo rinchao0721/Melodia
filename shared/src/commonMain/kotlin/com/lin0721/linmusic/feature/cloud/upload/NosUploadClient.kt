@@ -109,7 +109,7 @@ class NosUploadClient : NosTransport {
 
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) {
-                throw IOException("NOS 上传失败: HTTP ${response.code}")
+                throw IOException(com.lin0721.linmusic.core.i18n.AppI18n.current.cloud.uploadErrorNosHttp(response.code))
             }
         }
     }
