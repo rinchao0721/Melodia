@@ -1,5 +1,7 @@
 package com.lin0721.linmusic.desktop.ui.local
 
+import com.lin0721.linmusic.core.i18n.AppI18n
+import com.lin0721.linmusic.core.i18n.S
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -35,9 +37,9 @@ private const val AUDIO_FILE_FILTER = "*.mp3;*.flac;*.m4a;*.aac;*.ogg;*.opus;*.w
 
 internal val musicHome: File get() = File(System.getProperty("user.home"), "Music").takeIf { it.isDirectory } ?: DesktopPaths.defaultDownloadDir
 
-internal suspend fun pickMusicFolder(): File? = chooseDirectory(musicHome, "选择音乐文件夹")
+internal suspend fun pickMusicFolder(): File? = chooseDirectory(musicHome, AppI18n.current.desktop.pickMusicFolderTitle)
 
-internal suspend fun pickAudioFiles(): List<File> = chooseFiles("选择歌曲文件", AUDIO_FILE_FILTER)
+internal suspend fun pickAudioFiles(): List<File> = chooseFiles(AppI18n.current.desktop.pickAudioFilesTitle, AUDIO_FILE_FILTER)
 
 // 添加本地歌单：可只填名称建空歌单，也可选文件夹（名称留空时取文件夹名）
 @Composable
@@ -50,18 +52,18 @@ internal fun AddLocalPlaylistDialog(onDismiss: () -> Unit, onCreate: (name: Stri
     val canCreate = name.isNotBlank() || folder != null
     val submit = { if (canCreate) onCreate(name.trim(), folder) }
     DesktopDialog(
-        title = "添加本地歌单",
+        title = S.desktop.addLocalPlaylist,
         onDismiss = onDismiss,
         width = 400.dp,
         actions = {
-            DialogButton("取消", onDismiss)
-            DialogButton("创建", submit, primary = true, enabled = canCreate)
+            DialogButton(S.common.cancel, onDismiss)
+            DialogButton(S.library.createAction, submit, primary = true, enabled = canCreate)
         }
     ) {
         DialogTextField(
             value = name,
             onValueChange = { name = it.take(NAME_MAX_LENGTH) },
-            placeholder = folder?.name?.let { "歌单名称（默认：$it）" } ?: "歌单名称",
+            placeholder = folder?.name?.let { S.desktop.localPlaylistNameDefaultPlaceholder(it) } ?: S.playlist.playlistNameLabel,
             focusRequester = focusRequester,
             onEnter = submit
         )
@@ -71,17 +73,17 @@ internal fun AddLocalPlaylistDialog(onDismiss: () -> Unit, onCreate: (name: Stri
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Column(Modifier.weight(1f)) {
-                Text("绑定文件夹（可选）", color = DesktopColors.TextPrimary, fontSize = 13.sp)
+                Text(S.desktop.localBindFolderOptional, color = DesktopColors.TextPrimary, fontSize = 13.sp)
                 Text(
-                    folder?.path ?: "绑定后会自动收录文件夹内的歌曲",
+                    folder?.path ?: S.desktop.localBindFolderHint,
                     color = DesktopColors.TextGray,
                     fontSize = 11.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            if (folder != null) DialogButton("清除", { folder = null })
-            DialogButton("选择", { scope.launch { pickMusicFolder()?.let { folder = it } } })
+            if (folder != null) DialogButton(S.desktop.hotkeyClearDesc, { folder = null })
+            DialogButton(S.download.selectDesc, { scope.launch { pickMusicFolder()?.let { folder = it } } })
         }
     }
 }
@@ -93,18 +95,18 @@ internal fun RenameLocalPlaylistDialog(initialName: String, onDismiss: () -> Uni
     LaunchedEffect(Unit) { runCatching { focusRequester.requestFocus() } }
     val submit = { if (name.isNotBlank()) onConfirm(name.trim()) }
     DesktopDialog(
-        title = "重命名歌单",
+        title = S.localMusic.renamePlaylistDialogTitle,
         onDismiss = onDismiss,
         width = 360.dp,
         actions = {
-            DialogButton("取消", onDismiss)
-            DialogButton("保存", submit, primary = true, enabled = name.isNotBlank())
+            DialogButton(S.common.cancel, onDismiss)
+            DialogButton(S.common.save, submit, primary = true, enabled = name.isNotBlank())
         }
     ) {
         DialogTextField(
             value = name,
             onValueChange = { name = it.take(NAME_MAX_LENGTH) },
-            placeholder = "歌单名称",
+            placeholder = S.playlist.playlistNameLabel,
             focusRequester = focusRequester,
             onEnter = submit
         )
@@ -114,14 +116,14 @@ internal fun RenameLocalPlaylistDialog(initialName: String, onDismiss: () -> Uni
 @Composable
 internal fun RemoveLocalPlaylistDialog(name: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
     DesktopDialog(
-        title = "移除本地歌单",
+        title = S.desktop.removeLocalPlaylist,
         onDismiss = onDismiss,
         width = 360.dp,
         actions = {
-            DialogButton("取消", onDismiss)
-            DialogButton("移除", onConfirm, danger = true)
+            DialogButton(S.common.cancel, onDismiss)
+            DialogButton(S.localMusic.removeAction, onConfirm, danger = true)
         }
     ) {
-        Text("确定要移除歌单「$name」吗？磁盘上的音乐文件不会被删除。", color = DesktopColors.TextGray, fontSize = 13.sp)
+        Text(S.desktop.localRemovePlaylistConfirm(name), color = DesktopColors.TextGray, fontSize = 13.sp)
     }
 }

@@ -33,6 +33,7 @@ import androidx.compose.ui.text.platform.SystemFont
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.log.AppLogger
 import com.lin0721.linmusic.core.share.ui.ShareCardTypographyOptions
 import com.lin0721.linmusic.core.share.ui.ShareFontOption
@@ -87,7 +88,7 @@ internal fun ShareFontPicker(current: ShareFontOption, onSelect: (ShareFontOptio
             DialogTextField(
                 value = query,
                 onValueChange = { query = it },
-                placeholder = "搜索字体",
+                placeholder = S.desktop.fontSearchPlaceholder,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp)
             )
             val keyword = query.trim()
@@ -114,7 +115,7 @@ internal fun ShareFontPicker(current: ShareFontOption, onSelect: (ShareFontOptio
                 }
             }
             if (presets.isEmpty() && installed.isEmpty()) {
-                Text("没有匹配的字体", color = DesktopColors.TextGray, fontSize = 12.sp, modifier = Modifier.padding(12.dp))
+                Text(S.desktop.fontNoSearchMatch, color = DesktopColors.TextGray, fontSize = 12.sp, modifier = Modifier.padding(12.dp))
             }
         }
     }

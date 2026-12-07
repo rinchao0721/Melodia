@@ -1,5 +1,7 @@
 package com.lin0721.linmusic.desktop.ui.message
 
+import com.lin0721.linmusic.core.i18n.ZhCnStrings
+import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.feature.message.domain.PrivateCard
 import java.time.DayOfWeek
 import java.time.Instant
@@ -9,13 +11,15 @@ import java.time.temporal.ChronoUnit
 
 private val TIME_FORMAT = DateTimeFormatter.ofPattern("HH:mm")
 
-private val SHARE_PREFIXES = listOf(
-    "分享单曲" to "单曲",
-    "分享歌单" to "歌单",
-    "分享专辑" to "专辑",
-    "分享MV" to "MV",
-    "分享分享" to "分享"
-)
+// 前缀匹配服务端下发的中文文案，前缀固定取简体中文，标签随界面语言
+private val SHARE_PREFIXES: List<Pair<String, String>>
+    get() = listOf(
+        ZhCnStrings.social.message.shareSongFallback to AppI18n.current.common.linkTypeSong,
+        ZhCnStrings.library.sharePlaylist to AppI18n.current.common.linkTypePlaylist,
+        ZhCnStrings.library.shareAlbum to AppI18n.current.common.linkTypeAlbum,
+        "分享MV" to "MV",
+        "分享分享" to AppI18n.current.playlist.shareDesc
+    )
 
 internal data class ConversationSummaryDisplay(
     val musicTag: String?,
@@ -49,7 +53,7 @@ internal fun formatConversationSummary(raw: String?): ConversationSummaryDisplay
 
 internal fun isRedundantShareText(text: String, card: PrivateCard): Boolean {
     val trimmed = text.trim()
-    val kindLabel = card.kind.label
+    val kindLabel = card.kind.localizedLabel(ZhCnStrings.social.message)
     return trimmed == "分享$kindLabel" ||
         trimmed == "分享$kindLabel：${card.title}" ||
         trimmed == "分享$kindLabel:${card.title}"
@@ -68,7 +72,7 @@ internal fun formatConversationTime(
     val days = ChronoUnit.DAYS.between(targetDate, nowDate)
     return when {
         targetDate == nowDate -> target.format(TIME_FORMAT)
-        days == 1L -> "昨天"
+        days == 1L -> AppI18n.current.recognition.sectionYesterday
         days in 2L..6L -> weekdayLabel(targetDate.dayOfWeek)
         targetDate.year == nowDate.year -> "${targetDate.monthValue}/${targetDate.dayOfMonth}"
         else -> "${targetDate.year}/${targetDate.monthValue}/${targetDate.dayOfMonth}"
@@ -88,18 +92,18 @@ internal fun formatChatTimeDivider(
     val hm = target.format(TIME_FORMAT)
     return when {
         targetDate == nowDate -> hm
-        ChronoUnit.DAYS.between(targetDate, nowDate) == 1L -> "昨天 $hm"
-        targetDate.year == nowDate.year -> "${targetDate.monthValue}月${targetDate.dayOfMonth}日 $hm"
-        else -> "${targetDate.year}年${targetDate.monthValue}月${targetDate.dayOfMonth}日 $hm"
+        ChronoUnit.DAYS.between(targetDate, nowDate) == 1L -> AppI18n.current.desktop.yesterdayTimeText(hm)
+        targetDate.year == nowDate.year -> AppI18n.current.desktop.text(targetDate.monthValue, targetDate.dayOfMonth, hm)
+        else -> AppI18n.current.desktop.text2(targetDate.year, targetDate.monthValue, targetDate.dayOfMonth, hm)
     }
 }
 
 private fun weekdayLabel(dayOfWeek: DayOfWeek): String = when (dayOfWeek) {
-    DayOfWeek.MONDAY -> "周一"
-    DayOfWeek.TUESDAY -> "周二"
-    DayOfWeek.WEDNESDAY -> "周三"
-    DayOfWeek.THURSDAY -> "周四"
-    DayOfWeek.FRIDAY -> "周五"
-    DayOfWeek.SATURDAY -> "周六"
-    DayOfWeek.SUNDAY -> "周日"
+    DayOfWeek.MONDAY -> AppI18n.current.desktop.weekdayMonLabel
+    DayOfWeek.TUESDAY -> AppI18n.current.desktop.weekdayTueLabel
+    DayOfWeek.WEDNESDAY -> AppI18n.current.desktop.weekdayWedLabel
+    DayOfWeek.THURSDAY -> AppI18n.current.desktop.weekdayThuLabel
+    DayOfWeek.FRIDAY -> AppI18n.current.desktop.weekdayFriLabel
+    DayOfWeek.SATURDAY -> AppI18n.current.desktop.weekdaySatLabel
+    DayOfWeek.SUNDAY -> AppI18n.current.desktop.weekdaySunLabel
 }

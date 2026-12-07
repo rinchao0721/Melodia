@@ -16,6 +16,7 @@ import androidx.compose.ui.awt.SwingPanel
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.WindowExceptionHandler
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.plugin.ComposePageExtension
 import com.lin0721.linmusic.desktop.ui.components.DesktopOverlays
 import com.lin0721.linmusic.desktop.ui.theme.DesktopColors
@@ -28,7 +29,7 @@ internal fun PluginComposeSlot(page: ComposePageExtension, modifier: Modifier = 
     var failure by remember(page) { mutableStateOf<Throwable?>(null) }
     val error = failure
     if (error != null) {
-        Text("页面出错：${error.message ?: error.javaClass.simpleName}", color = DesktopColors.Error, fontSize = 13.sp, modifier = modifier)
+        Text(S.desktop.pluginPageRenderError(error.message ?: error.javaClass.simpleName), color = DesktopColors.Error, fontSize = 13.sp, modifier = modifier)
         return
     }
     Box(modifier) {

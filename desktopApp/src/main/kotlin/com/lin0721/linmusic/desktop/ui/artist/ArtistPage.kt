@@ -122,7 +122,13 @@ private val PlayButtonSize = 56.dp
 private val StickyBarHeight = 64.dp
 private val StickyPlayButtonSize = 48.dp
 
-private enum class ArtistTab(val label: String) { SONGS(AppI18n.current.explore.music.songsTitle), ALBUMS(AppI18n.current.artist.tabAlbums), ABOUT(AppI18n.current.desktop.artistTabAbout) }
+private enum class ArtistTab(private val labelProvider: () -> String) {
+    SONGS({ AppI18n.current.explore.music.songsTitle }),
+    ALBUMS({ AppI18n.current.artist.tabAlbums }),
+    ABOUT({ AppI18n.current.desktop.artistTabAbout });
+
+    val label: String get() = labelProvider()
+}
 
 @Composable
 fun ArtistPage(

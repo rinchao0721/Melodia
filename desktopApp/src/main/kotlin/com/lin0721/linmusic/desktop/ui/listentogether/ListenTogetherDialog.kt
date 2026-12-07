@@ -1,5 +1,7 @@
 package com.lin0721.linmusic.desktop.ui.listentogether
 
+import com.lin0721.linmusic.core.i18n.AppI18n
+import com.lin0721.linmusic.core.i18n.S
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -31,19 +33,19 @@ fun ListenTogetherDialog(viewModel: ListenTogetherViewModel, onDismiss: () -> Un
 
     fun copyInvite(text: String) {
         if (text.isBlank()) return
-        navigator.showMessage(if (copyTextToClipboard(text)) "邀请文案已复制，发给好友粘贴加入" else "复制失败")
+        navigator.showMessage(if (copyTextToClipboard(text)) AppI18n.current.desktop.listenTogetherInviteCopied else AppI18n.current.desktop.copyFailedToast)
     }
 
     DesktopDialog(
-        title = "一起听",
+        title = S.player.core.listenTogether,
         onDismiss = onDismiss,
         width = 380.dp,
         actions = {
-            DialogButton("粘贴邀请加入", { viewModel.joinByInvite(readTextFromClipboard()) }, enabled = !busy)
-            DialogButton("发起并复制邀请", { viewModel.startRoom(::copyInvite) }, primary = true, loading = busy)
+            DialogButton(S.social.listenTogether.pasteInviteToJoinAction, { viewModel.joinByInvite(readTextFromClipboard()) }, enabled = !busy)
+            DialogButton(S.desktop.startAndCopyInvite, { viewModel.startRoom(::copyInvite) }, primary = true, loading = busy)
         }
     ) {
         state.message?.let { Text(it, color = DesktopColors.TextGray, fontSize = 12.sp) }
-        Text("与好友同步收听，房间队列由大家一起点歌，双方各自播放。", color = DesktopColors.TextGray, fontSize = 13.sp)
+        Text(S.desktop.listenInSyncWithAFriend, color = DesktopColors.TextGray, fontSize = 13.sp)
     }
 }

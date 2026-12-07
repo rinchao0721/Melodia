@@ -77,6 +77,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.TextUnit
+import com.lin0721.linmusic.core.i18n.AppI18n
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.player.NowPlaying
 import com.lin0721.linmusic.core.ui.icons.Tv
 import com.lin0721.linmusic.core.player.PersonalFmMode
@@ -398,7 +400,7 @@ private fun RemotePlaybackStrip(deviceName: String, onClick: (() -> Unit)?) {
         verticalAlignment = Alignment.CenterVertically
     ) {
         val label = @Composable { RemotePlaybackLabel(deviceName, onClick) }
-        if (onClick != null) DesktopTooltip("打开设备面板") { label() } else label()
+        if (onClick != null) DesktopTooltip(S.desktop.audioDeviceOpenPanelTooltip) { label() } else label()
     }
 }
 
@@ -435,7 +437,7 @@ private fun RemotePlaybackLabel(deviceName: String, onClick: (() -> Unit)?) {
             modifier = Modifier.size(15.dp)
         )
         Text(
-            "在 $deviceName 上播放",
+            S.nav.playingOnDevice(deviceName),
             color = DesktopColors.OnAccent,
             fontSize = 12.sp,
             fontWeight = FontWeight.Bold,
@@ -619,7 +621,7 @@ internal class PlayerBarParts(
     @Composable
     fun CoverButton(size: Dp, shape: Shape? = null) {
         val track = nowPlaying ?: return
-        DesktopTooltip(if (nowPlayingOpen) "隐藏“正在播放”" else "显示“正在播放”") {
+        DesktopTooltip(if (nowPlayingOpen) S.desktop.hideNowPlayingTooltip else S.desktop.showNowPlayingTooltip) {
             Box(Modifier.pointerHoverIcon(PointerIcon.Hand).clickable(onClick = onToggleNowPlaying)) {
                 if (shape == null) Cover(track.artworkUri, size) else Cover(track.artworkUri, size, shape = shape)
             }
@@ -663,7 +665,7 @@ internal class PlayerBarParts(
         if (localPath != null && localLibrary != null) {
             BarIconButton(
                 icon = if (isLocalLiked) MelodiaIcons.CheckCircleFilled else MelodiaIcons.AddCircle,
-                description = if (isLocalLiked) "取消喜欢" else "添加到“我喜欢的音乐”",
+                description = if (isLocalLiked) S.playlist.unlikeAction else S.desktop.addToMyFavoritesAction,
                 active = isLocalLiked,
                 size = size, iconSize = SideIconSize,
                 modifier = modifier,
@@ -675,7 +677,7 @@ internal class PlayerBarParts(
             if (podcast.canSubscribe) {
                 BarIconButton(
                     icon = if (podcast.subscribed) MelodiaIcons.FavoriteFilled else MelodiaIcons.Favorite,
-                    description = if (podcast.subscribed) "取消订阅电台" else "订阅电台",
+                    description = if (podcast.subscribed) S.player.core.unsubscribeRadioDesc else S.nav.miniSubscribeRadioDesc,
                     active = podcast.subscribed,
                     size = size, iconSize = SideIconSize,
                     modifier = modifier,
@@ -690,13 +692,13 @@ internal class PlayerBarParts(
         Box {
             BarIconButton(
                 icon = if (songDetail.isLiked) MelodiaIcons.CheckCircleFilled else MelodiaIcons.AddCircle,
-                description = if (songDetail.isLiked) "收藏到歌单" else "添加到“已点赞的歌曲”",
+                description = if (songDetail.isLiked) S.playlist.collectToPlaylist else S.desktop.addToLikedSongsAction,
                 active = songDetail.isLiked,
                 size = size, iconSize = SideIconSize,
                 modifier = modifier,
                 onClick = {
                     if (!navigator.hasCloudAccount) {
-                        navigator.showMessage("请先登录账号")
+                        navigator.showMessage(AppI18n.current.playlist.toastLoginRequired)
                     } else {
                         track.songId?.let { songId ->
                             if (songDetail.isLiked) {
@@ -750,14 +752,14 @@ internal class PlayerBarParts(
                     DESKTOP_CONTROL_FM_MODE -> FmModeButton(size = transportSize)
                     DESKTOP_CONTROL_FM_DISLIKE -> BarIconButton(
                         MelodiaIcons.Delete,
-                        "不喜欢",
+                        S.player.core.dislikeActionDesc,
                         enabled = hasTrack,
                         size = transportSize,
                         onClick = playerViewModel::trashCurrentFmSong
                     )
                     PlayerButton.SHUFFLE.key -> BarIconButton(
                         MelodiaIcons.Shuffle,
-                        "随机播放",
+                        S.playlist.shufflePlay,
                         enabled = hasTrack,
                         active = playMode == PlayMode.SHUFFLE,
                         showDot = true,
@@ -765,13 +767,13 @@ internal class PlayerBarParts(
                         onClick = controller::toggleShuffle
                     )
                     "previous" -> BarIconButton(
-                        MelodiaIcons.SkipPrevious, "上一首", enabled = hasTrack && !isPersonalFm, size = transportSize,
+                        MelodiaIcons.SkipPrevious, S.desktop.hotkeyPrevious, enabled = hasTrack && !isPersonalFm, size = transportSize,
                         onClick = controller::skipToPrevious, modifier = transportOutline
                     )
                     CONTROL_PLAY_PAUSE -> if (variant == ControlVariant.PLAIN) {
                         Box(Modifier.size(transportSize), contentAlignment = Alignment.Center) {
                             IconButton(onClick = controller::togglePlayPause, enabled = hasTrack) {
-                                PlayPauseIcon(isPlaying, DesktopColors.TextPrimary, contentDescription = if (isPlaying) "暂停" else "播放")
+                                PlayPauseIcon(isPlaying, DesktopColors.TextPrimary, contentDescription = if (isPlaying) S.playlist.pauseDesc else S.playlist.playDesc)
                             }
                         }
                     } else {
@@ -785,21 +787,21 @@ internal class PlayerBarParts(
                             PlayMode.SHUFFLE -> MelodiaIcons.Shuffle
                         },
                         when (playMode) {
-                            PlayMode.LIST_LOOP -> "列表循环"
-                            PlayMode.SINGLE_LOOP -> "单曲循环"
-                            PlayMode.SHUFFLE -> "随机播放"
+                            PlayMode.LIST_LOOP -> S.player.core.playModeListLoop
+                            PlayMode.SINGLE_LOOP -> S.player.core.playModeSingleLoop
+                            PlayMode.SHUFFLE -> S.playlist.shufflePlay
                         },
                         enabled = hasTrack,
                         size = transportSize,
                         onClick = if (playMode == PlayMode.LIST_LOOP) controller::toggleRepeat else controller::toggleShuffle
                     )
                     "next" -> BarIconButton(
-                        MelodiaIcons.SkipNext, "下一首", enabled = hasTrack, size = transportSize,
+                        MelodiaIcons.SkipNext, S.desktop.hotkeyNext, enabled = hasTrack, size = transportSize,
                         onClick = controller::playNext, modifier = transportOutline
                     )
                     PlayerButton.REPEAT.key -> BarIconButton(
                         if (playMode == PlayMode.SINGLE_LOOP) MelodiaIcons.RepeatOne else MelodiaIcons.Repeat,
-                        "循环模式",
+                        S.desktop.miniPlayerPlayModeDesc,
                         enabled = hasTrack,
                         active = playMode == PlayMode.SINGLE_LOOP,
                         showDot = true,
@@ -819,7 +821,7 @@ internal class PlayerBarParts(
                         }
                         BarIconButton(
                             MelodiaIcons.Sparkle,
-                            if (isHeartModeActive) "关闭心动模式" else "心动模式",
+                            if (isHeartModeActive) S.player.core.disableHeartMode else S.desktop.shortcutHeartMode,
                             enabled = hasTrack && (isHeartModeActive || isHeartModeAvailable),
                             active = isHeartModeActive,
                             showDot = true,
@@ -836,21 +838,21 @@ internal class PlayerBarParts(
                     PlayerButton.LIKE.key -> LikeButton(size = transportSize)
                     PlayerButton.DISLIKE.key -> BarIconButton(
                         MelodiaIcons.ThumbDown,
-                        "不喜欢",
+                        S.player.core.dislikeActionDesc,
                         enabled = hasTrack,
                         size = transportSize,
-                        onClick = { navigator.showMessage("仅私人 FM 支持不喜欢") }
+                        onClick = { navigator.showMessage(AppI18n.current.player.core.fmOnlyDislikeToast) }
                     )
                     PlayerButton.SEEK_BACK.key -> BarIconButton(
                         MelodiaIcons.Replay15,
-                        "快退 15 秒",
+                        S.player.core.seekBack15Desc,
                         enabled = hasTrack && duration > 0,
                         size = transportSize,
                         onClick = { controller.seekTo(PodcastSeekPolicy.seekBackTarget(controller.currentPositionNow())) }
                     )
                     PlayerButton.SEEK_FORWARD.key -> BarIconButton(
                         MelodiaIcons.Forward15,
-                        "快进 15 秒",
+                        S.player.core.seekForward15Desc,
                         enabled = hasTrack && duration > 0,
                         size = transportSize,
                         onClick = { controller.seekTo(PodcastSeekPolicy.seekForwardTarget(controller.currentPositionNow(), controller.duration.value)) }
@@ -868,7 +870,7 @@ internal class PlayerBarParts(
         Box {
             BarIconButton(
                 MelodiaIcons.Moon,
-                if (sleepActive) "定时关闭 (${formatSleepTimerRemaining(sleepTimerRemaining)})" else "定时关闭",
+                if (sleepActive) S.player.queue.sleepTimerActiveTitle(formatSleepTimerRemaining(sleepTimerRemaining)) else S.player.core.sleepTimerDesc,
                 active = sleepActive,
                 showDot = true,
                 size = size,
@@ -892,7 +894,7 @@ internal class PlayerBarParts(
         Box {
             BarIconButton(
                 MelodiaIcons.Tune,
-                "私人FM模式：${personalFmMode.displayName}",
+                S.desktop.personalFmMode(personalFmMode.displayName),
                 enabled = hasTrack,
                 highlighted = true,
                 size = size,
@@ -924,7 +926,7 @@ internal class PlayerBarParts(
             contentAlignment = Alignment.Center
         ) {
             IconButton(onClick = controller::togglePlayPause, enabled = hasTrack) {
-                PlayPauseIcon(isPlaying, if (outlined) playActive else DesktopColors.Pane, size = PlayIconSize, contentDescription = if (isPlaying) "暂停" else "播放")
+                PlayPauseIcon(isPlaying, if (outlined) playActive else DesktopColors.Pane, size = PlayIconSize, contentDescription = if (isPlaying) S.playlist.pauseDesc else S.playlist.playDesc)
             }
         }
     }
@@ -941,7 +943,7 @@ internal class PlayerBarParts(
                 when (button) {
                     "desktopLyric" -> if (!isPodcast) BarIconButton(
                         PlayerBarIcons.DesktopLyric,
-                        if (lyricVisible) "关闭桌面歌词" else "开启桌面歌词",
+                        if (lyricVisible) S.desktop.desktopLyricCloseDesc else S.desktop.desktopLyricOpenDesc,
                         active = lyricVisible,
                         showDot = true,
                         size = SideButtonSize, iconSize = SideIconSize,
@@ -949,7 +951,7 @@ internal class PlayerBarParts(
                     )
                     "lyricsView" -> if (!isPodcast) BarIconButton(
                         PlayerBarIcons.Lyrics,
-                        if (lyricsViewOpen) "收起全屏歌词" else "全屏歌词",
+                        if (lyricsViewOpen) S.desktop.lyricsViewCollapseFullscreenDesc else S.player.core.fullscreenLyricsDesc,
                         enabled = hasTrack,
                         active = lyricsViewOpen,
                         showDot = true,
@@ -958,7 +960,7 @@ internal class PlayerBarParts(
                     )
                     "queue" -> BarIconButton(
                         MelodiaIcons.Queue,
-                        "播放队列",
+                        S.player.core.queueDesc,
                         enabled = hasTrack,
                         active = queueOpen,
                         showDot = true,
@@ -979,12 +981,12 @@ internal class PlayerBarParts(
                     // 占位播放器没有音量能力时不显示
                     "volume" -> if (volume != null) VolumeControl(volume, lastAudibleVolume, onVolumeChange)
                     "miniPlayer" -> BarIconButton(
-                        MelodiaIcons.MiniPlayer, "迷你播放器", size = SideButtonSize, iconSize = SideIconSize,
+                        MelodiaIcons.MiniPlayer, S.desktop.trayMiniPlayer, size = SideButtonSize, iconSize = SideIconSize,
                         onClick = onEnterMiniPlayer
                     )
                     "fullscreen" -> BarIconButton(
                         if (isFullscreen) MelodiaIcons.FullscreenExit else MelodiaIcons.Fullscreen,
-                        if (isFullscreen) "退出全屏" else "全屏",
+                        if (isFullscreen) S.desktop.lyricsViewExitFullscreenDesc else S.desktop.lyricsViewFullscreenDesc,
                         size = SideButtonSize, iconSize = SideIconSize,
                         onClick = onToggleFullscreen
                     )
@@ -1104,7 +1106,7 @@ private fun VolumeControl(volume: Int, lastAudible: Int, onVolumeChange: (Int) -
                     displayVolume < 50 -> MelodiaIcons.VolumeDown
                     else -> MelodiaIcons.VolumeUp
                 },
-                description = if (displayVolume == 0) "取消静音" else "静音",
+                description = if (displayVolume == 0) S.desktop.volumeUnmuteDesc else S.desktop.volumeMuteDesc,
                 size = SideButtonSize, iconSize = SideIconSize,
                 onClick = {
                     val newVol = if (displayVolume > 0) 0 else lastAudible
@@ -1185,9 +1187,9 @@ private fun OutputDeviceButton(
         else -> MelodiaIcons.Devices
     }
     val tooltip = when {
-        isRemote -> "在 $remoteDeviceName 上播放"
-        device != null -> "输出设备：${device.description}"
-        else -> "输出设备"
+        isRemote -> S.nav.playingOnDevice(remoteDeviceName)
+        device != null -> S.desktop.audioDeviceCurrentLabel(device.description)
+        else -> S.desktop.audioDevicePanelTitle
     }
     // 多台设备主标题都叫“扬声器”，优先显示括号里的型号
     val name = remoteDeviceName ?: device?.let { it.subtitle ?: it.title }
@@ -1364,7 +1366,7 @@ internal fun PlayerBarControlsPreview(
             Box(Modifier.size(TransportButtonSize).then(transportOutline), contentAlignment = Alignment.Center) {
                 Icon(
                     MelodiaIcons.SkipPrevious,
-                    contentDescription = "上一首",
+                    contentDescription = S.desktop.hotkeyPrevious,
                     modifier = Modifier.size(SideIconSize),
                     tint = DesktopColors.TextGray
                 )
@@ -1382,13 +1384,13 @@ internal fun PlayerBarControlsPreview(
                     isPlaying = false,
                     tint = if (outlined) DesktopColors.TextPrimary else DesktopColors.Pane,
                     size = PlayIconSize,
-                    contentDescription = "播放"
+                    contentDescription = S.playlist.playDesc
                 )
             }
             Box(Modifier.size(TransportButtonSize).then(transportOutline), contentAlignment = Alignment.Center) {
                 Icon(
                     MelodiaIcons.SkipNext,
-                    contentDescription = "下一首",
+                    contentDescription = S.desktop.hotkeyNext,
                     modifier = Modifier.size(SideIconSize),
                     tint = DesktopColors.TextGray
                 )

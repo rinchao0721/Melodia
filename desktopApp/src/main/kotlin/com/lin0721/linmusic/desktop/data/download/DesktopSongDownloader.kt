@@ -581,7 +581,7 @@ class DesktopSongDownloader(
             .build()
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
-            val body = response.body ?: throw IOException("响应体为空")
+            val body = response.body ?: throw IOException(AppI18n.current.desktop.emptyResponseBody)
             val append = resumeFrom > 0 && response.code == 206 &&
                 contentRangeStart(response.header("Content-Range")) == resumeFrom
             val start = if (append) resumeFrom else 0L
@@ -609,8 +609,8 @@ class DesktopSongDownloader(
                 }
             }
             // 插件来源大小未知且没有 Content-Length 时，只能靠这里拦住空响应
-            if (written == 0L) throw IOException("下载内容为空")
-            if (total > 0 && written != total) throw IOException("文件不完整 $written/$total")
+            if (written == 0L) throw IOException(AppI18n.current.desktop.downloadedContentIsEmpty)
+            if (total > 0 && written != total) throw IOException(AppI18n.current.desktop.incompleteFile(written, total))
         }
     }
 

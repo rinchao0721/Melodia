@@ -40,7 +40,7 @@ sealed interface CoverChange {
     class Replace(val jpeg: ByteArray) : CoverChange
 }
 
-internal const val UNKNOWN_ARTIST = "未知歌手"
+internal val UNKNOWN_ARTIST: String get() = AppI18n.current.common.unknownArtist
 
 internal fun resolveDesktopAudioCodec(header: AudioHeader?): String? {
     if (header == null) return null

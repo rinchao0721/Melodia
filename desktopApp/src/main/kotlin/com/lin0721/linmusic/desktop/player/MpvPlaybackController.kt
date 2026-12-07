@@ -1,5 +1,6 @@
 package com.lin0721.linmusic.desktop.player
 
+import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.auth.UserPreferences
 import com.lin0721.linmusic.core.dlna.DlnaCastEvent
 import com.lin0721.linmusic.core.dlna.DlnaCastManager
@@ -343,14 +344,14 @@ class MpvPlaybackController(
         val current = _audioDevice.value
         if (current != AUTO_AUDIO_DEVICE && devices.none { it.name == current } && engine.setAudioDevice(AUTO_AUDIO_DEVICE)) {
             _audioDevice.value = AUTO_AUDIO_DEVICE
-            _messages.tryEmit("输出设备已断开，已切回系统默认")
+            _messages.tryEmit(AppI18n.current.desktop.audioDeviceDisconnectedToast)
         }
     }
 
     override fun setAudioDevice(name: String) {
         if (name == _audioDevice.value) return
         if (!engine.setAudioDevice(name)) {
-            _messages.tryEmit("切换输出设备失败")
+            _messages.tryEmit(AppI18n.current.desktop.audioDeviceSwitchFailedToast)
             return
         }
         _audioDevice.value = name
@@ -444,7 +445,7 @@ class MpvPlaybackController(
                     }
                     playQueueInternal(intelligenceItems, 0, CONTEXT_INTELLIGENCE, source, startPositionMs)
                 } else {
-                    _messages.tryEmit("心动推荐获取失败，已按原队列播放")
+                    _messages.tryEmit(AppI18n.current.player.core.heartModeFallbackToast)
                 }
             }
         }
@@ -755,12 +756,12 @@ class MpvPlaybackController(
         }
         val current = playbackQueue.currentItem()
         if (current != null && current.effectivePlatform != MusicPlatform.NETEASE) {
-            _messages.tryEmit("仅网易云歌曲支持心动模式")
+            _messages.tryEmit(AppI18n.current.player.core.heartModeNeteaseOnlyToast)
             return
         }
         setIntelligencePreferred(true)
         if (current == null) {
-            _messages.tryEmit("播放「我喜欢的音乐」时生效")
+            _messages.tryEmit(AppI18n.current.player.core.heartModeLikedOnlyToast)
             return
         }
         val source = playbackQueue.playSource.value
@@ -779,9 +780,9 @@ class MpvPlaybackController(
                     )
                 }
                 playQueueInternal(intelligenceItems, 0, CONTEXT_INTELLIGENCE, source, 0L)
-                _messages.tryEmit("已开启心动模式")
+                _messages.tryEmit(AppI18n.current.home.toastHeartModeStarted)
             } else {
-                _messages.tryEmit("获取心动推荐失败")
+                _messages.tryEmit(AppI18n.current.home.toastHeartModeFailed)
             }
         }
     }
@@ -975,7 +976,7 @@ class MpvPlaybackController(
         scope.launch {
             if (isError) {
                 AppLogger.w(TAG, "音频解码失败，跳到下一首")
-                handleFailure("这首歌暂时无法播放")
+                handleFailure(AppI18n.current.desktop.playbackTrackUnavailable)
             } else {
                 nextIndex(fromUser = false)?.let { playIndex(it) } ?: run { _isPlaying.value = false }
             }
@@ -989,13 +990,13 @@ class MpvPlaybackController(
             val positionMs = _currentPosition.value
             if (engine.exclusive) {
                 engine.setExclusive(false)
-                _messages.tryEmit("独占输出不可用，本次已改用共享模式")
+                _messages.tryEmit(AppI18n.current.desktop.exclusiveOutputFallbackToast)
                 if (playbackQueue.itemAt(index) != null) {
                     playIndex(index, positionMs, knownUrl = loadedUrl, knownDeclaredLevel = currentDeclaredLevel)
                 }
                 return@launch
             }
-            _messages.tryEmit("输出设备被占用或不可用")
+            _messages.tryEmit(AppI18n.current.desktop.audioDeviceBusyToast)
             _playWhenReady.value = false
             _isPlaying.value = false
             pauseClock()
@@ -1067,9 +1068,9 @@ class MpvPlaybackController(
             val playback = knownUrl?.let { Playback(it, null, knownDeclaredLevel) } ?: resolvePlayback(item).getOrElse { error ->
                 AppLogger.w(TAG, "取播放地址失败 songId=${item.songId}", error)
                 val failMsg = if (item.external != null || item.effectivePlatform == MusicPlatform.KUGOU) {
-                    error.message?.takeIf { it.isNotBlank() } ?: "《${item.title}》暂无可用播放源"
+                    error.message?.takeIf { it.isNotBlank() } ?: AppI18n.current.desktop.playbackTrackNoSource(item.title)
                 } else {
-                    "《${item.title}》暂无版权或需要会员"
+                    AppI18n.current.desktop.playbackTrackCopyrightOrVip(item.title)
                 }
                 handleFailure(failMsg)
                 return@launch
@@ -1228,9 +1229,9 @@ class MpvPlaybackController(
             ?: resolvePlayback(item).getOrElse { error ->
                 AppLogger.w(TAG, "DLNA 取播放地址失败 songId=${item.songId}", error)
                 val failMsg = if (item.external != null || item.effectivePlatform == MusicPlatform.KUGOU) {
-                    error.message?.takeIf { it.isNotBlank() } ?: "《${item.title}》暂无可用播放源"
+                    error.message?.takeIf { it.isNotBlank() } ?: AppI18n.current.desktop.playbackTrackNoSource(item.title)
                 } else {
-                    "《${item.title}》暂无版权或需要会员"
+                    AppI18n.current.desktop.playbackTrackCopyrightOrVip(item.title)
                 }
                 handleFailure(failMsg)
                 return
@@ -1284,7 +1285,7 @@ class MpvPlaybackController(
                 }
                 is DlnaLoadResult.Failed -> {
                     if (activeDlnaSession !== session) return
-                    handleFailure("《${item.title}》投放失败：${result.reason}")
+                    handleFailure(AppI18n.current.desktop.dlnaCastFailed(item.title, result.reason))
                     return
                 }
             }
@@ -1296,7 +1297,7 @@ class MpvPlaybackController(
     private fun skipToNextAfterDlnaFailure() {
         consecutiveFailures++
         if (consecutiveFailures >= MAX_CONSECUTIVE_FAILURES || playbackQueue.size <= 1) {
-            _messages.tryEmit("连续多首无法播放，已停止")
+            _messages.tryEmit(AppI18n.current.desktop.playbackStoppedConsecutiveFailures)
             consecutiveFailures = 0
             _playWhenReady.value = false
             _isPlaying.value = false
@@ -1318,7 +1319,7 @@ class MpvPlaybackController(
                 session.currentTrackRequestCount == 0
             ) {
                 dlnaFirewallHintShown = true
-                _messages.tryEmit("电视未能读取音频，请在 Windows 防火墙中允许 Melodia 访问专用网络")
+                _messages.tryEmit(AppI18n.current.desktop.dlnaFirewallBlockedToast)
             }
         }
     }
@@ -1415,15 +1416,15 @@ class MpvPlaybackController(
                 return Result.success(Playback(fallbackUrl, null))
             }
             if (officialInfo != null && officialInfo.url.isNotBlank()) {
-                _messages.tryEmit("换源失败，当前仅可试听")
+                _messages.tryEmit(AppI18n.current.player.core.fallbackFailedTrialOnlyToast)
                 return Result.success(Playback(officialInfo.url, null, declaredLevel = officialInfo.level))
             }
             val cause = officialResult.exceptionOrNull()
-                ?: IllegalStateException(item.external?.let { externalResolver?.explainFailure(it) } ?: "当前平台暂无可用播放源")
+                ?: IllegalStateException(item.external?.let { externalResolver?.explainFailure(it) } ?: AppI18n.current.player.core.noPlayableSourceForPlatform)
             return Result.failure(cause)
         }
         val external = item.external ?: return resolveNeteasePlayback(item, maxQualityLevel)
-        val resolver = externalResolver ?: return Result.failure(IllegalStateException("当前平台暂无可用换源插件"))
+        val resolver = externalResolver ?: return Result.failure(IllegalStateException(AppI18n.current.desktop.playbackNoPluginForPlatform))
         val url = resolver.resolve(external) ?: return Result.failure(IllegalStateException(resolver.explainFailure(external)))
         return Result.success(Playback(url, null))
     }
@@ -1588,7 +1589,7 @@ class MpvPlaybackController(
         consecutiveFailures++
         _messages.tryEmit(message)
         if (consecutiveFailures >= MAX_CONSECUTIVE_FAILURES || playbackQueue.size <= 1) {
-            _messages.tryEmit("连续多首无法播放，已停止")
+            _messages.tryEmit(AppI18n.current.desktop.playbackStoppedConsecutiveFailures)
             consecutiveFailures = 0
             _playWhenReady.value = false
             _isPlaying.value = false

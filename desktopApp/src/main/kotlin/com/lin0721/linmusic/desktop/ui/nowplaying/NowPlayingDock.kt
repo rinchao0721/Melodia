@@ -35,6 +35,7 @@ import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.dlna.DlnaCastManager
 import com.lin0721.linmusic.core.lanlink.LanLinkDesktopHost
 import com.lin0721.linmusic.core.lanlink.LanLinkRemoteCoordinator
@@ -261,7 +262,7 @@ fun NowPlayingDock(
                 }
                 if (contentAlpha < 1f) {
                     DesktopTooltip(
-                        "显示“正在播放”",
+                        S.desktop.showNowPlayingTooltip,
                         modifier = Modifier.width(handleWidth).fillMaxHeight(),
                         side = TooltipSide.Left
                     ) {

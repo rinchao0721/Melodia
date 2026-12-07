@@ -9,15 +9,16 @@ import kotlin.math.roundToInt
 
 // 迷你播放器样式：默认布局尺寸（dp）与可拖动改变的边；方卡两者都不能改以保持正方形
 enum class MiniPlayerStyle(
-    val label: String,
+    private val labelProvider: () -> String,
     val width: Int,
     val height: Int,
     val resizableWidth: Boolean,
     val resizableHeight: Boolean
 ) {
-    BAR("横条", 360, 72, resizableWidth = true, resizableHeight = false),
-    CARD("方卡", 240, 240, resizableWidth = false, resizableHeight = false),
-    LYRIC("歌词卡", 360, 220, resizableWidth = true, resizableHeight = true);
+    BAR({ AppI18n.current.desktop.miniPlayerStyleBar }, 360, 72, resizableWidth = true, resizableHeight = false),
+    CARD({ AppI18n.current.desktop.miniPlayerStyleCard }, 240, 240, resizableWidth = false, resizableHeight = false),
+    LYRIC({ AppI18n.current.desktop.miniPlayerStyleLyric }, 360, 220, resizableWidth = true, resizableHeight = true);
+    val label: String get() = labelProvider()
 
     fun localizedLabel(strings: DesktopStrings = AppI18n.current.desktop): String = when (this) {
         BAR -> strings.miniPlayerStyleBar
@@ -41,10 +42,11 @@ enum class MiniPlayerStyle(
 }
 
 // 歌词卡当前行字号
-enum class MiniLyricFontSize(val label: String, val sp: Int) {
-    SMALL("小", 14),
-    MEDIUM("中", 16),
-    LARGE("大", 18);
+enum class MiniLyricFontSize(private val labelProvider: () -> String, val sp: Int) {
+    SMALL({ AppI18n.current.desktop.miniLyricSizeSmall }, 14),
+    MEDIUM({ AppI18n.current.desktop.miniLyricSizeMedium }, 16),
+    LARGE({ AppI18n.current.desktop.miniLyricSizeLarge }, 18);
+    val label: String get() = labelProvider()
 
     fun localizedLabel(strings: DesktopStrings = AppI18n.current.desktop): String = when (this) {
         SMALL -> strings.miniLyricSizeSmall

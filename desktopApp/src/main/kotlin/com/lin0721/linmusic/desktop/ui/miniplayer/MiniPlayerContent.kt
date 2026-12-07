@@ -79,6 +79,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.WindowScope
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.format.formatDuration
 import com.lin0721.linmusic.core.player.NowPlaying
 import com.lin0721.linmusic.core.player.PlayMode
@@ -276,10 +277,10 @@ fun WindowScope.MiniPlayerContent(
                         MiniPlayerStyle.LYRIC -> {
                             val lyricIndex by playerViewModel.currentLyricIndex.collectAsState()
                             val fallback = when {
-                                !info.hasTrack -> "未在播放"
-                                podcast.isPodcast -> podcast.radioName.ifBlank { "播客" }
-                                detail.isLyricsLoading -> "歌词加载中"
-                                else -> "暂无歌词"
+                                !info.hasTrack -> S.system.widgetNotPlaying
+                                podcast.isPodcast -> podcast.radioName.ifBlank { S.home.filterPodcast }
+                                detail.isLyricsLoading -> S.desktop.miniPlayerLyricsLoading
+                                else -> S.player.lyrics.noLyrics
                             }
                             LyricLayout(info, hovered, actions) {
                                 LyricLines(
@@ -659,7 +660,7 @@ private fun Modifier.fadeVerticalEdges(): Modifier =
 @Composable
 private fun TrackTitle(info: MiniTrackInfo, fontSize: TextUnit) {
     Text(
-        info.track?.title ?: "未在播放",
+        info.track?.title ?: S.system.widgetNotPlaying,
         color = ContentColor,
         fontSize = fontSize,
         fontWeight = FontWeight.Medium,
@@ -695,9 +696,9 @@ private fun MiniProgress(info: MiniTrackInfo, actions: MiniPlayerActions, modifi
 @Composable
 private fun TransportControls(info: MiniTrackInfo, actions: MiniPlayerActions, playSize: Dp, spacing: Dp) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(spacing)) {
-        MiniIconButton(MelodiaIcons.SkipPrevious, "上一首", actions.onPrevious, enabled = info.hasTrack && !info.isPersonalFm)
+        MiniIconButton(MelodiaIcons.SkipPrevious, S.desktop.hotkeyPrevious, actions.onPrevious, enabled = info.hasTrack && !info.isPersonalFm)
         PlayButton(info, playSize, actions.onTogglePlay)
-        MiniIconButton(MelodiaIcons.SkipNext, "下一首", actions.onNext, enabled = info.hasTrack)
+        MiniIconButton(MelodiaIcons.SkipNext, S.desktop.hotkeyNext, actions.onNext, enabled = info.hasTrack)
     }
 }
 
@@ -711,7 +712,7 @@ private fun PlayButton(info: MiniTrackInfo, size: Dp, onClick: () -> Unit) {
             .clickable(enabled = info.hasTrack, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
-        PlayPauseIcon(info.isPlaying, DesktopColors.Pane, size = size * 0.6f, contentDescription = if (info.isPlaying) "暂停" else "播放")
+        PlayPauseIcon(info.isPlaying, DesktopColors.Pane, size = size * 0.6f, contentDescription = if (info.isPlaying) S.playlist.pauseDesc else S.playlist.playDesc)
     }
 }
 
@@ -722,7 +723,7 @@ private fun LikeButton(info: MiniTrackInfo, actions: MiniPlayerActions) {
     Box {
         MiniIconButton(
             if (info.liked) MelodiaIcons.CheckCircleFilled else MelodiaIcons.AddCircle,
-            if (info.liked) "收藏到歌单" else "添加到“已点赞的歌曲”",
+            if (info.liked) S.playlist.collectToPlaylist else S.desktop.addToLikedSongsAction,
             { if (songId != null && actions.onQuickLike(songId, info.liked)) showCollectPopup = true },
             tint = if (info.liked) DesktopColors.Accent else null
         )
@@ -762,7 +763,7 @@ private fun MiniTransportRow(
 private fun SeekBackButton(info: MiniTrackInfo, actions: MiniPlayerActions) {
     MiniIconButton(
         MelodiaIcons.Replay15,
-        "快退 15 秒",
+        S.player.core.seekBack15Desc,
         actions.onSeekBack,
         enabled = info.hasTrack && info.duration > 0,
         iconSize = 18.dp
@@ -773,7 +774,7 @@ private fun SeekBackButton(info: MiniTrackInfo, actions: MiniPlayerActions) {
 private fun SeekForwardButton(info: MiniTrackInfo, actions: MiniPlayerActions) {
     MiniIconButton(
         MelodiaIcons.Forward15,
-        "快进 15 秒",
+        S.player.core.seekForward15Desc,
         actions.onSeekForward,
         enabled = info.hasTrack && info.duration > 0,
         iconSize = 18.dp
@@ -785,7 +786,7 @@ private fun RepeatButton(info: MiniTrackInfo, actions: MiniPlayerActions) {
     if (info.isPersonalFm) {
         MiniIconButton(
             MelodiaIcons.Delete,
-            "不喜欢",
+            S.player.core.dislikeActionDesc,
             actions.onTrash,
             iconSize = 18.dp
         )
@@ -794,7 +795,7 @@ private fun RepeatButton(info: MiniTrackInfo, actions: MiniPlayerActions) {
     val singleLoop = info.playMode == PlayMode.SINGLE_LOOP
     MiniIconButton(
         if (singleLoop) MelodiaIcons.RepeatOne else MelodiaIcons.Repeat,
-        "循环模式",
+        S.desktop.miniPlayerPlayModeDesc,
         actions.onToggleRepeat,
         iconSize = 18.dp,
         tint = if (singleLoop) DesktopColors.Accent else null
@@ -812,11 +813,11 @@ private fun WindowButtons(
     Box(modifier.clip(ChromeShape).background(ChromeBackground).padding(2.dp)) {
         val buttons = @Composable {
             if (onOpenLyricSettings != null) {
-                MiniIconButton(MelodiaIcons.Tune, "歌词设置", onOpenLyricSettings, size = 20.dp, iconSize = 14.dp)
+                MiniIconButton(MelodiaIcons.Tune, S.player.lyrics.lyricSettingsDesc, onOpenLyricSettings, size = 20.dp, iconSize = 14.dp)
             }
-            MiniIconButton(MelodiaIcons.Swap, "切换样式", actions.onSwitchStyle, size = 20.dp, iconSize = 14.dp)
-            MiniIconButton(MelodiaIcons.OpenInFull, "还原主窗口", actions.onRestore, size = 20.dp, iconSize = 12.dp)
-            MiniIconButton(MelodiaIcons.Close, "关闭迷你播放器", actions.onRestore, size = 20.dp, iconSize = 14.dp)
+            MiniIconButton(MelodiaIcons.Swap, S.desktop.miniPlayerSwitchStyleDesc, actions.onSwitchStyle, size = 20.dp, iconSize = 14.dp)
+            MiniIconButton(MelodiaIcons.OpenInFull, S.desktop.miniPlayerRestoreDesc, actions.onRestore, size = 20.dp, iconSize = 12.dp)
+            MiniIconButton(MelodiaIcons.Close, S.desktop.miniPlayerCloseDesc, actions.onRestore, size = 20.dp, iconSize = 14.dp)
         }
         if (vertical) Column { buttons() } else Row { buttons() }
     }

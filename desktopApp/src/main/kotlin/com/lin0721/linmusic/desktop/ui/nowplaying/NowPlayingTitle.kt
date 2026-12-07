@@ -20,6 +20,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.player.NowPlaying
 import com.lin0721.linmusic.desktop.ui.shell.DesktopNavigator
 import com.lin0721.linmusic.desktop.ui.shell.LocalDesktopNavigator
@@ -27,7 +28,7 @@ import com.lin0721.linmusic.desktop.ui.theme.DesktopColors
 import com.lin0721.linmusic.feature.player.ui.PlayerViewModel
 import kotlinx.coroutines.launch
 
-private const val NO_ALBUM_MESSAGE = "暂无专辑信息"
+private val NO_ALBUM_MESSAGE: String get() = AppI18n.current.playlist.noAlbumInfoToast
 
 // 跳转当前歌曲所属专辑；无云端歌曲或无专辑时提示
 internal suspend fun openCurrentSongAlbum(songId: Long?, playerViewModel: PlayerViewModel, navigator: DesktopNavigator) {

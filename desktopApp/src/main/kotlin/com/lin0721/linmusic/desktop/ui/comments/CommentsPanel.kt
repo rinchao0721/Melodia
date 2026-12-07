@@ -36,6 +36,8 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lin0721.linmusic.core.i18n.AppI18n
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.comment.data.CommentSortType
 import com.lin0721.linmusic.core.comment.domain.CommentFloorState
 import com.lin0721.linmusic.core.comment.presentation.allComments
@@ -59,9 +61,9 @@ private const val LOAD_MORE_THRESHOLD = 3
 private val SortTypes = listOf(CommentSortType.RECOMMEND, CommentSortType.HOT, CommentSortType.LATEST)
 
 private fun sortLabel(type: CommentSortType): String = when (type) {
-    CommentSortType.RECOMMEND -> "推荐"
-    CommentSortType.HOT -> "最热"
-    CommentSortType.LATEST -> "最新"
+    CommentSortType.RECOMMEND -> AppI18n.current.social.comment.sortRecommend
+    CommentSortType.HOT -> AppI18n.current.social.comment.sortHot
+    CommentSortType.LATEST -> AppI18n.current.home.filterLatest
 }
 
 // 右侧栏的完整评论：排序、评论流与加载更多
@@ -85,7 +87,7 @@ fun CommentsPanel(
     var replyTarget by remember { mutableStateOf<CommentItem?>(null) }
     var deleteTarget by remember { mutableStateOf<CommentItem?>(null) }
     val focusRequester = remember { FocusRequester() }
-    val requireLogin = { navigator.showMessage(if (isKugou) "请先登录酷狗账号" else "请先登录账号") }
+    val requireLogin = { navigator.showMessage(if (isKugou) AppI18n.current.playlist.toastLoginKugouFirst else AppI18n.current.playlist.toastLoginRequired) }
     // 面板撤掉时一并收起楼层，下次打开回到评论列表
     DisposableEffect(Unit) { onDispose { host.closeFloor() } }
     val startReply: (CommentItem) -> Unit = { comment ->
@@ -100,8 +102,8 @@ fun CommentsPanel(
     Box(modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().padding(top = 16.dp)) {
             OverlayPanelHeader(
-                title = if (total > 0) "评论 ($total)" else "评论",
-                closeDescription = "关闭评论",
+                title = if (total > 0) S.desktop.commentsTitleWithCount(total) else S.playlist.commentsDesc,
+                closeDescription = S.desktop.closeComments,
                 onClose = onClose,
                 modifier = Modifier.padding(horizontal = 16.dp)
             )
@@ -124,12 +126,12 @@ fun CommentsPanel(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
                     ) {
-                        Text("加载失败: ${current.message}", color = DesktopColors.TextGray, fontSize = 14.sp, textAlign = TextAlign.Center)
+                        Text(S.social.comment.loadFailedMessage(current.message), color = DesktopColors.TextGray, fontSize = 14.sp, textAlign = TextAlign.Center)
                         Button(
                             onClick = host::retry,
                             colors = ButtonDefaults.buttonColors(containerColor = DesktopColors.Accent),
                             modifier = Modifier.padding(top = 12.dp)
-                        ) { Text("重试", color = DesktopColors.OnAccent) }
+                        ) { Text(S.common.retry, color = DesktopColors.OnAccent) }
                     }
                     is CommentsState.Success -> CommentList(
                         state = current,
@@ -202,15 +204,15 @@ fun CommentsPanel(
 @Composable
 private fun DeleteCommentDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
     DesktopDialog(
-        title = "删除评论",
+        title = S.social.comment.deleteConfirmTitle,
         onDismiss = onDismiss,
         width = 340.dp,
         actions = {
-            DialogButton("取消", onDismiss)
-            DialogButton("删除", onConfirm, danger = true)
+            DialogButton(S.common.cancel, onDismiss)
+            DialogButton(S.common.delete, onConfirm, danger = true)
         }
     ) {
-        Text("确定要删除这条评论吗？删除后无法恢复。", color = DesktopColors.TextGray, fontSize = 13.sp)
+        Text(S.social.comment.deleteConfirmMessage, color = DesktopColors.TextGray, fontSize = 13.sp)
     }
 }
 
@@ -226,7 +228,7 @@ private fun CommentList(
     val comments = remember(state.hotComments, state.comments) { allComments(state) }
     if (comments.isEmpty()) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text("暂无评论", color = DesktopColors.TextGray, fontSize = 14.sp)
+            Text(S.social.comment.emptyComments, color = DesktopColors.TextGray, fontSize = 14.sp)
         }
         return
     }

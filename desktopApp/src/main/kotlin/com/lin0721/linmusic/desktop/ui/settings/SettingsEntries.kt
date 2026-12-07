@@ -1,6 +1,7 @@
 package com.lin0721.linmusic.desktop.ui.settings
 
 import kotlinx.coroutines.flow.flowOf
+import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.preferences.PlayerButton
 import com.lin0721.linmusic.core.preferences.PlayerButtonLayout
 import com.lin0721.linmusic.core.preferences.PlayerButtonLayoutConfig
@@ -138,18 +139,20 @@ import com.lin0721.linmusic.desktop.ui.components.Cover
 import com.lin0721.linmusic.desktop.ui.components.HoverReveal
 import androidx.compose.ui.text.style.TextOverflow
 
-internal enum class SettingsCategory(val label: String) {
-    Account("多平台账号"),
-    LocalScan("扫描设置"),
-    Playback("播放"),
-    Source("音源与换源"),
-    Storage("存储与下载"),
-    Network("网络"),
-    Interface("界面与歌词"),
-    System("系统与窗口"),
-    Hotkeys("快捷键"),
-    Plugins("插件"),
-    About("关于")
+internal enum class SettingsCategory(private val labelProvider: () -> String) {
+    Account({ AppI18n.current.desktop.multiPlatformAccounts }),
+    LocalScan({ AppI18n.current.localMusic.scanSettingsTitle }),
+    Playback({ AppI18n.current.playlist.playDesc }),
+    Source({ AppI18n.current.desktop.settingsCategorySource }),
+    Storage({ AppI18n.current.desktop.settingsCategoryStorageDownload }),
+    Network({ AppI18n.current.desktop.settingsCategoryNetwork }),
+    Interface({ AppI18n.current.desktop.settingsCategoryInterfaceLyrics }),
+    System({ AppI18n.current.desktop.settingsCategorySystemWindow }),
+    Hotkeys({ AppI18n.current.desktop.hotkeysCategory }),
+    Plugins({ AppI18n.current.desktop.settingsCategoryPlugins }),
+    About({ AppI18n.current.desktop.aboutLabel });
+
+    val label: String get() = labelProvider()
 }
 
 // 一个设置项：分类、搜索用的文本与实际渲染内容；group 非空时在分区内按连续的同名组分段
@@ -182,12 +185,12 @@ private val CrossfadeDurationOptionsMs = listOf(1_000, 2_000, 3_000, 4_000, 6_00
 private val ActionSpacing = Arrangement.spacedBy(8.dp)
 private const val CARD_LAYOUT_EXPAND_MS = 200
 
-private const val DESKTOP_LYRIC_GROUP = "桌面歌词"
-private const val LYRIC_FILTER_GROUP = "歌词过滤"
-private const val MINI_PLAYER_GROUP = "迷你播放器"
-private const val SIMPLIFY_GROUP = "界面精简"
-private const val LAN_LINK_GROUP = "局域网联动"
-private const val NETWORK_ACCESS_GROUP = "网络访问"
+private val DESKTOP_LYRIC_GROUP: String get() = AppI18n.current.desktop.trayDesktopLyric
+private val LYRIC_FILTER_GROUP: String get() = AppI18n.current.desktop.lyricFilter
+private val MINI_PLAYER_GROUP: String get() = AppI18n.current.desktop.trayMiniPlayer
+private val SIMPLIFY_GROUP: String get() = AppI18n.current.desktop.simplifyInterface
+private val LAN_LINK_GROUP: String get() = AppI18n.current.settingsDetail.networkStorage.lanLinkTitle
+private val NETWORK_ACCESS_GROUP: String get() = AppI18n.current.desktop.networkAccess
 private val DesktopLyricFontSizes = listOf(20, 24, 28, 32, 36, 40, 48)
 private val DesktopLyricBackgroundAlphas = listOf(0, 20, 40, 60, 80)
 
@@ -195,9 +198,9 @@ private fun miniLyricEntries(settings: MiniLyricSettings, desktop: DesktopSettin
     val update = desktop::updateMiniLyricSettings
     return listOf(
         rowEntry(
-            "miniLyricFontSize", SettingsCategory.Interface, "歌词字号",
-            subtitle = "歌词卡的基准字号，窗口拉宽后按比例放大",
-            keywords = listOf("迷你", "小窗", "歌词", "字号", "大小"),
+            "miniLyricFontSize", SettingsCategory.Interface, AppI18n.current.desktop.miniLyricFontSizeTitle,
+            subtitle = AppI18n.current.desktop.miniLyricFontSizeSubtitle,
+            keywords = listOf(AppI18n.current.desktop.kwMiniLabel, AppI18n.current.desktop.kwSmallWindow, AppI18n.current.search.typeLyric, AppI18n.current.desktop.shareSectionFontSize, AppI18n.current.localMusic.detailSizeLabel),
             group = MINI_PLAYER_GROUP
         ) {
             SettingsDropdown(
@@ -208,8 +211,8 @@ private fun miniLyricEntries(settings: MiniLyricSettings, desktop: DesktopSettin
             )
         },
         rowEntry(
-            "miniLyricSecondary", SettingsCategory.Interface, "歌词第二行",
-            keywords = listOf("迷你", "小窗", "歌词", "翻译", "罗马音"),
+            "miniLyricSecondary", SettingsCategory.Interface, AppI18n.current.desktop.miniLyricSecondaryTitle,
+            keywords = listOf(AppI18n.current.desktop.kwMiniLabel, AppI18n.current.desktop.kwSmallWindow, AppI18n.current.search.typeLyric, AppI18n.current.player.lyrics.secondaryTranslation, AppI18n.current.player.lyrics.secondaryRoma),
             group = MINI_PLAYER_GROUP
         ) {
             SettingsDropdown(
@@ -220,23 +223,23 @@ private fun miniLyricEntries(settings: MiniLyricSettings, desktop: DesktopSettin
             )
         },
         rowEntry(
-            "miniLyricKaraoke", SettingsCategory.Interface, "逐字高亮",
-            subtitle = "关闭后当前行整行高亮",
-            keywords = listOf("迷你", "小窗", "歌词", "逐字", "卡拉OK"),
+            "miniLyricKaraoke", SettingsCategory.Interface, AppI18n.current.desktop.miniLyricKaraokeTitle,
+            subtitle = AppI18n.current.desktop.miniLyricKaraokeSubtitle,
+            keywords = listOf(AppI18n.current.desktop.kwMiniLabel, AppI18n.current.desktop.kwSmallWindow, AppI18n.current.search.typeLyric, AppI18n.current.desktop.kwWordByWord, AppI18n.current.desktop.kwKaraokeLabel),
             group = MINI_PLAYER_GROUP
         ) {
             SettingSwitch(settings.karaoke, onChange = { enabled -> update { it.copy(karaoke = enabled) } })
         },
         rowEntry(
-            "miniLyricSideLines", SettingsCategory.Interface, "显示上下行",
-            keywords = listOf("迷你", "小窗", "歌词", "上一行", "下一行"),
+            "miniLyricSideLines", SettingsCategory.Interface, AppI18n.current.desktop.miniLyricSideLinesTitle,
+            keywords = listOf(AppI18n.current.desktop.kwMiniLabel, AppI18n.current.desktop.kwSmallWindow, AppI18n.current.search.typeLyric, AppI18n.current.desktop.kwPreviousLine, AppI18n.current.desktop.kwNextLine),
             group = MINI_PLAYER_GROUP
         ) {
             SettingSwitch(settings.showSideLines, onChange = { enabled -> update { it.copy(showSideLines = enabled) } })
         },
         rowEntry(
-            "miniLyricAlign", SettingsCategory.Interface, "歌词对齐",
-            keywords = listOf("迷你", "小窗", "歌词", "对齐", "居中", "左对齐"),
+            "miniLyricAlign", SettingsCategory.Interface, AppI18n.current.desktop.miniLyricAlignTitle,
+            keywords = listOf(AppI18n.current.desktop.kwMiniLabel, AppI18n.current.desktop.kwSmallWindow, AppI18n.current.search.typeLyric, AppI18n.current.desktop.shareSectionAlign, AppI18n.current.settingsDetail.lyrics.floatingAlignCenterShort, AppI18n.current.player.lyrics.alignLeft),
             group = MINI_PLAYER_GROUP
         ) {
             SettingsDropdown(
@@ -257,16 +260,16 @@ private fun desktopLyricEntries(
     val update = desktop::updateDesktopLyricStyle
     return listOf(
         rowEntry(
-            "desktopLyricLocked", SettingsCategory.Interface, "锁定桌面歌词",
-            subtitle = "锁定后鼠标穿透歌词窗口；也可在托盘菜单或双击歌词切换",
-            keywords = listOf("歌词", "锁定", "穿透", "解锁"),
+            "desktopLyricLocked", SettingsCategory.Interface, AppI18n.current.desktop.trayLockDesktopLyric,
+            subtitle = AppI18n.current.desktop.desktopLyricLockSubtitle,
+            keywords = listOf(AppI18n.current.search.typeLyric, AppI18n.current.desktop.kwLockLabel, AppI18n.current.desktop.kwClickThrough, AppI18n.current.desktop.kwUnlockLabel),
             group = DESKTOP_LYRIC_GROUP
         ) {
             SettingSwitch(locked, onChange = desktop::updateDesktopLyricLocked)
         },
         rowEntry(
-            "desktopLyricFontSize", SettingsCategory.Interface, "字号",
-            keywords = listOf("歌词", "字号", "大小"),
+            "desktopLyricFontSize", SettingsCategory.Interface, AppI18n.current.desktop.shareSectionFontSize,
+            keywords = listOf(AppI18n.current.search.typeLyric, AppI18n.current.desktop.shareSectionFontSize, AppI18n.current.localMusic.detailSizeLabel),
             group = DESKTOP_LYRIC_GROUP
         ) {
             SettingsDropdown(
@@ -277,23 +280,23 @@ private fun desktopLyricEntries(
             )
         },
         rowEntry(
-            "desktopLyricPlayedColor", SettingsCategory.Interface, "已播颜色",
-            subtitle = "逐字歌词唱过的部分与普通歌词的当前行",
-            keywords = listOf("歌词", "颜色", "高亮"),
+            "desktopLyricPlayedColor", SettingsCategory.Interface, AppI18n.current.settingsDetail.lyrics.floatingSheetPlayedColor,
+            subtitle = AppI18n.current.desktop.theSungPartOfWordBy,
+            keywords = listOf(AppI18n.current.search.typeLyric, AppI18n.current.desktop.kwColorLabel, AppI18n.current.desktop.kwHighlightLabel),
             group = DESKTOP_LYRIC_GROUP
         ) {
             LyricColorDropdown(FloatingLyricPalette.played, style.playedColor) { hex -> update { it.copy(playedColor = hex) } }
         },
         rowEntry(
-            "desktopLyricUnplayedColor", SettingsCategory.Interface, "未播颜色",
-            keywords = listOf("歌词", "颜色"),
+            "desktopLyricUnplayedColor", SettingsCategory.Interface, AppI18n.current.settingsDetail.lyrics.floatingSheetUnplayedColor,
+            keywords = listOf(AppI18n.current.search.typeLyric, AppI18n.current.desktop.kwColorLabel),
             group = DESKTOP_LYRIC_GROUP
         ) {
             LyricColorDropdown(FloatingLyricPalette.unplayed, style.unplayedColor) { hex -> update { it.copy(unplayedColor = hex) } }
         },
         rowEntry(
-            "desktopLyricSecondary", SettingsCategory.Interface, "第二行",
-            keywords = listOf("歌词", "翻译", "罗马音", "下一句", "双行"),
+            "desktopLyricSecondary", SettingsCategory.Interface, AppI18n.current.settingsDetail.lyrics.floatingSheetSecondary,
+            keywords = listOf(AppI18n.current.search.typeLyric, AppI18n.current.player.lyrics.secondaryTranslation, AppI18n.current.player.lyrics.secondaryRoma, AppI18n.current.settingsDetail.lyrics.floatingSecondaryNext, AppI18n.current.desktop.kwTwoLines),
             group = DESKTOP_LYRIC_GROUP
         ) {
             SettingsDropdown(
@@ -304,8 +307,8 @@ private fun desktopLyricEntries(
             )
         },
         rowEntry(
-            "desktopLyricAlign", SettingsCategory.Interface, "对齐方式",
-            keywords = listOf("歌词", "对齐", "居中"),
+            "desktopLyricAlign", SettingsCategory.Interface, AppI18n.current.player.lyrics.alignLabel,
+            keywords = listOf(AppI18n.current.search.typeLyric, AppI18n.current.desktop.shareSectionAlign, AppI18n.current.settingsDetail.lyrics.floatingAlignCenterShort),
             group = DESKTOP_LYRIC_GROUP
         ) {
             SettingsDropdown(
@@ -316,9 +319,9 @@ private fun desktopLyricEntries(
             )
         },
         rowEntry(
-            "desktopLyricBackground", SettingsCategory.Interface, "背景不透明度",
-            subtitle = "0% 时只显示文字",
-            keywords = listOf("歌词", "背景", "透明"),
+            "desktopLyricBackground", SettingsCategory.Interface, AppI18n.current.settingsDetail.lyrics.floatingSheetBgOpacity,
+            subtitle = AppI18n.current.desktop.textOnlyAt0,
+            keywords = listOf(AppI18n.current.search.typeLyric, AppI18n.current.desktop.shareSectionBackground, AppI18n.current.desktop.kwTransparentLabel),
             group = DESKTOP_LYRIC_GROUP
         ) {
             SettingsDropdown(
@@ -329,17 +332,17 @@ private fun desktopLyricEntries(
             )
         },
         rowEntry(
-            "desktopLyricShadow", SettingsCategory.Interface, "文字阴影",
-            subtitle = "浅色背景上也能看清歌词",
-            keywords = listOf("歌词", "阴影", "描边"),
+            "desktopLyricShadow", SettingsCategory.Interface, AppI18n.current.settingsDetail.lyrics.floatingShadowTitle,
+            subtitle = AppI18n.current.desktop.keepLyricsLegibleOnLightBackgrounds,
+            keywords = listOf(AppI18n.current.search.typeLyric, AppI18n.current.desktop.kwShadowLabel, AppI18n.current.desktop.kwOutlineLabel),
             group = DESKTOP_LYRIC_GROUP
         ) {
             SettingSwitch(style.shadow, onChange = { on -> update { it.copy(shadow = on) } })
         },
         *shadowEntries(style, update).toTypedArray(),
         rowEntry(
-            "desktopLyricBold", SettingsCategory.Interface, "粗体",
-            keywords = listOf("歌词", "粗体", "字重"),
+            "desktopLyricBold", SettingsCategory.Interface, AppI18n.current.settingsDetail.lyrics.floatingBoldTitle,
+            keywords = listOf(AppI18n.current.search.typeLyric, AppI18n.current.settingsDetail.lyrics.floatingBoldTitle, AppI18n.current.desktop.shareSectionFontWeight),
             group = DESKTOP_LYRIC_GROUP
         ) {
             SettingSwitch(style.bold, onChange = { on -> update { it.copy(bold = on) } })
@@ -352,8 +355,8 @@ private fun shadowEntries(style: FloatingLyricStyle, update: ((FloatingLyricStyl
     if (!style.shadow) return emptyList()
     return listOf(
         rowEntry(
-            "desktopLyricShadowAlpha", SettingsCategory.Interface, "阴影强度",
-            keywords = listOf("歌词", "阴影", "不透明度"),
+            "desktopLyricShadowAlpha", SettingsCategory.Interface, AppI18n.current.settingsDetail.lyrics.floatingSheetShadowAlpha,
+            keywords = listOf(AppI18n.current.search.typeLyric, AppI18n.current.desktop.kwShadowLabel, AppI18n.current.desktop.kwOpacityLabel),
             group = DESKTOP_LYRIC_GROUP
         ) {
             SettingsDropdown(
@@ -364,8 +367,8 @@ private fun shadowEntries(style: FloatingLyricStyle, update: ((FloatingLyricStyl
             )
         },
         rowEntry(
-            "desktopLyricShadowBlur", SettingsCategory.Interface, "阴影模糊",
-            keywords = listOf("歌词", "阴影", "模糊", "发散"),
+            "desktopLyricShadowBlur", SettingsCategory.Interface, AppI18n.current.settingsDetail.lyrics.floatingSheetShadowBlur,
+            keywords = listOf(AppI18n.current.search.typeLyric, AppI18n.current.desktop.kwShadowLabel, AppI18n.current.desktop.kwBlurLabel, AppI18n.current.desktop.kwSpreadLabel),
             group = DESKTOP_LYRIC_GROUP
         ) {
             SettingsDropdown(
@@ -376,9 +379,9 @@ private fun shadowEntries(style: FloatingLyricStyle, update: ((FloatingLyricStyl
             )
         },
         rowEntry(
-            "desktopLyricShadowColor", SettingsCategory.Interface, "阴影颜色",
-            subtitle = "白色阴影在深色背景上呈发光效果",
-            keywords = listOf("歌词", "阴影", "颜色", "发光"),
+            "desktopLyricShadowColor", SettingsCategory.Interface, AppI18n.current.settingsDetail.lyrics.floatingSheetShadowColor,
+            subtitle = AppI18n.current.desktop.aWhiteShadowGlowsOnDark,
+            keywords = listOf(AppI18n.current.search.typeLyric, AppI18n.current.desktop.kwShadowLabel, AppI18n.current.desktop.kwColorLabel, AppI18n.current.desktop.kwGlowLabel),
             group = DESKTOP_LYRIC_GROUP
         ) {
             LyricColorDropdown(FloatingLyricShadow.colors, style.shadowColor) { hex -> update { it.copy(shadowColor = hex) } }
@@ -510,14 +513,16 @@ internal fun settingsEntries(
     val availableUpdate by updateChecker.availableUpdate.collectAsState()
 
     val customDownloadFolder = downloadFolder?.takeIf { it.isNotBlank() }
-    val cacheDirSubtitle = relocation?.let { "正在迁移缓存：${formatFileSize(it.copiedBytes)} / ${formatFileSize(it.totalBytes)}" }
-        ?: (cacheDir.root.absolutePath + if (cacheDir.pendingRestart) "（重启后生效）" else "")
-    val cacheUsageSubtitle = "${formatFileSize(cacheUsage.total)}（歌曲 ${formatFileSize(cacheUsage.audio)} · 图片 ${formatFileSize(cacheUsage.image)} · " +
-        "歌词 ${formatFileSize(cacheUsage.lyrics)} · 离线数据 ${formatFileSize(cacheUsage.metadata)}）"
-    val unmServerSubtitle = unmServerUrl.ifBlank { "未配置" }
-    val cardLayoutSubtitle = "拖动调整信息卡片的顺序，关闭开关可隐藏对应卡片"
-    val titleBarButtonsSubtitle = "拖动调整同区域顺序，下拉切换位置，开关控制显隐（也可在标题栏右键自定义）"
-    val libraryShortcutsSubtitle = "拖动调整快捷入口顺序，开关控制侧栏显示（也可右键侧栏快捷入口区快速勾选）"
+    val cacheDirSubtitle = relocation?.let { S.desktop.cacheRelocating(formatFileSize(it.copiedBytes), formatFileSize(it.totalBytes)) }
+        ?: (cacheDir.root.absolutePath + if (cacheDir.pendingRestart) S.desktop.cacheDirPendingRestart else "")
+    val cacheUsageSubtitle = S.desktop.cacheUsageSubtitle(
+        formatFileSize(cacheUsage.total), formatFileSize(cacheUsage.audio), formatFileSize(cacheUsage.image),
+        formatFileSize(cacheUsage.lyrics), formatFileSize(cacheUsage.metadata)
+    )
+    val unmServerSubtitle = unmServerUrl.ifBlank { S.desktop.unmNotConfigured }
+    val cardLayoutSubtitle = S.desktop.nowPlayingCardsSubtitle
+    val titleBarButtonsSubtitle = S.desktop.titleBarButtonsSubtitle
+    val libraryShortcutsSubtitle = S.desktop.libraryShortcutsSubtitle
 
     return buildList {
         if (userPreferences != null) {
@@ -525,16 +530,16 @@ internal fun settingsEntries(
                 SettingsEntry(
                     key = "accountNeteaseList",
                     category = SettingsCategory.Account,
-                    title = "网易云音乐账号",
-                    keywords = listOf("账号", "网易云", "切换", "退出", "登录"),
-                    group = "网易云音乐"
+                    title = S.desktop.accountNeteaseSectionTitle,
+                    keywords = listOf(S.desktop.kwAccountLabel, S.common.platformNetease, S.common.switchAction, S.common.logoutShort, S.auth.loginTitle),
+                    group = S.common.platformNeteaseFull
                 ) {
                     MultiPlatformAccountListSection(
-                        title = "已登录网易云账号",
-                        emptyText = "尚未登录网易云音乐账号",
+                        title = S.desktop.accountNeteaseListTitle,
+                        emptyText = S.desktop.accountNeteaseEmpty,
                         accounts = neteaseAccounts,
                         activeAccountId = activeNetease?.accountId,
-                        addButtonText = if (neteaseAccounts.isEmpty()) "登录网易云" else "添加网易云帐号",
+                        addButtonText = if (neteaseAccounts.isEmpty()) S.desktop.accountNeteaseLoginButton else S.desktop.accountNeteaseAddButton,
                         canAddAccount = neteaseAccounts.size < UserPreferences.MAX_ACCOUNTS,
                         onAddAccount = { onOpenNeteaseLogin(neteaseAccounts.isNotEmpty()) },
                         onSwitch = { account ->
@@ -542,7 +547,7 @@ internal fun settingsEntries(
                             scope.launch {
                                 val name = account.nickname.ifBlank { account.effectivePlatformUid }
                                 if (switcher.switchToAccount(account.accountId)) {
-                                    navigator.showMessage("已切换网易云账号至 $name")
+                                    navigator.showMessage(AppI18n.current.desktop.accountNeteaseSwitchedToast(name))
                                 }
                             }
                         },
@@ -551,7 +556,7 @@ internal fun settingsEntries(
                             scope.launch {
                                 val name = account.nickname.ifBlank { account.effectivePlatformUid }
                                 switcher.logout(account.accountId)
-                                navigator.showMessage("已退出网易云账号 $name")
+                                navigator.showMessage(AppI18n.current.desktop.accountNeteaseLoggedOutToast(name))
                             }
                         }
                     )
@@ -561,16 +566,16 @@ internal fun settingsEntries(
                 SettingsEntry(
                     key = "accountKugouList",
                     category = SettingsCategory.Account,
-                    title = "酷狗音乐账号",
-                    keywords = listOf("账号", "酷狗", "kugou", "vip", "切换", "退出", "登录"),
-                    group = "酷狗音乐"
+                    title = S.desktop.accountKugouSectionTitle,
+                    keywords = listOf(S.desktop.kwAccountLabel, S.common.platformKugou, "kugou", "vip", S.common.switchAction, S.common.logoutShort, S.auth.loginTitle),
+                    group = S.common.platformKugouFull
                 ) {
                     MultiPlatformAccountListSection(
-                        title = "已登录酷狗账号",
-                        emptyText = "尚未登录酷狗音乐账号，登录后可使用酷狗收藏与 VIP 音源解析",
+                        title = S.desktop.accountKugouListTitle,
+                        emptyText = S.desktop.accountKugouEmpty,
                         accounts = kugouAccounts,
                         activeAccountId = activeKugou?.accountId,
-                        addButtonText = if (kugouAccounts.isEmpty()) "登录酷狗音乐" else "添加酷狗帐号",
+                        addButtonText = if (kugouAccounts.isEmpty()) S.desktop.accountKugouLoginButton else S.desktop.accountKugouAddButton,
                         canAddAccount = kugouAccounts.size < UserPreferences.MAX_ACCOUNTS,
                         onAddAccount = { onOpenKugouLogin(kugouAccounts.isNotEmpty()) },
                         onSwitch = { account ->
@@ -578,7 +583,7 @@ internal fun settingsEntries(
                             scope.launch {
                                 val name = account.nickname.ifBlank { account.effectivePlatformUid }
                                 if (switcher.switchToAccount(account.accountId)) {
-                                    navigator.showMessage("已切换酷狗账号至 $name")
+                                    navigator.showMessage(AppI18n.current.desktop.accountKugouSwitchedToast(name))
                                 }
                             }
                         },
@@ -587,7 +592,7 @@ internal fun settingsEntries(
                             scope.launch {
                                 val name = account.nickname.ifBlank { account.effectivePlatformUid }
                                 switcher.logout(account.accountId)
-                                navigator.showMessage("已退出酷狗账号 $name")
+                                navigator.showMessage(AppI18n.current.desktop.accountKugouLoggedOutToast(name))
                             }
                         }
                     )
@@ -598,10 +603,10 @@ internal fun settingsEntries(
             rowEntry(
                 key = "kugouPlatformEnabled",
                 category = SettingsCategory.Account,
-                title = "启用酷狗音乐平台",
-                subtitle = "关闭后搜索与播放降级将跳过酷狗音乐源，已保存账号保留在本地",
-                keywords = listOf("酷狗", "kugou", "启用", "开关", "平台"),
-                group = "酷狗平台配置"
+                title = S.settingsDetail.accountAbout.enableKugouPlatformTitle,
+                subtitle = S.desktop.whenOffSearchAndPlaybackFallback,
+                keywords = listOf(S.common.platformKugou, "kugou", S.desktop.kwEnableLabel, S.desktop.kwToggleLabel, S.desktop.kwPlatformLabel),
+                group = S.desktop.accountKugouConfigGroup
             ) {
                 SettingSwitch(kugouPlatformEnabled, onChange = common::updateKugouPlatformEnabled)
             }
@@ -610,10 +615,10 @@ internal fun settingsEntries(
             rowEntry(
                 key = "kugouClientMode",
                 category = SettingsCategory.Account,
-                title = "酷狗客户端模式",
-                subtitle = "切换酷狗概念版（LITE）或正式版（STANDARD）协议身份",
-                keywords = listOf("酷狗", "kugou", "概念版", "正式版", "lite", "standard", "客户端"),
-                group = "酷狗平台配置"
+                title = S.settingsDetail.accountAbout.kugouClientModeTitle,
+                subtitle = S.desktop.switchTheKugouProtocolIdentityBetween,
+                keywords = listOf(S.common.platformKugou, "kugou", S.desktop.kwLiteEdition, S.desktop.kwStandardEdition, "lite", "standard", S.desktop.kwClientLabel),
+                group = S.desktop.accountKugouConfigGroup
             ) {
                 SettingsDropdown(
                     options = KugouClientMode.entries,
@@ -626,26 +631,26 @@ internal fun settingsEntries(
         )
         add(
             rowEntry(
-                "autoPlayOnStartup", SettingsCategory.Playback, "启动时自动播放",
-                subtitle = "打开应用时自动恢复上次播放的歌曲并淡入音量",
-                keywords = listOf("启动", "自动播放", "恢复", "淡入")
+                "autoPlayOnStartup", SettingsCategory.Playback, S.settingsDetail.playbackDownload.autoPlayOnStartupTitle,
+                subtitle = S.settingsDetail.playbackDownload.autoPlayOnStartupSubtitle,
+                keywords = listOf(S.desktop.kwStartupLabel, S.desktop.kwAutoplayLabel, S.desktop.kwResumeLabel, S.desktop.kwFadeIn)
             ) {
                 SettingSwitch(autoPlayOnStartup, onChange = common::updateAutoPlayOnStartup)
             }
         )
         add(
             rowEntry(
-                "previousRestartsTrack", SettingsCategory.Playback, "上一首先回到本曲开头",
-                subtitle = "播放超过 3 秒时，点上一首先从头播放本曲，再点一次才切到上一首",
-                keywords = listOf("上一首", "从头", "重播", "开头")
+                "previousRestartsTrack", SettingsCategory.Playback, S.settingsDetail.playbackDownload.previousRestartsTrackTitle,
+                subtitle = S.settingsDetail.playbackDownload.previousRestartsTrackSubtitle,
+                keywords = listOf(S.desktop.hotkeyPrevious, S.desktop.kwFromStart, S.desktop.kwReplayLabel, S.desktop.kwBeginningLabel)
             ) {
                 SettingSwitch(previousRestartsTrack, onChange = common::updatePreviousRestartsTrack)
             }
         )
         add(
             rowEntry(
-                "quality", SettingsCategory.Playback, "在线播放音质",
-                keywords = listOf("音质", "码率", "无损", "flac", "hi-res", "母带")
+                "quality", SettingsCategory.Playback, S.desktop.onlinePlaybackQuality,
+                keywords = listOf(S.settingsDetail.playbackDownload.playerButtonQuality, S.player.audio.labelBitrate, S.settingsDetail.qualitySources.badgeLossless, "flac", "hi-res", S.desktop.kwMasteringLabel)
             ) {
                 SettingsDropdown(
                     options = DOWNLOAD_QUALITY_LEVELS,
@@ -657,43 +662,43 @@ internal fun settingsEntries(
         )
         add(
             rowEntry(
-                "playbackQuality", SettingsCategory.Playback, "显示实际音质",
-                subtitle = "在播放栏显示当前曲目的实际采样率/码率，悬停或点击查看详情",
-                keywords = listOf("音质", "采样率", "码率", "位深", "播放栏", "标签")
+                "playbackQuality", SettingsCategory.Playback, S.settingsDetail.qualitySources.showActualQualityTitle,
+                subtitle = S.desktop.showTheActualSampleRateBitrate,
+                keywords = listOf(S.settingsDetail.playbackDownload.playerButtonQuality, S.player.audio.labelSampleRate, S.player.audio.labelBitrate, S.player.audio.labelBitDepth, S.desktop.kwPlayerBar, S.desktop.kwTagLabel)
             ) {
                 SettingSwitch(showPlaybackQuality, onChange = common::updateShowPlaybackQuality)
             }
         )
         add(
             rowEntry(
-                "songMaxQuality", SettingsCategory.Playback, "显示歌曲最高音质",
-                subtitle = "在歌曲列表的歌手名前标出该歌曲可用的最高音质",
-                keywords = listOf("音质", "徽标", "无损", "hi-res", "母带")
+                "songMaxQuality", SettingsCategory.Playback, S.settingsDetail.qualitySources.showSongMaxQualityTitle,
+                subtitle = S.settingsDetail.qualitySources.showSongMaxQualitySubtitle,
+                keywords = listOf(S.settingsDetail.playbackDownload.playerButtonQuality, S.desktop.kwBadgeLabel, S.settingsDetail.qualitySources.badgeLossless, "hi-res", S.desktop.kwMasteringLabel)
             ) {
                 SettingSwitch(showSongMaxQuality, onChange = common::updateShowSongMaxQuality)
             }
         )
         add(
             rowEntry(
-                "loudnessNormalization", SettingsCategory.Playback, "音量平衡（实验性）",
-                subtitle = "按每首歌的响度统一音量",
-                keywords = listOf("音量", "响度", "均衡", "replaygain")
+                "loudnessNormalization", SettingsCategory.Playback, S.settingsDetail.playbackDownload.loudnessNormTitle,
+                subtitle = S.desktop.evenOutVolumeBasedOnEach,
+                keywords = listOf(S.desktop.kwVolumeLabel, S.desktop.kwLoudnessLabel, S.desktop.kwNormalizeLabel, "replaygain")
             ) {
                 SettingSwitch(loudnessNormalizationEnabled, onChange = common::updateLoudnessNormalizationEnabled)
             }
         )
         add(
             rowEntry(
-                "crossfade", SettingsCategory.Playback, "歌曲淡入淡出",
-                subtitle = "自动切歌时前后两首交叉淡化，手动切歌不受影响",
-                keywords = listOf("交叉淡化", "切歌", "过渡")
+                "crossfade", SettingsCategory.Playback, S.desktop.songFadeInOut,
+                subtitle = S.desktop.crossfadeBetweenSongsOnAutomaticTransitions,
+                keywords = listOf(S.desktop.kwCrossfadeLabel, S.desktop.kwSkipSong, S.desktop.kwTransitionLabel)
             ) {
                 SettingSwitch(crossfadeEnabled, onChange = common::updateCrossfadeEnabled)
             }
         )
         if (crossfadeEnabled) {
             add(
-                rowEntry("crossfadeDuration", SettingsCategory.Playback, "淡化时长", keywords = listOf("淡入淡出", "秒")) {
+                rowEntry("crossfadeDuration", SettingsCategory.Playback, S.desktop.fadeDuration, keywords = listOf(S.desktop.kwFadeLabel, S.desktop.kwSecondsLabel)) {
                     SettingsDropdown(
                         options = CrossfadeDurationOptionsMs,
                         current = CrossfadePolicy.normalizeDurationMs(crossfadeDurationMs),
@@ -704,9 +709,9 @@ internal fun settingsEntries(
             )
             add(
                 rowEntry(
-                    "smartCrossfade", SettingsCategory.Playback, "智能过渡（实验性）",
-                    subtitle = "跳过歌曲首尾的静音段",
-                    keywords = listOf("淡入淡出", "静音")
+                    "smartCrossfade", SettingsCategory.Playback, S.settingsDetail.playbackDownload.smartCrossfadeTitle,
+                    subtitle = S.desktop.skipSilenceAtTheStartAnd,
+                    keywords = listOf(S.desktop.kwFadeLabel, S.desktop.volumeMuteDesc)
                 ) {
                     SettingSwitch(smartCrossfadeEnabled, onChange = common::updateSmartCrossfadeEnabled)
                 }
@@ -714,21 +719,21 @@ internal fun settingsEntries(
         }
         add(
             rowEntry(
-                "exclusiveOutput", SettingsCategory.Playback, "独占输出",
-                subtitle = "绕过系统混音直接输出到设备，播放期间其他应用没有声音；开启后会关闭歌曲淡入淡出，也无法识别系统声音",
-                keywords = listOf("独占", "wasapi", "usb", "dac", "bit-perfect", "位完美", "采样率")
+                "exclusiveOutput", SettingsCategory.Playback, S.desktop.exclusiveOutputTitle,
+                subtitle = S.desktop.exclusiveOutputSubtitle,
+                keywords = listOf(S.desktop.kwExclusiveLabel, "wasapi", "usb", "dac", "bit-perfect", S.desktop.kwBitPerfect, S.player.audio.labelSampleRate)
             ) {
                 SettingSwitch(exclusiveOutput, onChange = common::updateExclusiveOutput)
             }
         )
         add(
             rowEntry(
-                "playerButtons", SettingsCategory.Playback, "播放页按钮",
-                subtitle = "左侧：${playerButtonLayout.leftSlot.title} · 右侧：${playerButtonLayout.rightSlot.title}",
-                keywords = listOf("播放栏", "播控", "按钮", "槽位", "心动", "自定义")
+                "playerButtons", SettingsCategory.Playback, S.settingsDetail.playbackDownload.playerButtonsTitle,
+                subtitle = S.desktop.leftRight(playerButtonLayout.leftSlot.title, playerButtonLayout.rightSlot.title),
+                keywords = listOf(S.desktop.kwPlayerBar, S.desktop.kwPlaybackControls, S.desktop.kwButtonsLabel, S.desktop.kwSlotsLabel, S.desktop.kwHeartMode, S.desktop.themeCustomTooltip)
             ) {
                 var editing by remember { mutableStateOf(false) }
-                SettingsActionButton("自定义", onClick = { editing = true })
+                SettingsActionButton(S.desktop.themeCustomTooltip, onClick = { editing = true })
                 if (editing) {
                     PlayerButtonsDialog(
                         current = playerButtonLayout,
@@ -741,18 +746,18 @@ internal fun settingsEntries(
 
         add(
             rowEntry(
-                "searchAggregation", SettingsCategory.Source, "多平台聚合搜索",
-                subtitle = "在搜索结果页提供酷狗、酷我、QQ 音乐的平台标签，切换后才会发起搜索；播放通过换源插件解析",
-                keywords = listOf("搜索", "酷狗", "酷我", "qq", "平台")
+                "searchAggregation", SettingsCategory.Source, S.settingsDetail.qualitySources.multiPlatformSearchTitle,
+                subtitle = S.settingsDetail.qualitySources.multiPlatformSearchSubtitle,
+                keywords = listOf(S.common.search, S.common.platformKugou, S.search.platformShortKuwo, "qq", S.desktop.kwPlatformLabel)
             ) {
                 SettingSwitch(searchAggregationEnabled, onChange = common::updateSearchAggregationEnabled)
             }
         )
         add(
             rowEntry(
-                "fallback", SettingsCategory.Source, "无版权/VIP 自动换源",
-                subtitle = "官方网易云音源不可用或仅为试听时，自动从可用音源解析完整播放直链",
-                keywords = listOf("换源", "版权", "vip", "试听", "音源")
+                "fallback", SettingsCategory.Source, S.settingsDetail.qualitySources.autoFallbackTitle,
+                subtitle = S.settingsDetail.qualitySources.autoFallbackSubtitle,
+                keywords = listOf(S.desktop.kwSwitchSource, S.desktop.kwCopyrightLabel, "vip", S.desktop.kwPreviewLabel, S.desktop.kwAudioSource)
             ) {
                 SettingSwitch(fallbackEnabled, onChange = common::updateFallbackEnabled)
             }
@@ -760,18 +765,18 @@ internal fun settingsEntries(
         if (fallbackEnabled) {
             add(
                 rowEntry(
-                    "communityPriority", SettingsCategory.Source, "社区源优先",
-                    subtitle = "开启后优先尝试通过 LX 插件脚本解析，失败后 fallback 到远程 UNM 服务；关闭则先尝试远程 UNM",
-                    keywords = listOf("lx", "unm", "插件", "换源")
+                    "communityPriority", SettingsCategory.Source, S.settingsDetail.qualitySources.communityPriorityTitle,
+                    subtitle = S.settingsDetail.qualitySources.communityPrioritySubtitle,
+                    keywords = listOf("lx", "unm", S.desktop.settingsCategoryPlugins, S.desktop.kwSwitchSource)
                 ) {
                     SettingSwitch(communityPriority, onChange = common::updateCommunityPriority)
                 }
             )
             add(
                 rowEntry(
-                    "pluginBeforeOfficial", SettingsCategory.Source, "插件优先于官方音源",
-                    subtitle = "开启后每首歌先由社区源插件解析，未命中再用官方链接。插件音质可能低于官方，没有响度均衡，可能匹配到其他版本，起播也会变慢",
-                    keywords = listOf("lx", "插件", "官方", "优先", "换源", "vip")
+                    "pluginBeforeOfficial", SettingsCategory.Source, S.settingsDetail.qualitySources.pluginBeforeOfficialTitle,
+                    subtitle = S.settingsDetail.qualitySources.pluginBeforeOfficialSubtitle,
+                    keywords = listOf("lx", S.desktop.settingsCategoryPlugins, S.player.audio.sourceOfficialFallback, S.settingsDetail.playbackDownload.priorityBadge, S.desktop.kwSwitchSource, "vip")
                 ) {
                     SettingSwitch(pluginBeforeOfficial, onChange = common::updatePluginBeforeOfficial)
                 }
@@ -781,9 +786,9 @@ internal fun settingsEntries(
             SettingsEntry(
                 key = "lxPlugins",
                 category = SettingsCategory.Source,
-                title = "社区源（LX）插件",
-                subtitle = "启用开关、插件列表与脚本导入",
-                keywords = listOf("lx", "洛雪", "插件", "脚本", "导入", "社区源", "js")
+                title = S.desktop.communitySourceLxPlugins,
+                subtitle = S.desktop.togglePluginListAndScriptImport,
+                keywords = listOf("lx", S.desktop.kwLxMusic, S.desktop.settingsCategoryPlugins, S.desktop.kwScriptLabel, S.settingsDetail.lyrics.importButton, S.desktop.kwCommunitySource, "js")
             ) {
                 Column(Modifier.fillMaxWidth()) {
                     LxPluginSection(lxPlugins)
@@ -792,9 +797,9 @@ internal fun settingsEntries(
         )
         add(
             rowEntry(
-                "unmRemote", SettingsCategory.Source, "启用远程 UNM 服务",
-                subtitle = "向远程自建或第三方的 UNM（UnblockNeteaseMusic）服务器请求音频直链",
-                keywords = listOf("unm", "远程", "换源", "服务器")
+                "unmRemote", SettingsCategory.Source, S.settingsDetail.qualitySources.enableRemoteUnmTitle,
+                subtitle = S.settingsDetail.qualitySources.enableRemoteUnmSubtitle,
+                keywords = listOf("unm", S.desktop.kwRemoteLabel, S.desktop.kwSwitchSource, S.desktop.kwServerLabel)
             ) {
                 SettingSwitch(unmRemoteFallbackEnabled, onChange = common::updateUnmRemoteFallbackEnabled)
             }
@@ -802,9 +807,9 @@ internal fun settingsEntries(
         if (unmRemoteFallbackEnabled) {
             add(
                 rowEntry(
-                    "unmServer", SettingsCategory.Source, "远程服务接口 (Base URL)",
+                    "unmServer", SettingsCategory.Source, S.settingsDetail.qualitySources.remoteUnmUrlTitle,
                     subtitle = unmServerSubtitle,
-                    keywords = listOf("unm", "地址", "url", "接口")
+                    keywords = listOf("unm", S.desktop.kwAddressLabel, "url", S.desktop.kwApiLabel)
                 ) {
                     DesktopServerUrlInput(
                         currentUrl = unmServerUrl,
@@ -815,9 +820,9 @@ internal fun settingsEntries(
             )
             add(
                 rowEntry(
-                    "unmAutoMatch", SettingsCategory.Source, "服务端自动选择模式",
-                    subtitle = "由服务端自动轮询最优源匹配",
-                    keywords = listOf("unm", "自动", "匹配")
+                    "unmAutoMatch", SettingsCategory.Source, S.settingsDetail.qualitySources.serverAutoModeTitle,
+                    subtitle = S.settingsDetail.qualitySources.serverAutoModeSubtitle,
+                    keywords = listOf("unm", S.desktop.renderBackendAuto, S.desktop.kwMatchLabel)
                 ) {
                     SettingSwitch(unmAutoMatch, onChange = common::updateUnmAutoMatch)
                 }
@@ -826,10 +831,10 @@ internal fun settingsEntries(
 
         add(
             rowEntry(
-                "cacheLimit", SettingsCategory.Storage, "缓存容量上限",
-                subtitle = "歌曲、图片、歌词与离线数据合计，超出后淘汰最久未使用的缓存",
-                keywords = listOf("缓存", "空间", "容量", "淘汰"),
-                group = "缓存"
+                "cacheLimit", SettingsCategory.Storage, S.desktop.cacheLimitTitle,
+                subtitle = S.desktop.cacheLimitSubtitle,
+                keywords = listOf(S.desktop.cacheGroup, S.desktop.kwSpaceLabel, S.desktop.kwCapacityLabel, S.desktop.kwEvictionLabel),
+                group = S.desktop.cacheGroup
             ) {
                 SettingsDropdown(
                     options = CacheLimits.options,
@@ -846,24 +851,24 @@ internal fun settingsEntries(
             SettingsEntry(
                 key = "cacheDir",
                 category = SettingsCategory.Storage,
-                title = "缓存目录",
+                title = S.desktop.cacheDirTitle,
                 subtitle = cacheDirSubtitle,
-                keywords = listOf("缓存", "位置", "路径", "迁移", "文件夹"),
-                group = "缓存"
+                keywords = listOf(S.desktop.cacheGroup, S.desktop.kwLocationLabel, S.localMusic.detailPathLabel, S.desktop.kwMigrateLabel, S.localMusic.tabFolders),
+                group = S.desktop.cacheGroup
             ) {
                 Column {
-                    SettingRow("缓存目录", cacheDirSubtitle) {
+                    SettingRow(S.desktop.cacheDirTitle, cacheDirSubtitle) {
                         Row(horizontalArrangement = ActionSpacing, verticalAlignment = Alignment.CenterVertically) {
                             if (relocation != null) {
-                                SettingsActionButton("取消迁移", onClick = desktop::cancelRelocation)
+                                SettingsActionButton(S.desktop.cacheCancelRelocation, onClick = desktop::cancelRelocation)
                             } else {
                                 if (cacheDir.isCustom) {
-                                    SettingsActionButton("恢复默认", onClick = { desktop.changeCacheDir(null) })
+                                    SettingsActionButton(S.common.resetToDefault, onClick = { desktop.changeCacheDir(null) })
                                 }
-                                SettingsActionButton("更改", onClick = {
+                                SettingsActionButton(S.desktop.collectChangeAction, onClick = {
                                     scope.launch {
                                         val initial = cacheDir.root.parentFile ?: cacheDir.root
-                                        chooseDirectory(initial, "选择缓存目录")?.let(desktop::changeCacheDir)
+                                        chooseDirectory(initial, AppI18n.current.desktop.cacheDirPickerTitle)?.let(desktop::changeCacheDir)
                                     }
                                 })
                             }
@@ -884,14 +889,14 @@ internal fun settingsEntries(
             SettingsEntry(
                 key = "cacheUsage",
                 category = SettingsCategory.Storage,
-                title = "已用空间",
+                title = S.desktop.cacheUsedSpaceTitle,
                 subtitle = cacheUsageSubtitle,
-                keywords = listOf("缓存", "清除", "清理", "歌曲", "图片", "歌词", "离线数据"),
-                group = "缓存"
+                keywords = listOf(S.desktop.cacheGroup, S.desktop.hotkeyClearDesc, S.desktop.kwCleanUp, S.explore.music.songsTitle, S.desktop.kwImagesLabel, S.search.typeLyric, S.desktop.kwOfflineData),
+                group = S.desktop.cacheGroup
             ) {
                 Column {
-                    SettingRow("已用空间", cacheUsageSubtitle) {
-                        SettingsActionButton("清除缓存", onClick = { confirmClearCache = true }, danger = true)
+                    SettingRow(S.desktop.cacheUsedSpaceTitle, cacheUsageSubtitle) {
+                        SettingsActionButton(S.desktop.cacheClearTitle, onClick = { confirmClearCache = true }, danger = true)
                     }
                     if (confirmClearCache) {
                         ClearCacheDialog(
@@ -907,19 +912,19 @@ internal fun settingsEntries(
         )
         add(
             rowEntry(
-                "downloadDir", SettingsCategory.Storage, "下载目录",
+                "downloadDir", SettingsCategory.Storage, S.settingsDetail.playbackDownload.downloadFolderTitle,
                 subtitle = customDownloadFolder ?: desktop.defaultDownloadDir.absolutePath,
-                keywords = listOf("下载", "位置", "路径", "文件夹"),
-                group = "下载"
+                keywords = listOf(S.common.download, S.desktop.kwLocationLabel, S.localMusic.detailPathLabel, S.localMusic.tabFolders),
+                group = S.common.download
             ) {
                 Row(horizontalArrangement = ActionSpacing, verticalAlignment = Alignment.CenterVertically) {
                     if (customDownloadFolder != null) {
-                        SettingsActionButton("恢复默认", onClick = { common.updateDownloadFolderUri(null) })
+                        SettingsActionButton(S.common.resetToDefault, onClick = { common.updateDownloadFolderUri(null) })
                     }
-                    SettingsActionButton("更改", onClick = {
+                    SettingsActionButton(S.desktop.collectChangeAction, onClick = {
                         scope.launch {
                             val initial = File(customDownloadFolder ?: desktop.defaultDownloadDir.absolutePath)
-                            chooseDirectory(initial, "选择下载目录")?.let { common.updateDownloadFolderUri(it.absolutePath) }
+                            chooseDirectory(initial, AppI18n.current.desktop.downloadPickerTitle)?.let { common.updateDownloadFolderUri(it.absolutePath) }
                         }
                     })
                 }
@@ -927,20 +932,20 @@ internal fun settingsEntries(
         )
         add(
             rowEntry(
-                "recognizeDownloads", SettingsCategory.Storage, "识别已下载歌曲",
-                subtitle = if (downloadScanning) "正在扫描…" else "扫描之前的下载目录，已有歌曲不再重复下载",
-                keywords = listOf("下载", "扫描", "本地", "重装", "已有文件", "重复下载"),
-                group = "下载"
+                "recognizeDownloads", SettingsCategory.Storage, S.settingsDetail.playbackDownload.scanDownloadedTitle,
+                subtitle = if (downloadScanning) S.settingsDetail.playbackDownload.scanDownloadedScanning else S.desktop.scanAPreviousDownloadFolderSo,
+                keywords = listOf(S.common.download, S.desktop.kwScanLabel, S.nav.onboardingLocal, S.desktop.kwReinstallLabel, S.desktop.kwExistingFiles, S.desktop.kwDuplicateDownloads),
+                group = S.common.download
             ) {
-                SettingsActionButton("选择目录", enabled = !downloadScanning, onClick = {
+                SettingsActionButton(S.desktop.chooseFolder, enabled = !downloadScanning, onClick = {
                     scope.launch {
                         val initial = File(customDownloadFolder ?: desktop.defaultDownloadDir.absolutePath)
-                        val folder = chooseDirectory(initial, "选择要扫描的下载目录") ?: return@launch
+                        val folder = chooseDirectory(initial, AppI18n.current.desktop.downloadScanPickerTitle) ?: return@launch
                         downloadScanner.launchScan(folder) { count ->
                             val message = when {
-                                count == null -> "无法读取该目录"
-                                count == 0 -> "该目录下没有找到音频文件"
-                                else -> "已扫描 $count 个音频文件，打开歌单或下载时会自动识别"
+                                count == null -> AppI18n.current.settingsDetail.playbackDownload.downloadFolderReadFailedToast
+                                count == 0 -> AppI18n.current.desktop.downloadScanEmptyToast
+                                else -> AppI18n.current.desktop.downloadScanCompletedToast(count)
                             }
                             // 回调在 IO 线程，提示切回界面线程
                             scope.launch { navigator.showMessage(message) }
@@ -951,30 +956,30 @@ internal fun settingsEntries(
         )
         add(
             rowEntry(
-                "downloadLyrics", SettingsCategory.Storage, "内嵌歌词",
-                subtitle = "下载时把歌词写入音频文件的标签",
-                keywords = listOf("下载", "歌词", "标签", "tag"),
-                group = "下载"
+                "downloadLyrics", SettingsCategory.Storage, S.settingsDetail.playbackDownload.embedLyricsTitle,
+                subtitle = S.desktop.writeLyricsIntoTheAudioFiles,
+                keywords = listOf(S.common.download, S.search.typeLyric, S.desktop.kwTagLabel, "tag"),
+                group = S.common.download
             ) {
                 SettingSwitch(downloadLyrics, onChange = common::updateDownloadLyricsEnabled)
             }
         )
         add(
             rowEntry(
-                "downloadFallbackHighestQuality", SettingsCategory.Storage, "无目标音质时自动下载最高可用音质",
-                subtitle = "开启后，若媒体没有所选音质（如无损），自动下载接口实际可用的最高音质",
-                keywords = listOf("下载", "音质", "无损", "降级", "自动"),
-                group = "下载"
+                "downloadFallbackHighestQuality", SettingsCategory.Storage, S.settingsDetail.qualitySources.downloadFallbackTitle,
+                subtitle = S.desktop.whenOnIfTheMediaLacks,
+                keywords = listOf(S.common.download, S.settingsDetail.playbackDownload.playerButtonQuality, S.settingsDetail.qualitySources.badgeLossless, S.desktop.kwFallbackLabel, S.desktop.renderBackendAuto),
+                group = S.common.download
             ) {
                 SettingSwitch(downloadFallbackHighestQuality, onChange = common::updateDownloadFallbackHighestQuality)
             }
         )
         add(
             rowEntry(
-                "playlistPrivate", SettingsCategory.Storage, "新建歌单默认设为隐私",
-                subtitle = "创建歌单对话框中的隐私开关以此为初始值",
-                keywords = listOf("歌单", "隐私", "新建"),
-                group = "歌单"
+                "playlistPrivate", SettingsCategory.Storage, S.desktop.playlistPrivateTitle,
+                subtitle = S.desktop.playlistPrivateSubtitle,
+                keywords = listOf(S.common.linkTypePlaylist, S.desktop.kwPrivateLabel, S.desktop.kwNewLabel),
+                group = S.common.linkTypePlaylist
             ) {
                 SettingSwitch(defaultPlaylistPrivate, onChange = common::updateDefaultPlaylistPrivate)
             }
@@ -984,7 +989,7 @@ internal fun settingsEntries(
         add(
             rowEntry(
                 "language", SettingsCategory.Interface, S.settings.languageTitle,
-                keywords = listOf("语言", "language", "English", "中文", "多语言")
+                keywords = listOf(S.settings.languageTitle, "language", "English", "中文", S.desktop.kwChineseLabel, S.desktop.kwMultilingualLabel)
             ) {
                 val languageSystem = S.settings.languageSystem
                 val languageZhCn = S.settings.languageZhCn
@@ -1007,9 +1012,9 @@ internal fun settingsEntries(
             SettingsEntry(
                 key = "theme",
                 category = SettingsCategory.Interface,
-                title = "主题（实验性）",
-                subtitle = "切换深浅模式与主色，立即生效",
-                keywords = listOf("主题", "外观", "深色", "浅色", "暗色", "亮色", "夜间", "跟随系统", "颜色", "主色", "强调色", "配色")
+                title = S.settings.themeTitle,
+                subtitle = S.settings.themeSubtitle,
+                keywords = listOf(S.desktop.kwThemeLabel, S.desktop.kwAppearanceLabel, S.settings.themeModeDark, S.settings.themeModeLight, S.desktop.kwDarkLabel, S.desktop.kwLightLabel, S.desktop.kwNightLabel, S.settings.languageSystem, S.desktop.kwColorLabel, S.settings.accentLabel, S.desktop.kwAccentColor, S.desktop.kwColorScheme)
             ) {
                 ThemeSetting(
                     settings = themeSettings,
@@ -1023,9 +1028,9 @@ internal fun settingsEntries(
             SettingsEntry(
                 key = "skin",
                 category = SettingsCategory.Interface,
-                title = "皮肤（实验性）",
-                subtitle = "导入皮肤包，更换配色、背景图与样式",
-                keywords = listOf("皮肤", "主题", "外观", "背景", "背景图", "壁纸", "导入", "导出", "配色")
+                title = S.settings.skinTitle,
+                subtitle = S.settings.skinSubtitle,
+                keywords = listOf(S.desktop.kwSkinLabel, S.desktop.kwThemeLabel, S.desktop.kwAppearanceLabel, S.desktop.shareSectionBackground, S.desktop.kwBackgroundImage, S.desktop.kwWallpaperLabel, S.settingsDetail.lyrics.importButton, S.settingsDetail.lyrics.exportButton, S.desktop.kwColorScheme)
             ) {
                 SkinSetting(settings = themeSettings, repository = common.skins)
             }
@@ -1034,9 +1039,9 @@ internal fun settingsEntries(
             SettingsEntry(
                 key = "font",
                 category = SettingsCategory.Interface,
-                title = "字体",
-                subtitle = "设置全局、标题、歌词与数字字体，支持导入 .ttf / .otf",
-                keywords = listOf("字体", "外观", "字号", "歌词字体", "数字", "等宽", "导入")
+                title = S.player.share.fontOptionFamily,
+                subtitle = S.desktop.setGlobalTitleLyricAndNumber,
+                keywords = listOf(S.player.share.fontOptionFamily, S.desktop.kwAppearanceLabel, S.desktop.shareSectionFontSize, S.desktop.shareSectionLyricFont, S.settings.fontRoleNumbers, S.player.share.fontMonospace, S.settingsDetail.lyrics.importButton)
             ) {
                 val koin = remember { org.koin.mp.KoinPlatform.getKoin() }
                 FontSetting(
@@ -1048,9 +1053,9 @@ internal fun settingsEntries(
         )
         add(
             rowEntry(
-                "homeRecentPlay", SettingsCategory.Interface, "首页最近播放",
-                subtitle = "在首页顶部显示最近播放的歌单与专辑",
-                keywords = listOf("首页", "主页", "最近播放", "精简", "隐藏"),
+                "homeRecentPlay", SettingsCategory.Interface, S.settings.homeRecentPlayTitle,
+                subtitle = S.settings.homeRecentPlaySubtitle,
+                keywords = listOf(S.desktop.titleBarHome, S.nav.tabHome, S.desktop.titleBarRecentPlay, S.settingsDetail.accountAbout.logLevelCompact, S.settingsDetail.playbackDownload.visibilityHide),
                 group = SIMPLIFY_GROUP
             ) {
                 SettingSwitch(homeRecentPlayEnabled, onChange = common::updateHomeRecentPlayEnabled)
@@ -1058,9 +1063,9 @@ internal fun settingsEntries(
         )
         add(
             rowEntry(
-                "searchDefaultKeyword", SettingsCategory.Interface, "搜索框推荐词",
-                subtitle = "搜索框为空时显示网易云推荐的关键词，关闭后显示固定提示",
-                keywords = listOf("搜索", "推荐", "关键词", "默认", "占位", "精简"),
+                "searchDefaultKeyword", SettingsCategory.Interface, S.settings.searchDefaultKeywordTitle,
+                subtitle = S.settings.searchDefaultKeywordSubtitle,
+                keywords = listOf(S.common.search, S.social.comment.sortRecommend, S.settingsDetail.lyrics.tabKeywords, S.home.fmModeDefaultName, S.desktop.kwPlaceholderLabel, S.settingsDetail.accountAbout.logLevelCompact),
                 group = SIMPLIFY_GROUP
             ) {
                 SettingSwitch(searchDefaultKeywordEnabled, onChange = common::updateSearchDefaultKeywordEnabled)
@@ -1068,9 +1073,9 @@ internal fun settingsEntries(
         )
         add(
             rowEntry(
-                "hotSearch", SettingsCategory.Interface, "热搜榜",
-                subtitle = "在浏览页显示网易云热搜榜",
-                keywords = listOf("搜索", "热搜", "排行", "推荐", "精简"),
+                "hotSearch", SettingsCategory.Interface, S.search.hotSearchHeader,
+                subtitle = S.desktop.showTheNeteaseTrendingChartOn,
+                keywords = listOf(S.common.search, S.desktop.kwTrendingLabel, S.desktop.kwChartsLabel, S.social.comment.sortRecommend, S.settingsDetail.accountAbout.logLevelCompact),
                 group = SIMPLIFY_GROUP
             ) {
                 SettingSwitch(hotSearchEnabled, onChange = common::updateHotSearchEnabled)
@@ -1078,9 +1083,9 @@ internal fun settingsEntries(
         )
         add(
             rowEntry(
-                "playlistTags", SettingsCategory.Interface, "歌单分类",
-                subtitle = "在浏览页显示歌单分类",
-                keywords = listOf("搜索", "浏览", "歌单", "分类", "标签", "精简"),
+                "playlistTags", SettingsCategory.Interface, S.settings.playlistTagsTitle,
+                subtitle = S.desktop.showPlaylistCategoriesOnTheBrowse,
+                keywords = listOf(S.common.search, S.desktop.browseTooltip, S.common.linkTypePlaylist, S.desktop.kwCategoriesLabel, S.desktop.kwTagLabel, S.settingsDetail.accountAbout.logLevelCompact),
                 group = SIMPLIFY_GROUP
             ) {
                 SettingSwitch(playlistTagsEnabled, onChange = common::updatePlaylistTagsEnabled)
@@ -1088,9 +1093,9 @@ internal fun settingsEntries(
         )
         add(
             rowEntry(
-                "searchSuggestion", SettingsCategory.Interface, "搜索联想",
-                subtitle = "输入时显示联想词与匹配的歌曲、歌手、专辑，不影响搜索历史",
-                keywords = listOf("搜索", "联想", "建议", "补全", "下拉", "精简"),
+                "searchSuggestion", SettingsCategory.Interface, S.settings.searchSuggestionTitle,
+                subtitle = S.desktop.showSuggestionsAndMatchingSongsArtists,
+                keywords = listOf(S.common.search, S.desktop.kwSuggestionsLabel, S.desktop.kwSuggestLabel, S.desktop.kwAutocompleteLabel, S.desktop.kwDropdownLabel, S.settingsDetail.accountAbout.logLevelCompact),
                 group = SIMPLIFY_GROUP
             ) {
                 SettingSwitch(searchSuggestionEnabled, onChange = common::updateSearchSuggestionEnabled)
@@ -1100,23 +1105,23 @@ internal fun settingsEntries(
             SettingsEntry(
                 key = "plugins",
                 category = SettingsCategory.Plugins,
-                title = "插件（实验性）",
-                subtitle = "导入插件包，扩展播放器布局、页面、音源与歌词源",
-                keywords = listOf("插件", "扩展", "脚本", "导入", "导出", "布局", "音源", "歌词源")
+                title = S.settingsDetail.plugins.sectionTitle,
+                subtitle = S.settingsDetail.plugins.sectionSubtitle,
+                keywords = listOf(S.desktop.settingsCategoryPlugins, S.desktop.kwExtensionsLabel, S.desktop.kwScriptLabel, S.settingsDetail.lyrics.importButton, S.settingsDetail.lyrics.exportButton, S.desktop.kwLayoutLabel, S.desktop.kwAudioSource, S.desktop.kwLyricsSource)
             ) {
                 PluginSetting(plugins)
             }
         )
         add(
             rowEntry(
-                "lyricFilter", SettingsCategory.Interface, "歌词过滤",
-                subtitle = "去掉歌词开头和结尾的作词、作曲、版权声明等信息行，修改后从下一首歌生效",
-                keywords = listOf("歌词", "过滤", "屏蔽", "作词", "作曲", "版权", "正则", "关键词"),
+                "lyricFilter", SettingsCategory.Interface, S.desktop.lyricFilter,
+                subtitle = S.settingsDetail.lyrics.filterEnableSubtitle,
+                keywords = listOf(S.search.typeLyric, S.localMusic.filterGroupTitle, S.desktop.artistBlockAction, S.desktop.kwLyricistLabel, S.desktop.kwComposerLabel, S.desktop.kwCopyrightLabel, S.desktop.kwRegexLabel, S.settingsDetail.lyrics.tabKeywords),
                 group = LYRIC_FILTER_GROUP
             ) {
                 var editing by remember { mutableStateOf(false) }
                 Row(horizontalArrangement = ActionSpacing, verticalAlignment = Alignment.CenterVertically) {
-                    SettingsActionButton("编辑规则", onClick = { editing = true })
+                    SettingsActionButton(S.desktop.editRules, onClick = { editing = true })
                     SettingSwitch(lyricFilter.enabled, onChange = common::updateLyricFilterEnabled)
                 }
                 if (editing) {
@@ -1131,9 +1136,9 @@ internal fun settingsEntries(
         if (lyricFilter.enabled) {
             add(
                 rowEntry(
-                    "lyricFilterAmll", SettingsCategory.Interface, "过滤 AMLL 歌词",
-                    subtitle = "AMLL 歌词库要求不含作词、作曲等内容，一般无需开启",
-                    keywords = listOf("歌词", "过滤", "amll", "ttml"),
+                    "lyricFilterAmll", SettingsCategory.Interface, S.settingsDetail.lyrics.filterAmllTitle,
+                    subtitle = S.settingsDetail.lyrics.filterAmllSubtitle,
+                    keywords = listOf(S.search.typeLyric, S.localMusic.filterGroupTitle, "amll", "ttml"),
                     group = LYRIC_FILTER_GROUP
                 ) {
                     SettingSwitch(lyricFilter.filterAmll, onChange = common::updateLyricFilterAmll)
@@ -1141,9 +1146,9 @@ internal fun settingsEntries(
             )
             add(
                 rowEntry(
-                    "lyricFilterLocal", SettingsCategory.Interface, "过滤本地歌词",
-                    subtitle = "本地歌曲内嵌或同名文件中的歌词",
-                    keywords = listOf("歌词", "过滤", "本地"),
+                    "lyricFilterLocal", SettingsCategory.Interface, S.settingsDetail.lyrics.filterLocalTitle,
+                    subtitle = S.settingsDetail.lyrics.filterLocalSubtitle,
+                    keywords = listOf(S.search.typeLyric, S.localMusic.filterGroupTitle, S.nav.onboardingLocal),
                     group = LYRIC_FILTER_GROUP
                 ) {
                     SettingSwitch(lyricFilter.filterLocal, onChange = common::updateLyricFilterLocal)
@@ -1152,8 +1157,8 @@ internal fun settingsEntries(
         }
         add(
             rowEntry(
-                "desktopLyric", SettingsCategory.Interface, "显示桌面歌词",
-                keywords = listOf("歌词", "桌面", "悬浮"),
+                "desktopLyric", SettingsCategory.Interface, S.desktop.desktopLyricShowTitle,
+                keywords = listOf(S.search.typeLyric, S.desktop.kwDesktopLabel, S.desktop.kwFloatingLabel),
                 group = DESKTOP_LYRIC_GROUP
             ) {
                 SettingSwitch(showDesktopLyric, onChange = common::updateShowDesktopLrc)
@@ -1162,9 +1167,9 @@ internal fun settingsEntries(
         if (showDesktopLyric) addAll(desktopLyricEntries(lyricStyle, lyricLocked, desktop))
         add(
             rowEntry(
-                "miniPlayerStyle", SettingsCategory.Interface, "默认样式",
-                subtitle = "悬停迷你播放器时也可点右上角按钮切换",
-                keywords = listOf("迷你", "小窗", "样式", "横条", "方卡", "歌词卡"),
+                "miniPlayerStyle", SettingsCategory.Interface, S.desktop.miniPlayerStyleTitle,
+                subtitle = S.desktop.miniPlayerStyleSubtitle,
+                keywords = listOf(S.desktop.kwMiniLabel, S.desktop.kwSmallWindow, S.desktop.shareSectionStyle, S.desktop.miniPlayerStyleBar, S.desktop.miniPlayerStyleCard, S.desktop.miniPlayerStyleLyric),
                 group = MINI_PLAYER_GROUP
             ) {
                 SettingsDropdown(
@@ -1177,8 +1182,8 @@ internal fun settingsEntries(
         )
         add(
             rowEntry(
-                "miniPlayerAlwaysOnTop", SettingsCategory.Interface, "始终置顶",
-                keywords = listOf("迷你", "小窗", "置顶"),
+                "miniPlayerAlwaysOnTop", SettingsCategory.Interface, S.desktop.miniPlayerAlwaysOnTopTitle,
+                keywords = listOf(S.desktop.kwMiniLabel, S.desktop.kwSmallWindow, S.library.pinAction),
                 group = MINI_PLAYER_GROUP
             ) {
                 SettingSwitch(miniPlayerOnTop, onChange = desktop::updateMiniPlayerAlwaysOnTop)
@@ -1189,9 +1194,9 @@ internal fun settingsEntries(
             SettingsEntry(
                 key = "titleBarButtons",
                 category = SettingsCategory.Interface,
-                title = "标题栏按钮",
+                title = S.desktop.titleBarButtonsMenuHeader,
                 subtitle = titleBarButtonsSubtitle,
-                keywords = TitleBarButton.entries.map { it.title } + listOf("标题栏", "顶部", "按钮", "排序", "显示", "隐藏", "编辑")
+                keywords = TitleBarButton.entries.map { it.title } + listOf(S.desktop.kwTitleBar, S.desktop.kwTopLabel, S.desktop.kwButtonsLabel, S.playlist.sortDefault, S.settingsDetail.playbackDownload.visibilityShow, S.settingsDetail.playbackDownload.visibilityHide, S.playlist.editAction)
             ) {
                 TitleBarButtonsSettingRow(titleBarLayout, titleBarButtonsSubtitle, desktop::updateTitleBarLayout)
             }
@@ -1200,9 +1205,9 @@ internal fun settingsEntries(
             SettingsEntry(
                 key = "libraryShortcuts",
                 category = SettingsCategory.Interface,
-                title = "音乐库快捷入口",
+                title = S.desktop.libraryShortcutsTitle,
                 subtitle = libraryShortcutsSubtitle,
-                keywords = LibraryShortcut.entries.map { it.title } + listOf("音乐库", "快捷", "入口", "侧栏", "排序", "显示", "隐藏")
+                keywords = LibraryShortcut.entries.map { it.title } + listOf(S.nav.tabLibrary, S.desktop.kwShortcutsLabel, S.desktop.kwEntryLabel, S.desktop.kwSidebarLabel, S.playlist.sortDefault, S.settingsDetail.playbackDownload.visibilityShow, S.settingsDetail.playbackDownload.visibilityHide)
             ) {
                 LibraryShortcutSettingRow(libraryShortcuts, libraryShortcutsSubtitle, desktop::updateLibraryShortcuts)
             }
@@ -1211,9 +1216,9 @@ internal fun settingsEntries(
             SettingsEntry(
                 key = "cardLayout",
                 category = SettingsCategory.Interface,
-                title = "正在播放面板信息卡片",
+                title = S.desktop.nowPlayingCardsTitle,
                 subtitle = cardLayoutSubtitle,
-                keywords = SupportedInfoCards.map { it.title } + listOf("面板", "排序", "显示", "隐藏", "卡片")
+                keywords = SupportedInfoCards.map { it.title } + listOf(S.desktop.kwPanelLabel, S.playlist.sortDefault, S.settingsDetail.playbackDownload.visibilityShow, S.settingsDetail.playbackDownload.visibilityHide, S.desktop.kwCardLabel)
             ) {
                 val cardSource = LocalPluginCards.current?.source
                 val entries by (cardSource?.entries ?: remember { flowOf(emptyList()) }).collectAsState(emptyList())
@@ -1224,27 +1229,27 @@ internal fun settingsEntries(
             SettingsEntry(
                 key = "uiScale",
                 category = SettingsCategory.Interface,
-                title = "界面缩放",
-                subtitle = "整体放大界面，松手后生效",
-                keywords = listOf("缩放", "放大", "大小", "dpi", "字体")
+                title = S.settings.uiScaleTitle,
+                subtitle = S.desktop.uiScaleSubtitleDesktop,
+                keywords = listOf(S.desktop.kwZoomLabel, S.desktop.kwMagnifyLabel, S.localMusic.detailSizeLabel, "dpi", S.player.share.fontOptionFamily)
             ) {
                 UiScaleSetting(uiScalePercent, common::updateUiScalePercent)
             }
         )
         add(
             rowEntry(
-                "uiAnimations", SettingsCategory.Interface, "界面过渡动画",
-                subtitle = "关闭后切页、面板展开收起等直接切换，不影响歌词滚动",
-                keywords = listOf("动画", "过渡", "减少动态", "流畅")
+                "uiAnimations", SettingsCategory.Interface, S.settings.uiAnimationsTitle,
+                subtitle = S.settings.uiAnimationsSubtitle,
+                keywords = listOf(S.desktop.kwAnimationLabel, S.desktop.kwTransitionLabel, S.desktop.kwReduceMotion, S.desktop.kwSmoothLabel)
             ) {
                 SettingSwitch(uiAnimationsEnabled, onChange = common::updateUiAnimationsEnabled)
             }
         )
         add(
             rowEntry(
-                "renderBackend", SettingsCategory.Interface, "渲染方式",
-                subtitle = "出现黑屏、闪烁或花屏时可尝试切换，重启后生效",
-                keywords = listOf("渲染", "gpu", "显卡", "硬件加速", "黑屏", "闪烁", "directx", "opengl")
+                "renderBackend", SettingsCategory.Interface, S.desktop.renderBackendTitle,
+                subtitle = S.desktop.renderBackendSubtitle,
+                keywords = listOf(S.desktop.kwRenderLabel, "gpu", S.desktop.kwGpuLabel, S.desktop.kwHardwareAcceleration, S.desktop.kwBlackScreen, S.desktop.kwFlickerLabel, "directx", "opengl")
             ) {
                 SettingsDropdown(
                     options = RenderBackend.entries,
@@ -1257,14 +1262,14 @@ internal fun settingsEntries(
 
         add(
             rowEntry(
-                "closeAction", SettingsCategory.System, "关闭主窗口时",
-                keywords = listOf("关闭", "托盘", "退出", "最小化")
+                "closeAction", SettingsCategory.System, S.desktop.closeActionTitle,
+                keywords = listOf(S.common.close, S.desktop.kwTrayLabel, S.common.logoutShort, S.desktop.windowMinimizeDesc)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    CloseOption("最小化到托盘", closeAction == CloseAction.TRAY) {
+                    CloseOption(S.desktop.closeActionMinimizeToTray, closeAction == CloseAction.TRAY) {
                         desktop.updateCloseAction(CloseAction.TRAY)
                     }
-                    CloseOption("直接退出", closeAction == CloseAction.EXIT) {
+                    CloseOption(S.desktop.closeActionExit, closeAction == CloseAction.EXIT) {
                         desktop.updateCloseAction(CloseAction.EXIT)
                     }
                 }
@@ -1274,27 +1279,27 @@ internal fun settingsEntries(
             SettingsEntry(
                 key = "autoStart",
                 category = SettingsCategory.System,
-                title = "开机自动启动",
+                title = S.desktop.autoStartTitle,
                 subtitle = desktop.autoStartUnavailableReason,
-                keywords = listOf("开机", "自启", "启动", "登录")
+                keywords = listOf(S.desktop.kwBootLabel, S.desktop.kwAutoStart, S.desktop.kwStartupLabel, S.auth.loginTitle)
             ) {
                 AutoStartRow(desktop)
             }
         )
         add(
             rowEntry(
-                "clipboardLink", SettingsCategory.System, "自动识别剪贴板链接",
-                subtitle = "切回应用时识别剪贴板中的网易云歌曲、歌单、专辑或歌手链接",
-                keywords = listOf("剪贴板", "链接", "分享", "网易云", "识别")
+                "clipboardLink", SettingsCategory.System, S.settings.systemClipboardLinkTitle,
+                subtitle = S.settings.systemClipboardLinkSubtitle,
+                keywords = listOf(S.desktop.kwClipboardLabel, S.common.linkSourceLabel, S.playlist.shareDesc, S.common.platformNetease, S.desktop.kwRecognizeLabel)
             ) {
                 SettingSwitch(clipboardLinkEnabled, onChange = common::updateClipboardLinkEnabled)
             }
         )
         add(
             rowEntry(
-                "logLevel", SettingsCategory.System, "日志级别",
-                subtitle = "越详细越利于排查问题，立即生效",
-                keywords = listOf("日志", "调试", "debug")
+                "logLevel", SettingsCategory.System, S.settingsDetail.accountAbout.logLevelTitle,
+                subtitle = S.desktop.moreDetailHelpsTroubleshootingTakesEffect,
+                keywords = listOf(S.desktop.kwLogLabel, S.desktop.kwDebugLabel, "debug")
             ) {
                 SettingsDropdown(
                     options = AppLogger.LogLevel.entries,
@@ -1306,23 +1311,23 @@ internal fun settingsEntries(
         )
         add(
             rowEntry(
-                "logFile", SettingsCategory.System, "日志文件",
+                "logFile", SettingsCategory.System, S.desktop.logFileTitle,
                 subtitle = "${formatFileSize(logBytes)} · ${desktop.logDir.absolutePath}",
-                keywords = listOf("日志", "目录", "清除", "清理")
+                keywords = listOf(S.desktop.kwLogLabel, S.desktop.kwFolderLabel, S.desktop.hotkeyClearDesc, S.desktop.kwCleanUp)
             ) {
                 Row(horizontalArrangement = ActionSpacing, verticalAlignment = Alignment.CenterVertically) {
-                    SettingsActionButton("打开目录", onClick = {
-                        if (!openDirectory(desktop.logDir)) navigator.showMessage("无法打开日志目录")
+                    SettingsActionButton(S.desktop.logOpenDirButton, onClick = {
+                        if (!openDirectory(desktop.logDir)) navigator.showMessage(AppI18n.current.desktop.logOpenDirFailedToast)
                     })
-                    SettingsActionButton("清除", onClick = desktop::clearLogs, danger = true)
+                    SettingsActionButton(S.desktop.hotkeyClearDesc, onClick = desktop::clearLogs, danger = true)
                 }
             }
         )
         add(
             rowEntry(
-                "useRealIp", SettingsCategory.Network, "使用国内 IP 地址",
-                subtitle = "在海外网络下请求可能受限，开启后伪装国内 IP 访问接口",
-                keywords = listOf("国内", "ip", "海外", "伪装", "realip", "限制"),
+                "useRealIp", SettingsCategory.Network, S.settingsDetail.networkStorage.useRealIpTitle,
+                subtitle = S.desktop.requestsMayBeRestrictedOnOverseas,
+                keywords = listOf(S.desktop.kwMainlandChina, "ip", S.desktop.kwOverseasLabel, S.desktop.kwSpoofLabel, "realip", S.desktop.kwRestrictionLabel),
                 group = NETWORK_ACCESS_GROUP
             ) {
                 SettingSwitch(useRealIp, onChange = common::updateUseRealIp)
@@ -1331,9 +1336,9 @@ internal fun settingsEntries(
         if (useRealIp) {
             add(
                 rowEntry(
-                    "realIpValue", SettingsCategory.Network, "自定义 IP",
-                    subtitle = realIpValue.ifBlank { "未填写，使用随机国内 IP" },
-                    keywords = listOf("国内", "ip", "自定义", "伪装"),
+                    "realIpValue", SettingsCategory.Network, S.desktop.customIp,
+                    subtitle = realIpValue.ifBlank { S.desktop.notSetUsingARandomMainland },
+                    keywords = listOf(S.desktop.kwMainlandChina, "ip", S.desktop.themeCustomTooltip, S.desktop.kwSpoofLabel),
                     group = NETWORK_ACCESS_GROUP
                 ) {
                     DesktopRealIpInput(currentIp = realIpValue, onSave = common::updateRealIpValue)
@@ -1342,9 +1347,9 @@ internal fun settingsEntries(
         }
         add(
             rowEntry(
-                "lanLinkEnabled", SettingsCategory.Network, "局域网联动",
-                subtitle = "与同一局域网内的手机端配对，双向同步歌单外部歌曲与外部红心，并可互相遥控播放",
-                keywords = listOf("局域网", "联动", "同步", "配对", "手机", "歌单", "红心"),
+                "lanLinkEnabled", SettingsCategory.Network, S.settingsDetail.networkStorage.lanLinkTitle,
+                subtitle = S.desktop.pairWithTheMobileAppOn,
+                keywords = listOf(S.desktop.kwLanLabel, S.desktop.kwLinkLabel, S.desktop.kwSyncLabel, S.settingsDetail.networkStorage.pairButton, S.desktop.kwPhoneLabel, S.common.linkTypePlaylist, S.desktop.kwLikedLabel),
                 group = LAN_LINK_GROUP
             ) {
                 SettingSwitch(lanLinkEnabled, onChange = common::updateLanLinkEnabled)
@@ -1355,9 +1360,9 @@ internal fun settingsEntries(
                 SettingsEntry(
                     key = "lanLinkPlaybackMode",
                     category = SettingsCategory.System,
-                    title = "联动播放模式",
-                    subtitle = "选择多端连接时的播放协作方式，修改后会自动同步到对端",
-                    keywords = listOf("局域网", "联动", "播放模式", "单一播放设备", "各自独立播放", "接力", "同步"),
+                    title = S.settingsDetail.networkStorage.lanPlaybackModeTitle,
+                    subtitle = S.settingsDetail.networkStorage.lanPlaybackModeSubtitle,
+                    keywords = listOf(S.desktop.kwLanLabel, S.desktop.kwLinkLabel, S.system.notificationPlayMode, S.settingsDetail.networkStorage.lanSingleDeviceTitle, S.settingsDetail.networkStorage.lanIndependentTitle, S.desktop.kwHandoffLabel, S.desktop.kwSyncLabel),
                     group = LAN_LINK_GROUP
                 ) {
                     LanLinkPlaybackModeSection(
@@ -1370,20 +1375,20 @@ internal fun settingsEntries(
                 SettingsEntry(
                     key = "lanLinkStatus",
                     category = SettingsCategory.Network,
-                    title = "连接与同步状态",
+                    title = S.desktop.lanLinkStatusTitle,
                     subtitle = lanLinkConnectedDevice?.let { "${it.deviceName} · $lanLinkSyncMessage" } ?: lanLinkSyncMessage,
-                    keywords = listOf("局域网", "联动", "配对码", "配对新设备", "同步", "状态"),
+                    keywords = listOf(S.desktop.kwLanLabel, S.desktop.kwLinkLabel, S.desktop.kwPairingCode, S.desktop.lanLinkPairNewDeviceButton, S.desktop.kwSyncLabel, S.desktop.kwStatusLabel),
                     group = LAN_LINK_GROUP
                 ) {
                     val statusSubtitle = lanLinkConnectedDevice?.let { "${it.deviceName} · $lanLinkSyncMessage" } ?: lanLinkSyncMessage
                     val mismatch = lanLinkSyncState == LanLinkSyncState.ACCOUNT_MISMATCH
                     Column {
                         SettingRow(
-                            title = "连接与同步状态",
+                            title = S.desktop.lanLinkStatusTitle,
                             subtitle = statusSubtitle,
                             subtitleColor = if (mismatch) DesktopColors.Accent else DesktopColors.TextGray
                         ) {
-                            SettingsActionButton("配对新设备", onClick = lanLink::generatePairingCode)
+                            SettingsActionButton(S.desktop.lanLinkPairNewDeviceButton, onClick = lanLink::generatePairingCode)
                         }
                         lanLinkPairingDisplay?.let { pairing ->
                             LanLinkPairingDialog(
@@ -1403,9 +1408,9 @@ internal fun settingsEntries(
                 SettingsEntry(
                     key = "lanLinkPairedDevices",
                     category = SettingsCategory.Network,
-                    title = "已配对设备",
-                    subtitle = if (lanLinkPairedDevices.isEmpty()) "暂无已配对手机端设备" else "已配对 ${lanLinkPairedDevices.size} 台设备",
-                    keywords = listOf("局域网", "联动", "已配对", "设备", "取消配对"),
+                    title = S.settingsDetail.networkStorage.pairedDevicesTitle,
+                    subtitle = if (lanLinkPairedDevices.isEmpty()) S.desktop.noPairedMobileDevices else S.desktop.lanLinkPairedCountSubtitle(lanLinkPairedDevices.size),
+                    keywords = listOf(S.desktop.kwLanLabel, S.desktop.kwLinkLabel, S.desktop.lanLinkPairedBadge, S.nav.miniDeviceDesc, S.settingsDetail.networkStorage.unpairButton),
                     group = LAN_LINK_GROUP
                 ) {
                     LanLinkPairedDevicesSection(
@@ -1421,9 +1426,9 @@ internal fun settingsEntries(
         if (desktop.hotkeysSupported) {
             add(
                 rowEntry(
-                    "mediaKeys", SettingsCategory.Hotkeys, "系统媒体控制（媒体键与系统播放卡片）",
-                    subtitle = if (mediaSessionAvailable) null else "系统卡片不可用，已改用全局媒体键",
-                    keywords = listOf("媒体键", "系统播放", "smtc", "快捷键")
+                    "mediaKeys", SettingsCategory.Hotkeys, S.desktop.mediaKeysTitle,
+                    subtitle = if (mediaSessionAvailable) null else S.desktop.mediaKeysFallbackSubtitle,
+                    keywords = listOf(S.desktop.kwMediaKeys, S.desktop.kwSystemPlayback, "smtc", S.desktop.hotkeysCategory)
                 ) {
                     SettingSwitch(mediaKeysEnabled, onChange = desktop::updateMediaKeysEnabled)
                 }
@@ -1432,9 +1437,9 @@ internal fun settingsEntries(
                 SettingsEntry(
                     key = "hotkeys",
                     category = SettingsCategory.Hotkeys,
-                    title = "全局热键",
-                    subtitle = "点击组合键后按下新的快捷键即可修改",
-                    keywords = HotkeyActionLabels + hotkeyMap.values.mapNotNull { it?.label } + listOf("快捷键", "热键", "录制")
+                    title = S.desktop.globalHotkeysTitle,
+                    subtitle = S.desktop.globalHotkeysSubtitle,
+                    keywords = HotkeyActionLabels + hotkeyMap.values.mapNotNull { it?.label } + listOf(S.desktop.hotkeysCategory, S.desktop.kwHotkeysLabel, S.desktop.kwRecordLabel)
                 ) {
                     Column(Modifier.fillMaxWidth()) {
                         HotkeyEditor(
@@ -1453,62 +1458,62 @@ internal fun settingsEntries(
             SettingsEntry(
                 key = "appVersion",
                 category = SettingsCategory.About,
-                title = "当前版本",
-                keywords = listOf("版本", "更新", "升级", "version")
+                title = S.desktop.currentVersion,
+                keywords = listOf(S.desktop.kwVersionLabel, S.settingsDetail.playbackDownload.ffmpegButtonUpdate, S.settingsDetail.plugins.upgradeButton, "version")
             ) {
                 val update = availableUpdate
                 SettingRow(
-                    title = "当前版本",
-                    subtitle = update?.let { "${appVersionLabel()} → 发现新版本 ${it.versionName}${if (it.isPrerelease) "（测试版）" else ""}" }
+                    title = S.desktop.currentVersion,
+                    subtitle = update?.let { S.desktop.updateAvailableSubtitle(appVersionLabel(), it.versionName, it.isPrerelease) }
                         ?: appVersionLabel(),
                     subtitleColor = if (update != null) DesktopColors.Accent else DesktopColors.TextGray
                 ) {
                     Row(horizontalArrangement = ActionSpacing, verticalAlignment = Alignment.CenterVertically) {
-                        if (update != null) SettingsActionButton("查看新版本", onClick = updateChecker::showDialog)
-                        SettingsActionButton("检查更新", onClick = { updateChecker.checkForUpdate(manual = true) })
+                        if (update != null) SettingsActionButton(S.desktop.updateViewNewVersionButton, onClick = updateChecker::showDialog)
+                        SettingsActionButton(S.settingsDetail.playbackDownload.ffmpegButtonCheckUpdate, onClick = { updateChecker.checkForUpdate(manual = true) })
                     }
                 }
             }
         )
         add(
             rowEntry(
-                "autoCheckUpdate", SettingsCategory.About, "自动检查更新",
-                subtitle = "启动应用时后台检查一次更新",
-                keywords = listOf("更新", "升级", "自动")
+                "autoCheckUpdate", SettingsCategory.About, S.settingsDetail.accountAbout.autoCheckUpdateTitle,
+                subtitle = S.settingsDetail.accountAbout.autoCheckUpdateSubtitle,
+                keywords = listOf(S.settingsDetail.playbackDownload.ffmpegButtonUpdate, S.settingsDetail.plugins.upgradeButton, S.desktop.renderBackendAuto)
             ) {
                 SettingSwitch(autoCheckUpdate, onChange = common::updateAutoCheckUpdateEnabled)
             }
         )
         add(
             rowEntry(
-                "allowPrerelease", SettingsCategory.About, "接收测试版更新",
-                subtitle = "包含 beta/rc 预览版本，可能不稳定",
-                keywords = listOf("更新", "测试版", "预发布", "beta", "rc")
+                "allowPrerelease", SettingsCategory.About, S.settingsDetail.accountAbout.prereleaseChannelTitle,
+                subtitle = S.settingsDetail.accountAbout.prereleaseChannelSubtitle,
+                keywords = listOf(S.settingsDetail.playbackDownload.ffmpegButtonUpdate, S.desktop.kwBetaLabel, S.desktop.kwPreRelease, "beta", "rc")
             ) {
                 SettingSwitch(allowPrerelease, onChange = common::updateAllowPrereleaseChannel)
             }
         )
         add(
             rowEntry(
-                "projectHome", SettingsCategory.About, "项目主页",
+                "projectHome", SettingsCategory.About, S.desktop.projectHome,
                 subtitle = UpdateRepository.REPOSITORY_URL,
-                keywords = listOf("github", "主页", "反馈", "源码")
+                keywords = listOf("github", S.nav.tabHome, S.desktop.kwFeedbackLabel, S.desktop.kwSourceCode)
             ) {
-                SettingsActionButton("打开", onClick = {
-                    if (!openInBrowser(UpdateRepository.REPOSITORY_URL)) navigator.showMessage("无法打开浏览器")
+                SettingsActionButton(S.common.open, onClick = {
+                    if (!openInBrowser(UpdateRepository.REPOSITORY_URL)) navigator.showMessage(AppI18n.current.common.cannotOpenBrowser)
                 })
             }
         )
         add(
             rowEntry(
-                "qqGroup", SettingsCategory.About, "QQ 交流群",
+                "qqGroup", SettingsCategory.About, S.settingsDetail.accountAbout.qqGroupTitle,
                 subtitle = QQ_GROUP,
-                keywords = listOf("qq", "群号", "反馈", "加群")
+                keywords = listOf("qq", S.desktop.kwGroupNumber, S.desktop.kwFeedbackLabel, S.desktop.kwJoinGroup)
             ) {
                 val clipboard = LocalClipboardManager.current
-                SettingsActionButton("复制", onClick = {
+                SettingsActionButton(S.social.comment.actionCopy, onClick = {
                     clipboard.setText(AnnotatedString(QQ_GROUP))
-                    navigator.showMessage("已复制群号")
+                    navigator.showMessage(AppI18n.current.settingsDetail.accountAbout.qqGroupCopiedToast)
                 })
             }
         )
@@ -1516,16 +1521,16 @@ internal fun settingsEntries(
             SettingsEntry(
                 key = "openSourceCredits",
                 category = SettingsCategory.About,
-                title = "特别感谢",
+                title = S.desktop.specialThanks,
                 subtitle = OpenSourceCredits.INTRO,
-                keywords = listOf("致谢", "感谢", "开源", "项目") + OpenSourceCredits.all.map { it.name },
-                group = "特别感谢"
+                keywords = listOf(S.desktop.kwCreditsLabel, S.desktop.kwThanksLabel, S.desktop.kwOpenSource, S.desktop.kwProjectLabel) + OpenSourceCredits.all.map { it.name },
+                group = S.desktop.specialThanks
             ) {
                 Text(OpenSourceCredits.INTRO, color = DesktopColors.TextGray, fontSize = 12.sp)
                 OpenSourceCredits.all.forEach { credit ->
                     SettingRow(credit.name, credit.description) {
-                        SettingsActionButton("打开", onClick = {
-                            if (!openInBrowser(credit.url)) navigator.showMessage("无法打开浏览器")
+                        SettingsActionButton(S.common.open, onClick = {
+                            if (!openInBrowser(credit.url)) navigator.showMessage(AppI18n.current.common.cannotOpenBrowser)
                         })
                     }
                 }
@@ -1535,7 +1540,7 @@ internal fun settingsEntries(
 }
 
 private const val QQ_GROUP = "331832966"
-private const val LOCAL_MUSIC_GROUP = "本地音乐"
+private val LOCAL_MUSIC_GROUP: String get() = AppI18n.current.desktop.titleBarLocalMusic
 private val LocalMinDurationOptions = listOf(0, 30, 60, 90, 120)
 
 private fun localMusicEntries(
@@ -1546,38 +1551,38 @@ private fun localMusicEntries(
     scope: CoroutineScope
 ): List<SettingsEntry> {
     val scanSubtitle = when {
-        loadFailed -> "本地曲库加载失败，请查看日志"
-        scan is LocalScanState.Scanning -> "正在扫描 ${scan.done}/${scan.total}"
-        else -> "启动时会自动扫描本地歌单绑定的文件夹"
+        loadFailed -> AppI18n.current.desktop.localDbFailedCheckLogs
+        scan is LocalScanState.Scanning -> AppI18n.current.desktop.localScanShortProgress(scan.done, scan.total)
+        else -> AppI18n.current.desktop.localScanAutoOnStartup
     }
-    val excludedSubtitle = if (filter.excludedFolders.isEmpty()) "扫描文件夹时跳过这些子文件夹" else "已排除 ${filter.excludedFolders.size} 个文件夹"
+    val excludedSubtitle = if (filter.excludedFolders.isEmpty()) AppI18n.current.desktop.localScanExcludedEmpty else AppI18n.current.desktop.localScanExcludedCount(filter.excludedFolders.size)
     return listOf(
         rowEntry(
-            "localMinDuration", SettingsCategory.Storage, "忽略短音频",
-            subtitle = "扫描文件夹时跳过时长不足的音频，如铃声、提示音",
-            keywords = listOf("本地", "扫描", "时长", "过滤"),
+            "localMinDuration", SettingsCategory.Storage, AppI18n.current.desktop.ignoreShortAudio,
+            subtitle = AppI18n.current.desktop.skipAudioThatsTooShortWhen,
+            keywords = listOf(AppI18n.current.nav.onboardingLocal, AppI18n.current.desktop.kwScanLabel, AppI18n.current.desktop.playlistHeaderDuration, AppI18n.current.localMusic.filterGroupTitle),
             group = LOCAL_MUSIC_GROUP
         ) {
             SettingsDropdown(
                 options = LocalMinDurationOptions,
                 current = filter.minDurationSec,
-                label = { if (it == 0) "不过滤" else "短于 $it 秒" },
+                label = { if (it == 0) AppI18n.current.localMusic.noFilterLabel else AppI18n.current.desktop.localScanSecondsShort(it) },
                 onSelect = { repository.updateFilter(filter.copy(minDurationSec = it)) }
             )
         },
         SettingsEntry(
             key = "localExcludedFolders",
             category = SettingsCategory.Storage,
-            title = "排除文件夹",
+            title = AppI18n.current.desktop.localScanExcludedTitle,
             subtitle = excludedSubtitle,
-            keywords = listOf("本地", "扫描", "排除", "文件夹", "过滤"),
+            keywords = listOf(AppI18n.current.nav.onboardingLocal, AppI18n.current.desktop.kwScanLabel, AppI18n.current.desktop.kwExcludeLabel, AppI18n.current.localMusic.tabFolders, AppI18n.current.localMusic.filterGroupTitle),
             group = LOCAL_MUSIC_GROUP
         ) {
             Column {
-                SettingRow("排除文件夹", excludedSubtitle) {
-                    SettingsActionButton("添加", onClick = {
+                SettingRow(S.desktop.localScanExcludedTitle, excludedSubtitle) {
+                    SettingsActionButton(S.playlist.addAction, onClick = {
                         scope.launch {
-                            chooseDirectory(musicHome, "选择要排除的文件夹")?.let { folder ->
+                            chooseDirectory(musicHome, AppI18n.current.desktop.pickExcludedFolderTitle)?.let { folder ->
                                 repository.updateFilter(filter.copy(excludedFolders = filter.excludedFolders + folder.absolutePath))
                             }
                         }
@@ -1585,7 +1590,7 @@ private fun localMusicEntries(
                 }
                 filter.excludedFolders.forEach { folder ->
                     SettingRow(folder, null) {
-                        SettingsActionButton("移除", onClick = {
+                        SettingsActionButton(S.localMusic.removeAction, onClick = {
                             repository.updateFilter(filter.copy(excludedFolders = filter.excludedFolders - folder))
                         })
                     }
@@ -1593,19 +1598,19 @@ private fun localMusicEntries(
             }
         },
         rowEntry(
-            "localRescan", SettingsCategory.Storage, "重新扫描本地音乐",
+            "localRescan", SettingsCategory.Storage, AppI18n.current.desktop.rescanLocalMusic,
             subtitle = scanSubtitle,
-            keywords = listOf("本地", "扫描", "刷新"),
+            keywords = listOf(AppI18n.current.nav.onboardingLocal, AppI18n.current.desktop.kwScanLabel, AppI18n.current.playlist.refreshAction),
             group = LOCAL_MUSIC_GROUP
         ) {
-            SettingsActionButton("立即扫描", onClick = repository::rescan, enabled = scan is LocalScanState.Idle)
+            SettingsActionButton(S.desktop.localScanNowButton, onClick = repository::rescan, enabled = scan is LocalScanState.Idle)
         }
     )
 }
 
 private fun appVersionLabel(): String = when {
-    !AppInfo.isRelease -> "开发版本 ${AppInfo.version}"
-    AppInfo.isPrerelease -> "Version ${AppInfo.version}（测试版）"
+    !AppInfo.isRelease -> AppI18n.current.desktop.appVersionDev(AppInfo.version)
+    AppInfo.isPrerelease -> AppI18n.current.desktop.versionBeta(AppInfo.version)
     else -> "Version ${AppInfo.version}"
 }
 
@@ -1621,8 +1626,8 @@ private fun UiScaleSetting(percent: Int, onCommit: (Int) -> Unit) {
     Column(Modifier.padding(vertical = 8.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("界面缩放", color = DesktopColors.TextPrimary, fontSize = 14.sp)
-                Text("整体放大界面，松手后生效", color = DesktopColors.TextGray, fontSize = 12.sp)
+                Text(S.settings.uiScaleTitle, color = DesktopColors.TextPrimary, fontSize = 14.sp)
+                Text(S.desktop.uiScaleSubtitleDesktop, color = DesktopColors.TextGray, fontSize = 12.sp)
             }
             Text("$shown%", color = DesktopColors.TextGray, fontSize = 12.sp)
         }
@@ -1649,7 +1654,7 @@ private fun CardLayoutSetting(
     val subtitle = if (expanded) {
         expandedSubtitle
     } else {
-        "已显示 ${supported.count { it.visible }}/${supported.size} 张，展开可调整顺序与显隐"
+        S.desktop.showingCardsExpandToReorderAnd(supported.count { it.visible }, supported.size)
     }
     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
         Row(
@@ -1660,12 +1665,12 @@ private fun CardLayoutSetting(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(Modifier.weight(1f)) {
-                Text("正在播放面板信息卡片", color = DesktopColors.TextPrimary, fontSize = 14.sp)
+                Text(S.desktop.nowPlayingCardsTitle, color = DesktopColors.TextPrimary, fontSize = 14.sp)
                 Text(subtitle, color = DesktopColors.TextGray, fontSize = 12.sp)
             }
             Icon(
                 if (expanded) MelodiaIcons.ChevronUp else MelodiaIcons.ChevronDown,
-                contentDescription = if (expanded) "收起" else "展开",
+                contentDescription = if (expanded) S.common.collapse else S.common.expand,
                 tint = DesktopColors.TextGray,
                 modifier = Modifier.size(20.dp)
             )
@@ -1694,7 +1699,7 @@ private fun LibraryShortcutSettingRow(
     val subtitle = if (expanded) {
         expandedSubtitle
     } else {
-        "已显示 ${layout.count { it.visible }}/${layout.size} 项，展开可调整顺序与显隐"
+        S.desktop.showingItemsExpandToReorderAnd(layout.count { it.visible }, layout.size)
     }
     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
         Row(
@@ -1705,12 +1710,12 @@ private fun LibraryShortcutSettingRow(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(Modifier.weight(1f)) {
-                Text("音乐库快捷入口", color = DesktopColors.TextPrimary, fontSize = 14.sp)
+                Text(S.desktop.libraryShortcutsTitle, color = DesktopColors.TextPrimary, fontSize = 14.sp)
                 Text(subtitle, color = DesktopColors.TextGray, fontSize = 12.sp)
             }
             Icon(
                 if (expanded) MelodiaIcons.ChevronUp else MelodiaIcons.ChevronDown,
-                contentDescription = if (expanded) "收起" else "展开",
+                contentDescription = if (expanded) S.common.collapse else S.common.expand,
                 tint = DesktopColors.TextGray,
                 modifier = Modifier.size(20.dp)
             )
@@ -1740,7 +1745,7 @@ private fun TitleBarButtonsSettingRow(
     val subtitle = if (expanded) {
         expandedSubtitle
     } else {
-        "已显示 $visibleCount/${TitleBarButton.entries.size} 项，展开可调整位置与显隐"
+        S.desktop.titleBarButtonsCollapsed(visibleCount, TitleBarButton.entries.size)
     }
     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
         Row(
@@ -1751,12 +1756,12 @@ private fun TitleBarButtonsSettingRow(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(Modifier.weight(1f)) {
-                Text("标题栏按钮", color = DesktopColors.TextPrimary, fontSize = 14.sp)
+                Text(S.desktop.titleBarButtonsMenuHeader, color = DesktopColors.TextPrimary, fontSize = 14.sp)
                 Text(subtitle, color = DesktopColors.TextGray, fontSize = 12.sp)
             }
             Icon(
                 if (expanded) MelodiaIcons.ChevronUp else MelodiaIcons.ChevronDown,
-                contentDescription = if (expanded) "收起" else "展开",
+                contentDescription = if (expanded) S.common.collapse else S.common.expand,
                 tint = DesktopColors.TextGray,
                 modifier = Modifier.size(20.dp)
             )
@@ -1775,10 +1780,10 @@ private fun TitleBarButtonsSettingRow(
 }
 
 private fun renderBackendLabel(backend: RenderBackend): String = when (backend) {
-    RenderBackend.AUTO -> "自动"
+    RenderBackend.AUTO -> AppI18n.current.desktop.renderBackendAuto
     RenderBackend.DIRECT3D -> "DirectX"
     RenderBackend.OPENGL -> "OpenGL"
-    RenderBackend.SOFTWARE -> "软件渲染"
+    RenderBackend.SOFTWARE -> AppI18n.current.desktop.renderBackendSoftware
 }
 
 private fun logLevelLabel(level: AppLogger.LogLevel): String = when (level) {
@@ -1811,18 +1816,18 @@ private fun PlayerButtonsDialog(
     val playbackController = remember { org.koin.mp.KoinPlatform.getKoin().get<PlaybackController>() }
     val playMode by playbackController.playMode.collectAsState()
     val activeButton = if (selectedSlot == PlayerButtonSlotTarget.LEFT) draft.leftSlot else draft.rightSlot
-    val slotLabel = if (selectedSlot == PlayerButtonSlotTarget.LEFT) "左侧槽位" else "右侧槽位"
+    val slotLabel = if (selectedSlot == PlayerButtonSlotTarget.LEFT) S.desktop.playerButtonsLeftSlot else S.desktop.playerButtonsRightSlot
 
     DesktopDialog(
-        title = "播放页按钮",
+        title = S.settingsDetail.playbackDownload.playerButtonsTitle,
         onDismiss = onDismiss,
         width = 440.dp,
         actions = {
-            DialogButton("恢复默认", {
+            DialogButton(S.common.resetToDefault, {
                 draft = draft.copy(leftSlot = PlayerButton.SHUFFLE, rightSlot = PlayerButton.REPEAT)
             })
-            DialogButton("取消", onDismiss)
-            DialogButton("保存", {
+            DialogButton(S.common.cancel, onDismiss)
+            DialogButton(S.common.save, {
                 onSave(draft)
                 onDismiss()
             }, primary = true)
@@ -1845,7 +1850,7 @@ private fun PlayerButtonsDialog(
             )
             Spacer(Modifier.height(8.dp))
             Text(
-                "正在配置：$slotLabel（点击预览中的左右按钮切换）",
+                S.desktop.playerButtonsConfiguring(slotLabel),
                 color = DesktopColors.TextGray,
                 fontSize = 12.sp
             )
@@ -1972,16 +1977,16 @@ private fun SlotCandidateCell(
 @Composable
 private fun ClearCacheDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
     DesktopDialog(
-        title = "清除缓存",
+        title = S.desktop.cacheClearTitle,
         onDismiss = onDismiss,
         width = 340.dp,
         actions = {
-            DialogButton("取消", onDismiss)
-            DialogButton("清除", onConfirm, danger = true)
+            DialogButton(S.common.cancel, onDismiss)
+            DialogButton(S.desktop.hotkeyClearDesc, onConfirm, danger = true)
         }
     ) {
         Text(
-            "将清除已缓存的歌曲、图片和歌词，离线数据会保留。已缓存的歌曲在离线时将无法播放。",
+            S.desktop.cacheClearConfirmMessage,
             color = DesktopColors.TextGray,
             fontSize = 13.sp
         )
@@ -1989,9 +1994,9 @@ private fun ClearCacheDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
 }
 
 private fun cacheLimitLabel(bytes: Long): String =
-    if (bytes == CacheLimits.UNLIMITED) "无限制" else formatFileSize(bytes)
+    if (bytes == CacheLimits.UNLIMITED) AppI18n.current.settingsDetail.networkStorage.unlimitedSize else formatFileSize(bytes)
 
-private fun formatSeconds(ms: Int): String = if (ms % 1000 == 0) "${ms / 1000} 秒" else "${ms / 1000.0} 秒"
+private fun formatSeconds(ms: Int): String = if (ms % 1000 == 0) AppI18n.current.desktop.crossfadeSeconds("${ms / 1000}") else AppI18n.current.desktop.crossfadeSeconds("${ms / 1000.0}")
 
 @Composable
 private fun CloseOption(label: String, selected: Boolean, onClick: () -> Unit) {
@@ -2013,7 +2018,7 @@ private fun AutoStartRow(desktop: DesktopSettingsViewModel) {
     val enabled by desktop.autoStartEnabled.collectAsState()
     val unavailableReason = desktop.autoStartUnavailableReason
     SettingRow(
-        title = "开机自动启动",
+        title = S.desktop.autoStartTitle,
         subtitle = unavailableReason
     ) {
         SettingSwitch(
@@ -2033,34 +2038,34 @@ private fun DesktopServerUrlInput(
     var showDialog by remember { mutableStateOf(false) }
     var text by remember(currentUrl, showDialog) { mutableStateOf(currentUrl) }
 
-    SettingsActionButton("配置接口", onClick = { showDialog = true })
+    SettingsActionButton(S.desktop.unmConfigButton, onClick = { showDialog = true })
 
     if (showDialog) {
         DesktopDialog(
-            title = "配置换源服务接口",
+            title = S.desktop.unmDialogTitle,
             onDismiss = { showDialog = false },
             width = 440.dp,
             actions = {
-                DialogButton("清空", {
+                DialogButton(S.playlist.clearDesc, {
                     text = ""
                     onReset()
                     showDialog = false
                 }, danger = true)
-                DialogButton("取消", { showDialog = false })
-                DialogButton("保存", {
+                DialogButton(S.common.cancel, { showDialog = false })
+                DialogButton(S.common.save, {
                     onSave(text.trim())
                     showDialog = false
                 }, primary = true)
             }
         ) {
             Text(
-                text = "填写 UNM Utils 服务的基础访问 URL（末尾无需斜杠）：",
+                text = S.desktop.unmDialogPrompt,
                 color = DesktopColors.TextGray,
                 fontSize = 12.sp,
                 modifier = Modifier.padding(bottom = 8.dp)
             )
             // 复制来的地址常带换行，单行输入框只显示首行会像是空的
-            DialogTextField(value = text, onValueChange = { text = it.filterNot(Char::isWhitespace) }, placeholder = "例如 https://your-unm-server.com")
+            DialogTextField(value = text, onValueChange = { text = it.filterNot(Char::isWhitespace) }, placeholder = S.desktop.unmDialogPlaceholder)
         }
     }
 }
@@ -2075,32 +2080,32 @@ private fun DesktopRealIpInput(
     val trimmed = text.trim()
     val valid = trimmed.isEmpty() || RealIpProvider.isValidIpv4(trimmed)
 
-    SettingsActionButton("配置 IP", onClick = { showDialog = true })
+    SettingsActionButton(S.desktop.realIpConfigButton, onClick = { showDialog = true })
 
     if (showDialog) {
         DesktopDialog(
-            title = "自定义国内 IP",
+            title = S.desktop.realIpDialogTitle,
             onDismiss = { showDialog = false },
             width = 400.dp,
             actions = {
-                DialogButton("清空", {
+                DialogButton(S.playlist.clearDesc, {
                     onSave("")
                     showDialog = false
                 }, danger = true)
-                DialogButton("取消", { showDialog = false })
-                DialogButton("保存", {
+                DialogButton(S.common.cancel, { showDialog = false })
+                DialogButton(S.common.save, {
                     onSave(trimmed)
                     showDialog = false
                 }, primary = true, enabled = valid)
             }
         ) {
             Text(
-                text = if (valid) "填写一个国内 IPv4 地址，留空则每次启动随机选取：" else "IP 地址格式不正确",
+                text = if (valid) S.desktop.realIpDialogPrompt else S.desktop.realIpDialogInvalid,
                 color = if (valid) DesktopColors.TextGray else DesktopColors.Accent,
                 fontSize = 12.sp,
                 modifier = Modifier.padding(bottom = 8.dp)
             )
-            DialogTextField(value = text, onValueChange = { text = it.filterNot(Char::isWhitespace) }, placeholder = "例如 116.25.1.1")
+            DialogTextField(value = text, onValueChange = { text = it.filterNot(Char::isWhitespace) }, placeholder = S.desktop.realIpDialogPlaceholder)
         }
     }
 }
@@ -2114,16 +2119,16 @@ private fun LanLinkPairingDialog(
     onDismiss: () -> Unit
 ) {
     DesktopDialog(
-        title = "配对新设备",
+        title = S.desktop.lanLinkPairNewDeviceButton,
         onDismiss = onDismiss,
         width = 380.dp,
         actions = {
-            DialogButton("刷新配对码", onRefresh)
-            DialogButton("关闭", onDismiss, primary = true)
+            DialogButton(S.desktop.lanLinkRefreshCodeButton, onRefresh)
+            DialogButton(S.common.close, onDismiss, primary = true)
         }
     ) {
         Text(
-            text = "请在手机端「网络设置 → 局域网联动」中搜索并选择本机，输入以下 6 位配对码：",
+            text = S.desktop.lanLinkPairInstructions,
             color = DesktopColors.TextGray,
             fontSize = 13.sp
         )
@@ -2145,7 +2150,7 @@ private fun LanLinkPairingDialog(
         }
         Spacer(Modifier.height(10.dp))
         Text(
-            text = "有效期剩余 ${remainingSeconds} 秒 · 最多还可错误尝试 ${remainingAttempts} 次",
+            text = S.desktop.lanLinkPairCountdown(remainingSeconds, remainingAttempts),
             color = DesktopColors.TextGray,
             fontSize = 12.sp
         )
@@ -2160,11 +2165,11 @@ private fun LanLinkPairedDevicesSection(
     onUnpair: (String) -> Unit
 ) {
     if (devices.isEmpty()) {
-        SettingRow("已配对设备", "暂无已配对手机端设备") {}
+        SettingRow(S.settingsDetail.networkStorage.pairedDevicesTitle, S.desktop.noPairedMobileDevices) {}
         return
     }
     Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-        Text("已配对设备", color = DesktopColors.TextPrimary, fontSize = 14.sp)
+        Text(S.settingsDetail.networkStorage.pairedDevicesTitle, color = DesktopColors.TextPrimary, fontSize = 14.sp)
         Spacer(Modifier.height(6.dp))
         devices.forEach { device ->
             val hoverSource = remember { MutableInteractionSource() }
@@ -2187,13 +2192,13 @@ private fun LanLinkPairedDevicesSection(
                 Column(Modifier.weight(1f)) {
                     Text(device.deviceName, color = DesktopColors.TextPrimary, fontSize = 13.sp)
                     Text(
-                        text = if (isConnected) "当前已连接 · $syncMessage" else "已配对",
+                        text = if (isConnected) S.settingsDetail.networkStorage.pairedConnectedStatus(syncMessage) else S.desktop.lanLinkPairedBadge,
                         color = if (isConnected) DesktopColors.AccentText else DesktopColors.TextGray,
                         fontSize = 11.sp
                     )
                 }
                 HoverReveal(revealed = hovered) {
-                    SettingsActionButton("取消配对", onClick = { onUnpair(device.deviceId) }, danger = true)
+                    SettingsActionButton(S.settingsDetail.networkStorage.unpairButton, onClick = { onUnpair(device.deviceId) }, danger = true)
                 }
             }
         }
@@ -2206,21 +2211,21 @@ private fun LanLinkPlaybackModeSection(
     onSelect: (LanLinkPlaybackMode) -> Unit
 ) {
     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("联动播放模式", color = DesktopColors.TextPrimary, fontSize = 14.sp)
+        Text(S.settingsDetail.networkStorage.lanPlaybackModeTitle, color = DesktopColors.TextPrimary, fontSize = 14.sp)
         Text(
-            "选择多端连接时的播放协作方式，修改后会自动同步到对端",
+            S.settingsDetail.networkStorage.lanPlaybackModeSubtitle,
             color = DesktopColors.TextGray,
             fontSize = 12.sp
         )
         LanLinkPlaybackModeOptionRow(
-            title = "单一播放设备",
-            description = "两端同步播放状态，同时仅在一台设备上发声并可跨端接力",
+            title = S.settingsDetail.networkStorage.lanSingleDeviceTitle,
+            description = S.settingsDetail.networkStorage.lanSingleDeviceSubtitle,
             selected = current == LanLinkPlaybackMode.SINGLE_DEVICE,
             onClick = { onSelect(LanLinkPlaybackMode.SINGLE_DEVICE) }
         )
         LanLinkPlaybackModeOptionRow(
-            title = "各自独立播放",
-            description = "两端互不打断各自独立播放，仅手动切换输出设备时进行遥控或接力",
+            title = S.settingsDetail.networkStorage.lanIndependentTitle,
+            description = S.settingsDetail.networkStorage.lanIndependentSubtitle,
             selected = current == LanLinkPlaybackMode.INDEPENDENT,
             onClick = { onSelect(LanLinkPlaybackMode.INDEPENDENT) }
         )
@@ -2266,8 +2271,8 @@ private fun LanLinkPlaybackModeOptionRow(
 }
 
 private fun kugouClientModeLabel(mode: KugouClientMode): String = when (mode) {
-    KugouClientMode.LITE -> "概念版 (LITE)"
-    KugouClientMode.STANDARD -> "正式版 (STANDARD)"
+    KugouClientMode.LITE -> AppI18n.current.settingsDetail.accountAbout.kugouModeLiteOptionTitle
+    KugouClientMode.STANDARD -> AppI18n.current.desktop.standardStandard
 }
 
 @Composable
@@ -2301,7 +2306,7 @@ private fun MultiPlatformAccountListSection(
                 val hoverSource = remember { MutableInteractionSource() }
                 val hovered by hoverSource.collectIsHoveredAsState()
                 val isActive = account.accountId == activeAccountId
-                val displayName = account.nickname.ifBlank { "用户 ${account.effectivePlatformUid}" }
+                val displayName = account.nickname.ifBlank { S.desktop.userLabel(account.effectivePlatformUid) }
                 Row(
                     modifier = Modifier.fillMaxWidth()
                         .clip(RoundedCornerShape(8.dp))
@@ -2340,7 +2345,7 @@ private fun MultiPlatformAccountListSection(
                                         .background(DesktopColors.Accent.copy(alpha = 0.16f))
                                         .padding(horizontal = 6.dp, vertical = 1.dp)
                                 ) {
-                                    Text("当前活跃", color = DesktopColors.AccentText, fontSize = 10.sp)
+                                    Text(S.desktop.accountActiveBadge, color = DesktopColors.AccentText, fontSize = 10.sp)
                                 }
                             }
                             if (account.vipLabel.isNotBlank()) {
@@ -2364,9 +2369,9 @@ private fun MultiPlatformAccountListSection(
                     HoverReveal(revealed = hovered, reserveSpace = false) {
                         Row(horizontalArrangement = ActionSpacing) {
                             if (!isActive) {
-                                SettingsActionButton("切换", onClick = { onSwitch(account) })
+                                SettingsActionButton(S.common.switchAction, onClick = { onSwitch(account) })
                             }
-                            SettingsActionButton("退出", onClick = { onLogout(account) }, danger = true)
+                            SettingsActionButton(S.common.logoutShort, onClick = { onLogout(account) }, danger = true)
                         }
                     }
                 }

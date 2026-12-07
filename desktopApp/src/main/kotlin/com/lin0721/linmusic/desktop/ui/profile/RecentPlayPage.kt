@@ -32,6 +32,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.player.PlaybackController
 import com.lin0721.linmusic.core.ui.theme.paneBackdrop
 import com.lin0721.linmusic.desktop.ui.artist.TabBar
@@ -63,7 +64,7 @@ fun RecentPlayPage(
 
     Column(modifier.fillMaxSize()) {
         Text(
-            "最近播放",
+            S.desktop.titleBarRecentPlay,
             color = DesktopColors.TextPrimary,
             fontSize = 32.sp,
             fontWeight = FontWeight.Bold,
@@ -83,7 +84,7 @@ fun RecentPlayPage(
             is RecentPlayUiState.Error -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(state.message, color = DesktopColors.TextGray)
-                    TextButton(onClick = viewModel::load) { Text("重试", color = DesktopColors.TextPrimary) }
+                    TextButton(onClick = viewModel::load) { Text(S.common.retry, color = DesktopColors.TextPrimary) }
                 }
             }
             is RecentPlayUiState.Success -> RecentContent(state, tab, viewModel, controller)
@@ -111,7 +112,7 @@ private fun RecentContent(
     }
     if (isEmpty) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text("还没有${tab.label}播放记录", color = DesktopColors.TextGray, fontSize = 14.sp)
+            Text(S.explore.recent.emptyTitle(tab.label), color = DesktopColors.TextGray, fontSize = 14.sp)
         }
         return
     }

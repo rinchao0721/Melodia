@@ -1,5 +1,6 @@
 package com.lin0721.linmusic.desktop.ui.local
 
+import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.localmusic.data.LocalSearch
 import com.lin0721.linmusic.core.localmusic.data.LocalSearchResult
 import com.lin0721.linmusic.core.localmusic.domain.LocalAlbum
@@ -32,25 +33,31 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.io.File
 
-enum class LocalLibraryNav(val label: String) {
-    SONGS("歌曲"),
-    ALBUMS("专辑"),
-    ARTISTS("歌手"),
-    FOLDERS("文件夹"),
-    DOWNLOADS("下载")
+enum class LocalLibraryNav(private val labelProvider: () -> String) {
+    SONGS({ AppI18n.current.explore.music.songsTitle }),
+    ALBUMS({ AppI18n.current.common.linkTypeAlbum }),
+    ARTISTS({ AppI18n.current.common.linkTypeArtist }),
+    FOLDERS({ AppI18n.current.localMusic.tabFolders }),
+    DOWNLOADS({ AppI18n.current.common.download });
+
+    val label: String get() = labelProvider()
 }
 
-enum class LocalLibraryFilter(val label: String) {
-    PLAYLIST("歌单"),
-    ALBUM("专辑"),
-    ARTIST("歌手"),
-    FOLDER("文件夹")
+enum class LocalLibraryFilter(private val labelProvider: () -> String) {
+    PLAYLIST({ AppI18n.current.common.linkTypePlaylist }),
+    ALBUM({ AppI18n.current.common.linkTypeAlbum }),
+    ARTIST({ AppI18n.current.common.linkTypeArtist }),
+    FOLDER({ AppI18n.current.localMusic.tabFolders });
+
+    val label: String get() = labelProvider()
 }
 
-enum class LocalLibrarySortOrder(val label: String) {
-    RECENTLY_ADDED("最近添加"),
-    NAME("名称"),
-    CUSTOM("自定义")
+enum class LocalLibrarySortOrder(private val labelProvider: () -> String) {
+    RECENTLY_ADDED({ AppI18n.current.localMusic.sortDateDesc }),
+    NAME({ AppI18n.current.desktop.nameLabel }),
+    CUSTOM({ AppI18n.current.desktop.themeCustomTooltip });
+
+    val label: String get() = labelProvider()
 }
 
 // 桌面本地模式曲库状态与操作协调

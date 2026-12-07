@@ -4,14 +4,15 @@ import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.i18n.strings.DesktopStrings
 import java.awt.event.KeyEvent as AwtKeyEvent
 
-enum class HotkeyAction(val label: String) {
-    PlayPause("播放/暂停"),
-    Previous("上一首"),
-    Next("下一首"),
-    VolumeUp("音量加"),
-    VolumeDown("音量减"),
-    ToggleDesktopLyric("桌面歌词开关"),
-    ToggleDesktopLyricLock("锁定/解锁桌面歌词");
+enum class HotkeyAction(private val labelProvider: () -> String) {
+    PlayPause({ AppI18n.current.desktop.hotkeyPlayPause }),
+    Previous({ AppI18n.current.desktop.hotkeyPrevious }),
+    Next({ AppI18n.current.desktop.hotkeyNext }),
+    VolumeUp({ AppI18n.current.desktop.hotkeyVolumeUp }),
+    VolumeDown({ AppI18n.current.desktop.hotkeyVolumeDown }),
+    ToggleDesktopLyric({ AppI18n.current.desktop.hotkeyToggleDesktopLyric }),
+    ToggleDesktopLyricLock({ AppI18n.current.desktop.hotkeyToggleDesktopLyricLock });
+    val label: String get() = labelProvider()
 
     fun localizedLabel(strings: DesktopStrings = AppI18n.current.desktop): String = when (this) {
         PlayPause -> strings.hotkeyPlayPause

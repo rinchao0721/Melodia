@@ -6,15 +6,16 @@ import com.lin0721.linmusic.core.i18n.strings.DesktopStrings
 // 音乐库侧栏快捷入口枚举，顺序同时作为默认排列顺序
 enum class LibraryShortcut(
     val key: String,
-    val title: String,
+    private val titleProvider: () -> String,
     val defaultVisible: Boolean
 ) {
-    PERSONAL_FM("personal_fm", "私人FM", defaultVisible = true),
-    INTELLIGENCE("intelligence", "心动模式", defaultVisible = false),
-    SIMILAR_ROAMING("similar_roaming", "相似歌曲漫游", defaultVisible = false),
-    DAILY_RECOMMEND("daily_recommend", "每日推荐", defaultVisible = true),
-    CLOUD("cloud", "云盘", defaultVisible = false),
-    LOCAL_MUSIC("local_music", "本地音乐", defaultVisible = false);
+    PERSONAL_FM("personal_fm", { AppI18n.current.desktop.titleBarPersonalFm }, defaultVisible = true),
+    INTELLIGENCE("intelligence", { AppI18n.current.desktop.shortcutHeartMode }, defaultVisible = false),
+    SIMILAR_ROAMING("similar_roaming", { AppI18n.current.desktop.shortcutSimilarRoaming }, defaultVisible = false),
+    DAILY_RECOMMEND("daily_recommend", { AppI18n.current.desktop.titleBarDailyRecommend }, defaultVisible = true),
+    CLOUD("cloud", { AppI18n.current.desktop.shortcutCloud }, defaultVisible = false),
+    LOCAL_MUSIC("local_music", { AppI18n.current.desktop.titleBarLocalMusic }, defaultVisible = false);
+    val title: String get() = titleProvider()
 
     fun localizedTitle(strings: DesktopStrings = AppI18n.current.desktop): String = when (this) {
         PERSONAL_FM -> strings.shortcutPersonalFm

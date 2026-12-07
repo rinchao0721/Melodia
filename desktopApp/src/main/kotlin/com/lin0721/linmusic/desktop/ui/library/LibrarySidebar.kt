@@ -153,11 +153,12 @@ private const val SmallGridMinColumns = 3
 // 网格封面随栏宽连续变化，固定请求尺寸，避免拖动时每帧换缩略图地址而反复加载
 private val GridCoverRequestSize = 320.dp
 
-private val LibraryFilters = listOf(
-    LibraryFilter.PLAYLIST to AppI18n.current.library.typePlaylist,
-    LibraryFilter.ALBUM to AppI18n.current.library.typeAlbum,
-    LibraryFilter.ARTIST to AppI18n.current.playlist.sortKeyArtist
-)
+private val LibraryFilters: List<Pair<LibraryFilter, String>>
+    get() = listOf(
+        LibraryFilter.PLAYLIST to AppI18n.current.library.typePlaylist,
+        LibraryFilter.ALBUM to AppI18n.current.library.typeAlbum,
+        LibraryFilter.ARTIST to AppI18n.current.playlist.sortKeyArtist
+    )
 
 internal val LocalPureLocalMode = staticCompositionLocalOf { false }
 
