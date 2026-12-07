@@ -2,10 +2,12 @@ package com.lin0721.linmusic.core.i18n
 
 import com.lin0721.linmusic.core.i18n.strings.ArtistStrings
 import com.lin0721.linmusic.core.i18n.strings.CommonStrings
+import com.lin0721.linmusic.core.i18n.strings.DownloadStrings
 import com.lin0721.linmusic.core.i18n.strings.ErrorStrings
 import com.lin0721.linmusic.core.i18n.strings.ExploreStrings
 import com.lin0721.linmusic.core.i18n.strings.HomeStrings
 import com.lin0721.linmusic.core.i18n.strings.LibraryStrings
+import com.lin0721.linmusic.core.i18n.strings.LocalMusicStrings
 import com.lin0721.linmusic.core.i18n.strings.NavStrings
 import com.lin0721.linmusic.core.i18n.strings.PlayerStrings
 import com.lin0721.linmusic.core.i18n.strings.PlaylistStrings
@@ -30,6 +32,8 @@ object EnStrings : MelodiaStrings {
     override val explore: ExploreStrings = EnExploreStrings
     override val player: PlayerStrings = EnPlayerStrings
     override val social: SocialStrings = EnSocialStrings
+    override val localMusic: LocalMusicStrings = EnLocalMusicStrings
+    override val download: DownloadStrings = EnDownloadStrings
 
     override val common: CommonStrings = object : CommonStrings {
         override val appName = "Melodia"

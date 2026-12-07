@@ -3,10 +3,12 @@ package com.lin0721.linmusic.core.i18n
 import androidx.compose.runtime.Immutable
 import com.lin0721.linmusic.core.i18n.strings.ArtistStrings
 import com.lin0721.linmusic.core.i18n.strings.CommonStrings
+import com.lin0721.linmusic.core.i18n.strings.DownloadStrings
 import com.lin0721.linmusic.core.i18n.strings.ErrorStrings
 import com.lin0721.linmusic.core.i18n.strings.ExploreStrings
 import com.lin0721.linmusic.core.i18n.strings.HomeStrings
 import com.lin0721.linmusic.core.i18n.strings.LibraryStrings
+import com.lin0721.linmusic.core.i18n.strings.LocalMusicStrings
 import com.lin0721.linmusic.core.i18n.strings.NavStrings
 import com.lin0721.linmusic.core.i18n.strings.PlayerStrings
 import com.lin0721.linmusic.core.i18n.strings.PlaylistStrings
@@ -34,5 +36,7 @@ interface MelodiaStrings {
     val explore: ExploreStrings
     val player: PlayerStrings
     val social: SocialStrings
+    val localMusic: LocalMusicStrings
+    val download: DownloadStrings
     val system: SystemStrings
 }

@@ -2,10 +2,20 @@ package com.lin0721.linmusic.core.i18n
 
 import com.lin0721.linmusic.core.comment.data.CommentSortType
 import com.lin0721.linmusic.core.download.BatchEnqueueResult
+import com.lin0721.linmusic.core.download.data.PLUGIN_NOT_BETTER
 import com.lin0721.linmusic.core.download.toToastMessage
+import com.lin0721.linmusic.core.localmusic.domain.UNKNOWN_ALBUM_NAME
+import com.lin0721.linmusic.core.localmusic.domain.UNKNOWN_ARTIST_NAME
+import com.lin0721.linmusic.core.localmusic.ui.LocalFolderTree
+import com.lin0721.linmusic.core.localmusic.ui.LocalLibraryTab
+import com.lin0721.linmusic.core.localmusic.ui.LocalTrackSortOrder
+import com.lin0721.linmusic.core.localmusic.ui.resolveResumePlayback
+import com.lin0721.linmusic.core.model.DOWNLOAD_QUALITY_LEVELS
 import com.lin0721.linmusic.core.model.QualityBadge
 import com.lin0721.linmusic.core.player.PersonalFmMode
 import com.lin0721.linmusic.core.player.PlayMode
+import com.lin0721.linmusic.core.player.QueueItem
+import com.lin0721.linmusic.core.player.QueueState
 import com.lin0721.linmusic.core.player.playSourceText
 import com.lin0721.linmusic.core.player.floatinglyric.FloatingLyricAlign
 import com.lin0721.linmusic.core.player.floatinglyric.FloatingLyricSecondary
@@ -141,6 +151,8 @@ class AppI18nTest {
             assertAllStringGettersNonBlank("social.message", bundle.social.message)
             assertAllStringGettersNonBlank("social.listenTogether", bundle.social.listenTogether)
             assertAllStringGettersNonBlank("social.comment", bundle.social.comment)
+            assertAllStringGettersNonBlank("localMusic", bundle.localMusic)
+            assertAllStringGettersNonBlank("download", bundle.download)
             assertAllStringGettersNonBlank("system", bundle.system)
 
             // 两种语言下均保留母语名称
@@ -186,6 +198,8 @@ class AppI18nTest {
         assertNoUnexpectedCjk("social.message", EnStrings.social.message)
         assertNoUnexpectedCjk("social.listenTogether", EnStrings.social.listenTogether)
         assertNoUnexpectedCjk("social.comment", EnStrings.social.comment)
+        assertNoUnexpectedCjk("localMusic", EnStrings.localMusic)
+        assertNoUnexpectedCjk("download", EnStrings.download)
         assertNoUnexpectedCjk("system", EnStrings.system)
         assertTrue(EnStrings.home.dailyCalendarWeekHeaders.none { containsCjk(it) })
         assertTrue(EnStrings.explore.recent.weekdayNames.none { containsCjk(it) })
@@ -511,6 +525,120 @@ class AppI18nTest {
             assertTrue(s.social.comment.formatLikedCount(12_000).isNotBlank())
             assertTrue(s.social.comment.formatQqDate(null, 12, 7).contains("7"))
             assertTrue(s.social.comment.formatQqDate(2025, 12, 7).contains("2025"))
+
+            LocalLibraryTab.entries.forEach { tab ->
+                assertTrue(s.localMusic.libraryTabLabel(tab).isNotBlank())
+            }
+            LocalTrackSortOrder.entries.forEach { order ->
+                assertTrue(s.localMusic.sortOrderLabel(order).isNotBlank())
+            }
+            assertEquals(s.localMusic.unknownArtist, s.localMusic.displayArtist(UNKNOWN_ARTIST_NAME))
+            assertEquals(s.localMusic.variousArtists, s.localMusic.displayArtist("多位歌手"))
+            assertEquals("ArtistA", s.localMusic.displayArtist("ArtistA"))
+            assertEquals(s.localMusic.unknownAlbum, s.localMusic.displayAlbum(UNKNOWN_ALBUM_NAME))
+            assertEquals(s.localMusic.unknownAlbum, s.localMusic.displayAlbum(null))
+            assertEquals("AlbumA", s.localMusic.displayAlbum("AlbumA"))
+            assertEquals(s.localMusic.likedPlaylistName, s.localMusic.displayPlaylistName(true, "我喜欢的音乐"))
+            assertEquals("My Mix", s.localMusic.displayPlaylistName(false, "My Mix"))
+            assertTrue(s.localMusic.songCount(1).contains("1"))
+            assertTrue(s.localMusic.songCount(5).contains("5"))
+            assertTrue(s.localMusic.totalSongCount(4).contains("4"))
+            assertTrue(s.localMusic.totalSongsCount(4).contains("4"))
+            assertTrue(s.localMusic.totalAlbumsCount(2).contains("2"))
+            assertTrue(s.localMusic.totalArtistsCount(3).contains("3"))
+            assertTrue(s.localMusic.artistSummary(5, 2).contains("5"))
+            assertTrue(s.localMusic.artistLibrarySummary(5, 2).contains("2"))
+            assertTrue(s.localMusic.albumSummary("ArtistA", 4).contains("ArtistA"))
+            assertTrue(s.localMusic.trackSubtitle("ArtistA", null).contains(s.localMusic.unknownAlbum))
+            assertTrue(s.localMusic.durationMinutes(6).contains("6"))
+            assertTrue(s.localMusic.resumePlaybackTitle("SongA").contains("SongA"))
+            assertTrue(s.localMusic.resumePlaybackSubtitle("ArtistA", 3).contains("3"))
+            assertTrue(s.localMusic.searchSectionSongs(3).contains("3"))
+            assertTrue(s.localMusic.searchSectionAlbums(2).contains("2"))
+            assertTrue(s.localMusic.searchSectionArtists(1).contains("1"))
+            assertTrue(s.localMusic.shareTrackChooserTitle("SongA").contains("SongA"))
+            assertTrue(s.localMusic.removeTrackDialogMessage("SongA").contains("SongA"))
+            assertTrue(s.localMusic.deleteFileDialogMessage("SongA").contains("SongA"))
+            assertTrue(s.localMusic.batchProcessDialogMessage(4).contains("4"))
+            assertTrue(s.localMusic.addToLocalPlaylistTitle("SongA", 1).contains("SongA"))
+            assertTrue(s.localMusic.addToLocalPlaylistTitle(null, 3).contains("3"))
+            assertTrue(s.localMusic.playlistItemSubtitle(4, true).contains("4"))
+            assertTrue(s.localMusic.playlistListSubtitle(4, 2).contains("2"))
+            assertTrue(s.localMusic.deletePlaylistMessage("Mix", 2).contains("Mix"))
+            assertTrue(s.localMusic.deletePlaylistMessage("Mix", 0).contains("Mix"))
+            assertTrue(s.localMusic.removeFolderSourceMessage("Mix", "Music", 2).contains("Music"))
+            assertTrue(s.localMusic.removeFolderSourceMessage("Mix", "Music", 0).contains("Music"))
+            assertTrue(s.localMusic.removeTrackFromPlaylistDesc("SongA").contains("SongA"))
+            assertTrue(s.localMusic.hiddenTracksSubtitle(3).contains("3"))
+            assertTrue(s.localMusic.secondsLabel(30).contains("30"))
+            assertTrue(s.localMusic.folderTrackCountPath(7, "/Music").contains("/Music"))
+            assertTrue(s.localMusic.removeAuthorizedFolderMessage(2).contains("2"))
+            assertTrue(s.localMusic.removeAuthorizedFolderMessage(0).isNotBlank())
+            assertTrue(s.localMusic.importedTrackCount(3).contains("3"))
+            assertTrue(s.localMusic.removeFolderDesc("Music").contains("Music"))
+            assertTrue(s.localMusic.toastImportSummary(3, 1).contains("3"))
+            assertTrue(s.localMusic.toastImportSummary(3, 0).contains("3"))
+            assertTrue(s.localMusic.toastImportFailed("err").contains("err"))
+            assertTrue(s.localMusic.toastImportFailed(null).contains(s.localMusic.unknownError))
+            assertTrue(s.localMusic.toastBatchProcessed(5).contains("5"))
+            assertTrue(s.localMusic.toastPlaylistCreated("Mix", false).contains("Mix"))
+            assertTrue(s.localMusic.toastPlaylistCreated("Mix", true).contains("Mix"))
+            assertTrue(s.localMusic.toastImportedToExistingPlaylist(2, "Mix").contains("2"))
+            assertTrue(s.localMusic.toastImportedToExistingPlaylist(0, "Mix").contains("Mix"))
+            assertTrue(s.localMusic.toastCreatedPlaylistFromFolder(2, "Mix").contains("2"))
+            assertTrue(s.localMusic.toastCreatedPlaylistFromFolder(0, "Mix").contains("Mix"))
+            assertTrue(s.localMusic.toastAuthorizedFolderImportedToExisting(2, "Mix").contains("2"))
+            assertTrue(s.localMusic.toastAuthorizedFolderImportedToExisting(0, "Mix").contains("Mix"))
+            assertTrue(s.localMusic.toastAuthorizedFolderCreatedPlaylist(2, "Mix").contains("2"))
+            assertTrue(s.localMusic.toastAuthorizedFolderCreatedPlaylist(0, "Mix").contains("Mix"))
+            assertTrue(s.localMusic.toastPlaylistTrackToggled("Mix", true).contains("Mix"))
+            assertTrue(s.localMusic.toastAddedTracksToPlaylist(3, "Mix").contains("3"))
+            assertTrue(s.localMusic.toastAddedTracksToPlaylist(0, "Mix").isNotBlank())
+            assertTrue(s.localMusic.toastPlaylistDeleted("Mix").contains("Mix"))
+            assertTrue(s.localMusic.toastRemovedFolder("Music").contains("Music"))
+
+            assertTrue(s.download.songCount(1).contains("1"))
+            assertTrue(s.download.songCount(4).contains("4"))
+            assertTrue(s.download.unknownSongWithId(99L).contains("99"))
+            assertTrue(s.download.deleteDownloadDialogMessage("SongA").contains("SongA"))
+            assertTrue(s.download.toastDeleted("SongA").contains("SongA"))
+            assertTrue(s.download.taskSummaryActive(2).contains("2"))
+            assertTrue(s.download.taskSummaryPaused(1).contains("1"))
+            assertTrue(s.download.taskSummaryFailed(1).contains("1"))
+            assertTrue(s.download.taskSummarySucceeded(3).contains("3"))
+            assertTrue(s.download.tabLabelWithCount(s.download.tabActive, 2).contains("2"))
+            assertTrue(s.download.emptyTabTasks(s.download.tabFailed).isNotBlank())
+            assertTrue(s.download.selectedCountTitle(3).contains("3"))
+            assertTrue(s.download.summaryTotalSuffix(10).contains("10"))
+            assertTrue(s.download.legendSucceeded(4).contains("4"))
+            assertTrue(s.download.legendRunning(1).contains("1"))
+            assertTrue(s.download.legendWaiting(2, 1).contains("2"))
+            assertTrue(s.download.legendFailed(1).contains("1"))
+            assertTrue(s.download.retryFailedWithCount(2).contains("2"))
+            assertTrue(s.download.clearFailedDialogMessage(2).contains("2"))
+            assertTrue(s.download.clearFailedDialogMessage(0).isNotBlank())
+            assertTrue(s.download.statusQueuePosition(3).contains("3"))
+            assertTrue(s.download.statusSkippedExisting("ArtistA").contains("ArtistA"))
+            DOWNLOAD_QUALITY_LEVELS.forEach { level ->
+                assertTrue(s.download.qualityDescription(level).isNotBlank())
+            }
+            assertTrue(s.download.qualityStatusBatchSummary(3, 2).contains("3"))
+            assertTrue(s.download.toastAlreadyDownloadedQuality("FLAC").contains("FLAC"))
+            assertTrue(s.download.bannerPausedSubtitle(2, 1).contains("2"))
+            assertTrue(s.download.bannerFinishedWithFailuresSubtitle(3, 1).contains("3"))
+            assertTrue(s.download.bannerSavedBatchSubtitle(5).contains("5"))
+            assertTrue(s.download.bannerWaitingSingleTitle("SongA").contains("SongA"))
+            assertTrue(s.download.bannerDownloadingSingleTitle("SongA").contains("SongA"))
+            assertTrue(s.download.bannerMultiTaskSubtitle("Playlist", 2, 1).contains("Playlist"))
+            assertTrue(s.download.bannerMultiTaskSubtitle(null, 2, 1).contains("2"))
+            assertTrue(s.download.bannerWaitingMultiTitle(4).contains("4"))
+            assertTrue(s.download.notificationDownloadingTitle("SongA").contains("SongA"))
+            assertTrue(s.download.notificationProgressText(45).contains("45"))
+            assertTrue(s.download.notificationBatchProgressText(2, 5).contains("2/5"))
+            assertTrue(s.download.notificationSuccessTitle("SongA").contains("SongA"))
+            assertTrue(s.download.notificationAlreadyDownloadedTitle("SongA").contains("SongA"))
+            assertTrue(s.download.notificationFailedTitle("SongA").contains("SongA"))
+            assertTrue(s.download.notificationBatchSummaryText(5, "Mix").contains("Mix"))
         }
 
         // 英文参数化文案同样不应包含意外中文字符
@@ -699,6 +827,106 @@ class AppI18nTest {
             add(EnStrings.social.comment.formatLikedCount(1_500_000))
             add(EnStrings.social.comment.formatQqDate(null, 12, 7))
             add(EnStrings.social.comment.formatQqDate(2025, 12, 7))
+
+            LocalLibraryTab.entries.forEach { add(EnStrings.localMusic.libraryTabLabel(it)) }
+            LocalTrackSortOrder.entries.forEach { add(EnStrings.localMusic.sortOrderLabel(it)) }
+            add(EnStrings.localMusic.displayArtist(UNKNOWN_ARTIST_NAME))
+            add(EnStrings.localMusic.displayArtist("多位歌手"))
+            add(EnStrings.localMusic.displayAlbum(UNKNOWN_ALBUM_NAME))
+            add(EnStrings.localMusic.displayAlbum(null))
+            add(EnStrings.localMusic.displayPlaylistName(true, "我喜欢的音乐"))
+            listOf(1, 3).forEach { count ->
+                add(EnStrings.localMusic.songCount(count))
+                add(EnStrings.localMusic.totalSongCount(count))
+                add(EnStrings.localMusic.totalSongsCount(count))
+                add(EnStrings.localMusic.totalAlbumsCount(count))
+                add(EnStrings.localMusic.totalArtistsCount(count))
+                add(EnStrings.localMusic.artistSummary(count, count))
+                add(EnStrings.localMusic.artistLibrarySummary(count, count))
+                add(EnStrings.localMusic.albumSummary("ArtistA", count))
+                add(EnStrings.localMusic.playlistItemSubtitle(count, true))
+                add(EnStrings.localMusic.playlistListSubtitle(count, count))
+                add(EnStrings.localMusic.deletePlaylistMessage("Mix", count))
+                add(EnStrings.localMusic.removeFolderSourceMessage("Mix", "Music", count))
+                add(EnStrings.localMusic.removeAuthorizedFolderMessage(count))
+                add(EnStrings.localMusic.importedTrackCount(count))
+                add(EnStrings.localMusic.toastImportSummary(count, count))
+            }
+            add(EnStrings.localMusic.trackSubtitle("ArtistA", null))
+            add(EnStrings.localMusic.durationMinutes(5))
+            add(EnStrings.localMusic.resumePlaybackTitle("SongA"))
+            add(EnStrings.localMusic.resumePlaybackSubtitle("ArtistA", 3))
+            add(EnStrings.localMusic.searchSectionSongs(3))
+            add(EnStrings.localMusic.searchSectionAlbums(2))
+            add(EnStrings.localMusic.searchSectionArtists(1))
+            add(EnStrings.localMusic.shareTrackChooserTitle("SongA"))
+            add(EnStrings.localMusic.removeTrackDialogMessage("SongA"))
+            add(EnStrings.localMusic.deleteFileDialogMessage("SongA"))
+            add(EnStrings.localMusic.batchProcessDialogMessage(4))
+            add(EnStrings.localMusic.addToLocalPlaylistTitle("SongA", 1))
+            add(EnStrings.localMusic.addToLocalPlaylistTitle(null, 3))
+            add(EnStrings.localMusic.removeTrackFromPlaylistDesc("SongA"))
+            add(EnStrings.localMusic.hiddenTracksSubtitle(3))
+            add(EnStrings.localMusic.secondsLabel(30))
+            add(EnStrings.localMusic.folderTrackCountPath(7, "/Music"))
+            add(EnStrings.localMusic.removeFolderDesc("Music"))
+            add(EnStrings.localMusic.toastImportFailed(null))
+            add(EnStrings.localMusic.toastBatchProcessed(5))
+            add(EnStrings.localMusic.toastPlaylistCreated("Mix", false))
+            add(EnStrings.localMusic.toastPlaylistCreated("Mix", true))
+            add(EnStrings.localMusic.toastImportedToExistingPlaylist(2, "Mix"))
+            add(EnStrings.localMusic.toastImportedToExistingPlaylist(0, "Mix"))
+            add(EnStrings.localMusic.toastCreatedPlaylistFromFolder(2, "Mix"))
+            add(EnStrings.localMusic.toastCreatedPlaylistFromFolder(0, "Mix"))
+            add(EnStrings.localMusic.toastAuthorizedFolderImportedToExisting(2, "Mix"))
+            add(EnStrings.localMusic.toastAuthorizedFolderImportedToExisting(0, "Mix"))
+            add(EnStrings.localMusic.toastAuthorizedFolderCreatedPlaylist(2, "Mix"))
+            add(EnStrings.localMusic.toastAuthorizedFolderCreatedPlaylist(0, "Mix"))
+            add(EnStrings.localMusic.toastPlaylistTrackToggled("Mix", true))
+            add(EnStrings.localMusic.toastAddedTracksToPlaylist(3, "Mix"))
+            add(EnStrings.localMusic.toastAddedTracksToPlaylist(0, "Mix"))
+            add(EnStrings.localMusic.toastPlaylistDeleted("Mix"))
+            add(EnStrings.localMusic.toastRemovedFolder("Music"))
+
+            listOf(1, 3).forEach { count ->
+                add(EnStrings.download.songCount(count))
+                add(EnStrings.download.summaryTotalSuffix(count))
+                add(EnStrings.download.clearFailedDialogMessage(count))
+                add(EnStrings.download.bannerSavedBatchSubtitle(count))
+                add(EnStrings.download.bannerMultiTaskSubtitle(null, count, count))
+                add(EnStrings.download.bannerWaitingMultiTitle(count))
+                add(EnStrings.download.notificationBatchSummaryText(count, "Mix"))
+            }
+            add(EnStrings.download.unknownSongWithId(42L))
+            add(EnStrings.download.deleteDownloadDialogMessage("SongA"))
+            add(EnStrings.download.toastDeleted("SongA"))
+            add(EnStrings.download.taskSummaryActive(2))
+            add(EnStrings.download.taskSummaryPaused(1))
+            add(EnStrings.download.taskSummaryFailed(1))
+            add(EnStrings.download.taskSummarySucceeded(3))
+            add(EnStrings.download.tabLabelWithCount(EnStrings.download.tabActive, 2))
+            add(EnStrings.download.emptyTabTasks(EnStrings.download.tabFailed))
+            add(EnStrings.download.selectedCountTitle(3))
+            add(EnStrings.download.legendSucceeded(4))
+            add(EnStrings.download.legendRunning(1))
+            add(EnStrings.download.legendWaiting(2, 1))
+            add(EnStrings.download.legendFailed(1))
+            add(EnStrings.download.retryFailedWithCount(2))
+            add(EnStrings.download.statusQueuePosition(3))
+            add(EnStrings.download.statusSkippedExisting("ArtistA"))
+            DOWNLOAD_QUALITY_LEVELS.forEach { add(EnStrings.download.qualityDescription(it)) }
+            add(EnStrings.download.qualityStatusBatchSummary(3, 2))
+            add(EnStrings.download.toastAlreadyDownloadedQuality("FLAC"))
+            add(EnStrings.download.bannerPausedSubtitle(2, 1))
+            add(EnStrings.download.bannerFinishedWithFailuresSubtitle(3, 1))
+            add(EnStrings.download.bannerWaitingSingleTitle("SongA"))
+            add(EnStrings.download.bannerDownloadingSingleTitle("SongA"))
+            add(EnStrings.download.notificationDownloadingTitle("SongA"))
+            add(EnStrings.download.notificationProgressText(45))
+            add(EnStrings.download.notificationBatchProgressText(2, 5))
+            add(EnStrings.download.notificationSuccessTitle("SongA"))
+            add(EnStrings.download.notificationAlreadyDownloadedTitle("SongA"))
+            add(EnStrings.download.notificationFailedTitle("SongA"))
         }
         enOutputs.forEach { output ->
             assertFalse("Unexpected CJK in parameterized English output: $output", containsCjk(output))
@@ -720,6 +948,19 @@ class AppI18nTest {
         sortedPeriodKeys().forEach { key -> assertFalse(containsCjk(periodLabel(key))) }
         MessageTab.entries.forEach { tab -> assertFalse(containsCjk(tab.title)) }
         PrivateCardKind.entries.forEach { kind -> assertFalse(containsCjk(kind.label)) }
+        LocalLibraryTab.entries.forEach { tab -> assertFalse(containsCjk(tab.localizedLabel())) }
+        LocalTrackSortOrder.entries.forEach { order -> assertFalse(containsCjk(order.localizedLabel())) }
+        assertFalse(containsCjk(LocalFolderTree.buildTree(emptyList()).name))
+        assertFalse(containsCjk(PLUGIN_NOT_BETTER))
+        val resumeFallback = resolveResumePlayback(
+            QueueState(
+                queue = listOf(QueueItem(songId = 1L, title = "", artist = "ArtistA", coverUrl = "")),
+                currentIndex = 0,
+                playContext = "",
+                playSource = null
+            )
+        )!!
+        assertFalse(containsCjk(resumeFallback.trackTitle))
     }
 
     private fun assertAllStringGettersNonBlank(sectionName: String, instance: Any) {

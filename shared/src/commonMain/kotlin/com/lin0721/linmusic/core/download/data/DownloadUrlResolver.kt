@@ -1,6 +1,7 @@
 package com.lin0721.linmusic.core.download.data
 
 import com.lin0721.linmusic.core.download.DownloadRecord
+import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.log.AppLogger
 import com.lin0721.linmusic.core.model.qualityRank
 import com.lin0721.linmusic.core.platform.KugouTrackMeta
@@ -42,7 +43,8 @@ data class ResolvedDownload(
     val fromPlugin: Boolean
 )
 
-const val PLUGIN_NOT_BETTER = "插件提供的音质不高于已下载的文件，已保留原文件"
+val PLUGIN_NOT_BETTER: String
+    get() = AppI18n.current.download.errorPluginNotBetter
 
 // 插件来源不高于已有文件时不下载，下载完成后旧文件会被删除
 fun ResolvedDownload.notBetterThan(existing: DownloadRecord?): Boolean =
@@ -310,11 +312,11 @@ class DownloadUrlResolver(
         .associate { it.key to it.value }
 
     private companion object {
-        const val NO_URL = "获取下载链接失败"
-        const val NEED_VIP = "需要 VIP 或购买后才能下载该歌曲"
-        const val NO_COPYRIGHT_OR_RESTRICTED = "暂无版权或当前网络/地区受限，无法下载"
-        const val TRIAL_ONLY = "该音质仅支持试听，需要 VIP/购买后才能完整下载"
-        const val NEED_HIGHER_PLAN = "需要更高会员等级才能下载该音质"
-        const val PLATFORM_DISABLED = "该平台总开关已关闭"
+        val NO_URL: String get() = AppI18n.current.download.errorNoUrl
+        val NEED_VIP: String get() = AppI18n.current.download.errorNeedVip
+        val NO_COPYRIGHT_OR_RESTRICTED: String get() = AppI18n.current.download.errorNoCopyrightOrRestricted
+        val TRIAL_ONLY: String get() = AppI18n.current.download.errorTrialOnly
+        val NEED_HIGHER_PLAN: String get() = AppI18n.current.download.errorNeedHigherPlan
+        val PLATFORM_DISABLED: String get() = AppI18n.current.download.errorPlatformDisabled
     }
 }
