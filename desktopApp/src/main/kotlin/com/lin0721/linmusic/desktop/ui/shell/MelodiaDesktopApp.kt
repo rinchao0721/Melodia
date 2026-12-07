@@ -615,8 +615,6 @@ private fun DesktopCollectPromptHost(
         merge(
             deps.playerViewModel.collectPromptEvent,
             deps.homeViewModel.collectPromptEvent,
-            deps.searchViewModel.collectPromptEvent,
-            deps.newWorksViewModel.collectPromptEvent,
             deps.songActions.collect.collectPromptEvent,
             state.collectPromptEvents
         )

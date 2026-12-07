@@ -2,6 +2,7 @@ package com.lin0721.linmusic.desktop.ui.shell
 
 import com.lin0721.linmusic.desktop.ui.plugin.PluginPageScreen
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.ViewModel
 import com.lin0721.linmusic.desktop.ui.artist.ArtistPage
 import com.lin0721.linmusic.desktop.ui.cloud.CloudPage
@@ -49,18 +50,25 @@ internal fun RouteContent(
     val factory = deps.pageViewModels
     val controller = deps.playbackController
     when (val route = entry.route) {
-        DesktopRoute.Home -> HomePage(
-            viewModel = deps.homeViewModel,
-            musicViewModel = deps.musicViewModel,
-            podcastViewModel = deps.podcastViewModel,
-            newWorksViewModel = deps.newWorksViewModel,
-            selectedTab = state.homeTab,
-            onTabSelected = state::selectHomeTab,
-            newWorksSelected = state.showNewWorks,
-            onNewWorksSelectedChange = state::selectNewWorks,
-            onPlaylistClick = { id, title -> state.navigate(DesktopRoute.Playlist(id, title)) },
-            onStyleClick = { id, name -> state.navigate(DesktopRoute.Style(id, name)) }
-        )
+        DesktopRoute.Home -> {
+            if (state.showNewWorks) {
+                LaunchedEffect(deps.newWorksViewModel) {
+                    deps.newWorksViewModel.collectPromptEvent.collect(state::showCollectPrompt)
+                }
+            }
+            HomePage(
+                viewModel = deps.homeViewModel,
+                musicViewModel = deps.musicViewModel,
+                podcastViewModel = deps.podcastViewModel,
+                newWorksViewModel = deps.newWorksViewModel,
+                selectedTab = state.homeTab,
+                onTabSelected = state::selectHomeTab,
+                newWorksSelected = state.showNewWorks,
+                onNewWorksSelectedChange = state::selectNewWorks,
+                onPlaylistClick = { id, title -> state.navigate(DesktopRoute.Playlist(id, title)) },
+                onStyleClick = { id, name -> state.navigate(DesktopRoute.Style(id, name)) }
+            )
+        }
         is DesktopRoute.Style -> StyleDetailPage(
             tagId = route.id,
             name = route.name,
@@ -171,10 +179,15 @@ internal fun RouteContent(
             focusCategory = state.settingsFocus,
             onFocusConsumed = { state.settingsFocus = null }
         )
-        DesktopRoute.Search -> SearchPage(
-            viewModel = deps.searchViewModel,
-            controller = controller,
-            onOpenPlaylist = { id, title, isAlbum -> state.navigate(DesktopRoute.Playlist(id, title, isAlbum)) }
-        )
+        DesktopRoute.Search -> {
+            LaunchedEffect(deps.searchViewModel) {
+                deps.searchViewModel.collectPromptEvent.collect(state::showCollectPrompt)
+            }
+            SearchPage(
+                viewModel = deps.searchViewModel,
+                controller = controller,
+                onOpenPlaylist = { id, title, isAlbum -> state.navigate(DesktopRoute.Playlist(id, title, isAlbum)) }
+            )
+        }
     }
 }

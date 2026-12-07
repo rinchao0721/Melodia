@@ -71,10 +71,13 @@ class ThemeRevealController internal constructor(private val graphicsContext: Gr
     internal var enabled = true
     internal var themeKey: Any? = null
     internal var hostOffset = Offset.Zero
+    private var switchSeq = 0L
 
     // windowOrigin 为窗口坐标；截图失败或动画关闭时直接应用
     suspend fun switch(windowOrigin: Offset, apply: () -> Unit) {
+        val seq = ++switchSeq
         if (!enabled || windowOrigin == Offset.Unspecified) {
+            captureRequest?.recorded?.complete(false)
             apply()
             return
         }
@@ -93,6 +96,8 @@ class ThemeRevealController internal constructor(private val graphicsContext: Gr
             if (captureRequest === request) captureRequest = null
             graphicsContext.releaseGraphicsLayer(request.layer)
         }
+        // 已被更新的切换请求取代时跳过旧请求的提交，避免竞态覆盖
+        if (seq != switchSeq) return
         if (image != null) snapshot = RevealSnapshot(image, windowOrigin - hostOffset, themeKey)
         apply()
     }

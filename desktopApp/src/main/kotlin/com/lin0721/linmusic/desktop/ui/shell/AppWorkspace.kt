@@ -117,8 +117,8 @@ internal fun Workspace(
                     onFilterToggle = state::toggleLibraryFilter,
                     onSortOrderChange = state::setLibrarySortOrder,
                     extras = LibraryExtrasEntry(
-                        local = deps.localMusic,
-                        cloud = deps.cloudMusic,
+                        localProvider = { deps.localMusic },
+                        cloudProvider = { deps.cloudMusic },
                         selected = state.libraryExtra,
                         onToggle = state::toggleLibraryExtra,
                         onOpenLocal = state::openLocalPlaylist,
