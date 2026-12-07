@@ -135,7 +135,7 @@ class LinkPreviewResolver(
             // 酷狗合集暂无详情接口，仅以链接携带的名称展示
             is SongLinkTarget.ExternalCollection -> LinkPreview(
                 target = target,
-                title = target.title.orEmpty(),
+                title = target.title?.takeIf { it.isNotBlank() } ?: target.typeLabel,
                 subtitle = target.artist.orEmpty(),
                 coverUrl = "",
                 typeLabel = target.typeLabel,

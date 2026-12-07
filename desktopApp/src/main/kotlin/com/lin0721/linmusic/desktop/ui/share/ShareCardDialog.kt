@@ -291,7 +291,7 @@ fun ShareCardDialog(
         exporting = action
         scope.launch {
             try {
-                runShareExport(capture, action, "$songTitle - ${style.label}")?.let { notice = it }
+                runShareExport(capture, action, "$songTitle - ${AppI18n.current.player.share.shareCardStyleLabel(style)}")?.let { notice = it }
             } finally {
                 exporting = null
             }
@@ -395,13 +395,13 @@ fun ShareCardDialog(
                         if (hasLyrics) {
                             Section(S.desktop.shareSectionType) {
                                 listOf(ShareCardKind.SONG, ShareCardKind.LYRIC).forEach { option ->
-                                    OutlineChip(option.label, option == kind) { kind = option }
+                                    OutlineChip(S.player.share.shareCardKindLabel(option), option == kind) { kind = option }
                                 }
                             }
                         }
                         Section(S.desktop.shareSectionStyle) {
                             ShareCardStyle.of(kind).forEach { option ->
-                                OutlineChip(option.label, option == style) { styleByKind = styleByKind + (kind to option) }
+                                OutlineChip(S.player.share.shareCardStyleLabel(option), option == style) { styleByKind = styleByKind + (kind to option) }
                             }
                         }
                         Section(S.desktop.shareSectionBackground) {

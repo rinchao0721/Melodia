@@ -85,7 +85,8 @@ class CollectionShareRequest private constructor(
                         tracks = trackEntries(tracks, withArtist = true)
                     ),
                     coverUrl = detail.coverImgUrl,
-                    extraCoverUrls = tracks.asSequence().map { it.al.picUrl }.filter { it.isNotBlank() }
+                    extraCoverUrls = tracks.asSequence().map { it.al.picUrl }
+                        .filter { it.isNotBlank() && it != detail.coverImgUrl }
                         .distinct().take(MAX_EXTRA_COVERS).toList(),
                     linkArtist = creator
                 )

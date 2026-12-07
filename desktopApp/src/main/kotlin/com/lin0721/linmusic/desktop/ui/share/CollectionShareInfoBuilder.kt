@@ -36,7 +36,8 @@ internal fun playlistShareInfo(state: PlaylistUiState.Success, isAlbum: Boolean)
     val rawId = when (platform) {
         MusicPlatform.NETEASE -> state.playlist.id.toString()
         MusicPlatform.KUGOU ->
-            (if (isAlbum) AlbumId.parseOrNull(state.entityId) else PlaylistId.parseOrNull(state.entityId))?.rawId
+            (if (isAlbum) AlbumId.parseOrNull(state.entityId) else PlaylistId.parseOrNull(state.entityId))
+                ?.takeIf { it.platform == MusicPlatform.KUGOU }?.rawId
         else -> null
     }
     val id = CollectionShareLink.cleanId(platform, rawId) ?: return null
@@ -78,7 +79,7 @@ internal fun playlistShareInfo(state: PlaylistUiState.Success, isAlbum: Boolean)
         stats = stats,
         coverUrl = coverUrl,
         extraCoverUrls = extraCovers,
-        tracks = playlist.tracks.take(MAX_TRACKS).map { it.toShareEntry(withArtist = true) }
+        tracks = playlist.tracks.filter { it.name.isNotBlank() }.take(MAX_TRACKS).map { it.toShareEntry(withArtist = !isAlbum) }
     )
 }
 
@@ -86,7 +87,7 @@ internal fun artistShareInfo(state: ArtistUiState.Success): CollectionShareInfo?
     val platform = state.platform
     val rawId = when (platform) {
         MusicPlatform.NETEASE -> state.artist.id.toString()
-        MusicPlatform.KUGOU -> ArtistId.parseOrNull(state.artistEntityId)?.rawId
+        MusicPlatform.KUGOU -> ArtistId.parseOrNull(state.artistEntityId)?.takeIf { it.platform == MusicPlatform.KUGOU }?.rawId
         else -> null
     }
     val id = CollectionShareLink.cleanId(platform, rawId) ?: return null
@@ -111,6 +112,6 @@ internal fun artistShareInfo(state: ArtistUiState.Success): CollectionShareInfo?
         linkArtist = null,
         stats = stats,
         coverUrl = artist.avatar.ifBlank { artist.cover }.takeIf { it.isNotBlank() },
-        tracks = state.topSongs.take(MAX_TRACKS).map { it.toShareEntry(withArtist = false) }
+        tracks = state.topSongs.filter { it.name.isNotBlank() }.take(MAX_TRACKS).map { it.toShareEntry(withArtist = false) }
     )
 }

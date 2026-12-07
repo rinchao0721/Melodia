@@ -258,7 +258,11 @@ internal fun SongLinkTarget.localizedTypeLabel(common: CommonStrings): String = 
     is SongLinkTarget.ExternalSong -> common.linkTypeSong
     is SongLinkTarget.Playlist -> if (isAlbum) common.linkTypeAlbum else common.linkTypePlaylist
     is SongLinkTarget.Artist -> common.linkTypeArtist
-    is SongLinkTarget.ExternalCollection -> typeLabel
+    is SongLinkTarget.ExternalCollection -> when (kind) {
+        ShareCollectionKind.PLAYLIST -> common.linkTypePlaylist
+        ShareCollectionKind.ALBUM -> common.linkTypeAlbum
+        ShareCollectionKind.ARTIST -> common.linkTypeArtist
+    }
 }
 
 @Composable
