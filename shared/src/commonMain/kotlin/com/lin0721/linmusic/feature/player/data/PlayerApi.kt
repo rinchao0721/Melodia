@@ -187,7 +187,6 @@ data class SongDynamicCoverRequest(
     val songId: Long
 )
 
-// 结构待真机确认
 @Serializable
 data class SongDynamicCoverResponse(
     val code: Int = 0,
@@ -196,7 +195,6 @@ data class SongDynamicCoverResponse(
     val isSuccess: Boolean get() = code == 200
 }
 
-// 结构待真机确认
 @Serializable
 data class SongDynamicCoverData(
     val videoPlayUrl: String? = null

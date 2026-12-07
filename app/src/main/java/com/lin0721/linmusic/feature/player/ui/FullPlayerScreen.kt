@@ -213,7 +213,10 @@ fun FullPlayerScreen(
 
 @Composable
 private fun PlayerTintScope(immersive: Boolean, content: @Composable () -> Unit) {
-    if (immersive) ImmersiveTheme(base = null, content = content) else content()
+    // 切换沉浸配色时保留内容状态，否则动态封面播放器会被销毁重建并反复触发切换
+    val currentContent by rememberUpdatedState(content)
+    val movableContent = remember { movableContentOf { currentContent() } }
+    if (immersive) ImmersiveTheme(base = null, content = movableContent) else movableContent()
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -996,7 +999,10 @@ private fun FullPlayerScreenContent(
                 videoUrl = dynamicCoverUrl,
                 shouldPlay = isPlaying && !isLyricsFullScreen && isPlayerVisible,
                 onVideoReadyChanged = { isDynamicCoverReady = it },
-                modifier = Modifier.matchParentSize()
+                // 与渐变背景一起随首屏上滚
+                modifier = Modifier
+                    .matchParentSize()
+                    .graphicsLayer { translationY = scrollMetrics.backgroundTranslationY }
             )
         }
 
