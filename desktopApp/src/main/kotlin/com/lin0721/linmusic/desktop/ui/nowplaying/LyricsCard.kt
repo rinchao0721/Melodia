@@ -60,6 +60,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.player.domain.LyricLine
 import com.lin0721.linmusic.core.ui.font.LocalMelodiaFonts
 import com.lin0721.linmusic.desktop.ui.components.DesktopTooltip
@@ -156,7 +157,7 @@ private fun LyricsCardContent(
     val viewportHeight by animateDpAsState(targetHeight, tween(VIEWPORT_ANIM_MS, easing = FastOutSlowInEasing), label = "lyricViewport")
 
     InfoCard(
-        title = if (expanded) "歌词" else "歌词预览",
+        title = if (expanded) S.search.typeLyric else S.player.lyrics.lyricsPreviewTitle,
         modifier = modifier.hoverable(hoverSource),
         backdrop = {
             Box(
@@ -176,8 +177,8 @@ private fun LyricsCardContent(
         },
         headerTrailing = if (expanded) {
             {
-                HeaderIconButton(LyricCardIcons.Fullscreen, "全屏", hovered, onOpenFullscreen)
-                HeaderIconButton(LyricCardIcons.ExpandLyrics, "全屏歌词", hovered, onOpenLyricsView)
+                HeaderIconButton(LyricCardIcons.Fullscreen, S.desktop.lyricsViewFullscreenDesc, hovered, onOpenFullscreen)
+                HeaderIconButton(LyricCardIcons.ExpandLyrics, S.player.core.fullscreenLyricsDesc, hovered, onOpenLyricsView)
             }
         } else {
             null
@@ -207,7 +208,7 @@ private fun LyricsCardContent(
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp),
                     modifier = Modifier.height(32.dp)
                 ) {
-                    Text(if (expanded) "收起" else "显示更多", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    Text(if (expanded) S.common.collapse else S.desktop.showMoreLyricsAction, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }

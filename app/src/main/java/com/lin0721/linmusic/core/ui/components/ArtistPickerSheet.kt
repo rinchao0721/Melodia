@@ -15,6 +15,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.ui.theme.BottomSheetShape
 import com.lin0721.linmusic.core.ui.theme.MelodiaColors
 import com.lin0721.linmusic.core.ui.theme.MelodiaSpacing
@@ -54,7 +55,7 @@ fun ArtistPickerSheet(
                 .padding(bottom = MelodiaSpacing.md)
         ) {
             Text(
-                text = "选择歌手",
+                text = S.coreUi.chooseArtistTitle,
                 color = MelodiaColors.TextPrimary,
                 fontSize = 17.sp,
                 fontWeight = FontWeight.Bold,

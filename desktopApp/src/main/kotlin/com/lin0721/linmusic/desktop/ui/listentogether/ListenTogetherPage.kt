@@ -48,6 +48,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lin0721.linmusic.core.i18n.AppI18n
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.listentogether.ListenTogetherState
 import com.lin0721.linmusic.core.listentogether.domain.ListenTogetherMember
 import com.lin0721.linmusic.core.player.QueueItem
@@ -128,9 +130,9 @@ fun ListenTogetherPage(
     Box(modifier.fillMaxSize().background(background)) {
         if (!state.active) {
             Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(state.message ?: "当前不在一起听房间", color = content, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Text(state.message ?: S.social.listenTogether.errorNotInRoom, color = content, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(12.dp))
-                PillButton("返回", content, cardFill) { navigator.goBack() }
+                PillButton(S.common.back, content, cardFill) { navigator.goBack() }
             }
             return@Box
         }
@@ -144,7 +146,7 @@ fun ListenTogetherPage(
                 Cover(nowPlaying?.artworkUri, CoverSize, shape = RoundedCornerShape(16.dp))
                 Column {
                     Text(
-                        nowPlaying?.title?.ifBlank { null } ?: "暂无播放",
+                        nowPlaying?.title?.ifBlank { null } ?: S.social.listenTogether.notPlaying,
                         color = content,
                         fontSize = 22.sp,
                         fontWeight = FontWeight.Bold,
@@ -162,9 +164,9 @@ fun ListenTogetherPage(
                     Spacer(Modifier.height(8.dp))
                     Text(
                         when {
-                            !state.isHost -> "你和房主都可以控制播放"
-                            state.allowMemberControl -> "成员可以一起控制播放"
-                            else -> "仅你可以控制播放"
+                            !state.isHost -> S.social.listenTogether.controlHintMember
+                            state.allowMemberControl -> S.social.listenTogether.controlHintHostAllowed
+                            else -> S.social.listenTogether.controlHintHostOnly
                         },
                         color = secondary,
                         fontSize = 12.sp
@@ -177,8 +179,8 @@ fun ListenTogetherPage(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(Modifier.weight(1f)) {
-                            Text("允许成员控制", color = content, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                            Text("关闭后成员的操作会被还原", color = secondary, fontSize = 12.sp)
+                            Text(S.social.listenTogether.allowMemberControlTitle, color = content, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                            Text(S.desktop.whenOffMembersActionsAreReverted, color = secondary, fontSize = 12.sp)
                         }
                         SettingSwitch(state.allowMemberControl, onChange = viewModel::setAllowMemberControl)
                     }
@@ -188,10 +190,10 @@ fun ListenTogetherPage(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     if (state.isHost) {
-                        PillButton("邀请好友", background, content, icon = { Icon(MelodiaIcons.PersonAdd, null, tint = background, modifier = Modifier.size(16.dp)) }) {
+                        PillButton(S.social.listenTogether.inviteFriendsAction, background, content, icon = { Icon(MelodiaIcons.PersonAdd, null, tint = background, modifier = Modifier.size(16.dp)) }) {
                             showInviteDialog = true
                         }
-                        DesktopTooltip("复制邀请文案", side = TooltipSide.Top) {
+                        DesktopTooltip(S.social.listenTogether.copyInviteDesc, side = TooltipSide.Top) {
                             Box(
                                 Modifier.size(34.dp)
                                     .clip(CircleShape)
@@ -201,36 +203,36 @@ fun ListenTogetherPage(
                                         scope.launch {
                                             val text = viewModel.currentInviteText()
                                             if (text.isNotBlank()) {
-                                                navigator.showMessage(if (copyTextToClipboard(text)) "邀请文案已复制，发给好友粘贴加入" else "复制失败")
+                                                navigator.showMessage(if (copyTextToClipboard(text)) AppI18n.current.desktop.listenTogetherInviteCopied else AppI18n.current.desktop.copyFailedToast)
                                             }
                                         }
                                     },
                                 contentAlignment = Alignment.Center
                             ) {
-                                Icon(MelodiaIcons.Copy, "复制邀请文案", tint = content, modifier = Modifier.size(16.dp))
+                                Icon(MelodiaIcons.Copy, S.social.listenTogether.copyInviteDesc, tint = content, modifier = Modifier.size(16.dp))
                             }
                         }
                     }
-                    PillButton(if (state.isHost) "结束房间" else "退出一起听", content, cardFill) { viewModel.leave() }
+                    PillButton(if (state.isHost) S.social.listenTogether.endRoomAction else S.social.listenTogether.leaveRoomAction, content, cardFill) { viewModel.leave() }
                 }
             }
             Column(Modifier.weight(1f).fillMaxHeight()) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        if (state.roomSongIds.isEmpty()) "房间队列" else "房间队列 · ${state.roomSongIds.size} 首",
+                        if (state.roomSongIds.isEmpty()) S.social.listenTogether.roomQueueTitle else S.social.listenTogether.roomQueueTitleWithCount(state.roomSongIds.size),
                         color = content,
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.weight(1f)
                     )
-                    PillButton("添加歌曲", background, content, icon = { Icon(MelodiaIcons.Plus, null, tint = background, modifier = Modifier.size(16.dp)) }) {
+                    PillButton(S.social.listenTogether.addSongsAction, background, content, icon = { Icon(MelodiaIcons.Plus, null, tint = background, modifier = Modifier.size(16.dp)) }) {
                         showPicker = true
                     }
                 }
                 Spacer(Modifier.height(12.dp))
                 if (tracks.isEmpty()) {
                     Text(
-                        if (state.roomSongIds.isEmpty()) "还没有歌曲，点「添加歌曲」一起点歌" else "曲目信息加载中",
+                        if (state.roomSongIds.isEmpty()) S.desktop.listenTogetherEmptyQueueDesktop else S.social.listenTogether.roomQueueLoading,
                         color = secondary,
                         fontSize = 13.sp
                     )
@@ -255,8 +257,8 @@ fun ListenTogetherPage(
         SuccessActionCapsule(
             bannerKey = currentBanner?.id,
             visible = sentBannerVisible && currentBanner != null,
-            message = currentBanner?.let { buildSuccessBannerMessage("已发送给 ", it.user.nickname) } ?: AnnotatedString(""),
-            actionLabel = "去聊天 ›",
+            message = currentBanner?.let { buildSuccessBannerMessage(S.player.share.sentToPrefix, it.user.nickname) } ?: AnnotatedString(""),
+            actionLabel = S.player.share.goToChatAction,
             onAction = {
                 val target = currentBanner?.user ?: return@SuccessActionCapsule
                 sentBannerVisible = false
@@ -273,14 +275,14 @@ fun ListenTogetherPage(
 @Composable
 private fun RoomHeader(state: ListenTogetherState, content: Color, secondary: Color) {
     Column {
-        Text("一起听", color = content, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+        Text(S.player.core.listenTogether, color = content, fontSize = 28.sp, fontWeight = FontWeight.Bold)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
                 Modifier.size(6.dp).clip(CircleShape)
                     .background(if (state.message != null) DesktopColors.TextTertiary else DesktopColors.Success)
             )
             Spacer(Modifier.width(6.dp))
-            Text((state.message ?: "同步中") + if (state.isHost) " · 你是房主" else " · 跟随中", color = secondary, fontSize = 12.sp)
+            Text((state.message ?: S.social.listenTogether.syncingStatus) + if (state.isHost) S.social.listenTogether.roleHostSuffix else S.social.listenTogether.roleGuestSuffix, color = secondary, fontSize = 12.sp)
         }
     }
 }
@@ -289,12 +291,12 @@ private fun RoomHeader(state: ListenTogetherState, content: Color, secondary: Co
 private fun MembersCard(state: ListenTogetherState, content: Color, secondary: Color, cardFill: Color) {
     Column(Modifier.fillMaxWidth().clip(CardShape).background(cardFill).padding(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("成员", color = content, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            Text("${state.members.size} 人", color = secondary, fontSize = 12.sp)
+            Text(S.social.listenTogether.membersTitle, color = content, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            Text(S.social.listenTogether.memberCount(state.members.size), color = secondary, fontSize = 12.sp)
         }
         Spacer(Modifier.height(8.dp))
         if (state.members.isEmpty()) {
-            Text("等待好友加入", color = secondary, fontSize = 12.sp)
+            Text(S.social.listenTogether.waitingForMembers, color = secondary, fontSize = 12.sp)
         } else {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 state.members.forEach { member ->
@@ -320,7 +322,7 @@ private fun MemberAvatar(member: ListenTogetherMember, isHost: Boolean, content:
                     Modifier.align(Alignment.BottomEnd).size(16.dp).clip(CircleShape).background(content),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(MelodiaIcons.Star, "房主", tint = DesktopColors.Vip, modifier = Modifier.size(12.dp))
+                    Icon(MelodiaIcons.Star, S.social.listenTogether.hostBadgeDesc, tint = DesktopColors.Vip, modifier = Modifier.size(12.dp))
                 }
             }
         }
@@ -357,7 +359,7 @@ private fun RoomTrackRow(
     ) {
         Box(Modifier.width(28.dp), contentAlignment = Alignment.Center) {
             if (active) {
-                Icon(MelodiaIcons.Recognition, "正在播放", tint = content, modifier = Modifier.size(16.dp))
+                Icon(MelodiaIcons.Recognition, S.desktop.nowPlayingTitle, tint = content, modifier = Modifier.size(16.dp))
             } else {
                 Text("${index + 1}", color = secondary, fontSize = 12.sp)
             }

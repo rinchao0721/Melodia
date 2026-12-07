@@ -60,6 +60,8 @@ import com.lin0721.linmusic.feature.message.ui.ShareToFriendUiState
 import com.lin0721.linmusic.feature.message.ui.ShareToFriendViewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import com.lin0721.linmusic.core.i18n.AppI18n
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
 import com.lin0721.linmusic.core.ui.icons.Send
 
@@ -147,15 +149,15 @@ internal fun ShareToFriendDialog(
     val uiState by viewModel.uiState.collectAsState()
     val query = (uiState as? ShareToFriendUiState.Ready)?.query.orEmpty()
     val dialogTitle = when (mode) {
-        is ShareToFriendMode.Song -> "分享给好友"
-        is ShareToFriendMode.ListenInvite -> "邀请好友一起听"
+        is ShareToFriendMode.Song -> S.social.message.shareToFriendTitle
+        is ShareToFriendMode.ListenInvite -> S.social.message.inviteToListenTitle
     }
     val dialogSubtitle = when (mode) {
-        is ShareToFriendMode.Song -> if (mode.songName.isNotBlank()) "分享单曲：《${mode.songName}》" else "分享单曲"
+        is ShareToFriendMode.Song -> if (mode.songName.isNotBlank()) S.desktop.shareSong(mode.songName) else S.social.message.shareSongFallback
         is ShareToFriendMode.ListenInvite -> if (!mode.songName.isNullOrBlank()) {
-            "正在听「${mode.songName}」· 发送一起听邀请"
+            S.desktop.listeningToSendAListenTogether(mode.songName)
         } else {
-            "选择好友发送一起听邀请"
+            S.desktop.chooseAFriendToSendA
         }
     }
     val onSelectFriend: (MessageUser) -> Unit = { user ->
@@ -167,7 +169,7 @@ internal fun ShareToFriendDialog(
                     try {
                         val text = mode.buildInviteText()
                         if (text.isBlank()) {
-                            val msg = "当前不在房间内"
+                            val msg = AppI18n.current.desktop.youreNotInARoom
                             if (onMessage != null) onMessage(msg) else {
                                 notice = msg
                                 navigator.showMessage(msg)
@@ -198,7 +200,7 @@ internal fun ShareToFriendDialog(
                     modifier = Modifier.weight(1f)
                 )
             }
-            DialogButton("取消", onDismiss)
+            DialogButton(S.common.cancel, onDismiss)
         }
     ) {
         Text(
@@ -212,7 +214,7 @@ internal fun ShareToFriendDialog(
         DialogTextField(
             value = query,
             onValueChange = viewModel::updateQuery,
-            placeholder = "搜索好友昵称",
+            placeholder = S.desktop.searchFriendsByNickname,
             enabled = uiState is ShareToFriendUiState.Ready,
             modifier = Modifier.fillMaxWidth()
         )
@@ -235,7 +237,7 @@ internal fun ShareToFriendDialog(
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Text(state.message, color = DesktopColors.TextGray, fontSize = 13.sp)
-                        DialogButton("重试", viewModel::refresh)
+                        DialogButton(S.common.retry, viewModel::refresh)
                     }
                 }
 
@@ -244,7 +246,7 @@ internal fun ShareToFriendDialog(
                     val follows = state.filteredFollowUsers
                     if (recent.isEmpty() && follows.isEmpty()) {
                         Text(
-                            text = if (state.query.isNotBlank()) "没有匹配的好友" else "暂无最近联系人或关注好友",
+                            text = if (state.query.isNotBlank()) S.desktop.noMatchingFriends else S.desktop.noRecentContactsOrFollowedFriends,
                             color = DesktopColors.TextGray,
                             fontSize = 13.sp,
                             modifier = Modifier.align(Alignment.Center)
@@ -256,7 +258,7 @@ internal fun ShareToFriendDialog(
                             LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
                                 if (recent.isNotEmpty()) {
                                     item(key = "section_recent") {
-                                        ShareSectionLabel("最近联系人")
+                                        ShareSectionLabel(S.social.message.sectionRecentContacts)
                                     }
                                     items(recent, key = { "recent_${it.uid}" }) { user ->
                                         ShareFriendRow(
@@ -270,7 +272,7 @@ internal fun ShareToFriendDialog(
                                 if (follows.isNotEmpty()) {
                                     item(key = "section_follow") {
                                         ShareSectionLabel(
-                                            "关注列表",
+                                            S.social.message.sectionFollowing,
                                             modifier = Modifier.padding(top = if (recent.isNotEmpty()) 8.dp else 0.dp)
                                         )
                                     }
@@ -342,7 +344,7 @@ private fun ShareFriendRow(
         Cover(user.avatarUrl, 36.dp, shape = CircleShape)
         Spacer(Modifier.width(10.dp))
         Text(
-            text = user.nickname.ifBlank { "用户 ${user.uid}" },
+            text = user.nickname.ifBlank { S.desktop.userLabel(user.uid) },
             color = DesktopColors.TextPrimary,
             fontSize = 13.5.sp,
             maxLines = 1,
@@ -358,7 +360,7 @@ private fun ShareFriendRow(
         } else if (hovered && enabled) {
             Icon(
                 MelodiaIcons.Send,
-                "发送",
+                S.social.message.sendAction,
                 tint = DesktopColors.AccentText,
                 modifier = Modifier.size(16.dp)
             )

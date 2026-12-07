@@ -54,6 +54,31 @@ interface PlayerCoreStrings {
     val toastNoSimilarToInsert: String
     val toastUnavailableInLocalMode: String
 
+    // 播放引擎错误、网络守卫与解码组件提示
+    val noResumableTrackError: String
+    val pausedDueToWifiOnlyToast: String
+    val switchedToMobileDataToast: String
+    val blockedOnMobileWifiOnlyToast: String
+    val heartModeFallbackToast: String
+    val fallbackFailedTrialOnlyToast: String
+    val noPlayableSourceForPlatform: String
+    val offlineNoCachedSongsToast: String
+    val cannotGetSongUrlError: String
+    val loginNeteaseFirstToast: String
+    val heartModeNeteaseOnlyToast: String
+    val heartModeEnabledToast: String
+    val heartModeFetchFailedToast: String
+    val heartModeLikedOnlyToast: String
+    val trackUnplayableAutoSkippedToast: String
+    val playerErrorFormatUnsupported: String
+    val playerErrorDecoderLowerQualityHint: String
+    val playerErrorConsecutiveFailures: String
+    val ffmpegCreateDirFailed: String
+    val ffmpegChecksumFailed: String
+    val ffmpegInstalledFallback: String
+    val ffmpegNetworkError: String
+    val ffmpegWriteFileFailed: String
+
     // 信息卡片编辑与卡片标题
     val editCardsButton: String
     val editCardsTitle: String
@@ -134,6 +159,11 @@ interface PlayerCoreStrings {
     fun musicMemorySentenceEnd(analogy: String): String
     fun artistFansCount(count: Long): String
     fun artistMoreAlbumsTitle(artistName: String): String
+    fun sourceUnreachableMessage(host: String): String
+    fun sourceUnreachableAutoSkippedToast(unreachableMessage: String): String
+    fun ffmpegSizeMismatch(expectedBytes: Long, actualBytes: Long): String
+    fun ffmpegDownloadFailed(reason: String): String
+    fun ffmpegInstallFailed(reason: String): String
 }
 
 // 播放器歌词界面与全屏歌词设置弹层文案
@@ -192,6 +222,15 @@ interface PlayerLyricStrings {
     val badgeRomaPrimary: String
     val badgeTranslationPrimary: String
     val badgeSecondaryChar: String
+
+    val statusBarLyricChannelName: String
+    val statusBarLyricChannelDesc: String
+    val floatingResizeDesc: String
+    val floatingPlayDesc: String
+    val floatingPauseDesc: String
+    val floatingLockDesc: String
+    val floatingSettingsDesc: String
+    val floatingCloseDesc: String
 
     fun unavailableSuffix(label: String): String
 }
@@ -318,6 +357,16 @@ interface PlayerAudioStrings {
     val remoteLocalSongUnsupportedToast: String
     val remoteHeartModeUnsupportedToast: String
 
+    val outputDeviceUnknown: String
+    val outputDeviceThisPhone: String
+    val outputDeviceBluetooth: String
+    val outputDeviceWired: String
+    val outputDeviceUsbHeadset: String
+    val outputDeviceUsbAudio: String
+    val usbFallbackNoPermission: String
+    val usbFallbackNotSupported: String
+    val usbFallbackOpenFailed: String
+
     fun channelCount(count: Int): String
     fun sourceCommunityWithName(name: String): String
     fun currentQualityLabel(qualityName: String): String
@@ -329,6 +378,7 @@ interface PlayerAudioStrings {
     fun dlnaCannotConnect(deviceName: String): String
     fun dlnaTakenOver(deviceName: String): String
     fun dlnaDisconnected(deviceName: String): String
+    fun usbFallbackUnsupportedFormat(rateText: String): String
 }
 
 // 歌词与歌曲分享卡片选择、编辑与导出文案

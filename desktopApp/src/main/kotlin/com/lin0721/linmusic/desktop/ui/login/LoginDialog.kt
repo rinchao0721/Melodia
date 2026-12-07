@@ -46,6 +46,8 @@ import androidx.compose.ui.window.DialogProperties
 import com.google.zxing.common.BitMatrix
 import com.lin0721.linmusic.core.auth.LoginViewModel
 import com.lin0721.linmusic.core.auth.QrLoginState
+import com.lin0721.linmusic.core.i18n.S
+import com.lin0721.linmusic.core.i18n.strings.AuthUiStrings
 import com.lin0721.linmusic.desktop.platform.BrowserLocator
 import com.lin0721.linmusic.desktop.platform.DesktopWebViewLoginManager
 import com.lin0721.linmusic.desktop.ui.artist.TabBar
@@ -54,10 +56,16 @@ import com.lin0721.linmusic.desktop.ui.components.DialogTextField
 import com.lin0721.linmusic.desktop.ui.theme.DesktopColors
 import java.awt.image.BufferedImage
 
-private enum class LoginTab(val label: String) {
-    SCAN("扫码"),
-    WEB("网页"),
-    COOKIE("Cookie")
+private enum class LoginTab {
+    SCAN,
+    WEB,
+    COOKIE;
+
+    fun localizedLabel(auth: AuthUiStrings): String = when (this) {
+        SCAN -> auth.qrLoginOption
+        WEB -> auth.webLoginOption
+        COOKIE -> auth.cookieLoginOption
+    }
 }
 
 @Composable
@@ -68,6 +76,8 @@ fun LoginDialog(
     onDismiss: () -> Unit,
     addAccount: Boolean = false
 ) {
+    val auth = S.auth
+    val common = S.common
     var tab by remember { mutableStateOf(LoginTab.SCAN) }
 
     // 只有停在扫码标签时才轮询二维码，切走即停止
@@ -93,7 +103,7 @@ fun LoginDialog(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text(
-                    if (addAccount) "添加帐号" else "登录",
+                    if (addAccount) auth.addAccountTitle else auth.loginTitle,
                     color = DesktopColors.TextPrimary,
                     fontSize = 20.sp,
                     fontWeight = FontWeight.Bold
@@ -101,7 +111,7 @@ fun LoginDialog(
                 TabBar(
                     tabs = LoginTab.entries,
                     selected = tab,
-                    label = { it.label },
+                    label = { it.localizedLabel(auth) },
                     onSelect = { tab = it },
                     modifier = Modifier.padding(top = 14.dp, bottom = 18.dp),
                     small = true
@@ -112,7 +122,7 @@ fun LoginDialog(
                     LoginTab.COOKIE -> CookieLogin(viewModel, onLoginSuccess)
                 }
                 Spacer(Modifier.height(8.dp))
-                DialogButton("取消", onDismiss)
+                DialogButton(common.cancel, onDismiss)
             }
         }
     }
@@ -120,6 +130,8 @@ fun LoginDialog(
 
 @Composable
 private fun WebLogin(browserLocator: BrowserLocator, onLoginSuccess: (String) -> Unit) {
+    val d = S.desktop
+    val common = S.common
     var loginError by remember { mutableStateOf<String?>(null) }
     var retryTrigger by remember { mutableStateOf(0) }
 
@@ -142,13 +154,13 @@ private fun WebLogin(browserLocator: BrowserLocator, onLoginSuccess: (String) ->
     ) {
         if (loginError != null) {
             Text(
-                loginError ?: "登录窗口启动失败",
+                loginError ?: d.webLoginWindowStartFailed,
                 color = DesktopColors.AccentText,
                 fontSize = 13.sp,
                 textAlign = TextAlign.Center
             )
             Spacer(Modifier.height(16.dp))
-            DialogButton("重试", {
+            DialogButton(common.retry, {
                 loginError = null
                 retryTrigger++
             })
@@ -160,7 +172,7 @@ private fun WebLogin(browserLocator: BrowserLocator, onLoginSuccess: (String) ->
             )
             Spacer(Modifier.height(20.dp))
             Text(
-                "已调起网易云官方网页登录窗口",
+                d.webLoginWindowOpened,
                 color = DesktopColors.TextPrimary,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Medium,
@@ -168,14 +180,14 @@ private fun WebLogin(browserLocator: BrowserLocator, onLoginSuccess: (String) ->
             )
             Spacer(Modifier.height(8.dp))
             Text(
-                "请在弹出的官方页面中完成登录，完成后将自动同步并关闭窗口",
+                d.webLoginWindowGuide,
                 color = DesktopColors.TextGray,
                 fontSize = 12.sp,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.padding(horizontal = 16.dp)
             )
             Spacer(Modifier.height(20.dp))
-            DialogButton("重新打开登录窗口", {
+            DialogButton(d.webLoginReopenButton, {
                 loginError = null
                 retryTrigger++
             })
@@ -185,9 +197,10 @@ private fun WebLogin(browserLocator: BrowserLocator, onLoginSuccess: (String) ->
 
 @Composable
 private fun ScanLogin(viewModel: LoginViewModel, onLoginSuccess: (String) -> Unit) {
+    val auth = S.auth
     val state by viewModel.qrState.collectAsState()
     Text(
-        "使用网易云音乐 App 扫描二维码",
+        auth.qrWaitingScanNetease,
         color = DesktopColors.TextGray,
         fontSize = 13.sp,
         textAlign = TextAlign.Center
@@ -200,11 +213,12 @@ private fun ScanLogin(viewModel: LoginViewModel, onLoginSuccess: (String) -> Uni
         QrContent(state, onRetry = { viewModel.startQrLogin(onLoginSuccess) })
     }
     Spacer(Modifier.height(16.dp))
-    Text(statusText(state), color = DesktopColors.TextGray, fontSize = 13.sp)
+    Text(statusText(state, auth), color = DesktopColors.TextGray, fontSize = 13.sp)
 }
 
 @Composable
 private fun CookieLogin(viewModel: LoginViewModel, onLoginSuccess: (String) -> Unit) {
+    val auth = S.auth
     var cookie by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     DialogTextField(
@@ -213,7 +227,7 @@ private fun CookieLogin(viewModel: LoginViewModel, onLoginSuccess: (String) -> U
             cookie = it
             error = null
         },
-        placeholder = "在浏览器登录 music.163.com 后，复制 Cookie 中 MUSIC_U 的值粘贴到这里",
+        placeholder = S.desktop.cookieLoginPlaceholder,
         singleLine = false,
         minLines = 3,
         maxLines = 5
@@ -225,13 +239,13 @@ private fun CookieLogin(viewModel: LoginViewModel, onLoginSuccess: (String) -> U
         modifier = Modifier.fillMaxWidth().height(28.dp).padding(top = 8.dp)
     )
     LoginButton(loading = false) {
-        if (!viewModel.submitCookieLogin(cookie, onLoginSuccess)) error = "Cookie 格式不正确"
+        if (!viewModel.submitCookieLogin(cookie, onLoginSuccess)) error = auth.cookieFormatError
     }
 }
 
 @Composable
 private fun LoginButton(loading: Boolean, onClick: () -> Unit) {
-    DialogButton("登录", onClick, primary = true, enabled = !loading, loading = loading)
+    DialogButton(S.auth.loginTitle, onClick, primary = true, enabled = !loading, loading = loading)
 }
 
 @Composable
@@ -243,7 +257,7 @@ private fun QrContent(state: QrLoginState, onRetry: () -> Unit) {
             QrImage(state.qrMatrix, dimmed = true)
             CircularProgressIndicator(color = DesktopColors.Accent)
         }
-        QrLoginState.Expired, is QrLoginState.Error -> DialogButton("刷新二维码", onRetry)
+        QrLoginState.Expired, is QrLoginState.Error -> DialogButton(S.auth.qrTapToRefresh, onRetry)
     }
 }
 
@@ -252,16 +266,16 @@ private fun QrImage(matrix: BitMatrix, dimmed: Boolean) {
     val image = remember(matrix) { matrix.toImageBitmap() }
     Image(
         bitmap = image,
-        contentDescription = "登录二维码",
+        contentDescription = S.auth.qrCodeDesc,
         modifier = Modifier.fillMaxSize().padding(12.dp).alpha(if (dimmed) 0.3f else 1f)
     )
 }
 
-private fun statusText(state: QrLoginState): String = when (state) {
-    QrLoginState.Idle, QrLoginState.Loading -> "正在生成二维码"
-    is QrLoginState.WaitingScan -> "等待扫码"
-    is QrLoginState.WaitingConfirm -> "已扫码，请在手机上确认登录"
-    QrLoginState.Expired -> "二维码已过期"
+private fun statusText(state: QrLoginState, auth: AuthUiStrings): String = when (state) {
+    QrLoginState.Idle, QrLoginState.Loading -> auth.qrGenerating
+    is QrLoginState.WaitingScan -> auth.qrWaitingScanNetease
+    is QrLoginState.WaitingConfirm -> auth.qrWaitingConfirm
+    QrLoginState.Expired -> auth.qrExpired
     is QrLoginState.Error -> state.message
 }
 

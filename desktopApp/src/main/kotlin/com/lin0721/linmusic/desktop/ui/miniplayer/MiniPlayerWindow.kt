@@ -20,6 +20,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.rememberWindowState
+import com.lin0721.linmusic.core.i18n.AppI18n
+import com.lin0721.linmusic.core.i18n.LocalStrings
 import com.lin0721.linmusic.core.log.AppLogger
 import com.lin0721.linmusic.core.player.PlaybackController
 import com.lin0721.linmusic.core.player.PodcastSeekPolicy
@@ -85,6 +87,7 @@ fun MiniPlayerWindow(
     onRequireLogin: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
+    val strings by AppI18n.stringsFlow.collectAsState()
     val style by desktopPreferences.miniPlayerStyle.collectAsState(init.style)
     val alwaysOnTop by desktopPreferences.miniPlayerAlwaysOnTop.collectAsState(init.alwaysOnTop)
     val lyricSettings by desktopPreferences.miniLyricSettings.collectAsState(init.lyricSettings)
@@ -115,7 +118,7 @@ fun MiniPlayerWindow(
     Window(
         onCloseRequest = onRestore,
         state = windowState,
-        title = "Melodia 迷你播放器",
+        title = strings.desktop.miniPlayerWindowTitle,
         icon = icon,
         undecorated = true,
         transparent = true,
@@ -240,7 +243,11 @@ fun MiniPlayerWindow(
         }
         val baseDensity = LocalDensity.current
         val resizeDensity = remember(baseDensity, uiScale) { Density(baseDensity.density * uiScale, baseDensity.fontScale) }
-        CompositionLocalProvider(LocalUiMotion provides uiMotion, LocalWindowEffects provides windowEffects) {
+        CompositionLocalProvider(
+            LocalStrings provides strings,
+            LocalUiMotion provides uiMotion,
+            LocalWindowEffects provides windowEffects
+        ) {
             MelodiaDesktopTheme(uiScale = uiScale * layoutSize.scale, palette = palette, fonts = fonts, skin = skin) {
                 MiniPlayerContent(style, lyricSettings, controller, playerViewModel, actions, resize, resizeDensity)
             }

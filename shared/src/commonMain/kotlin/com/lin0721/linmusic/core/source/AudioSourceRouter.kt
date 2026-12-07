@@ -71,7 +71,7 @@ class AudioSourceRouter(
                 emit(Result.success(officialInfo))
             } else {
                 AppLogger.d(TAG, "换源未启用，返回官方失败结果 songId=$songId")
-                emit(Result.failure(officialInfoResult.exceptionOrNull() ?: AppError.BizError(-1, "无法获取播放链接")))
+                emit(Result.failure(officialInfoResult.exceptionOrNull() ?: AppError.BizError(-1, com.lin0721.linmusic.core.i18n.AppI18n.current.source.cannotGetPlaybackUrl)))
             }
             return@flow
         }
@@ -96,7 +96,7 @@ class AudioSourceRouter(
             val remoteResult = unmApiClient.matchSong(serverUrl, songId, null)
             if (remoteResult != null && remoteResult.url.isNotBlank() && !isTrialPlayUrl(remoteResult.url)) {
                 AppLogger.i(TAG, "远程 UNM 服务解析成功: songId=$songId 来源=${remoteResult.source}")
-                return Triple(remoteResult.url, "远程UNM (${remoteResult.source ?: "auto"})", "UNM")
+                return Triple(remoteResult.url, com.lin0721.linmusic.core.i18n.AppI18n.current.source.remoteUnmSourceLabel(remoteResult.source ?: "auto"), "UNM")
             }
             return null
         }
@@ -143,7 +143,7 @@ class AudioSourceRouter(
                 AppLogger.i(TAG, "兜底返回官方试听链接: songId=$songId")
                 emit(Result.success(officialInfo.copy(trialFallback = officialInfo.isFreeTrial)))
             } else {
-                emit(Result.failure(officialInfoResult.exceptionOrNull() ?: AppError.BizError(-1, "换源未能获取到可用播放链接")))
+                emit(Result.failure(officialInfoResult.exceptionOrNull() ?: AppError.BizError(-1, com.lin0721.linmusic.core.i18n.AppI18n.current.source.fallbackNoAvailableUrl)))
             }
         }
     }.catch { e ->
@@ -171,7 +171,8 @@ class AudioSourceRouter(
                     quality = quality
                 )
                 if (r != null && r.url.isNotBlank() && !r.isTrial && !isTrialPlayUrl(r.url)) {
-                    return Triple(r.url, "社区源 (${p.platform.displayName})", r.sourceName ?: p.platform.displayName)
+                    val platformName = com.lin0721.linmusic.core.i18n.AppI18n.current.source.platformDisplayName(p.platform)
+            return Triple(r.url, com.lin0721.linmusic.core.i18n.AppI18n.current.source.communitySourceLabel(platformName), r.sourceName ?: platformName)
                 }
             } catch (e: CancellationException) {
                 throw e

@@ -11,6 +11,8 @@ enum class FloatingLyricSecondary(val key: String, val label: String) {
     ROMA("roma", "罗马音"),
     NONE("none", "不显示");
 
+    fun localizedLabel(): String = AppI18n.current.settingsDetail.lyrics.floatingSecondaryLabel(this)
+
     companion object {
         fun fromKey(key: String?): FloatingLyricSecondary = entries.firstOrNull { it.key == key } ?: TRANSLATION
     }
@@ -20,6 +22,8 @@ enum class FloatingLyricAlign(val key: String, val label: String) {
     START("start", "左对齐"),
     CENTER("center", "居中"),
     END("end", "右对齐");
+
+    fun localizedLabel(): String = AppI18n.current.settingsDetail.lyrics.floatingAlignLabel(this)
 
     companion object {
         fun fromKey(key: String?): FloatingLyricAlign = entries.firstOrNull { it.key == key } ?: CENTER
@@ -74,7 +78,9 @@ object FloatingLyricShadow {
         AppI18n.current.settingsDetail.lyrics.floatingBlurLabel(blurDp)
 }
 
-data class FloatingLyricColorOption(val hex: String, val label: String)
+data class FloatingLyricColorOption(val hex: String, val label: String) {
+    fun localizedLabel(): String = AppI18n.current.settingsDetail.lyrics.floatingColorLabel(hex)
+}
 
 object FloatingLyricPalette {
     const val DEFAULT_PLAYED = "#FFFFFF"
@@ -100,7 +106,7 @@ object FloatingLyricPalette {
     )
 
     fun labelOf(hex: String, options: List<FloatingLyricColorOption>): String =
-        options.firstOrNull { it.hex.equals(hex, ignoreCase = true) }?.label ?: hex
+        options.firstOrNull { it.hex.equals(hex, ignoreCase = true) }?.localizedLabel() ?: hex
 
     // 支持 #RRGGBB 与 #AARRGGBB，返回 ARGB；非法值返回 null
     fun parseArgb(hex: String): Long? {
@@ -125,13 +131,15 @@ data class FloatingLyricFrame(
 object FloatingLyricFrames {
     const val IDLE_TEXT = "Melodia 桌面歌词"
 
+    fun idleText(): String = AppI18n.current.settingsDetail.lyrics.floatingIdleText
+
     fun of(
         lines: List<LyricLine>,
         primaryIndex: Int,
         nowPlaying: NowPlaying?,
         mode: FloatingLyricSecondary
     ): FloatingLyricFrame {
-        val fallback = nowPlaying?.let { titleOf(it) } ?: IDLE_TEXT
+        val fallback = nowPlaying?.let { titleOf(it) } ?: idleText()
         if (nowPlaying == null || lines.isEmpty()) return FloatingLyricFrame(null, null, fallback)
 
         val primary = lines.getOrNull(primaryIndex)?.takeIf { it.text.isNotBlank() }

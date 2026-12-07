@@ -59,9 +59,10 @@ class DesktopWebViewLoginManager(
     private val pollCounter = AtomicInteger(0)
 
     fun start(): Boolean {
+        val d = com.lin0721.linmusic.core.i18n.AppI18n.current.desktop
         val edgeExe = browserLocator.findChromiumBrowser()
         if (edgeExe == null) {
-            val err = "未找到可用于网页登录的浏览器，请改用扫码登录"
+            val err = d.webLoginBrowserNotFound
             AppLogger.e(TAG, err)
             onError(err)
             return false
@@ -70,7 +71,7 @@ class DesktopWebViewLoginManager(
         val port = try {
             allocateAvailablePort()
         } catch (e: Exception) {
-            val err = "分配调试通信端口失败"
+            val err = d.webLoginPortAllocFailed
             AppLogger.e(TAG, err, e)
             onError(err)
             return false
@@ -79,7 +80,7 @@ class DesktopWebViewLoginManager(
         val tempDir = try {
             Files.createTempDirectory("melodia_login_").toFile()
         } catch (e: Exception) {
-            val err = "创建临时用户数据目录失败"
+            val err = d.webLoginTempDirFailed
             AppLogger.e(TAG, err, e)
             onError(err)
             return false
@@ -115,7 +116,7 @@ class DesktopWebViewLoginManager(
         } catch (e: Exception) {
             AppLogger.e(TAG, "启动 Edge 独立窗口失败", e)
             cleanUp()
-            onError("启动官方登录窗口失败: ${e.message}")
+            onError(d.webLoginLaunchFailed(e.message.orEmpty()))
             false
         }
     }
@@ -140,7 +141,7 @@ class DesktopWebViewLoginManager(
         if (wsUrl == null) {
             AppLogger.e(TAG, "未能连接至登录窗口通信通道")
             if (!isFinished.get()) {
-                onError("与登录窗口建立通信超时")
+                onError(com.lin0721.linmusic.core.i18n.AppI18n.current.desktop.webLoginCommTimeout)
             }
             return
         }

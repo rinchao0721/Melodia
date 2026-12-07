@@ -39,6 +39,9 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
+import com.lin0721.linmusic.core.i18n.AppI18n
+import com.lin0721.linmusic.core.i18n.S
+import com.lin0721.linmusic.core.i18n.strings.DesktopStrings
 import com.lin0721.linmusic.core.player.NowPlaying
 import com.lin0721.linmusic.core.player.PlaybackController
 import com.lin0721.linmusic.core.player.SimilarRoamingController
@@ -61,7 +64,7 @@ private val ShortcutIconSize = 24.dp
 private val ShortcutSpacing = 4.dp
 private val ShortcutWheelStep = 48.dp
 private val ShortcutMenuWidth = 196.dp
-private const val LOCAL_ALL_TRACKS_NAME = "全部本地歌曲"
+private val LOCAL_ALL_TRACKS_NAME: String get() = AppI18n.current.desktop.localAllTracksName
 
 @Immutable
 class LibraryShortcutsState(
@@ -138,18 +141,19 @@ internal fun isShortcutEnabled(
 internal fun shortcutTooltip(
     item: LibraryShortcut,
     isActive: Boolean,
+    strings: DesktopStrings,
     enabled: Boolean = true
 ): String = when {
     isActive -> when (item) {
         LibraryShortcut.PERSONAL_FM,
         LibraryShortcut.INTELLIGENCE,
-        LibraryShortcut.SIMILAR_ROAMING -> "${item.title} · 点击退出"
+        LibraryShortcut.SIMILAR_ROAMING -> strings.shortcutExitSuffix(item.localizedTitle(strings))
         LibraryShortcut.DAILY_RECOMMEND,
         LibraryShortcut.CLOUD,
-        LibraryShortcut.LOCAL_MUSIC -> "${item.title} · 点击返回"
+        LibraryShortcut.LOCAL_MUSIC -> strings.shortcutReturnSuffix(item.localizedTitle(strings))
     }
-    item == LibraryShortcut.SIMILAR_ROAMING && !enabled -> "相似歌曲漫游（请先播放一首云端歌曲）"
-    else -> item.title
+    item == LibraryShortcut.SIMILAR_ROAMING && !enabled -> strings.shortcutRoamingDisabledHint
+    else -> item.localizedTitle(strings)
 }
 
 @Composable
@@ -226,13 +230,13 @@ internal fun performLibraryShortcutClick(
         LibraryShortcutClickAction.START_PERSONAL_FM -> {
             if (isKugouMode) {
                 if (!isKugouLoggedIn) {
-                    appState.showMessage("请先登录酷狗账号")
+                    appState.showMessage(AppI18n.current.playlist.toastLoginKugouFirst)
                     appState.showKugouLogin = true
                 } else {
                     deps.playerViewModel.startPersonalFm()
                 }
             } else if (!isLoggedIn) {
-                appState.showMessage("请先登录账号")
+                appState.showMessage(AppI18n.current.playlist.toastLoginRequired)
                 appState.showLogin = true
             } else {
                 deps.playerViewModel.startPersonalFm()
@@ -240,7 +244,7 @@ internal fun performLibraryShortcutClick(
         }
         LibraryShortcutClickAction.START_INTELLIGENCE -> {
             if (!isLoggedIn) {
-                appState.showMessage("请先登录账号")
+                appState.showMessage(AppI18n.current.playlist.toastLoginRequired)
                 appState.showLogin = true
             } else {
                 val track = nowPlaying
@@ -254,18 +258,18 @@ internal fun performLibraryShortcutClick(
                         currentCoverUrl = track.artworkUri.orEmpty()
                     )
                 } else {
-                    appState.showMessage("当前歌曲暂无云端信息，无法开启心动模式")
+                    appState.showMessage(AppI18n.current.desktop.heartModeNoCloudInfoToast)
                 }
             }
         }
         LibraryShortcutClickAction.START_SIMILAR_ROAMING -> {
             if (!isLoggedIn) {
-                appState.showMessage("请先登录账号")
+                appState.showMessage(AppI18n.current.playlist.toastLoginRequired)
                 appState.showLogin = true
             } else {
                 val track = nowPlaying
                 if (track == null || cloudSongId == null) {
-                    appState.showMessage("请先播放一首云端歌曲")
+                    appState.showMessage(AppI18n.current.desktop.playCloudSongFirstToast)
                 } else {
                     deps.playerViewModel.startSimilarSongsRoaming(
                         songId = cloudSongId,
@@ -278,9 +282,9 @@ internal fun performLibraryShortcutClick(
         }
         LibraryShortcutClickAction.OPEN_DAILY_RECOMMEND -> {
             if (isKugouMode) {
-                appState.openPlaylistEntity(KUGOU_DAILY_RECOMMEND_ID, "每日推荐", false)
+                appState.openPlaylistEntity(KUGOU_DAILY_RECOMMEND_ID, AppI18n.current.desktop.titleBarDailyRecommend, false)
             } else if (!isLoggedIn) {
-                appState.showMessage("请先登录账号")
+                appState.showMessage(AppI18n.current.playlist.toastLoginRequired)
                 appState.showLogin = true
             } else {
                 appState.openDailyRecommend()
@@ -288,7 +292,7 @@ internal fun performLibraryShortcutClick(
         }
         LibraryShortcutClickAction.OPEN_CLOUD -> {
             if (!hasCloudAccount) {
-                appState.showMessage("请先登录账号")
+                appState.showMessage(AppI18n.current.playlist.toastLoginRequired)
                 if (isKugouMode) appState.showKugouLogin = true else appState.showLogin = true
             } else {
                 appState.openCloud()
@@ -339,10 +343,10 @@ internal fun LibraryShortcutsContextBox(
             offset = menuOffset ?: DpOffset.Zero,
             width = ShortcutMenuWidth
         ) {
-            MenuHeader("快捷入口")
+            MenuHeader(S.desktop.shortcutsMenuHeader)
             state.shortcuts.forEach { setting ->
                 MenuOption(
-                    label = setting.item.title,
+                    label = setting.item.localizedTitle(S.desktop),
                     selected = setting.visible,
                     onClick = { state.onToggleVisible(setting.item) }
                 )
@@ -424,7 +428,7 @@ private fun ShortcutIconButton(
 ) {
     val active = item in state.activeShortcuts
     val enabled = if (item == LibraryShortcut.SIMILAR_ROAMING) state.roamingEnabled else true
-    val hint = shortcutTooltip(item, isActive = active, enabled = enabled)
+    val hint = shortcutTooltip(item, isActive = active, strings = S.desktop, enabled = enabled)
     val source = remember { MutableInteractionSource() }
     val hovered by source.collectIsHoveredAsState()
     val tint = when {

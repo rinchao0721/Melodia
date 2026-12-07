@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
 import com.lin0721.linmusic.core.ui.icons.Download
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.desktop.data.TitleBarButton
 import com.lin0721.linmusic.desktop.data.TitleBarLayout
 import com.lin0721.linmusic.desktop.data.TitleBarLayoutCodec
@@ -68,16 +69,17 @@ internal fun TitleBarButtonEditor(
                 onChange = onChange
             )
         }
+        val d = S.desktop
         val hidden = layout.hiddenButtons
         Text(
-            "已隐藏",
+            d.hiddenSectionLabel,
             color = DesktopColors.TextGray,
             fontSize = 12.sp,
             modifier = Modifier.padding(top = 10.dp, bottom = 4.dp)
         )
         if (hidden.isEmpty()) {
             Text(
-                "全部按钮均已显示",
+                d.allButtonsShown,
                 color = DesktopColors.TextGray.copy(alpha = 0.7f),
                 fontSize = 12.sp,
                 modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp)
@@ -96,7 +98,7 @@ internal fun TitleBarButtonEditor(
                         modifier = Modifier.padding(start = 10.dp).size(18.dp)
                     )
                     Text(
-                        button.title,
+                        button.localizedTitle(d),
                         color = DesktopColors.TextPrimary,
                         fontSize = 14.sp,
                         modifier = Modifier.weight(1f).padding(start = 10.dp)
@@ -117,15 +119,16 @@ private fun TitleBarSlotSection(
     layout: TitleBarLayout,
     onChange: (TitleBarLayout) -> Unit
 ) {
+    val d = S.desktop
     Text(
-        slot.label,
+        slot.localizedLabel(d),
         color = DesktopColors.TextGray,
         fontSize = 12.sp,
         modifier = Modifier.padding(top = 10.dp, bottom = 4.dp)
     )
     if (buttons.isEmpty()) {
         Text(
-            "暂无按钮",
+            d.noButtonsInSlot,
             color = DesktopColors.TextGray.copy(alpha = 0.7f),
             fontSize = 12.sp,
             modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp)
@@ -153,7 +156,7 @@ private fun TitleBarSlotSection(
             ReorderableSettingRow(
                 reorder = reorder,
                 index = index,
-                title = button.title,
+                title = button.localizedTitle(d),
                 leadingIcon = button.icon(),
                 onDragEnd = {
                     val updated = replaceSlot(currentLayout, slot, working)
@@ -163,7 +166,7 @@ private fun TitleBarSlotSection(
                 SettingsDropdown(
                     options = TitleBarSlot.entries,
                     current = slot,
-                    label = { it.label },
+                    label = { it.localizedLabel(d) },
                     menuWidth = 132.dp,
                     onSelect = { target ->
                         if (target != slot) {

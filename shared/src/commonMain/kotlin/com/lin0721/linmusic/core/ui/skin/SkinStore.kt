@@ -205,7 +205,7 @@ class SkinRepository(
         val dark = resolveSkinPalette(true, settings.accentId(true), settings.customHex(true), skin)
         val light = resolveSkinPalette(false, settings.accentId(false), settings.customHex(false), skin)
         try {
-            output.use { SkinPackage.export(it, skin?.id ?: DEFAULT_EXPORT_ID, skin?.name ?: DEFAULT_EXPORT_NAME, dark, light, skin) }
+            output.use { SkinPackage.export(it, skin?.id ?: DEFAULT_EXPORT_ID, skin?.name ?: com.lin0721.linmusic.core.i18n.AppI18n.current.common.skinDefaultExportName, dark, light, skin) }
             true
         } catch (e: IOException) {
             AppLogger.w(TAG, "导出主题失败", e)

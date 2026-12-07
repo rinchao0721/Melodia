@@ -5,6 +5,7 @@ import android.os.Build
 import androidx.annotation.OptIn
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.decoder.ffmpeg.FfmpegLibrary
+import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.log.AppLogger
 import com.lin0721.linmusic.core.plugin.DEFAULT_PLUGIN_CATALOG_URL
 import com.lin0721.linmusic.core.plugin.PluginHostInfo
@@ -161,8 +162,9 @@ class FfmpegComponentManager(
                 error = null
             )
 
+            val playerCore = AppI18n.current.player.core
             if (!componentDir.exists() && !componentDir.mkdirs()) {
-                _state.value = FfmpegComponentState.Failed("无法创建组件目录")
+                _state.value = FfmpegComponentState.Failed(playerCore.ffmpegCreateDirFailed)
                 return@withContext false
             }
 
@@ -177,13 +179,15 @@ class FfmpegComponentManager(
                 val actualSize = tempFile.length()
                 if (actualSize != manifest.file.sizeBytes) {
                     tempFile.delete()
-                    _state.value = FfmpegComponentState.Failed("组件大小校验失败（期望 ${manifest.file.sizeBytes} 字节，实际 $actualSize 字节）")
+                    _state.value = FfmpegComponentState.Failed(
+                        playerCore.ffmpegSizeMismatch(manifest.file.sizeBytes, actualSize)
+                    )
                     return@withContext false
                 }
                 val actualSha256 = PluginPackage.sha256(tempFile)
                 if (actualSha256 != manifest.file.sha256) {
                     tempFile.delete()
-                    _state.value = FfmpegComponentState.Failed("组件 SHA-256 校验失败")
+                    _state.value = FfmpegComponentState.Failed(playerCore.ffmpegChecksumFailed)
                     return@withContext false
                 }
 
@@ -208,16 +212,16 @@ class FfmpegComponentManager(
             } catch (e: IOException) {
                 tempFile.delete()
                 tempVersionFile.delete()
-                val msg = e.message ?: "网络错误"
+                val msg = e.message ?: playerCore.ffmpegNetworkError
                 AppLogger.w(TAG, "ffmpeg 组件下载失败: $msg", e)
-                _state.value = FfmpegComponentState.Failed("下载组件失败：$msg")
+                _state.value = FfmpegComponentState.Failed(playerCore.ffmpegDownloadFailed(msg))
                 false
             } catch (e: Exception) {
                 tempFile.delete()
                 tempVersionFile.delete()
-                val msg = e.message ?: "写入文件失败"
+                val msg = e.message ?: playerCore.ffmpegWriteFileFailed
                 AppLogger.e(TAG, "ffmpeg 组件安装异常: $msg", e)
-                _state.value = FfmpegComponentState.Failed("安装组件失败：$msg")
+                _state.value = FfmpegComponentState.Failed(playerCore.ffmpegInstallFailed(msg))
                 false
             }
         }
@@ -239,7 +243,7 @@ class FfmpegComponentManager(
         val version = runCatching { versionFile.takeIf { it.isFile }?.readText()?.trim() }
             .getOrNull()
             ?.takeIf { it.isNotEmpty() }
-            ?: "已安装"
+            ?: AppI18n.current.player.core.ffmpegInstalledFallback
         return FfmpegComponentState.Installed(version = version, sizeBytes = soFile.length())
     }
 

@@ -12,8 +12,6 @@ data class RecognitionHistoryRow(val entry: RecognitionHistoryEntry, val timeLab
 data class RecognitionHistorySection(val label: String, val rows: List<RecognitionHistoryRow>)
 
 private val timeFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.CHINA)
-private val dayFormatter = DateTimeFormatter.ofPattern("M月d日", Locale.CHINA)
-private val yearDayFormatter = DateTimeFormatter.ofPattern("yyyy年M月d日", Locale.CHINA)
 
 // 按"今天 / 昨天 / 更早"分组，保持输入顺序（最近优先）；今天昨天显示时刻，更早显示日期
 fun groupRecognitionHistory(
@@ -36,14 +34,18 @@ fun groupRecognitionHistory(
             !date.isBefore(today) -> todayRows += RecognitionHistoryRow(entry, dateTime.format(timeFormatter))
             date == yesterday -> yesterdayRows += RecognitionHistoryRow(entry, dateTime.format(timeFormatter))
             else -> {
-                val formatter = if (date.year == today.year) dayFormatter else yearDayFormatter
-                earlierRows += RecognitionHistoryRow(entry, dateTime.format(formatter))
+                val formattedDate = com.lin0721.linmusic.core.i18n.AppI18n.current.recognition.formatHistoryDate(
+                    year = if (date.year == today.year) null else date.year,
+                    month = date.monthValue,
+                    day = date.dayOfMonth
+                )
+                earlierRows += RecognitionHistoryRow(entry, formattedDate)
             }
         }
     }
     return listOf(
-        RecognitionHistorySection("今天", todayRows),
-        RecognitionHistorySection("昨天", yesterdayRows),
-        RecognitionHistorySection("更早", earlierRows)
+        RecognitionHistorySection(com.lin0721.linmusic.core.i18n.AppI18n.current.recognition.sectionToday, todayRows),
+        RecognitionHistorySection(com.lin0721.linmusic.core.i18n.AppI18n.current.recognition.sectionYesterday, yesterdayRows),
+        RecognitionHistorySection(com.lin0721.linmusic.core.i18n.AppI18n.current.recognition.sectionEarlier, earlierRows)
     ).filter { it.rows.isNotEmpty() }
 }

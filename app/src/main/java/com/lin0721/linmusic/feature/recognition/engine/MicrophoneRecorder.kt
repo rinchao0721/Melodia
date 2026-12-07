@@ -6,6 +6,7 @@ import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioRecord
 import android.media.MediaRecorder
+import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.feature.recognition.domain.RecognitionException
 import com.lin0721.linmusic.feature.recognition.domain.RecognitionFailure
 import kotlinx.coroutines.Dispatchers
@@ -26,8 +27,8 @@ class MicrophoneRecorder(private val context: Context) : AudioCapture {
                 }
             }
         } catch (e: SecurityException) {
-            throw RecognitionException(RecognitionFailure.PERMISSION_DENIED, "麦克风权限未授予", e)
-        } ?: throw RecognitionException(RecognitionFailure.RECORDER_UNAVAILABLE, "没有可用的录音配置")
+            throw RecognitionException(RecognitionFailure.PERMISSION_DENIED, AppI18n.current.recognition.errorMicPermissionDenied, e)
+        } ?: throw RecognitionException(RecognitionFailure.RECORDER_UNAVAILABLE, AppI18n.current.recognition.errorNoRecorderConfig)
         emitAll(opened.asPcmFlow())
     }.flowOn(Dispatchers.IO)
 

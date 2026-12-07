@@ -32,6 +32,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lin0721.linmusic.core.i18n.AppI18n
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.plugin.InstalledPlugin
 import com.lin0721.linmusic.core.plugin.LocalPluginCards
 import com.lin0721.linmusic.core.plugin.PLUGIN_FILE_EXTENSION
@@ -106,15 +108,18 @@ internal fun PluginSetting(repository: PluginRepository) {
         }
     }
 
+    val p = S.settingsDetail.plugins
+    val desktop = S.desktop
+    val common = S.common
     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-        Text("插件（实验性）", color = DesktopColors.TextPrimary, fontSize = 14.sp)
+        Text(p.sectionTitle, color = DesktopColors.TextPrimary, fontSize = 14.sp)
         Text(
-            "导入 .$PLUGIN_FILE_EXTENSION 插件包，扩展播放器布局、页面、音源与歌词源",
+            p.sectionSubtitle,
             color = DesktopColors.TextGray,
             fontSize = 12.sp
         )
         if (installed.isEmpty()) {
-            Text("还没有安装插件", color = DesktopColors.TextTertiary, fontSize = 12.sp, modifier = Modifier.padding(top = 12.dp))
+            Text(p.emptyInstalled, color = DesktopColors.TextTertiary, fontSize = 12.sp, modifier = Modifier.padding(top = 12.dp))
         }
         Column(Modifier.padding(top = 8.dp)) {
             installed.forEach { plugin ->
@@ -124,7 +129,7 @@ internal fun PluginSetting(repository: PluginRepository) {
                     onToggle = { controller.setEnabled(plugin.id, it) },
                     onExport = {
                         controller.export(plugin) {
-                            chooseSaveFile("导出插件", pluginExportFileName(plugin), PLUGIN_FILE_EXTENSION)?.outputStream()
+                            chooseSaveFile(AppI18n.current.desktop.exportPluginTitle, pluginExportFileName(plugin), PLUGIN_FILE_EXTENSION)?.outputStream()
                         }
                     },
                     onDelete = { deleteTarget = plugin },
@@ -137,7 +142,7 @@ internal fun PluginSetting(repository: PluginRepository) {
         }
         val layoutAreas = layoutAreasWithCandidates(layouts, "desktop.")
         if (layoutAreas.isNotEmpty()) {
-            Text("播放器布局", color = DesktopColors.TextPrimary, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp))
+            Text(p.playerLayoutsGroup, color = DesktopColors.TextPrimary, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp))
             layoutAreas.forEach { area ->
                 SettingRow(area.label, playerLayoutSummary(area, layouts)) {
                     SettingsDropdown(
@@ -152,7 +157,11 @@ internal fun PluginSetting(repository: PluginRepository) {
         }
         val backdropState by controller.backdrops.collectAsState()
         if (backdropState.candidates.isNotEmpty()) {
-            SettingRow("动态背景", backdropState.active?.let { "正在使用「${it.pluginName}」的${it.entry.name}" } ?: "未使用") {
+            SettingRow(
+                desktop.pluginDynamicBackdropTitle,
+                backdropState.active?.let { desktop.pluginDynamicBackdropActive(it.pluginName, it.entry.name) }
+                    ?: desktop.pluginDynamicBackdropUnused
+            ) {
                 SettingsDropdown(
                     options = backdropOptions(backdropState),
                     current = currentBackdropOption(backdropState),
@@ -163,18 +172,18 @@ internal fun PluginSetting(repository: PluginRepository) {
             }
         }
         if (controller.nativeSupported) {
-            SettingRow("允许原生插件", "原生插件在主进程运行，等同于运行任意程序。关闭后立即卸载，开启后重启生效") {
+            SettingRow(desktop.pluginAllowNativeTitle, desktop.pluginAllowNativeSubtitle) {
                 SettingSwitch(nativeAllowed, onChange = { if (it) confirmNative = true else controller.setNativeAllowed(false) })
             }
         }
         Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            DialogButton("插件目录", onClick = { catalogOpen = true }, primary = updates.isNotEmpty())
+            DialogButton(p.catalogTitle, onClick = { catalogOpen = true }, primary = updates.isNotEmpty())
             DialogButton(
-                "导入插件",
+                p.importPluginButton,
                 onClick = {
                     var chosen: File? = null
                     controller.import(sourceName = { chosen?.name }) {
-                        chooseFile("选择插件包", "*.$PLUGIN_FILE_EXTENSION")?.also { chosen = it }?.inputStream()
+                        chooseFile(AppI18n.current.desktop.pickPluginFileTitle, "*.$PLUGIN_FILE_EXTENSION")?.also { chosen = it }?.inputStream()
                     }
                 },
                 loading = controller.step == PluginImportStep.Working
@@ -191,9 +200,9 @@ internal fun PluginSetting(repository: PluginRepository) {
             onConfirm = controller::confirmImport
         )
         is PluginImportStep.Failed -> DesktopDialog(
-            title = "无法导入插件",
+            title = p.cannotImportTitle,
             onDismiss = controller::dismissFailure,
-            actions = { DialogButton("知道了", onClick = controller::dismissFailure, primary = true) }
+            actions = { DialogButton(common.gotIt, onClick = controller::dismissFailure, primary = true) }
         ) {
             Text(step.message, color = DesktopColors.TextGray, fontSize = 13.sp)
         }
@@ -202,18 +211,18 @@ internal fun PluginSetting(repository: PluginRepository) {
 
     if (confirmNative) {
         DesktopDialog(
-            title = "允许原生插件？",
+            title = desktop.pluginAllowNativeDialogTitle,
             onDismiss = { confirmNative = false },
             actions = {
-                DialogButton("取消", onClick = { confirmNative = false })
-                DialogButton("允许", onClick = {
+                DialogButton(common.cancel, onClick = { confirmNative = false })
+                DialogButton(p.pageAllowButton, onClick = {
                     confirmNative = false
                     controller.setNativeAllowed(true)
                 }, danger = true)
             }
         ) {
             Text(
-                "原生插件在主进程运行，可以读写你的文件、访问网络和账号，权限声明无法限制它。崩溃也可能带崩应用，下次启动会自动停用导致崩溃的插件；用 --safe-mode 启动可跳过所有原生插件。",
+                desktop.pluginAllowNativeDialogMessage,
                 color = DesktopColors.TextGray,
                 fontSize = 13.sp
             )
@@ -223,9 +232,9 @@ internal fun PluginSetting(repository: PluginRepository) {
     val settingsManifest = settingsTarget
     if (settingsManifest != null && pageHost != null) {
         DesktopDialog(
-            title = "${settingsManifest.name} 设置",
+            title = p.pluginSettingsTitle(settingsManifest.name),
             onDismiss = { settingsTarget = null },
-            actions = { DialogButton("完成", onClick = { settingsTarget = null }, primary = true) }
+            actions = { DialogButton(S.coreUi.done, onClick = { settingsTarget = null }, primary = true) }
         ) {
             val settingsPage = pages.settingsPage(settingsManifest.id)
             Column(Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(rememberScrollState())) {
@@ -239,18 +248,18 @@ internal fun PluginSetting(repository: PluginRepository) {
 
     rollbackTarget?.let { plugin ->
         DesktopDialog(
-            title = "回退插件",
+            title = p.rollbackTitle,
             onDismiss = { rollbackTarget = null },
             actions = {
-                DialogButton("取消", onClick = { rollbackTarget = null })
-                DialogButton("回退", onClick = {
+                DialogButton(common.cancel, onClick = { rollbackTarget = null })
+                DialogButton(p.rollbackConfirm, onClick = {
                     rollbackTarget = null
                     controller.rollback(plugin)
                 }, primary = true)
             }
         ) {
             Text(
-                "把「${plugin.name}」回退到 v${plugin.previousVersion}？当前版本不会保留，插件数据不变。",
+                p.rollbackMessage(plugin.name, plugin.previousVersion.orEmpty()),
                 color = DesktopColors.TextGray,
                 fontSize = 13.sp
             )
@@ -259,17 +268,17 @@ internal fun PluginSetting(repository: PluginRepository) {
 
     deleteTarget?.let { plugin ->
         DesktopDialog(
-            title = "删除插件",
+            title = p.deletePluginTitle,
             onDismiss = { deleteTarget = null },
             actions = {
-                DialogButton("取消", onClick = { deleteTarget = null })
-                DialogButton("删除", onClick = {
+                DialogButton(common.cancel, onClick = { deleteTarget = null })
+                DialogButton(common.delete, onClick = {
                     deleteTarget = null
                     controller.delete(plugin.id)
                 }, danger = true)
             }
         ) {
-            Text("确定删除「${plugin.name}」吗？插件保存的数据也会一并删除。", color = DesktopColors.TextGray, fontSize = 13.sp)
+            Text(p.deletePluginMessage(plugin.name), color = DesktopColors.TextGray, fontSize = 13.sp)
         }
     }
 }
@@ -286,6 +295,9 @@ private fun PluginRow(
     updateVersion: String?,
     onRollback: () -> Unit
 ) {
+    val p = S.settingsDetail.plugins
+    val desktop = S.desktop
+    val common = S.common
     val hoverSource = remember { MutableInteractionSource() }
     val hovered by hoverSource.collectIsHoveredAsState()
     val manifest = plugin.manifest
@@ -304,7 +316,7 @@ private fun PluginRow(
             val primary = if (plugin.state.enabled) DesktopColors.TextPrimary else DesktopColors.TextGray
             Text(title, color = primary, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (manifest != null) {
-                val kindLabel = "原生".takeIf { manifest.kind == PluginKind.NATIVE }
+                val kindLabel = desktop.pluginNativeBadge.takeIf { manifest.kind == PluginKind.NATIVE }
                 val meta = listOfNotNull(kindLabel, manifest.author, pluginFeatureSummary(manifest).takeIf { it.isNotEmpty() }).joinToString(" · ")
                 if (meta.isNotEmpty()) Text(meta, color = DesktopColors.TextGray, fontSize = 11.sp, modifier = Modifier.padding(top = 2.dp))
                 if (manifest.kind == PluginKind.NATIVE) {
@@ -330,15 +342,15 @@ private fun PluginRow(
                 modifier = Modifier.padding(top = 4.dp)
             )
             updateVersion?.let {
-                Text("可更新到 v$it，到插件目录里更新", color = DesktopColors.AccentText, fontSize = 11.sp, modifier = Modifier.padding(top = 2.dp))
+                Text(p.updateAvailableRowSubtitle(it), color = DesktopColors.AccentText, fontSize = 11.sp, modifier = Modifier.padding(top = 2.dp))
             }
         }
         HoverReveal(hovered) {
             Row {
-                plugin.previousVersion?.let { RowIconButton(MelodiaIcons.Restore, "回退到 v$it", hoverSource, onRollback) }
-                if (hasSettings) RowIconButton(MelodiaIcons.Settings, "设置", hoverSource, onSettings)
-                if (manifest != null) RowIconButton(MelodiaIcons.Upload, "导出", hoverSource, onExport)
-                RowIconButton(MelodiaIcons.Delete, "删除", hoverSource, onDelete)
+                plugin.previousVersion?.let { RowIconButton(MelodiaIcons.Restore, "${p.rollbackActionDesc} v$it", hoverSource, onRollback) }
+                if (hasSettings) RowIconButton(MelodiaIcons.Settings, S.settings.settingsTitle, hoverSource, onSettings)
+                if (manifest != null) RowIconButton(MelodiaIcons.Upload, S.settingsDetail.lyrics.exportButton, hoverSource, onExport)
+                RowIconButton(MelodiaIcons.Delete, common.delete, hoverSource, onDelete)
             }
         }
         SettingSwitch(plugin.state.enabled, enabled = plugin.state.enabled || plugin.canRun, onChange = onToggle)
@@ -360,42 +372,44 @@ private fun PluginPreviewDialog(
     onCancel: () -> Unit,
     onConfirm: () -> Unit
 ) {
+    val p = S.settingsDetail.plugins
+    val common = S.common
     val manifest = preview.staged.manifest
     val existing = preview.existing?.manifest
     DesktopDialog(
-        title = if (existing != null) "升级插件" else "导入插件",
+        title = if (existing != null) p.upgradeButton else p.importPluginButton,
         onDismiss = onCancel,
         width = 460.dp,
         actions = {
-            DialogButton("取消", onClick = onCancel)
-            DialogButton(if (existing != null) "升级" else "安装并启用", onClick = onConfirm, primary = true)
+            DialogButton(common.cancel, onClick = onCancel)
+            DialogButton(if (existing != null) p.upgradeButton else p.installAndEnableButton, onClick = onConfirm, primary = true)
         }
     ) {
         Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
             Text(manifest.name, color = DesktopColors.TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-            val version = if (existing != null) "版本 ${existing.version} → ${manifest.version}" else "版本 ${manifest.version}"
+            val version = if (existing != null) p.versionUpgradeLabel(existing.version, manifest.version) else p.versionLabel(manifest.version)
             Text(listOfNotNull(manifest.author, version).joinToString(" · "), color = DesktopColors.TextGray, fontSize = 12.sp)
             manifest.description?.let { Text(it, color = DesktopColors.TextGray, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp)) }
             val features = pluginFeatureSummary(manifest)
             if (features.isNotEmpty()) {
-                Text("提供：$features", color = DesktopColors.TextGray, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+                Text(p.providesLabel(features), color = DesktopColors.TextGray, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
             }
-            DialogLabel("需要的权限", Modifier.padding(top = 12.dp))
+            DialogLabel(p.requiredPermissionsLabel, Modifier.padding(top = 12.dp))
             if (manifest.permissions.isEmpty()) {
-                Text("无", color = DesktopColors.TextGray, fontSize = 12.sp)
+                Text(p.noPermissions, color = DesktopColors.TextGray, fontSize = 12.sp)
             }
             val newPermissions = preview.newPermissions
             manifest.permissions.forEach { permission ->
                 val isNew = existing != null && permission in newPermissions
                 Text(
-                    if (isNew) "· ${permission.label}（新增）" else "· ${permission.label}",
+                    if (isNew) p.addedPermissionItem(permission.label) else "· ${permission.label}",
                     color = if (isNew) DesktopColors.AccentText else DesktopColors.TextPrimary,
                     fontSize = 12.sp
                 )
             }
             if (manifest.networkHosts.isNotEmpty()) {
-                DialogLabel("允许访问的域名", Modifier.padding(top = 12.dp))
-                Text(manifest.networkHosts.joinToString("、"), color = DesktopColors.TextPrimary, fontSize = 12.sp)
+                DialogLabel(p.allowedDomainsLabel, Modifier.padding(top = 12.dp))
+                Text(manifest.networkHosts.joinToString(S.settings.listSeparator), color = DesktopColors.TextPrimary, fontSize = 12.sp)
             }
             pluginRiskWarning(manifest)?.let {
                 Text(it, color = DesktopColors.Error, fontSize = 12.sp, modifier = Modifier.padding(top = 12.dp))
@@ -404,15 +418,15 @@ private fun PluginPreviewDialog(
                 Text(it, color = DesktopColors.Error, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
             }
             if (preview.staged.warnings.isNotEmpty()) {
-                DialogLabel("提示", Modifier.padding(top = 12.dp))
+                DialogLabel(p.warningNoteLabel, Modifier.padding(top = 12.dp))
                 preview.staged.warnings.take(MAX_REPORT_LINES).forEach { Text(it, color = DesktopColors.TextGray, fontSize = 12.sp) }
                 if (preview.staged.warnings.size > MAX_REPORT_LINES) {
-                    Text("等共 ${preview.staged.warnings.size} 项", color = DesktopColors.TextTertiary, fontSize = 12.sp)
+                    Text(p.moreItemsSummary(preview.staged.warnings.size), color = DesktopColors.TextTertiary, fontSize = 12.sp)
                 }
             }
             if (manifest.kind == PluginKind.SANDBOX) {
                 Text(
-                    "插件脚本在隔离环境中运行，只能使用上面列出的权限",
+                    p.sandboxIsolationHint,
                     color = DesktopColors.TextTertiary,
                     fontSize = 12.sp,
                     modifier = Modifier.padding(top = 12.dp)

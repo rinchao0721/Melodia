@@ -35,6 +35,7 @@ import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.player.QueueItem
 import com.lin0721.linmusic.desktop.ui.components.Cover
 import com.lin0721.linmusic.desktop.ui.components.DesktopDialog
@@ -59,15 +60,15 @@ fun RoomSongPickerDialog(viewModel: RoomSongPickerViewModel, onDismiss: () -> Un
     LaunchedEffect(viewModel) { viewModel.messages.collect { navigator.showMessage(it) } }
 
     DesktopDialog(
-        title = "添加歌曲到一起听",
+        title = S.social.listenTogether.pickerTitle,
         onDismiss = onDismiss,
         width = 460.dp,
-        actions = { DialogButton("完成", onDismiss, primary = true) }
+        actions = { DialogButton(S.playlist.doneAction, onDismiss, primary = true) }
     ) {
         DialogTextField(
             value = state.query,
             onValueChange = viewModel::setQuery,
-            placeholder = "搜索歌曲、歌手",
+            placeholder = S.social.listenTogether.pickerSearchPlaceholder,
             modifier = Modifier.fillMaxWidth()
         )
         Spacer(Modifier.height(10.dp))
@@ -78,7 +79,7 @@ fun RoomSongPickerDialog(viewModel: RoomSongPickerViewModel, onDismiss: () -> Un
                 state.loading -> CircularProgressIndicator(Modifier.align(Alignment.Center).size(24.dp), color = DesktopColors.Accent, strokeWidth = 2.dp)
                 state.error != null -> Text(state.error.orEmpty(), color = DesktopColors.TextGray, fontSize = 13.sp, modifier = Modifier.align(Alignment.Center))
                 state.tracks.isEmpty() -> Text(
-                    if (state.query.isBlank()) "暂无喜欢的音乐，试试搜索" else "没有找到相关歌曲",
+                    if (state.query.isBlank()) S.social.listenTogether.pickerEmptyLiked else S.artist.emptySearchResult,
                     color = DesktopColors.TextGray,
                     fontSize = 13.sp,
                     modifier = Modifier.align(Alignment.Center)
@@ -118,7 +119,7 @@ private fun PickerRow(track: QueueItem, added: Boolean, onAdd: () -> Unit) {
         }
         Icon(
             if (added) MelodiaIcons.Check else MelodiaIcons.Plus,
-            if (added) "已添加" else "添加到一起听队列",
+            if (added) S.playlist.addedDesc else S.playlist.addToListenTogetherQueue,
             tint = if (added) DesktopColors.Success else DesktopColors.TextGray,
             modifier = Modifier.size(20.dp)
         )

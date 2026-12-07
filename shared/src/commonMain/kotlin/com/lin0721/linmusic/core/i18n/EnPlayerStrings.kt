@@ -50,6 +50,30 @@ internal val EnPlayerStrings: PlayerStrings = object : PlayerStrings {
         override val toastNoSimilarToInsert = "No similar tracks to play next"
         override val toastUnavailableInLocalMode = "Unavailable in Local Mode"
 
+        override val noResumableTrackError = "No track available to resume"
+        override val pausedDueToWifiOnlyToast = "Playback paused (Wi-Fi only mode is on)"
+        override val switchedToMobileDataToast = "Switched to mobile data playback"
+        override val blockedOnMobileWifiOnlyToast = "On mobile data with Wi-Fi only mode enabled"
+        override val heartModeFallbackToast = "Failed to fetch Heart Mode recommendations; playing original queue"
+        override val fallbackFailedTrialOnlyToast = "Source switch failed; preview only"
+        override val noPlayableSourceForPlatform = "No playable source available for this platform"
+        override val offlineNoCachedSongsToast = "No cached songs available for offline playback"
+        override val cannotGetSongUrlError = "Unable to get playback URL for this song"
+        override val loginNeteaseFirstToast = "Sign in to NetEase Cloud Music first"
+        override val heartModeNeteaseOnlyToast = "Heart Mode only supports NetEase songs"
+        override val heartModeEnabledToast = "Heart Mode enabled"
+        override val heartModeFetchFailedToast = "Failed to fetch Heart Mode tracks"
+        override val heartModeLikedOnlyToast = "Works while playing Liked Songs"
+        override val trackUnplayableAutoSkippedToast = "Track unplayable; skipped automatically"
+        override val playerErrorFormatUnsupported = "Audio format is not supported on this device"
+        override val playerErrorDecoderLowerQualityHint = "Unable to decode this quality; try lowering playback quality"
+        override val playerErrorConsecutiveFailures = "Multiple consecutive tracks failed to play"
+        override val ffmpegCreateDirFailed = "Failed to create decoder directory"
+        override val ffmpegChecksumFailed = "Decoder SHA-256 verification failed"
+        override val ffmpegInstalledFallback = "Installed"
+        override val ffmpegNetworkError = "Network error"
+        override val ffmpegWriteFileFailed = "Failed to write file"
+
         override val editCardsButton = "Edit Cards"
         override val editCardsTitle = "Edit Cards"
         override val editCardsDragHint = "Hold and drag to reorder"
@@ -156,6 +180,15 @@ internal val EnPlayerStrings: PlayerStrings = object : PlayerStrings {
         }
 
         override fun artistMoreAlbumsTitle(artistName: String) = "More from $artistName"
+        override fun sourceUnreachableMessage(host: String) = "Audio source server unreachable ($host)"
+        override fun sourceUnreachableAutoSkippedToast(unreachableMessage: String) =
+            "$unreachableMessage; skipped automatically"
+
+        override fun ffmpegSizeMismatch(expectedBytes: Long, actualBytes: Long) =
+            "Decoder size mismatch (expected $expectedBytes bytes, got $actualBytes bytes)"
+
+        override fun ffmpegDownloadFailed(reason: String) = "Failed to download decoder: $reason"
+        override fun ffmpegInstallFailed(reason: String) = "Failed to install decoder: $reason"
     }
 
     override val lyrics: PlayerLyricStrings = object : PlayerLyricStrings {
@@ -212,6 +245,15 @@ internal val EnPlayerStrings: PlayerStrings = object : PlayerStrings {
         override val badgeRomaPrimary = "R"
         override val badgeTranslationPrimary = "T"
         override val badgeSecondaryChar = "A"
+
+        override val statusBarLyricChannelName = "Status Bar Lyrics"
+        override val statusBarLyricChannelDesc = "Display current lyrics in the status bar capsule"
+        override val floatingResizeDesc = "Resize lyrics"
+        override val floatingPlayDesc = "Play"
+        override val floatingPauseDesc = "Pause"
+        override val floatingLockDesc = "Lock lyrics"
+        override val floatingSettingsDesc = "Lyric settings"
+        override val floatingCloseDesc = "Close floating lyrics"
 
         override fun unavailableSuffix(label: String) = "$label (N/A)"
     }
@@ -345,6 +387,16 @@ internal val EnPlayerStrings: PlayerStrings = object : PlayerStrings {
         override val remoteLocalSongUnsupportedToast = "Local tracks cannot be played on a remote device"
         override val remoteHeartModeUnsupportedToast = "Heart Mode is not supported during remote playback"
 
+        override val outputDeviceUnknown = "Unknown Device"
+        override val outputDeviceThisPhone = "This Phone"
+        override val outputDeviceBluetooth = "Bluetooth Device"
+        override val outputDeviceWired = "Wired Headphones"
+        override val outputDeviceUsbHeadset = "USB Headset"
+        override val outputDeviceUsbAudio = "USB Audio"
+        override val usbFallbackNoPermission = "USB permission not granted; using system output"
+        override val usbFallbackNotSupported = "USB device does not support exclusive output; using system output"
+        override val usbFallbackOpenFailed = "Unable to claim USB device; using system output"
+
         override fun channelCount(count: Int) = when (count) {
             1 -> channelMono
             2 -> channelStereo
@@ -370,6 +422,8 @@ internal val EnPlayerStrings: PlayerStrings = object : PlayerStrings {
         override fun dlnaCannotConnect(deviceName: String) = "Unable to connect to $deviceName"
         override fun dlnaTakenOver(deviceName: String) = "$deviceName is in use by another app; switched back"
         override fun dlnaDisconnected(deviceName: String) = "Disconnected from $deviceName; switched back"
+        override fun usbFallbackUnsupportedFormat(rateText: String) =
+            "USB device does not support $rateText; using system output for this track"
     }
 
     override val share: PlayerShareStrings = object : PlayerShareStrings {

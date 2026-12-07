@@ -48,6 +48,8 @@ import com.lin0721.linmusic.desktop.ui.components.HoverScrollbarBox
 import com.lin0721.linmusic.desktop.ui.components.OverlayPanelHeader
 import com.lin0721.linmusic.desktop.ui.components.TooltipSide
 import com.lin0721.linmusic.desktop.ui.theme.DesktopColors
+import com.lin0721.linmusic.core.i18n.AppI18n
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
 import com.lin0721.linmusic.core.ui.icons.Pause
 import com.lin0721.linmusic.core.ui.icons.Play
@@ -57,11 +59,12 @@ import com.lin0721.linmusic.core.ui.icons.Refresh
 private val CoverSize = 44.dp
 private val RowButtonSize = 28.dp
 
-private enum class DownloadFilter(val label: String) {
-    ALL("全部"),
-    ACTIVE("进行中"),
-    FAILED("失败"),
-    DONE("已完成");
+private enum class DownloadFilter(private val labelProvider: () -> String) {
+    ALL({ AppI18n.current.desktop.downloadsTabAll }),
+    ACTIVE({ AppI18n.current.download.tabActive }),
+    FAILED({ AppI18n.current.search.tabFailed }),
+    DONE({ AppI18n.current.download.tabSucceeded });
+    val label: String get() = labelProvider()
 
     fun matches(task: DownloadTask): Boolean = when (this) {
         ALL -> true
@@ -103,9 +106,9 @@ fun DownloadsPanel(
     val listState = rememberLazyListState()
 
     Column(modifier.fillMaxSize().padding(top = 16.dp)) {
-        OverlayPanelHeader("下载管理", "关闭下载管理", onClose, Modifier.padding(horizontal = 16.dp)) {
+        OverlayPanelHeader(S.desktop.downloadsPanelTitle, S.desktop.downloadsPanelCloseDesc, onClose, Modifier.padding(horizontal = 16.dp)) {
             Text(
-                "${finishedCount} / ${tasks.size} 首已完成",
+                S.desktop.downloadsFinishedCount(finishedCount, tasks.size),
                 color = DesktopColors.TextGray,
                 fontSize = 12.sp,
                 maxLines = 1,
@@ -119,19 +122,19 @@ fun DownloadsPanel(
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 if (hasActive) {
-                    BatchActionButton("全部暂停", onClick = downloader::pauseAll)
+                    BatchActionButton(S.download.pauseAllAction, onClick = downloader::pauseAll)
                 } else if (hasPaused) {
-                    BatchActionButton("全部继续", onClick = downloader::resumeAll)
+                    BatchActionButton(S.download.resumeAllAction, onClick = downloader::resumeAll)
                 }
                 if (hasLive) {
-                    BatchActionButton("全部取消", color = DesktopColors.Error, onClick = downloader::cancelAll)
+                    BatchActionButton(S.desktop.downloadsCancelAll, color = DesktopColors.Error, onClick = downloader::cancelAll)
                 }
                 if (hasFailed) {
-                    BatchActionButton("全部重试", color = DesktopColors.AccentText, onClick = downloader::retryAllFailed)
-                    BatchActionButton("清除失败", color = DesktopColors.TextGray, onClick = downloader::clearFailed)
+                    BatchActionButton(S.download.retryAllAction, color = DesktopColors.AccentText, onClick = downloader::retryAllFailed)
+                    BatchActionButton(S.download.clearFailedAction, color = DesktopColors.TextGray, onClick = downloader::clearFailed)
                 }
                 if (hasFinished) {
-                    BatchActionButton("清除已完成", color = DesktopColors.TextGray, onClick = downloader::clearFinished)
+                    BatchActionButton(S.download.clearSucceededAction, color = DesktopColors.TextGray, onClick = downloader::clearFinished)
                 }
             }
         } else {
@@ -157,7 +160,7 @@ fun DownloadsPanel(
         if (shown.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text(
-                    if (tasks.isEmpty()) "暂无下载任务" else "没有${filter.label}的任务",
+                    if (tasks.isEmpty()) S.download.noDownloadTasks else S.desktop.downloadsEmptyFilter(filter.label),
                     color = DesktopColors.TextGray,
                     fontSize = 14.sp
                 )
@@ -193,7 +196,7 @@ private fun DownloadTaskRow(task: DownloadTask, onPause: () -> Unit, onResume: (
                             .border(1.dp, DesktopColors.Accent, RoundedCornerShape(4.dp))
                             .padding(horizontal = 4.dp)
                     ) {
-                        Text(text = "播客", color = DesktopColors.AccentText, fontSize = 10.sp, maxLines = 1)
+                        Text(text = S.home.filterPodcast, color = DesktopColors.AccentText, fontSize = 10.sp, maxLines = 1)
                     }
                 }
                 Text(
@@ -207,12 +210,12 @@ private fun DownloadTaskRow(task: DownloadTask, onPause: () -> Unit, onResume: (
             TaskStatusLine(task)
         }
         when (task.status) {
-            DownloadTaskStatus.DOWNLOADING, DownloadTaskStatus.QUEUED -> RowAction(MelodiaIcons.Pause, "暂停", onPause)
-            DownloadTaskStatus.PAUSED -> RowAction(MelodiaIcons.Play, "继续", onResume)
-            DownloadTaskStatus.FAILED -> RowAction(MelodiaIcons.Refresh, "重试", onResume)
+            DownloadTaskStatus.DOWNLOADING, DownloadTaskStatus.QUEUED -> RowAction(MelodiaIcons.Pause, S.playlist.pauseDesc, onPause)
+            DownloadTaskStatus.PAUSED -> RowAction(MelodiaIcons.Play, S.player.share.continueButton, onResume)
+            DownloadTaskStatus.FAILED -> RowAction(MelodiaIcons.Refresh, S.common.retry, onResume)
             DownloadTaskStatus.SUCCEEDED -> Unit
         }
-        RowAction(MelodiaIcons.Close, if (task.status == DownloadTaskStatus.SUCCEEDED) "移除" else "取消下载", onCancel)
+        RowAction(MelodiaIcons.Close, if (task.status == DownloadTaskStatus.SUCCEEDED) S.localMusic.removeAction else S.download.cancelDownloadDesc, onCancel)
     }
 }
 
@@ -228,10 +231,10 @@ private fun TaskStatusLine(task: DownloadTask) {
             )
             Text("${task.progress}%", color = DesktopColors.TextGray, fontSize = 11.sp, modifier = Modifier.padding(start = 8.dp))
         }
-        DownloadTaskStatus.QUEUED -> StatusText("排队中", DesktopColors.TextGray)
-        DownloadTaskStatus.PAUSED -> StatusText("已暂停", DesktopColors.TextGray)
-        DownloadTaskStatus.FAILED -> StatusText(task.failureReason ?: "下载失败", DesktopColors.Accent)
-        DownloadTaskStatus.SUCCEEDED -> StatusText(if (task.skipped) "已存在，已跳过" else "已完成", DesktopColors.TextGray)
+        DownloadTaskStatus.QUEUED -> StatusText(S.download.statusQueued, DesktopColors.TextGray)
+        DownloadTaskStatus.PAUSED -> StatusText(S.download.statusPaused, DesktopColors.TextGray)
+        DownloadTaskStatus.FAILED -> StatusText(task.failureReason ?: S.download.statusFailedFallback, DesktopColors.Accent)
+        DownloadTaskStatus.SUCCEEDED -> StatusText(if (task.skipped) S.desktop.downloadsSkippedExisting else S.download.tabSucceeded, DesktopColors.TextGray)
     }
 }
 

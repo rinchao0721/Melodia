@@ -35,6 +35,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.google.zxing.common.BitMatrix
 import com.lin0721.linmusic.core.auth.LoginViewModel
 import com.lin0721.linmusic.core.auth.QrLoginState
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.ui.theme.BottomSheetShape
 import com.lin0721.linmusic.core.ui.theme.ContentSwitchDurationMs
 import com.lin0721.linmusic.core.ui.theme.LocalUiMotion
@@ -107,7 +108,7 @@ fun LoginBottomSheet(
                         viewModel.resetQrState()
                         mode = LoginMode.CHOICE
                     }) {
-                        Icon(MelodiaIcons.ArrowBack, contentDescription = "返回", tint = MelodiaColors.TextPrimary)
+                        Icon(MelodiaIcons.ArrowBack, contentDescription = S.common.back, tint = MelodiaColors.TextPrimary)
                     }
                 }
             }
@@ -168,26 +169,27 @@ private fun LoginChoiceContent(
     onQrLogin: () -> Unit,
     onCookieLogin: () -> Unit
 ) {
+    val auth = S.auth
     // 大标题
     Text(
-        text = if (addAccount) "添加帐号" else "登录",
+        text = if (addAccount) auth.addAccountTitle else auth.loginTitle,
         fontSize = 28.sp,
         fontWeight = FontWeight.ExtraBold,
         color = MelodiaColors.TextPrimary,
         modifier = Modifier.padding(bottom = MelodiaSpacing.sm)
     )
     Text(
-        text = if (addAccount) "登录另一个网易云账号，可在侧边栏随时切换" else "登录后享受完整体验",
+        text = if (addAccount) auth.addAccountSubtitle else auth.loginSubtitle,
         fontSize = 13.sp,
         color = MelodiaColors.HintText,
         modifier = Modifier.padding(bottom = MelodiaSpacing.xl)
     )
 
-    LoginOptionButton(text = "网页登录", icon = MelodiaIcons.Globe, isPrimary = true, onClick = onWebLogin)
+    LoginOptionButton(text = auth.webLoginOption, icon = MelodiaIcons.Globe, isPrimary = true, onClick = onWebLogin)
     Spacer(modifier = Modifier.height(MelodiaSpacing.sm))
-    LoginOptionButton(text = "二维码登录", icon = MelodiaIcons.QrCode, isPrimary = false, onClick = onQrLogin)
+    LoginOptionButton(text = auth.qrLoginOption, icon = MelodiaIcons.QrCode, isPrimary = false, onClick = onQrLogin)
     Spacer(modifier = Modifier.height(MelodiaSpacing.sm))
-    LoginOptionButton(text = "Cookie 登录", icon = MelodiaIcons.Paste, isPrimary = false, onClick = onCookieLogin)
+    LoginOptionButton(text = auth.cookieLoginOption, icon = MelodiaIcons.Paste, isPrimary = false, onClick = onCookieLogin)
 }
 
 /**
@@ -198,10 +200,11 @@ private fun QrLoginContent(
     viewModel: LoginViewModel,
     onLoginSuccess: (String) -> Unit
 ) {
+    val auth = S.auth
     val state by viewModel.qrState.collectAsStateWithLifecycle()
 
     Text(
-        text = "二维码登录",
+        text = auth.qrLoginTitle,
         fontSize = 20.sp,
         fontWeight = FontWeight.Bold,
         color = MelodiaColors.TextPrimary,
@@ -220,7 +223,7 @@ private fun QrLoginContent(
                 val qrImage = remember(s.qrMatrix) { s.qrMatrix.toImageBitmap() }
                 Image(
                     bitmap = qrImage,
-                    contentDescription = "登录二维码",
+                    contentDescription = auth.qrCodeDesc,
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(12.dp)
@@ -230,7 +233,7 @@ private fun QrLoginContent(
                 val qrImage = remember(s.qrMatrix) { s.qrMatrix.toImageBitmap() }
                 Image(
                     bitmap = qrImage,
-                    contentDescription = "登录二维码",
+                    contentDescription = auth.qrCodeDesc,
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(12.dp)
@@ -245,10 +248,10 @@ private fun QrLoginContent(
     Spacer(modifier = Modifier.height(MelodiaSpacing.lg))
 
     val statusText = when (val s = state) {
-        QrLoginState.Idle, QrLoginState.Loading -> "正在生成二维码..."
-        is QrLoginState.WaitingScan -> "请使用网易云音乐App扫码登录"
-        is QrLoginState.WaitingConfirm -> "扫描成功，请在手机上确认登录"
-        QrLoginState.Expired -> "二维码已过期"
+        QrLoginState.Idle, QrLoginState.Loading -> auth.qrGenerating
+        is QrLoginState.WaitingScan -> auth.qrWaitingScanNetease
+        is QrLoginState.WaitingConfirm -> auth.qrWaitingConfirm
+        QrLoginState.Expired -> auth.qrExpired
         is QrLoginState.Error -> s.message
     }
     Text(text = statusText, fontSize = 14.sp, color = MelodiaColors.PillContent)
@@ -256,7 +259,7 @@ private fun QrLoginContent(
     if (state is QrLoginState.Expired || state is QrLoginState.Error) {
         Spacer(modifier = Modifier.height(MelodiaSpacing.md))
         MelodiaTextButton(onClick = { viewModel.startQrLogin(onLoginSuccess) }) {
-            Text("点击刷新", color = MelodiaColors.AccentText, fontWeight = FontWeight.Bold)
+            Text(auth.qrTapToRefresh, color = MelodiaColors.AccentText, fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -266,19 +269,20 @@ private fun QrLoginContent(
  */
 @Composable
 private fun CookieLoginContent(onSubmit: (String) -> Boolean) {
+    val auth = S.auth
     var cookieInput by remember { mutableStateOf("") }
     // 校验失败提示放在弹窗内联展示：ModalBottomSheet 是独立 Window，全局 ToastManager 的提示会被它挡住看不见
     var errorText by remember { mutableStateOf<String?>(null) }
 
     Text(
-        text = "Cookie 登录",
+        text = auth.cookieLoginTitle,
         fontSize = 20.sp,
         fontWeight = FontWeight.Bold,
         color = MelodiaColors.TextPrimary,
         modifier = Modifier.padding(bottom = MelodiaSpacing.sm)
     )
     Text(
-        text = "粘贴Cookie 字符串",
+        text = auth.cookiePasteLabel,
         fontSize = 13.sp,
         color = MelodiaColors.HintText,
         modifier = Modifier.padding(bottom = MelodiaSpacing.md)
@@ -306,7 +310,7 @@ private fun CookieLoginContent(onSubmit: (String) -> Boolean) {
     MelodiaButton(
         onClick = {
             if (!onSubmit(cookieInput)) {
-                errorText = "格式不正确，请粘贴完整 Cookie 字符串或 MUSIC_U 的值"
+                errorText = auth.cookieFormatError
             }
         },
         modifier = Modifier
@@ -316,7 +320,7 @@ private fun CookieLoginContent(onSubmit: (String) -> Boolean) {
         colors = ButtonDefaults.buttonColors(containerColor = MelodiaColors.Accent),
         elevation = ButtonDefaults.buttonElevation(defaultElevation = 4.dp, pressedElevation = 2.dp)
     ) {
-        Text("确认登录", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = MelodiaColors.OnAccent)
+        Text(auth.confirmLoginButton, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = MelodiaColors.OnAccent)
     }
 }
 

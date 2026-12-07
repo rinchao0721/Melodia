@@ -1,5 +1,6 @@
 package com.lin0721.linmusic.core.lanlink
 
+import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.log.AppLogger
 import com.lin0721.linmusic.core.player.PlaybackController
 import com.lin0721.linmusic.core.player.QueueItem
@@ -237,7 +238,7 @@ class LanLinkRemoteCoordinator(
                     peerIsHost = false
                     if (hadPeer && _activeTarget.value is PlaybackTarget.Remote) {
                         _activeTarget.value = PlaybackTarget.Local
-                        _messages.tryEmit("连接已断开")
+                        _messages.tryEmit(AppI18n.current.connectivity.lanLinkConnectionLost)
                     } else if (_activeTarget.value is PlaybackTarget.Remote) {
                         _activeTarget.value = PlaybackTarget.Local
                     }
@@ -415,7 +416,7 @@ class LanLinkRemoteCoordinator(
         pendingAutoRemotePeer = null
         val peer = transport.connectedDevice.value
         if (!transport.enabled.value || peer == null) {
-            _messages.tryEmit("请先连接局域网联动设备")
+            _messages.tryEmit(AppI18n.current.connectivity.lanLinkConnectDeviceFirst)
             return false
         }
         val currentTarget = _activeTarget.value
@@ -442,7 +443,7 @@ class LanLinkRemoteCoordinator(
             return true
         }
         if (currentItem == null || RemotePlaybackController.isLocalOnlyQueueItem(currentItem)) {
-            _messages.tryEmit("本地歌曲无法在远程设备播放")
+            _messages.tryEmit(AppI18n.current.connectivity.lanLinkLocalTrackUnsupported)
             return false
         }
         val posMs = runCatching { localController.currentPositionNow() }
@@ -502,7 +503,7 @@ class LanLinkRemoteCoordinator(
             return true
         }
         if (remoteItem == null || RemotePlaybackController.isLocalOnlyQueueItem(remoteItem)) {
-            _messages.tryEmit("本地歌曲无法在远程设备播放")
+            _messages.tryEmit(AppI18n.current.connectivity.lanLinkLocalTrackUnsupported)
             return false
         }
         val posMs = runCatching { remoteController.currentPositionNow() }

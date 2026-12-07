@@ -23,6 +23,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.ui.back.MelodiaDismissBackHandler
 import com.lin0721.linmusic.core.ui.back.backDismissPreview
 import com.lin0721.linmusic.core.ui.back.rememberBackDismissState
@@ -109,7 +110,7 @@ fun WebViewLoginScreen(
             CenterAlignedTopAppBar(
                 title = {
                     Text(
-                        text = "安全授权登录",
+                        text = S.auth.webViewLoginTitle,
                         fontSize = 16.sp,
                         fontWeight = FontWeight.Bold,
                         color = MelodiaColors.TextPrimary
@@ -119,7 +120,7 @@ fun WebViewLoginScreen(
                     MelodiaIconButton(onClick = onClose) {
                         Icon(
                             imageVector = MelodiaIcons.Close,
-                            contentDescription = "关闭",
+                            contentDescription = S.common.close,
                             tint = MelodiaColors.TextPrimary
                         )
                     }

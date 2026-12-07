@@ -36,6 +36,8 @@ import com.lin0721.linmusic.feature.localmusic.domain.queueSongId
 import com.lin0721.linmusic.feature.localmusic.domain.LocalTrackSource
 import com.lin0721.linmusic.feature.playlist.domain.SongCollectDelegate
 import android.net.Uri
+import com.lin0721.linmusic.core.i18n.AppI18n
+import com.lin0721.linmusic.core.i18n.strings.LocalMusicStrings
 import com.lin0721.linmusic.core.log.AppLogger
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -78,7 +80,7 @@ sealed class LocalMusicMenuState {
 sealed class LocalMusicUiState {
     data object Loading : LocalMusicUiState()
     data class NeedsPermission(val permission: String) : LocalMusicUiState()
-    data class Error(val message: String) : LocalMusicUiState()
+    data class Error(val message: String? = null) : LocalMusicUiState()
     data class Success(
         val tracks: List<LocalTrack>,
         val availableStorageBytes: Long = 0L,
@@ -105,7 +107,6 @@ sealed class LocalMusicUiState {
     }
 }
 
-private const val PLAY_CONTEXT = "本地音乐"
 private const val TAG = "LocalMusicViewModel"
 
 class LocalMusicViewModel(
@@ -220,14 +221,14 @@ class LocalMusicViewModel(
         viewModelScope.launch {
             when (syncProfileAfterLoginUseCase.syncAccount(cookies)) {
                 is com.lin0721.linmusic.core.auth.LoginSyncResult.Success -> {
-                    _toastEvent.emit("登录成功，正在同步数据...")
+                    _toastEvent.emit(AppI18n.current.localMusic.toastLoginSyncing)
                     loadLikedSongIds()
                 }
                 com.lin0721.linmusic.core.auth.LoginSyncResult.LimitReached -> {
-                    _toastEvent.emit("最多只能登录 5 个账户")
+                    _toastEvent.emit(AppI18n.current.common.onboardingAccountLimitReached(5))
                 }
                 com.lin0721.linmusic.core.auth.LoginSyncResult.Failed -> {
-                    _toastEvent.emit("登录失败，会话无效或网络异常，请重试")
+                    _toastEvent.emit(AppI18n.current.common.onboardingLoginFailed)
                 }
             }
         }
@@ -273,7 +274,7 @@ class LocalMusicViewModel(
                 .onFailure {
                     AppLogger.e(TAG, "本地音乐同步失败", it)
                     if (currentSuccess() == null) {
-                        _uiState.value = LocalMusicUiState.Error(it.message ?: "扫描本地音乐失败")
+                        _uiState.value = LocalMusicUiState.Error(it.message)
                     }
                 }
             syncFinished.value = true
@@ -309,12 +310,16 @@ class LocalMusicViewModel(
         }
     }
 
+    private val playContext: String
+        get() = AppI18n.current.localMusic.playContextLocalMusic
+
     fun resumeLastPlayback() {
         viewModelScope.launch {
             val state = playbackPreferences.queueState.first()
             if (state.queue.isNotEmpty()) {
                 val safeIndex = state.currentIndex.coerceIn(0, state.queue.lastIndex)
-                playerManager.playQueue(state.queue, safeIndex, state.playContext?.ifBlank { PLAY_CONTEXT } ?: PLAY_CONTEXT)
+                val contextLabel = playContext
+                playerManager.playQueue(state.queue, safeIndex, state.playContext?.ifBlank { contextLabel } ?: contextLabel)
             }
         }
     }
@@ -345,13 +350,13 @@ class LocalMusicViewModel(
         if (tracks.isEmpty()) return
         val queue = if (shuffle) tracks.shuffled() else tracks
         val startIndex = if (shuffle || start == null) 0 else queue.indexOfFirst { it.uri == start.uri }.coerceAtLeast(0)
-        playerManager.playQueue(queue.map(::toQueueItem), startIndex, PLAY_CONTEXT)
+        playerManager.playQueue(queue.map(::toQueueItem), startIndex, playContext)
         closeTrackMenu()
     }
 
     fun playNext(track: LocalTrack) {
         playerManager.addToPlayNext(listOf(toQueueItem(track)))
-        viewModelScope.launch { _toastEvent.emit("已加入下一首播放") }
+        viewModelScope.launch { _toastEvent.emit(AppI18n.current.localMusic.toastAddedToPlayNext) }
         closeTrackMenu()
     }
 
@@ -366,7 +371,7 @@ class LocalMusicViewModel(
                 )
             )
         )
-        viewModelScope.launch { _toastEvent.emit("已加入下一首播放") }
+        viewModelScope.launch { _toastEvent.emit(AppI18n.current.localMusic.toastAddedToPlayNext) }
         closeTrackMenu()
     }
 
@@ -431,11 +436,12 @@ class LocalMusicViewModel(
         viewModelScope.launch {
             runCatching { playlistRepository.toggleLiked(track.uri.toString()) }
                 .onSuccess { liked ->
-                    _toastEvent.emit(if (liked) "已添加到我喜欢的音乐" else "已从我喜欢的音乐中移除")
+                    val strings = AppI18n.current.localMusic
+                    _toastEvent.emit(if (liked) strings.toastAddedToLiked else strings.toastRemovedFromLiked)
                 }
                 .onFailure {
                     AppLogger.e(TAG, "切换本地喜欢失败", it)
-                    _toastEvent.emit("操作失败")
+                    _toastEvent.emit(AppI18n.current.localMusic.toastOperationFailed)
                 }
         }
     }
@@ -444,7 +450,8 @@ class LocalMusicViewModel(
         viewModelScope.launch {
             songLikeRepository.likeSong(songId, like).collect { result ->
                 result.onSuccess {
-                    _toastEvent.emit(if (like) "已添加到我喜欢的音乐" else "已从我喜欢的音乐中移除")
+                    val strings = AppI18n.current.localMusic
+                    _toastEvent.emit(if (like) strings.toastAddedToLiked else strings.toastRemovedFromLiked)
                 }.onFailure { e ->
                     _toastEvent.emit(e.toUserMessage(resourceProvider))
                 }
@@ -481,34 +488,37 @@ class LocalMusicViewModel(
 
     fun importFiles(uris: List<Uri>) {
         if (uris.isEmpty()) return
-        runImport(emptyTip = "未找到有效音频文件", allSkippedTip = "所选歌曲已存在，已全部跳过") {
+        runImport(emptyTip = { it.importFilesEmptyTip }, allSkippedTip = { it.importFilesAllSkippedTip }) {
             repository.importFiles(uris)
         }
     }
 
     fun importFolder(treeUri: Uri) {
-        runImport(emptyTip = "该文件夹下未找到音频文件", allSkippedTip = "文件夹中歌曲已全部存在，已跳过") {
+        runImport(emptyTip = { it.importFolderEmptyTip }, allSkippedTip = { it.importFolderAllSkippedTip }) {
             repository.importFolder(treeUri)
         }
     }
 
-    private fun runImport(emptyTip: String, allSkippedTip: String, block: suspend () -> ImportResult) {
+    private fun runImport(
+        emptyTip: (LocalMusicStrings) -> String,
+        allSkippedTip: (LocalMusicStrings) -> String,
+        block: suspend () -> ImportResult
+    ) {
         viewModelScope.launch {
             _isImporting.value = true
             runCatching { block() }
                 .onSuccess { result ->
+                    val strings = AppI18n.current.localMusic
                     val message = when {
-                        result.addedCount > 0 && result.skippedCount > 0 ->
-                            "成功导入 ${result.addedCount} 首歌曲，已跳过 ${result.skippedCount} 首重复歌曲"
-                        result.addedCount > 0 -> "成功导入 ${result.addedCount} 首歌曲"
-                        result.skippedCount > 0 -> allSkippedTip
-                        else -> emptyTip
+                        result.addedCount > 0 -> strings.toastImportSummary(result.addedCount, result.skippedCount)
+                        result.skippedCount > 0 -> allSkippedTip(strings)
+                        else -> emptyTip(strings)
                     }
                     _toastEvent.emit(message)
                 }
                 .onFailure {
                     AppLogger.e(TAG, "导入本地音乐失败", it)
-                    _toastEvent.emit("导入失败：${it.message ?: "未知错误"}")
+                    _toastEvent.emit(AppI18n.current.localMusic.toastImportFailed(it.message))
                 }
             _isImporting.value = false
         }
@@ -517,10 +527,11 @@ class LocalMusicViewModel(
     fun deleteTrack(track: LocalTrack) {
         viewModelScope.launch {
             val ok = repository.delete(track)
+            val strings = AppI18n.current.localMusic
             val tip = if (ok) {
-                if (track.source == LocalTrackSource.IMPORTED) "已从本地音乐移除" else "已删除"
+                if (track.source == LocalTrackSource.IMPORTED) strings.toastRemovedFromLocalMusic else strings.toastDeleted
             } else {
-                "删除失败"
+                strings.toastDeleteFailed
             }
             _toastEvent.emit(tip)
             if (ok) closeTrackMenu()
@@ -533,7 +544,7 @@ class LocalMusicViewModel(
         viewModelScope.launch {
             val targets = state.tracks.filter { it.uri.toString() in targetUris }
             val successCount = targets.count { repository.delete(it) }
-            _toastEvent.emit("已处理 $successCount 首")
+            _toastEvent.emit(AppI18n.current.localMusic.toastBatchProcessed(successCount))
             val refreshed = currentSuccess() ?: return@launch
             _uiState.value = refreshed.copy(selectedUris = emptySet(), isSelectionMode = false)
         }
@@ -578,11 +589,11 @@ class LocalMusicViewModel(
                 val id = playlistRepository.create(trimmed)
                 if (initialTracks.isNotEmpty()) playlistRepository.addTracks(id, initialTracks.map { it.uri.toString() })
             }.onSuccess {
-                _toastEvent.emit(if (initialTracks.isEmpty()) "已创建「$trimmed」" else "已加入新歌单「$trimmed」")
+                _toastEvent.emit(AppI18n.current.localMusic.toastPlaylistCreated(trimmed, initialTracks.isNotEmpty()))
                 if (initialTracks.isNotEmpty()) finishPlaylistPick()
             }.onFailure {
                 AppLogger.e(TAG, "新建本地歌单失败", it)
-                _toastEvent.emit("新建歌单失败")
+                _toastEvent.emit(AppI18n.current.localMusic.toastCreatePlaylistFailed)
             }
         }
     }
@@ -597,23 +608,16 @@ class LocalMusicViewModel(
                 }
                 Triple(name, result, existed)
             }.onSuccess { (playlistName, result, existed) ->
+                val strings = AppI18n.current.localMusic
                 val tip = if (existed) {
-                    if (result.addedCount > 0) {
-                        "已导入 ${result.addedCount} 首歌曲到「$playlistName」"
-                    } else {
-                        "歌单「$playlistName」已存在，无新增歌曲"
-                    }
+                    strings.toastImportedToExistingPlaylist(result.addedCount, playlistName)
                 } else {
-                    if (result.addedCount > 0) {
-                        "已创建「$playlistName」，导入 ${result.addedCount} 首歌曲"
-                    } else {
-                        "已从文件夹创建「$playlistName」"
-                    }
+                    strings.toastCreatedPlaylistFromFolder(result.addedCount, playlistName)
                 }
                 _toastEvent.emit(tip)
             }.onFailure {
                 AppLogger.e(TAG, "从文件夹创建本地歌单失败", it)
-                _toastEvent.emit("从文件夹创建歌单失败")
+                _toastEvent.emit(AppI18n.current.localMusic.toastCreatePlaylistFromFolderFailed)
             }
             _isImporting.value = false
         }
@@ -658,10 +662,10 @@ class LocalMusicViewModel(
                 playlistRepository.removeFolderSource(playlistId, folderUri)
                 releaseUnreferencedFolders(playlistId, listOf(folderUri))
             }
-                .onSuccess { _toastEvent.emit("已移除文件夹来源") }
+                .onSuccess { _toastEvent.emit(AppI18n.current.localMusic.toastFolderSourceRemoved) }
                 .onFailure {
                     AppLogger.e(TAG, "移除文件夹来源失败", it)
-                    _toastEvent.emit("移除文件夹来源失败")
+                    _toastEvent.emit(AppI18n.current.localMusic.toastRemoveFolderSourceFailed)
                 }
         }
     }
@@ -675,10 +679,12 @@ class LocalMusicViewModel(
             runCatching {
                 if (contained) playlistRepository.removeTrack(playlist.id, uri) else playlistRepository.addTracks(playlist.id, listOf(uri))
             }.onSuccess {
-                _toastEvent.emit(if (contained) "已从「${playlist.name}」移除" else "已加入「${playlist.name}」")
+                val strings = AppI18n.current.localMusic
+                val displayName = strings.displayPlaylistName(playlist.isLiked, playlist.name)
+                _toastEvent.emit(strings.toastPlaylistTrackToggled(displayName, contained))
             }.onFailure {
                 AppLogger.e(TAG, "修改本地歌单失败", it)
-                _toastEvent.emit("操作失败")
+                _toastEvent.emit(AppI18n.current.localMusic.toastOperationFailed)
             }
         }
     }
@@ -687,12 +693,14 @@ class LocalMusicViewModel(
         viewModelScope.launch {
             runCatching { playlistRepository.addTracks(playlist.id, tracks.map { it.uri.toString() }) }
                 .onSuccess { added ->
-                    _toastEvent.emit(if (added > 0) "已加入 $added 首到「${playlist.name}」" else "所选歌曲已在歌单中")
+                    val strings = AppI18n.current.localMusic
+                    val displayName = strings.displayPlaylistName(playlist.isLiked, playlist.name)
+                    _toastEvent.emit(strings.toastAddedTracksToPlaylist(added, displayName))
                     finishPlaylistPick()
                 }
                 .onFailure {
                     AppLogger.e(TAG, "批量加入本地歌单失败", it)
-                    _toastEvent.emit("操作失败")
+                    _toastEvent.emit(AppI18n.current.localMusic.toastOperationFailed)
                 }
         }
     }
@@ -702,7 +710,7 @@ class LocalMusicViewModel(
         if (trimmed.isEmpty()) return
         viewModelScope.launch {
             runCatching { playlistRepository.rename(playlistId, trimmed) }
-                .onFailure { _toastEvent.emit("重命名失败") }
+                .onFailure { _toastEvent.emit(AppI18n.current.localMusic.toastRenameFailed) }
         }
     }
 
@@ -712,10 +720,13 @@ class LocalMusicViewModel(
                 playlistRepository.delete(playlist.id)
                 releaseUnreferencedFolders(playlist.id, playlist.folderSources)
             }
-                .onSuccess { _toastEvent.emit("已删除「${playlist.name}」") }
+                .onSuccess {
+                    val strings = AppI18n.current.localMusic
+                    _toastEvent.emit(strings.toastPlaylistDeleted(strings.displayPlaylistName(playlist.isLiked, playlist.name)))
+                }
                 .onFailure {
                     AppLogger.e(TAG, "删除本地歌单失败", it)
-                    _toastEvent.emit("删除歌单失败")
+                    _toastEvent.emit(AppI18n.current.localMusic.toastDeletePlaylistFailed)
                 }
         }
     }
@@ -724,8 +735,8 @@ class LocalMusicViewModel(
         closeTrackMenu()
         viewModelScope.launch {
             runCatching { playlistRepository.removeTrack(playlistId, track.uri.toString()) }
-                .onSuccess { _toastEvent.emit("已从歌单移除") }
-                .onFailure { _toastEvent.emit("操作失败") }
+                .onSuccess { _toastEvent.emit(AppI18n.current.localMusic.toastRemovedFromPlaylist) }
+                .onFailure { _toastEvent.emit(AppI18n.current.localMusic.toastOperationFailed) }
         }
     }
 
@@ -734,7 +745,7 @@ class LocalMusicViewModel(
             runCatching { playlistRepository.replaceTracks(playlistId, orderedTracks.map { it.uri.toString() }) }
                 .onFailure {
                     AppLogger.e(TAG, "保存本地歌单失败", it)
-                    _toastEvent.emit("保存失败")
+                    _toastEvent.emit(AppI18n.current.localMusic.toastSaveFailed)
                 }
         }
     }

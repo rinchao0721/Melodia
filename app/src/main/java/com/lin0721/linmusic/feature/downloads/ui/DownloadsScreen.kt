@@ -36,6 +36,7 @@ import com.lin0721.linmusic.core.download.ui.DownloadManagerSheet
 import com.lin0721.linmusic.core.download.ui.DownloadManagerTab
 import com.lin0721.linmusic.core.download.ui.DownloadSegmentedProgress
 import com.lin0721.linmusic.core.download.ui.counts
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.model.getQualityDisplayName
 import com.lin0721.linmusic.core.player.rememberQueueItemCoverUrl
 import com.lin0721.linmusic.core.ui.components.CoverPlaceholder
@@ -68,12 +69,13 @@ fun DownloadsScreen(
     val tasks by viewModel.tasks.collectAsStateWithLifecycle()
     var sheetTab by remember { mutableStateOf<DownloadManagerTab?>(null) }
     var deleteTarget by remember { mutableStateOf<DownloadRecord?>(null) }
+    val strings = S.download
 
     LaunchedEffect(viewModel) {
         viewModel.toastEvent.collect { ToastManager.showToast(it) }
     }
 
-    SecondaryScreenScaffold(title = "下载管理", onBack = onBack) {
+    SecondaryScreenScaffold(title = strings.title, onBack = onBack) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = 160.dp)
@@ -94,7 +96,7 @@ fun DownloadsScreen(
                 }
                 records.isEmpty() -> item(key = "empty") {
                     Text(
-                        text = "还没有下载过歌曲",
+                        text = strings.emptyDownloadedTitle,
                         color = MutedText,
                         fontSize = 14.sp,
                         modifier = Modifier.fillMaxWidth().padding(top = 48.dp),
@@ -124,8 +126,8 @@ fun DownloadsScreen(
     deleteTarget?.let { record ->
         AlertDialog(
             onDismissRequest = { deleteTarget = null },
-            title = { Text("删除下载", fontWeight = FontWeight.Bold) },
-            text = { Text("确定删除「${record.displayName()}」吗？本地文件将一并删除。") },
+            title = { Text(strings.deleteDownloadDialogTitle, fontWeight = FontWeight.Bold) },
+            text = { Text(strings.deleteDownloadDialogMessage(record.displayName())) },
             confirmButton = {
                 MelodiaTextButton(
                     onClick = {
@@ -134,12 +136,12 @@ fun DownloadsScreen(
                     },
                     colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
                 ) {
-                    Text("删除", fontWeight = FontWeight.Bold)
+                    Text(S.common.delete, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
                 MelodiaTextButton(onClick = { deleteTarget = null }) {
-                    Text("取消", color = MaterialTheme.colorScheme.onSurface)
+                    Text(S.common.cancel, color = MaterialTheme.colorScheme.onSurface)
                 }
             },
             containerColor = MaterialTheme.colorScheme.surface,
@@ -150,6 +152,7 @@ fun DownloadsScreen(
 
 @Composable
 private fun TaskOverviewCard(tasks: List<DownloadTask>, onClick: (DownloadManagerTab) -> Unit) {
+    val strings = S.download
     val counts = tasks.counts()
     val tab = when {
         counts.unfinished > 0 -> DownloadManagerTab.ACTIVE
@@ -169,15 +172,15 @@ private fun TaskOverviewCard(tasks: List<DownloadTask>, onClick: (DownloadManage
             Icon(MelodiaIcons.Download, contentDescription = null, tint = MelodiaColors.Accent, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text(text = "下载任务", color = MelodiaColors.TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                Text(text = strings.tasksCardTitle, color = MelodiaColors.TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
                 Spacer(Modifier.height(2.dp))
                 val summary = when {
-                    tasks.isEmpty() -> "暂无下载任务"
+                    tasks.isEmpty() -> strings.noDownloadTasks
                     else -> buildList {
-                        if (counts.active > 0) add("进行中 ${counts.active}")
-                        if (counts.paused > 0) add("已暂停 ${counts.paused}")
-                        if (counts.failed > 0) add("失败 ${counts.failed}")
-                        if (counts.succeeded > 0) add("已完成 ${counts.succeeded}")
+                        if (counts.active > 0) add(strings.taskSummaryActive(counts.active))
+                        if (counts.paused > 0) add(strings.taskSummaryPaused(counts.paused))
+                        if (counts.failed > 0) add(strings.taskSummaryFailed(counts.failed))
+                        if (counts.succeeded > 0) add(strings.taskSummarySucceeded(counts.succeeded))
                     }.joinToString(" · ")
                 }
                 Text(
@@ -188,7 +191,7 @@ private fun TaskOverviewCard(tasks: List<DownloadTask>, onClick: (DownloadManage
             }
             Icon(
                 MelodiaIcons.ChevronRight,
-                contentDescription = "打开下载任务",
+                contentDescription = strings.openDownloadTasksDesc,
                 tint = MutedText
             )
         }
@@ -201,6 +204,7 @@ private fun TaskOverviewCard(tasks: List<DownloadTask>, onClick: (DownloadManage
 
 @Composable
 private fun DownloadedHeader(records: List<DownloadRecord>, onPlayAll: () -> Unit) {
+    val strings = S.download
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -208,9 +212,9 @@ private fun DownloadedHeader(records: List<DownloadRecord>, onPlayAll: () -> Uni
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(text = "已下载的歌曲", color = MelodiaColors.TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            Text(text = strings.downloadedSongsHeader, color = MelodiaColors.TextPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
             Text(
-                text = listOf("${records.size} 首", formatSize(records.sumOf { it.fileSize }))
+                text = listOf(strings.songCount(records.size), formatSize(records.sumOf { it.fileSize }))
                     .filter { it.isNotBlank() }
                     .joinToString(" · "),
                 color = MutedText,
@@ -227,13 +231,14 @@ private fun DownloadedHeader(records: List<DownloadRecord>, onPlayAll: () -> Uni
         ) {
             Icon(MelodiaIcons.Play, contentDescription = null, tint = MelodiaColors.OnAccent, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(4.dp))
-            Text(text = "播放全部", color = MelodiaColors.OnAccent, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+            Text(text = strings.playAll, color = MelodiaColors.OnAccent, fontSize = 13.sp, fontWeight = FontWeight.Medium)
         }
     }
 }
 
 @Composable
 private fun DownloadedSongRow(record: DownloadRecord, onClick: () -> Unit, onDeleteClick: () -> Unit) {
+    val strings = S.download
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -268,7 +273,7 @@ private fun DownloadedSongRow(record: DownloadRecord, onClick: () -> Unit, onDel
                             .border(1.dp, MelodiaColors.Accent, RoundedCornerShape(4.dp))
                             .padding(horizontal = 4.dp)
                     ) {
-                        Text(text = "播客", color = MelodiaColors.AccentText, fontSize = 10.sp, maxLines = 1)
+                        Text(text = strings.podcastBadge, color = MelodiaColors.AccentText, fontSize = 10.sp, maxLines = 1)
                     }
                 }
                 Box(
@@ -291,7 +296,7 @@ private fun DownloadedSongRow(record: DownloadRecord, onClick: () -> Unit, onDel
             }
         }
         MelodiaIconButton(onClick = onDeleteClick) {
-            Icon(MelodiaIcons.Delete, contentDescription = "删除下载", tint = MutedText, modifier = Modifier.size(20.dp))
+            Icon(MelodiaIcons.Delete, contentDescription = strings.deleteDownloadDesc, tint = MutedText, modifier = Modifier.size(20.dp))
         }
     }
 }

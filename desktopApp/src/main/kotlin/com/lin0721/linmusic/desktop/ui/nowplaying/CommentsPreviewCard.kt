@@ -22,6 +22,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.comment.presentation.previewComments
 import com.lin0721.linmusic.core.comment.ui.CommentsState
 import com.lin0721.linmusic.desktop.ui.comments.CommentRow
@@ -37,7 +38,7 @@ fun CommentsPreviewCard(
     onRetry: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val title = if (state is CommentsState.Success) "评论 (${state.total})" else "评论"
+    val title = if (state is CommentsState.Success) S.desktop.commentsTitleWithCount(state.total) else S.playlist.commentsDesc
     InfoCard(title, modifier.clip(RoundedCornerShape(8.dp)).pointerHoverIcon(PointerIcon.Hand).clickable(onClick = onOpen)) {
         when (state) {
             is CommentsState.Loading -> Box(Modifier.fillMaxWidth().padding(vertical = 24.dp), contentAlignment = Alignment.Center) {
@@ -48,13 +49,13 @@ fun CommentsPreviewCard(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Text("加载评论失败: ${state.message}", color = DesktopColors.TextGray, fontSize = 13.sp, textAlign = TextAlign.Center)
-                TextButton(onClick = onRetry) { Text("重试", color = DesktopColors.AccentText, fontWeight = FontWeight.Bold) }
+                Text(S.social.comment.previewLoadFailedMessage(state.message), color = DesktopColors.TextGray, fontSize = 13.sp, textAlign = TextAlign.Center)
+                TextButton(onClick = onRetry) { Text(S.common.retry, color = DesktopColors.AccentText, fontWeight = FontWeight.Bold) }
             }
             is CommentsState.Success -> {
                 val comments = previewComments(state)
                 if (comments.isEmpty()) {
-                    Text("暂无评论", color = DesktopColors.TextGray, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp))
+                    Text(S.social.comment.emptyComments, color = DesktopColors.TextGray, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp))
                 } else {
                     Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
                         comments.forEachIndexed { index, comment ->
@@ -64,7 +65,7 @@ fun CommentsPreviewCard(
                             }
                         }
                         Text(
-                            "查看全部 ${state.total} 条评论",
+                            S.social.comment.viewAllComments(state.total),
                             color = DesktopColors.AccentText,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Bold,

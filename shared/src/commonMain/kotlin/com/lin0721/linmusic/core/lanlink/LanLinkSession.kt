@@ -1,6 +1,8 @@
 package com.lin0721.linmusic.core.lanlink
 
 import com.lin0721.linmusic.core.auth.UserPreferences
+import com.lin0721.linmusic.core.i18n.AppI18n
+import com.lin0721.linmusic.core.i18n.strings.ConnectivityStrings
 import com.lin0721.linmusic.core.log.AppLogger
 import com.lin0721.linmusic.core.playlistexternal.PlaylistExternalTrackStore
 import kotlinx.coroutines.CancellationException
@@ -146,7 +148,7 @@ internal class LanLinkSession(
         }
     }
 
-    suspend fun sendUnpairedAndClose(reason: String = "对方已取消配对") {
+    suspend fun sendUnpairedAndClose(reason: String = AppI18n.current.connectivity.lanLinkPeerUnpairedReason) {
         runCatching {
             if (!closed && !socket.isClosed) {
                 sendEncrypted(LanLinkMessage.UnpairedNotice(reason))
@@ -273,18 +275,19 @@ internal class LanLinkSession(
         val currentPeer = peerUid
         val hasAnyLocal = currentLocal != null || localAccounts.isNotEmpty()
         val hasAnyPeer = currentPeer != null || peerAccounts.isNotEmpty()
+        val c = AppI18n.current.connectivity
         when {
             !peerAccountKnown -> {
-                onSyncStateChanged(LanLinkSyncState.IDLE, "已连接，正在核对账号…")
+                onSyncStateChanged(LanLinkSyncState.IDLE, c.syncStatusLabel(LanLinkSyncState.IDLE))
             }
             !hasAnyLocal || !hasAnyPeer -> {
-                onSyncStateChanged(LanLinkSyncState.NOT_LOGGED_IN, "未登录账号，暂不同步")
+                onSyncStateChanged(LanLinkSyncState.NOT_LOGGED_IN, c.syncStatusLabel(LanLinkSyncState.NOT_LOGGED_IN))
             }
             !canSync() -> {
-                onSyncStateChanged(LanLinkSyncState.ACCOUNT_MISMATCH, "账号不一致，未同步")
+                onSyncStateChanged(LanLinkSyncState.ACCOUNT_MISMATCH, c.syncStatusLabel(LanLinkSyncState.ACCOUNT_MISMATCH))
             }
             else -> {
-                onSyncStateChanged(LanLinkSyncState.SYNCED, "已连接 · 同步正常")
+                onSyncStateChanged(LanLinkSyncState.SYNCED, c.syncStatusLabel(LanLinkSyncState.SYNCED))
                 val signature = syncSignature()
                 if (initialPushIfNeeded && lastSyncedSignature != signature) {
                     lastSyncedSignature = signature
@@ -303,7 +306,7 @@ internal class LanLinkSession(
             val encoded = LanLinkJson.encodeToString<LanLinkMessage>(outbound).encodeToByteArray()
             // 加密与写出同在锁内，保证帧序号与线上顺序一致，否则对端按递增校验会拒收
             sendMutex.withLock {
-                if (closed || socket.isClosed) throw IOException("会话已关闭")
+                if (closed || socket.isClosed) throw IOException(AppI18n.current.connectivity.lanLinkSessionClosed)
                 LanLinkFrameCodec.writeFrame(output, cipher.encryptFrame(encoded))
             }
         } catch (t: Throwable) {
@@ -313,4 +316,11 @@ internal class LanLinkSession(
             throw t
         }
     }
+}
+
+internal fun ConnectivityStrings.syncStatusLabel(state: LanLinkSyncState): String = when (state) {
+    LanLinkSyncState.IDLE -> lanLinkCheckingAccount
+    LanLinkSyncState.NOT_LOGGED_IN -> lanLinkNotLoggedInNoSync
+    LanLinkSyncState.ACCOUNT_MISMATCH -> lanLinkAccountMismatchNoSync
+    LanLinkSyncState.SYNCED -> lanLinkSynced
 }

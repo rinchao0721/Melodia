@@ -2,6 +2,7 @@ package com.lin0721.linmusic.core.player.ffmpeg
 
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
+import com.lin0721.linmusic.core.i18n.AppI18n
 
 // 与 Media3 1.11.1 FfmpegLibrary.getCodecName 的音频映射保持一致
 private val FFMPEG_SUPPORTED_AUDIO_CODEC_LABELS: Map<String, String> = mapOf(
@@ -68,10 +69,13 @@ fun classifyPlaybackErrorForFfmpeg(
 fun formatPlayerErrorMessage(
     errorCode: Int,
     isCloudOrLocalTrack: Boolean
-): String = when {
-    errorCode == PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED ->
-        "设备不支持该音频格式"
-    errorCode in PlaybackException.ERROR_CODE_DECODER_INIT_FAILED..PlaybackException.ERROR_CODE_DECODING_RESOURCES_RECLAIMED ->
-        if (isCloudOrLocalTrack) "设备不支持该音频格式" else "设备无法解码当前音质，可尝试调低播放音质"
-    else -> "连续多首歌曲无法播放"
+): String {
+    val core = AppI18n.current.player.core
+    return when {
+        errorCode == PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED ->
+            core.playerErrorFormatUnsupported
+        errorCode in PlaybackException.ERROR_CODE_DECODER_INIT_FAILED..PlaybackException.ERROR_CODE_DECODING_RESOURCES_RECLAIMED ->
+            if (isCloudOrLocalTrack) core.playerErrorFormatUnsupported else core.playerErrorDecoderLowerQualityHint
+        else -> core.playerErrorConsecutiveFailures
+    }
 }

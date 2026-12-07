@@ -165,9 +165,9 @@ class SourcePreferences(private val dataStore: DataStore<Preferences>) {
                 listOf(
                     LxPluginItem(
                         id = "legacy_default",
-                        name = prefs[KEY_LX_PLUGIN_NAME] ?: "未命名插件",
+                        name = prefs[KEY_LX_PLUGIN_NAME] ?: com.lin0721.linmusic.core.i18n.AppI18n.current.source.unnamedPlugin,
                         version = prefs[KEY_LX_PLUGIN_VERSION] ?: "1.0.0",
-                        author = prefs[KEY_LX_PLUGIN_AUTHOR] ?: "未知",
+                        author = prefs[KEY_LX_PLUGIN_AUTHOR] ?: com.lin0721.linmusic.core.i18n.AppI18n.current.source.unknownAuthor,
                         description = prefs[KEY_LX_PLUGIN_DESC] ?: "",
                         sources = oldSources,
                         rawScript = oldScript,

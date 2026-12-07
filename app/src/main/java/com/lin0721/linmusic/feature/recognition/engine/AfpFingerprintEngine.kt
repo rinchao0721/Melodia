@@ -6,6 +6,7 @@ import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.log.AppLogger
 import com.lin0721.linmusic.feature.recognition.domain.RecognitionException
 import com.lin0721.linmusic.feature.recognition.domain.RecognitionFailure
@@ -41,15 +42,16 @@ class AfpFingerprintEngine(private val context: Context) : FingerprintGenerator 
     }
 
     override suspend fun generate(pcm: FloatArray): String {
+        val strings = AppI18n.current.recognition
         if (pcm.isEmpty()) {
-            throw RecognitionException(RecognitionFailure.ENGINE_UNAVAILABLE, "PCM 为空")
+            throw RecognitionException(RecognitionFailure.ENGINE_UNAVAILABLE, strings.errorPcmEmpty)
         }
         val ready = withContext(Dispatchers.Main) {
             ensureWebView()
             pageReady
         }
         withTimeoutOrNull(PAGE_LOAD_TIMEOUT_MS) { ready.await() }
-            ?: throw RecognitionException(RecognitionFailure.ENGINE_UNAVAILABLE, "指纹页面加载超时")
+            ?: throw RecognitionException(RecognitionFailure.ENGINE_UNAVAILABLE, strings.errorFingerprintPageTimeout)
 
         val encoded = withContext(Dispatchers.Default) { PcmMath.toLittleEndianBase64(pcm) }
         val requestId = nextRequestId.incrementAndGet()
@@ -58,12 +60,12 @@ class AfpFingerprintEngine(private val context: Context) : FingerprintGenerator 
         try {
             withContext(Dispatchers.Main) {
                 val view = webView
-                    ?: throw RecognitionException(RecognitionFailure.ENGINE_UNAVAILABLE, "指纹引擎已释放")
+                    ?: throw RecognitionException(RecognitionFailure.ENGINE_UNAVAILABLE, strings.errorFingerprintEngineReleased)
                 // base64 字符集不含引号与反斜杠，可直接拼进 JS 字符串字面量
                 view.evaluateJavascript("afpGenerate($requestId,'$encoded')", null)
             }
             return withTimeoutOrNull(FINGERPRINT_TIMEOUT_MS) { deferred.await() }
-                ?: throw RecognitionException(RecognitionFailure.ENGINE_UNAVAILABLE, "指纹计算超时")
+                ?: throw RecognitionException(RecognitionFailure.ENGINE_UNAVAILABLE, strings.errorFingerprintComputeTimeout)
         } finally {
             pending.remove(requestId)
         }
@@ -73,7 +75,8 @@ class AfpFingerprintEngine(private val context: Context) : FingerprintGenerator 
     fun release() {
         val view = webView ?: return
         webView = null
-        pending.values.forEach { it.cancel(CancellationException("指纹引擎已释放")) }
+        val releasedMessage = AppI18n.current.recognition.errorFingerprintEngineReleased
+        pending.values.forEach { it.cancel(CancellationException(releasedMessage)) }
         pending.clear()
         if (!pageReady.isCompleted) pageReady.cancel()
         pageReady = CompletableDeferred()
@@ -91,7 +94,7 @@ class AfpFingerprintEngine(private val context: Context) : FingerprintGenerator 
             // 系统 WebView 缺失或正在更新时构造会直接抛异常
             AppLogger.e(TAG, "WebView 创建失败", e)
             pageReady.completeExceptionally(
-                RecognitionException(RecognitionFailure.ENGINE_UNAVAILABLE, "系统 WebView 不可用", e)
+                RecognitionException(RecognitionFailure.ENGINE_UNAVAILABLE, AppI18n.current.recognition.errorWebViewUnavailable, e)
             )
             return null
         }
@@ -129,7 +132,7 @@ class AfpFingerprintEngine(private val context: Context) : FingerprintGenerator 
             val deferred = pending[requestId] ?: return
             if (fingerprint.isNullOrEmpty()) {
                 deferred.completeExceptionally(
-                    RecognitionException(RecognitionFailure.ENGINE_UNAVAILABLE, "指纹为空")
+                    RecognitionException(RecognitionFailure.ENGINE_UNAVAILABLE, AppI18n.current.recognition.errorFingerprintEmpty)
                 )
             } else {
                 deferred.complete(fingerprint)
@@ -140,7 +143,7 @@ class AfpFingerprintEngine(private val context: Context) : FingerprintGenerator 
         fun onError(requestId: Int, message: String?) {
             AppLogger.e(TAG, "afp 指纹计算失败 id=$requestId: $message")
             pending[requestId]?.completeExceptionally(
-                RecognitionException(RecognitionFailure.ENGINE_UNAVAILABLE, message ?: "指纹计算失败")
+                RecognitionException(RecognitionFailure.ENGINE_UNAVAILABLE, message ?: AppI18n.current.recognition.errorFingerprintFailed)
             )
         }
     }

@@ -19,6 +19,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.ui.theme.MelodiaColors
 import com.lin0721.linmusic.core.ui.theme.MelodiaSpacing
 import com.lin0721.linmusic.feature.cloud.domain.CloudQuota
@@ -65,12 +66,12 @@ fun CloudStorageHeroBlock(quota: CloudQuota, modifier: Modifier = Modifier) {
             verticalArrangement = Arrangement.Center
         ) {
             Text(
-                text = "GB 已用 / ${formatWholeGigabytes(quota.maxBytes)}GB",
+                text = S.cloud.gbUsedOfTotal(formatWholeGigabytes(quota.maxBytes)),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontSize = 11.sp
             )
             Text(
-                text = "共 ${quota.totalCount} 首",
+                text = S.cloud.totalSongCount(quota.totalCount),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontSize = 11.sp,
                 modifier = Modifier.padding(top = MelodiaSpacing.xxs)

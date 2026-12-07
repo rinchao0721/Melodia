@@ -80,6 +80,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.model.Album
 import com.lin0721.linmusic.core.model.Artist
 import com.lin0721.linmusic.core.player.NowPlaying
@@ -369,8 +370,8 @@ private fun LyricsViewContent(
                             modifier = Modifier.align(Alignment.Center).size(28.dp),
                             strokeWidth = 2.dp
                         )
-                        LyricsPlaceholder.Empty -> Placeholder("暂无歌词")
-                        LyricsPlaceholder.PureMusic -> Placeholder("纯音乐，请欣赏")
+                        LyricsPlaceholder.Empty -> Placeholder(S.player.lyrics.noLyrics)
+                        LyricsPlaceholder.PureMusic -> Placeholder(S.player.lyrics.pureMusicEnjoy)
                         null -> LyricsList(
                             lines = shown.lines,
                             primaryIndex = if (isCurrentPage) primaryIndex else -1,
@@ -575,7 +576,7 @@ private fun SourceLink(destination: QueueSourceDestination, onClick: () -> Unit)
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
-            text = "播放自 ${destination.label}",
+            text = S.desktop.playFromLabelText(destination.label),
             color = tint,
             fontSize = 12.sp,
             maxLines = 1,
@@ -585,7 +586,7 @@ private fun SourceLink(destination: QueueSourceDestination, onClick: () -> Unit)
         )
         Icon(
             MelodiaIcons.ChevronRight,
-            contentDescription = "前往来源页面",
+            contentDescription = S.desktop.goToSourcePage,
             tint = tint,
             modifier = Modifier.padding(start = 2.dp).size(14.dp)
         )
@@ -610,9 +611,9 @@ private fun HeaderActions(
         modifier.padding(end = 16.dp, top = HeaderTopPadding, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        HeaderButton(MelodiaIcons.Share, "分享歌词", onShowMoreMenu) { navigator.openShareCard(ShareCardKind.LYRIC) }
+        HeaderButton(MelodiaIcons.Share, S.player.lyrics.shareLyricsDesc, onShowMoreMenu) { navigator.openShareCard(ShareCardKind.LYRIC) }
         Box {
-            HeaderButton(MelodiaIcons.Tune, "歌词设置", onShowMoreMenu) { onSettingsOpenChange(!settingsOpen) }
+            HeaderButton(MelodiaIcons.Tune, S.player.lyrics.lyricSettingsDesc, onShowMoreMenu) { onSettingsOpenChange(!settingsOpen) }
             if (settingsOpen) {
                 Popup(
                     alignment = Alignment.TopEnd,
@@ -624,11 +625,11 @@ private fun HeaderActions(
         }
         HeaderButton(
             if (isFullscreen) MelodiaIcons.FullscreenExit else MelodiaIcons.Fullscreen,
-            if (isFullscreen) "退出全屏" else "全屏",
+            if (isFullscreen) S.desktop.lyricsViewExitFullscreenDesc else S.desktop.lyricsViewFullscreenDesc,
             onShowMoreMenu,
             onToggleFullscreen
         )
-        HeaderButton(MelodiaIcons.CloseFullscreen, "收起", onShowMoreMenu, onClose)
+        HeaderButton(MelodiaIcons.CloseFullscreen, S.common.collapse, onShowMoreMenu, onClose)
     }
 }
 
@@ -1112,12 +1113,12 @@ private fun PluginLyricsContent(
                         )
                     }
                     LayoutNodeType.LYRICS_VIEW -> lyricsArea(modifier)
-                    LayoutNodeType.COLLAPSE_BUTTON -> Box(modifier) { HeaderButton(MelodiaIcons.CloseFullscreen, "收起", onShowMoreMenu, onClose) }
+                    LayoutNodeType.COLLAPSE_BUTTON -> Box(modifier) { HeaderButton(MelodiaIcons.CloseFullscreen, S.common.collapse, onShowMoreMenu, onClose) }
                     LayoutNodeType.ACTIONS -> Row(modifier, verticalAlignment = Alignment.CenterVertically) {
                         node.buttons.forEach { button ->
                             when (button) {
                                 LYRICS_SETTINGS -> Box {
-                                    HeaderButton(MelodiaIcons.Tune, "歌词设置", onShowMoreMenu) { onSettingsOpenChange(!settingsOpen) }
+                                    HeaderButton(MelodiaIcons.Tune, S.player.lyrics.lyricSettingsDesc, onShowMoreMenu) { onSettingsOpenChange(!settingsOpen) }
                                     if (settingsOpen) {
                                         Popup(
                                             alignment = Alignment.TopEnd,
@@ -1129,11 +1130,11 @@ private fun PluginLyricsContent(
                                 }
                                 "fullscreen" -> HeaderButton(
                                     if (isFullscreen) MelodiaIcons.FullscreenExit else MelodiaIcons.Fullscreen,
-                                    if (isFullscreen) "退出全屏" else "全屏",
+                                    if (isFullscreen) S.desktop.lyricsViewExitFullscreenDesc else S.desktop.lyricsViewFullscreenDesc,
                                     onShowMoreMenu,
                                     onToggleFullscreen
                                 )
-                                "share" -> HeaderButton(MelodiaIcons.Share, "分享歌词", onShowMoreMenu) { navigator.openShareCard(ShareCardKind.LYRIC) }
+                                "share" -> HeaderButton(MelodiaIcons.Share, S.player.lyrics.shareLyricsDesc, onShowMoreMenu) { navigator.openShareCard(ShareCardKind.LYRIC) }
                             }
                         }
                     }
@@ -1143,7 +1144,7 @@ private fun PluginLyricsContent(
         }
         // 布局里没有一定看得见的收起按钮时由宿主补上，保证随时能关闭歌词页
         if (!root.reliablyShows { it.type == LayoutNodeType.COLLAPSE_BUTTON }) {
-            Box(Modifier.align(Alignment.TopStart).padding(8.dp)) { HeaderButton(MelodiaIcons.CloseFullscreen, "收起", onShowMoreMenu, onClose) }
+            Box(Modifier.align(Alignment.TopStart).padding(8.dp)) { HeaderButton(MelodiaIcons.CloseFullscreen, S.common.collapse, onShowMoreMenu, onClose) }
         }
     }
 }

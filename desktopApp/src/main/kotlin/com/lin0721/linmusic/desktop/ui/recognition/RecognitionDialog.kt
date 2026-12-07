@@ -77,6 +77,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lin0721.linmusic.core.i18n.AppI18n
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.format.formatDuration
 import com.lin0721.linmusic.core.model.Album
 import com.lin0721.linmusic.core.model.Artist
@@ -163,17 +165,17 @@ internal fun RecognitionDialog(
     val trackActions = rememberRecognitionTrackActions(controller, songActions) { track, dismiss ->
         val entry = menuEntry?.takeIf { it.songId == track.id } ?: return@rememberRecognitionTrackActions
         MenuDivider()
-        MenuItem("从识别历史删除", icon = MelodiaIcons.Delete, danger = true, onClick = {
+        MenuItem(S.desktop.recognitionHistoryDeleteAction, icon = MelodiaIcons.Delete, danger = true, onClick = {
             dismiss()
             recognition.removeHistory(entry.id)
         })
     }
 
     DesktopDialog(
-        title = "听歌识曲",
+        title = S.desktop.titleBarRecognition,
         onDismiss = onDismiss,
         width = DialogWidth,
-        actions = { DialogButton("关闭", onDismiss) }
+        actions = { DialogButton(S.common.close, onDismiss) }
     ) {
         Row(Modifier.fillMaxWidth().height(BodyHeight)) {
             Column(Modifier.weight(1f).fillMaxHeight().padding(end = 20.dp)) {
@@ -211,17 +213,17 @@ internal fun RecognitionDialog(
 
     if (confirmClear) {
         DesktopDialog(
-            title = "清空识别历史",
+            title = S.recognition.clearHistoryDialogTitle,
             onDismiss = { confirmClear = false },
             actions = {
-                DialogButton("取消", { confirmClear = false })
-                DialogButton("清空", {
+                DialogButton(S.common.cancel, { confirmClear = false })
+                DialogButton(S.playlist.clearDesc, {
                     confirmClear = false
                     recognition.clearHistory()
                 }, danger = true)
             }
         ) {
-            Text("确定清空全部 ${history.size} 条识别记录？", color = DesktopColors.TextGray, fontSize = 14.sp)
+            Text(S.desktop.clearAllRecognitionRecords(history.size), color = DesktopColors.TextGray, fontSize = 14.sp)
         }
     }
 }
@@ -268,16 +270,16 @@ private fun StageContent(
             is RecognitionUiState.Failed -> FailedContent(current.reason, current.progress, mode, onRetry = { recognition.start() })
             is RecognitionUiState.PermissionRequired -> MessageContent(
                 icon = MelodiaIcons.MicOff,
-                title = "无法使用麦克风",
-                subtitle = "请在系统设置的隐私设置中允许应用访问麦克风",
-                buttonText = "重试",
+                title = S.desktop.recognitionMicUnavailableTitle,
+                subtitle = S.desktop.recognitionMicPermissionDesktopHint,
+                buttonText = S.common.retry,
                 onClick = { recognition.start() }
             )
             RecognitionUiState.Idle, is RecognitionUiState.ChoosingMode -> MessageContent(
                 icon = if (mode == RecognitionMode.PLAYBACK) MelodiaIcons.Recognition else MelodiaIcons.Mic,
-                title = "听歌识曲",
-                subtitle = if (mode == RecognitionMode.PLAYBACK) "识别电脑正在播放的声音" else "让麦克风听一段正在播放的音乐",
-                buttonText = "开始识别",
+                title = S.desktop.titleBarRecognition,
+                subtitle = if (mode == RecognitionMode.PLAYBACK) S.desktop.recognitionPlaybackSubtitleDesktop else S.desktop.recognitionMicSubtitleDesktop,
+                buttonText = S.desktop.recognitionStartButton,
                 onClick = { recognition.start() }
             )
         }
@@ -305,13 +307,13 @@ private fun rememberRecognitionTrackActions(
         onToggleLike = { songId, like ->
             scope.launch {
                 songActions.likes.likeSong(songId, like).collect { result ->
-                    result.onFailure { navigator.showMessage("操作失败") }
+                    result.onFailure { navigator.showMessage(AppI18n.current.home.dailyActionFailed) }
                 }
             }
         },
         onPlayNext = { track ->
             controller.addToPlayNext(listOf(QueueItem(track.id, track.name, track.ar.joinToString("/") { it.name }, track.al.picUrl)))
-            navigator.showMessage("已添加至下一首播放")
+            navigator.showMessage(AppI18n.current.playlist.toastAddedToPlayNext)
         },
         onPrepareCollect = { songId ->
             scope.launch {
@@ -365,8 +367,8 @@ private fun ModeSwitch(
     onSelect: (RecognitionMode) -> Unit
 ) {
     val options = buildList {
-        add(RecognitionMode.MICROPHONE to "麦克风")
-        if (loopbackSupported) add(RecognitionMode.PLAYBACK to "系统声音")
+        add(RecognitionMode.MICROPHONE to S.recognition.modeMicTitle)
+        if (loopbackSupported) add(RecognitionMode.PLAYBACK to S.desktop.recognitionModePlaybackDesktop)
     }
     val selectedIndex = options.indexOfFirst { it.first == mode }.coerceAtLeast(0)
     val indicatorOffset by animateDpAsState(
@@ -401,7 +403,7 @@ private fun ModeSwitch(
                         Text(label, color = labelColor, fontSize = 13.sp, fontWeight = FontWeight.Medium)
                     }
                 }
-                if (blocked) DesktopTooltip("独占输出开启时无法录制系统声音") { segment() } else segment()
+                if (blocked) DesktopTooltip(S.desktop.recognitionExclusiveBlockedTooltip) { segment() } else segment()
             }
         }
     }
@@ -449,14 +451,14 @@ private fun ListeningContent(progress: RecognitionProgress, mode: RecognitionMod
     val recordedSeconds = (progress.recordedMs / 1000).toInt()
     val matching = progress.attempts.lastOrNull { it.status == AttemptStatus.MATCHING }
     val progressText = when {
-        matching != null -> "已录 $recordedSeconds 秒 · 正在匹配第 ${progress.attempts.indexOf(matching) + 1} 个片段"
-        progress.recordedMs < RecognitionSession.WINDOW_SECONDS * 1000L -> "已录 $recordedSeconds 秒 · 满 3 秒开始匹配"
-        else -> "已录 $recordedSeconds 秒"
+        matching != null -> S.recognition.recordedMatchingAttempt(recordedSeconds, progress.attempts.indexOf(matching) + 1)
+        progress.recordedMs < RecognitionSession.WINDOW_SECONDS * 1000L -> S.desktop.recognitionRecordedWaitingText(recordedSeconds)
+        else -> S.recognition.recordedSeconds(recordedSeconds)
     }
-    val subtitle = if (mode == RecognitionMode.PLAYBACK) "识别电脑正在播放的声音 · $progressText" else progressText
+    val subtitle = if (mode == RecognitionMode.PLAYBACK) S.desktop.recognitionPlaybackListening(progressText) else progressText
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         ListeningOrb(mode)
-        Text("正在聆听", color = DesktopColors.TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        Text(S.recognition.listeningTitle, color = DesktopColors.TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(4.dp))
         Text(subtitle, color = DesktopColors.TextGray, fontSize = 12.sp)
         Spacer(Modifier.height(20.dp))
@@ -470,7 +472,7 @@ private fun ListeningContent(progress: RecognitionProgress, mode: RecognitionMod
         Spacer(Modifier.height(12.dp))
         AttemptChips(progress.attempts)
         Spacer(Modifier.weight(1f))
-        PlaylistPill(MelodiaIcons.Close, "取消", onCancel)
+        PlaylistPill(MelodiaIcons.Close, S.common.cancel, onCancel)
     }
 }
 
@@ -488,13 +490,13 @@ private fun AttemptChips(attempts: List<MatchAttempt>) {
 
 @Composable
 private fun AttemptChip(attempt: MatchAttempt) {
-    val range = "${attempt.startSecond}–${attempt.startSecond + RecognitionSession.WINDOW_SECONDS} 秒"
+    val range = S.recognition.attemptRangeSeconds(attempt.startSecond, attempt.startSecond + RecognitionSession.WINDOW_SECONDS)
     val active = attempt.status == AttemptStatus.MATCHING || attempt.status == AttemptStatus.HIT
     val label = when (attempt.status) {
-        AttemptStatus.MATCHING -> "$range 匹配中"
-        AttemptStatus.MISSED -> "$range 未命中"
-        AttemptStatus.SILENT -> "$range 没有声音"
-        AttemptStatus.HIT -> "$range 命中"
+        AttemptStatus.MATCHING -> S.recognition.attemptMatching(range)
+        AttemptStatus.MISSED -> S.recognition.attemptMissed(range)
+        AttemptStatus.SILENT -> S.recognition.attemptSilent(range)
+        AttemptStatus.HIT -> S.recognition.attemptHit(range)
     }
     val background by animateColorAsState(
         if (active) DesktopColors.AccentContainer else DesktopColors.Surface,
@@ -572,7 +574,7 @@ private fun FoundContent(
                         modifier = Modifier.riseIn(1)
                     )
                     Text(
-                        "第 $hitSecond 秒命中 · 原曲 ${formatDuration(best.startTimeMs)}",
+                        S.desktop.recognitionHitText(hitSecond, formatDuration(best.startTimeMs)),
                         color = DesktopColors.TextGray,
                         fontSize = 12.sp,
                         modifier = Modifier.riseIn(2)
@@ -583,8 +585,8 @@ private fun FoundContent(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        DialogButton("从 ${formatDuration(best.startTimeMs)} 播放", { onPlay(best) }, primary = true)
-                        PlaylistPill(MelodiaIcons.Refresh, "再识别", onRetry)
+                        DialogButton(S.system.recognitionPlayFrom(formatDuration(best.startTimeMs)), { onPlay(best) }, primary = true)
+                        PlaylistPill(MelodiaIcons.Refresh, S.desktop.recognizeAgain, onRetry)
                     }
                 }
             }
@@ -592,7 +594,7 @@ private fun FoundContent(
         if (others.isNotEmpty()) {
             Spacer(Modifier.height(18.dp))
             Text(
-                "其他可能",
+                S.recognition.otherMatchesTitle,
                 color = DesktopColors.TextGray,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,
@@ -603,7 +605,7 @@ private fun FoundContent(
                 Box(Modifier.riseIn(5 + index)) {
                     SongLine(
                         track = trackOf(candidate.songId, candidate.title, candidate.artists, candidate.coverUrl, candidate.album),
-                        subtitle = "${candidate.artists} · 命中 ${formatDuration(candidate.startTimeMs)}",
+                        subtitle = S.recognition.candidateSubtitle(candidate.artists, formatDuration(candidate.startTimeMs)),
                         isCurrent = candidate.songId == currentSongId,
                         actions = actions,
                         onPlay = { onPlay(candidate) },
@@ -647,10 +649,10 @@ private fun FailedContent(reason: RecognitionFailedReason, progress: Recognition
         }
         if (reason == RecognitionFailedReason.NOT_FOUND || reason == RecognitionFailedReason.SILENT) {
             Spacer(Modifier.height(12.dp))
-            Text("可以试试：调大音量、靠近音源，或等到副歌再识别", color = DesktopColors.TextGray, fontSize = 12.sp)
+            Text(S.desktop.tryTurningUpTheVolumeMoving, color = DesktopColors.TextGray, fontSize = 12.sp)
         }
         Spacer(Modifier.weight(1f))
-        DialogButton(if (reason == RecognitionFailedReason.STOPPED) "再识别" else "重试", onRetry, primary = true)
+        DialogButton(if (reason == RecognitionFailedReason.STOPPED) S.desktop.recognizeAgain else S.common.retry, onRetry, primary = true)
     }
 }
 
@@ -690,21 +692,21 @@ private fun failureIcon(reason: RecognitionFailedReason, mode: RecognitionMode):
 private fun failureCopy(reason: RecognitionFailedReason, progress: RecognitionProgress, mode: RecognitionMode): Pair<String, String> =
     when (reason) {
         RecognitionFailedReason.NOT_FOUND ->
-            "未识别到" to "录满 ${RecognitionSession.MAX_SECONDS} 秒，${progress.attempts.size} 个片段都没有匹配结果"
-        RecognitionFailedReason.SILENT -> "未识别到" to if (mode == RecognitionMode.PLAYBACK) {
-            "没有录到声音，请确认电脑正在播放"
+            AppI18n.current.recognition.failedNotFoundTitle to AppI18n.current.recognition.notFoundSingleRound(RecognitionSession.MAX_SECONDS, progress.attempts.size)
+        RecognitionFailedReason.SILENT -> AppI18n.current.recognition.failedNotFoundTitle to if (mode == RecognitionMode.PLAYBACK) {
+            AppI18n.current.desktop.recognitionPlaybackSilentDesktop
         } else {
-            "没有采集到声音，请检查麦克风及系统的麦克风权限"
+            AppI18n.current.desktop.recognitionMicSilentDesktop
         }
-        RecognitionFailedReason.NETWORK -> "识别失败" to "网络异常，请检查网络后重试"
-        RecognitionFailedReason.ENGINE_UNAVAILABLE -> "识别失败" to "识别组件加载失败，详见日志"
-        RecognitionFailedReason.RECORDER_UNAVAILABLE -> "识别失败" to if (mode == RecognitionMode.PLAYBACK) {
-            "系统内录启动失败，请重试或改用麦克风"
+        RecognitionFailedReason.NETWORK -> AppI18n.current.recognition.failedTitle to AppI18n.current.desktop.downloaderNetworkRetry
+        RecognitionFailedReason.ENGINE_UNAVAILABLE -> AppI18n.current.recognition.failedTitle to AppI18n.current.desktop.recognitionEngineFailedLogHint
+        RecognitionFailedReason.RECORDER_UNAVAILABLE -> AppI18n.current.recognition.failedTitle to if (mode == RecognitionMode.PLAYBACK) {
+            AppI18n.current.desktop.recognitionPlaybackRecorderFailedDesktop
         } else {
-            "麦克风不可用，可能未连接或正被其他应用占用"
+            AppI18n.current.desktop.recognitionMicRecorderFailedDesktop
         }
-        RecognitionFailedReason.STOPPED -> "识别已停止" to "已开始播放所选歌曲"
-        RecognitionFailedReason.UNKNOWN -> "识别失败" to "出现未知错误，请重试"
+        RecognitionFailedReason.STOPPED -> AppI18n.current.recognition.failedStoppedTitle to AppI18n.current.recognition.failedStoppedSubtitle
+        RecognitionFailedReason.UNKNOWN -> AppI18n.current.recognition.failedTitle to AppI18n.current.recognition.failedUnknownSubtitle
     }
 
 @Composable
@@ -727,7 +729,7 @@ private fun HistoryColumn(
     }
     Column(modifier) {
         Row(Modifier.fillMaxWidth().height(32.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("识别历史", color = DesktopColors.TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Text(S.recognition.historyTitle, color = DesktopColors.TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
             if (history.isNotEmpty()) {
                 Text(
                     "${history.size}",
@@ -738,12 +740,12 @@ private fun HistoryColumn(
             }
             Spacer(Modifier.weight(1f))
             if (history.isNotEmpty()) {
-                DialogButton("清空", onClear)
+                DialogButton(S.playlist.clearDesc, onClear)
             }
         }
         if (history.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("识别到的歌曲会出现在这里", color = DesktopColors.TextGray, fontSize = 13.sp)
+                Text(S.desktop.recognizedSongsWillAppearHere, color = DesktopColors.TextGray, fontSize = 13.sp)
             }
         } else {
             HoverScrollbarBox(listState) {
@@ -827,9 +829,9 @@ private fun SongLine(
                 Text(subtitle, color = DesktopColors.TextGray, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             HoverReveal(revealed = hovered || menuOpen) {
-                DesktopTooltip("播放") {
+                DesktopTooltip(S.playlist.playDesc) {
                     IconButton(onClick = onPlay, modifier = Modifier.size(28.dp)) {
-                        Icon(MelodiaIcons.Play, "播放", tint = DesktopColors.TextPrimary, modifier = Modifier.size(20.dp))
+                        Icon(MelodiaIcons.Play, S.playlist.playDesc, tint = DesktopColors.TextPrimary, modifier = Modifier.size(20.dp))
                     }
                 }
             }

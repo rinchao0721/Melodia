@@ -44,6 +44,9 @@ import com.lin0721.linmusic.core.ui.theme.MelodiaStyle
 import com.lin0721.linmusic.core.ui.theme.SkinBackdropHost
 import com.lin0721.linmusic.core.ui.theme.ThemeRevealHost
 import com.lin0721.linmusic.core.update.UpdateChecker
+import com.lin0721.linmusic.core.i18n.AppI18n
+import com.lin0721.linmusic.core.i18n.AppLanguage
+import com.lin0721.linmusic.core.i18n.LocalStrings
 import com.lin0721.linmusic.core.log.AppLogger
 import com.lin0721.linmusic.core.preferences.PreferencesStores
 import com.lin0721.linmusic.core.preferences.SettingsPreferences
@@ -204,6 +207,11 @@ fun main(args: Array<String>) {
         koin.get<PluginRepository>().warmUp()
     }
     val settingsPreferences = koin.get<SettingsPreferences>()
+    // 在弹窗与首个窗口创建前同步初始化语言环境
+    val initialLanguage = runCatching {
+        runBlocking { settingsPreferences.appLanguage.first() }
+    }.getOrDefault(AppLanguage.SYSTEM)
+    AppI18n.update(initialLanguage, java.util.Locale.getDefault().toLanguageTag())
     // 切换缓存目录后清掉旧目录；旧缓存超出当前上限时补一次淘汰
     CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
         koin.get<CacheRelocator>().cleanupPending()
@@ -273,6 +281,11 @@ fun main(args: Array<String>) {
 
     application {
         val scope = rememberCoroutineScope()
+        val appLanguage by settingsPreferences.appLanguage.collectAsState(initial = initialLanguage)
+        LaunchedEffect(appLanguage) {
+            AppI18n.update(appLanguage, java.util.Locale.getDefault().toLanguageTag())
+        }
+        val strings by AppI18n.stringsFlow.collectAsState()
         var isMainVisible by remember { mutableStateOf(true) }
         // 迷你模式下主窗口隐藏，由迷你窗取代
         var isMiniMode by remember { mutableStateOf(false) }
@@ -414,21 +427,24 @@ fun main(args: Array<String>) {
         val appIcon = remember { loadAppIcon() }
         val trackText = nowPlaying?.let { "${it.title} - ${it.artist}" }
         TrayHost(
-            tooltip = trackText?.let { "Melodia - $it" } ?: "Melodia",
-            header = trackText?.let { "正在播放：$it" },
+            tooltip = trackText?.let { strings.desktop.trayTooltipPlaying(it) } ?: strings.common.appName,
+            header = trackText?.let { strings.desktop.trayHeaderPlaying(it) },
             entries = listOfNotNull(
-                TrayMenuEntry.Action("显示主窗口", showMainWindow),
-                TrayMenuEntry.Action("迷你播放器", enterMiniPlayer),
+                TrayMenuEntry.Action(strings.desktop.trayShowMainWindow, showMainWindow),
+                TrayMenuEntry.Action(strings.desktop.trayMiniPlayer, enterMiniPlayer),
                 TrayMenuEntry.Divider,
-                TrayMenuEntry.Action(if (isPlaying) "暂停" else "播放", controller::togglePlayPause),
-                TrayMenuEntry.Action("上一首", controller::skipToPrevious),
-                TrayMenuEntry.Action("下一首", controller::playNext),
+                TrayMenuEntry.Action(
+                    if (isPlaying) strings.system.notificationPause else strings.system.notificationPlay,
+                    controller::togglePlayPause
+                ),
+                TrayMenuEntry.Action(strings.system.notificationPrevious, controller::skipToPrevious),
+                TrayMenuEntry.Action(strings.system.notificationNext, controller::playNext),
                 TrayMenuEntry.Divider,
-                TrayMenuEntry.Toggle("桌面歌词", showDesktopLyric, setDesktopLyric),
-                TrayMenuEntry.Toggle("锁定桌面歌词", isLyricLocked, setLyricLocked)
+                TrayMenuEntry.Toggle(strings.desktop.trayDesktopLyric, showDesktopLyric, setDesktopLyric),
+                TrayMenuEntry.Toggle(strings.desktop.trayLockDesktopLyric, isLyricLocked, setLyricLocked)
                     .takeIf { windowEffects.supportsClickThrough },
                 TrayMenuEntry.Divider,
-                TrayMenuEntry.Action("退出", exit)
+                TrayMenuEntry.Action(strings.desktop.trayExit, exit)
             ),
             onOpenMain = showMainWindow
         )
@@ -595,7 +611,11 @@ fun main(args: Array<String>) {
                     moving = uiAnimationsEnabled
                 )
             }
-            CompositionLocalProvider(LocalUiMotion provides uiMotion, LocalWindowEffects provides windowEffects) {
+            CompositionLocalProvider(
+                LocalStrings provides strings,
+                LocalUiMotion provides uiMotion,
+                LocalWindowEffects provides windowEffects
+            ) {
                 MelodiaDesktopTheme(
                     uiScale = uiScaleFactor,
                     palette = palette,

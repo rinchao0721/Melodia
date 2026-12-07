@@ -11,6 +11,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import com.lin0721.linmusic.core.auth.StoredAccount
 import com.lin0721.linmusic.core.auth.UserPreferences
+import com.lin0721.linmusic.core.i18n.AppI18n
+import com.lin0721.linmusic.core.i18n.strings.CommonStrings
 import com.lin0721.linmusic.core.platform.AccountId
 import com.lin0721.linmusic.core.source.MusicPlatform
 
@@ -34,7 +36,8 @@ internal fun buildAccountMenuEntries(
     currentAccountId: AccountId?,
     hasActiveNetease: Boolean,
     kugouEnabled: Boolean,
-    isLocalMode: Boolean = false
+    isLocalMode: Boolean = false,
+    common: CommonStrings = AppI18n.current.common
 ): List<AccountMenuEntry> {
     val visible = accounts.filter { it.platform in AccountMenuPlatforms && (kugouEnabled || it.platform != MusicPlatform.KUGOU) }
     val guest = if (!hasActiveNetease) {
@@ -42,7 +45,7 @@ internal fun buildAccountMenuEntries(
             AccountMenuEntry(
                 accountId = null,
                 platform = MusicPlatform.NETEASE,
-                displayName = "网易云 · 游客",
+                displayName = common.neteaseGuest,
                 avatarUrl = "",
                 vipLabel = "",
                 // 本地模式下 currentAccountId 同样为 null
@@ -53,10 +56,17 @@ internal fun buildAccountMenuEntries(
         emptyList()
     }
     return guest + visible.distinctBy { it.accountId }.map { account ->
+        val platformFull = when (account.platform) {
+            MusicPlatform.NETEASE -> common.platformNeteaseFull
+            MusicPlatform.KUGOU -> common.platformKugouFull
+            else -> account.platform.displayName
+        }
         AccountMenuEntry(
             accountId = account.accountId,
             platform = account.platform,
-            displayName = account.nickname.ifBlank { "${account.platform.displayName}用户 ${account.effectivePlatformUid}" },
+            displayName = account.nickname.ifBlank {
+                common.platformUserFallback(platformFull, account.effectivePlatformUid)
+            },
             avatarUrl = account.avatarUrl,
             vipLabel = account.vipLabel,
             isCurrent = account.accountId == currentAccountId

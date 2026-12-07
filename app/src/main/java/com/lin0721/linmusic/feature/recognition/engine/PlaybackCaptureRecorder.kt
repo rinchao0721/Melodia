@@ -9,6 +9,7 @@ import android.media.projection.MediaProjection
 import android.os.Build
 import android.os.Process
 import androidx.annotation.RequiresApi
+import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.feature.recognition.domain.RecognitionException
 import com.lin0721.linmusic.feature.recognition.domain.RecognitionFailure
 import kotlinx.coroutines.Dispatchers
@@ -44,8 +45,8 @@ class PlaybackCaptureRecorder(private val projection: MediaProjection) : AudioCa
                     .build()
             }
         } catch (e: SecurityException) {
-            throw RecognitionException(RecognitionFailure.PERMISSION_DENIED, "录音权限未授予", e)
-        } ?: throw RecognitionException(RecognitionFailure.RECORDER_UNAVAILABLE, "没有可用的内录配置")
+            throw RecognitionException(RecognitionFailure.PERMISSION_DENIED, AppI18n.current.recognition.errorRecordPermissionDenied, e)
+        } ?: throw RecognitionException(RecognitionFailure.RECORDER_UNAVAILABLE, AppI18n.current.recognition.errorNoCaptureConfig)
         emitAll(opened.asPcmFlow())
     }.flowOn(Dispatchers.IO)
 }

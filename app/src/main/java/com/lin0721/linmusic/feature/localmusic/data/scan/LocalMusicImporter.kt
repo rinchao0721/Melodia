@@ -6,6 +6,7 @@ import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.documentfile.provider.DocumentFile
+import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.log.AppLogger
 import com.lin0721.linmusic.core.localmusic.db.LocalTrackEntity
 import com.lin0721.linmusic.feature.localmusic.data.mergeImportedWavTags
@@ -14,6 +15,7 @@ import com.lin0721.linmusic.feature.localmusic.data.metadata.canSkipWavRefresh
 import com.lin0721.linmusic.feature.localmusic.data.metadata.mergeWavMetadata
 import com.lin0721.linmusic.feature.localmusic.data.metadata.readWavTags
 import com.lin0721.linmusic.feature.localmusic.domain.LocalTrackSource
+import com.lin0721.linmusic.feature.localmusic.domain.UNKNOWN_ARTIST_NAME
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ensureActive
@@ -153,8 +155,8 @@ class LocalMusicImporter(private val context: Context) {
         )
         val finalTitle = metadata.title?.trim()?.takeIf { it.isNotBlank() }
             ?: displayName?.substringBeforeLast('.')?.trim()?.takeIf { it.isNotBlank() }
-            ?: "未知曲目"
-        val finalArtist = metadata.artist?.trim()?.takeIf { it.isNotBlank() } ?: "未知艺术家"
+            ?: AppI18n.current.localMusic.unknownTrack
+        val finalArtist = metadata.artist?.trim()?.takeIf { it.isNotBlank() } ?: UNKNOWN_ARTIST_NAME
         val qualityLevel = resolveImportedQualityLevel(
             context = context,
             uri = uri,

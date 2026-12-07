@@ -45,6 +45,7 @@ import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.auth.AccountSwitcher
 import com.lin0721.linmusic.core.auth.UserPreferences
 import com.lin0721.linmusic.core.lanlink.LanLinkDesktopHost
@@ -213,14 +214,14 @@ private fun SettingsHeader(
             .padding(top = 24.dp, bottom = 12.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("设置", color = DesktopColors.TextPrimary, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+            Text(S.desktop.titleBarSettings, color = DesktopColors.TextPrimary, fontSize = 24.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.width(24.dp))
             SettingsSearchField(query, onQueryChange, Modifier.widthIn(max = 420.dp).weight(1f))
         }
         // 搜索中改为显示结果数，保持头部高度不变
         Box(Modifier.padding(top = 12.dp).height(32.dp), contentAlignment = Alignment.CenterStart) {
             if (searching) {
-                Text("找到 $resultCount 项设置", color = DesktopColors.TextGray, fontSize = 13.sp)
+                Text(S.desktop.settingsSearchResultCount(resultCount), color = DesktopColors.TextGray, fontSize = 13.sp)
             } else {
                 val categoryScroll = rememberScrollState()
                 val wheelStepPx = with(LocalDensity.current) { CategoryWheelStep.toPx() }
@@ -275,7 +276,7 @@ private fun SettingsSearchField(query: String, onQueryChange: (String) -> Unit, 
             onQueryChange = onQueryChange,
             onClear = { onQueryChange("") },
             onFocusChange = { focused = it },
-            placeholder = "搜索设置项"
+            placeholder = S.desktop.searchSettings
         )
     }
 }
@@ -295,7 +296,7 @@ private fun SettingsSection(category: SettingsCategory, entries: List<SettingsEn
 @Composable
 private fun EmptySearchResult() {
     Column(Modifier.fillMaxWidth().padding(top = 80.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text("没有找到相关设置", color = DesktopColors.TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-        Text("换个关键词试试，或清除搜索查看全部设置", color = DesktopColors.TextGray, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
+        Text(S.settings.searchNoResult, color = DesktopColors.TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        Text(S.desktop.settingsSearchEmptyHint, color = DesktopColors.TextGray, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
     }
 }

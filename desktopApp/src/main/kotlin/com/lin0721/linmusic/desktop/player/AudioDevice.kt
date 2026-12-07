@@ -1,5 +1,6 @@
 package com.lin0721.linmusic.desktop.player
 
+import com.lin0721.linmusic.core.i18n.AppI18n
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -17,7 +18,7 @@ data class AudioDevice(val name: String, val description: String, val kind: Audi
     val isSystemDefault: Boolean get() = name == AUTO_AUDIO_DEVICE
 
     val title: String
-        get() = if (isSystemDefault) "系统默认" else splitDescription().first
+        get() = if (isSystemDefault) AppI18n.current.desktop.audioDeviceSystemDefault else splitDescription().first
 
     val subtitle: String?
         get() = if (isSystemDefault) null else splitDescription().second

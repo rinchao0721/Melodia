@@ -46,13 +46,13 @@ class UpdateChecker(
     // 手动检查发现新版本直接弹窗；自动检查默认只亮横幅，showDialogOnAutoFound 为 true 时也弹窗
     fun checkForUpdate(manual: Boolean, showDialogOnAutoFound: Boolean = false) {
         if (checkJob?.isActive == true) {
-            if (manual) _messages.tryEmit("正在检查更新…")
+            if (manual) _messages.tryEmit(com.lin0721.linmusic.core.i18n.AppI18n.current.coreUi.updateCheckingToast)
             return
         }
         checkJob = scope.launch {
             val versionCode = currentVersionCode
             if (versionCode == null) {
-                if (manual) _messages.tryEmit("开发版本不支持检查更新")
+                if (manual) _messages.tryEmit(com.lin0721.linmusic.core.i18n.AppI18n.current.coreUi.updateDevUnsupportedToast)
                 return@launch
             }
             if (!manual && !settingsPreferences.autoCheckUpdateEnabled.first()) return@launch
@@ -63,7 +63,7 @@ class UpdateChecker(
                     if (info == null) {
                         _availableUpdate.value = null
                         _isBannerVisible.value = false
-                        if (manual) _messages.tryEmit("当前已是最新版本")
+                        if (manual) _messages.tryEmit(com.lin0721.linmusic.core.i18n.AppI18n.current.coreUi.updateAlreadyLatestToast)
                         return@onSuccess
                     }
                     val ignoredTag = settingsPreferences.ignoredUpdateTag.first()
@@ -74,7 +74,7 @@ class UpdateChecker(
                 }
                 .onFailure { e ->
                     AppLogger.e(TAG, "检查更新失败", e)
-                    if (manual) _messages.tryEmit("检查更新失败，请稍后重试")
+                    if (manual) _messages.tryEmit(com.lin0721.linmusic.core.i18n.AppI18n.current.coreUi.updateCheckFailedToast)
                 }
         }
     }

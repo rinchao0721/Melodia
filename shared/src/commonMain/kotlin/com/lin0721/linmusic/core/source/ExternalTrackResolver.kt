@@ -112,12 +112,12 @@ class ExternalTrackResolver(
 
     // 区分没配置与配置了但没解析出来，让用户知道该去哪里处理
     suspend fun explainFailure(track: ExternalTrack): String {
-        if (directResolver?.owns(track) == true) return "《${track.name}》无法播放，提供它的插件已停用或没有返回地址"
-        val prefs = sourcePreferences ?: return "无法获取播放直链"
+        if (directResolver?.owns(track) == true) return com.lin0721.linmusic.core.i18n.AppI18n.current.source.directPluginUnavailable(track.name)
+        val prefs = sourcePreferences ?: return com.lin0721.linmusic.core.i18n.AppI18n.current.source.cannotGetDirectUrl
         val communityReady = sourceProviders.isNotEmpty() && prefs.lxPluginEnabled.first() &&
             prefs.lxPlugins.first().any { it.isEnabled }
         val unmReady = prefs.unmRemoteFallbackEnabled.first() && prefs.unmServerUrl.first().isNotBlank()
-        if (!communityReady && !unmReady) return "未配置可用的换源，请到 设置 › 音源与换源 中启用社区源插件或远程 UNM 服务"
-        return "《${track.name}》换源失败，可能暂无该音源或插件已失效"
+        if (!communityReady && !unmReady) return com.lin0721.linmusic.core.i18n.AppI18n.current.source.noFallbackSourceConfigured
+        return com.lin0721.linmusic.core.i18n.AppI18n.current.source.externalResolveFailed(track.name)
     }
 }

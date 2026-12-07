@@ -1,5 +1,6 @@
 package com.lin0721.linmusic.core.source
 
+import com.lin0721.linmusic.core.i18n.AppI18n
 import org.apache.commons.compress.PasswordRequiredException
 import org.apache.commons.compress.archivers.sevenz.SevenZFile
 import org.apache.commons.compress.archivers.zip.ZipArchiveEntry
@@ -37,51 +38,53 @@ object LxArchiveReader {
             while (true) {
                 val n = input.read(buffer)
                 if (n < 0) break
-                if (out.size() + n > MAX_ARCHIVE_BYTES) return Result.failure(Exception("文件超过 50 MB，已拒绝读取"))
+                if (out.size() + n > MAX_ARCHIVE_BYTES) return Result.failure(Exception(AppI18n.current.source.archiveExceeds50Mb))
                 out.write(buffer, 0, n)
             }
             readScripts(fileName, out.toByteArray())
         } catch (e: Exception) {
-            Result.failure(Exception("读取文件失败：${e.message.orEmpty()}"))
+            Result.failure(Exception(AppI18n.current.source.archiveReadFailed(e.message.orEmpty())))
         }
     }
 
     fun readScripts(fileName: String, bytes: ByteArray): Result<List<ArchiveScript>> {
-        if (bytes.isEmpty()) return Result.failure(Exception("文件为空"))
-        if (bytes.size > MAX_ARCHIVE_BYTES) return Result.failure(Exception("文件超过 50 MB，已拒绝读取"))
+        val strings = AppI18n.current.source
+        if (bytes.isEmpty()) return Result.failure(Exception(strings.archiveEmptyFile))
+        if (bytes.size > MAX_ARCHIVE_BYTES) return Result.failure(Exception(strings.archiveExceeds50Mb))
         return try {
             val lowerName = fileName.lowercase()
             val scripts = when {
                 startsWith(bytes, SEVEN_Z_MAGIC) -> readSevenZ(bytes)
                 ZIP_MAGICS.any { startsWith(bytes, it) } -> readZip(bytes)
-                lowerName.endsWith(".zip") || lowerName.endsWith(".7z") -> throw ArchiveException("不是有效的压缩包")
+                lowerName.endsWith(".zip") || lowerName.endsWith(".7z") -> throw ArchiveException(strings.archiveInvalid)
                 else -> listOf(ArchiveScript(fileName, decode(bytes.also { checkScriptSize(it.size.toLong()) })))
             }
-            if (scripts.isEmpty()) Result.failure(Exception("压缩包内没有找到 .js 脚本")) else Result.success(scripts)
+            if (scripts.isEmpty()) Result.failure(Exception(strings.archiveNoJsScripts)) else Result.success(scripts)
         } catch (e: ArchiveException) {
             Result.failure(Exception(e.message))
         } catch (e: PasswordRequiredException) {
-            Result.failure(Exception(ENCRYPTED_MESSAGE))
+            Result.failure(Exception(strings.archiveEncryptedUnsupported))
         } catch (e: Exception) {
-            val kind = if (startsWith(bytes, SEVEN_Z_MAGIC)) "7z" else "压缩包"
-            Result.failure(Exception("无法解析该 $kind 文件：${e.message.orEmpty()}"))
+            val kind = if (startsWith(bytes, SEVEN_Z_MAGIC)) strings.archiveKind7z else strings.archiveKindGeneric
+            Result.failure(Exception(strings.archiveParseFailed(kind, e.message.orEmpty())))
         }
     }
 
     private fun readZip(bytes: ByteArray): List<ArchiveScript> {
+        val strings = AppI18n.current.source
         val scripts = mutableListOf<ArchiveScript>()
         ZipFile.builder().setSeekableByteChannel(SeekableInMemoryByteChannel(bytes)).get().use { zip ->
             var count = 0
             var declaredTotal = 0L
             for (entry in zip.entries) {
-                if (++count > MAX_ENTRIES) throw ArchiveException("压缩包内文件过多（超过 $MAX_ENTRIES 个）")
+                if (++count > MAX_ENTRIES) throw ArchiveException(strings.archiveTooManyEntries(MAX_ENTRIES))
                 if (entry.isDirectory) continue
                 declaredTotal += entry.size.coerceAtLeast(0)
                 checkTotal(declaredTotal)
                 if (!isScriptEntry(entry.name)) continue
-                if (entry.generalPurposeBit.usesEncryption()) throw ArchiveException(ENCRYPTED_MESSAGE)
+                if (entry.generalPurposeBit.usesEncryption()) throw ArchiveException(strings.archiveEncryptedUnsupported)
                 checkScriptSize(entry.size)
-                if (!zip.canReadEntryData(entry)) throw ArchiveException("不支持该压缩包的压缩方式")
+                if (!zip.canReadEntryData(entry)) throw ArchiveException(strings.archiveUnsupportedCompression)
                 scripts += toScript(entry, zip.getInputStream(entry))
             }
         }
@@ -92,13 +95,14 @@ object LxArchiveReader {
         input.use { ArchiveScript(displayPath(entry.name), decode(readCapped(it))) }
 
     private fun readSevenZ(bytes: ByteArray): List<ArchiveScript> {
+        val strings = AppI18n.current.source
         val scripts = mutableListOf<ArchiveScript>()
         SevenZFile.builder().setSeekableByteChannel(SeekableInMemoryByteChannel(bytes)).get().use { sevenZ ->
             var count = 0
             var declaredTotal = 0L
             while (true) {
                 val entry = sevenZ.nextEntry ?: break
-                if (++count > MAX_ENTRIES) throw ArchiveException("压缩包内文件过多（超过 $MAX_ENTRIES 个）")
+                if (++count > MAX_ENTRIES) throw ArchiveException(strings.archiveTooManyEntries(MAX_ENTRIES))
                 if (entry.isDirectory) continue
                 declaredTotal += entry.size.coerceAtLeast(0)
                 checkTotal(declaredTotal)
@@ -121,11 +125,11 @@ object LxArchiveReader {
     private fun displayPath(name: String): String = name.replace('\\', '/').trimStart('/')
 
     private fun checkScriptSize(size: Long) {
-        if (size > MAX_SCRIPT_BYTES) throw ArchiveException("脚本文件超过 5 MB，已拒绝读取")
+        if (size > MAX_SCRIPT_BYTES) throw ArchiveException(AppI18n.current.source.archiveScriptTooLarge)
     }
 
     private fun checkTotal(total: Long) {
-        if (total > MAX_TOTAL_UNCOMPRESSED_BYTES) throw ArchiveException("压缩包解压后体积过大，已拒绝读取")
+        if (total > MAX_TOTAL_UNCOMPRESSED_BYTES) throw ArchiveException(AppI18n.current.source.archiveUncompressedTooLarge)
     }
 
     // 声明的大小可能不可信，读取时再按上限截断
@@ -137,7 +141,7 @@ object LxArchiveReader {
             val n = input.read(buffer)
             if (n < 0) break
             total += n
-            if (total > MAX_SCRIPT_BYTES) throw ArchiveException("脚本文件超过 5 MB，已拒绝读取")
+            if (total > MAX_SCRIPT_BYTES) throw ArchiveException(AppI18n.current.source.archiveScriptTooLarge)
             out.write(buffer, 0, n)
         }
         return out.toByteArray()
@@ -150,6 +154,4 @@ object LxArchiveReader {
 
     private fun startsWith(bytes: ByteArray, prefix: ByteArray): Boolean =
         bytes.size >= prefix.size && prefix.indices.all { bytes[it] == prefix[it] }
-
-    private const val ENCRYPTED_MESSAGE = "暂不支持加密压缩包"
 }

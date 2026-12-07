@@ -1,5 +1,6 @@
 package com.lin0721.linmusic.core.localmusic.ui
 
+import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.localmusic.domain.LocalTrack
 import com.lin0721.linmusic.core.localmusic.domain.LocalTrackSource
 import com.lin0721.linmusic.core.localmusic.domain.folderPathOf
@@ -9,13 +10,17 @@ enum class LocalLibraryTab(val label: String) {
     SONGS("歌曲"),
     ALBUMS("专辑"),
     ARTISTS("歌手"),
-    FOLDERS("文件夹")
+    FOLDERS("文件夹");
+
+    fun localizedLabel(): String = AppI18n.current.localMusic.libraryTabLabel(this)
 }
 
 enum class LocalTrackSortOrder(val label: String) {
     DATE_DESC("最近添加"),
     NAME_ASC("按名称"),
-    SIZE_DESC("按大小")
+    SIZE_DESC("按大小");
+
+    fun localizedLabel(): String = AppI18n.current.localMusic.sortOrderLabel(this)
 }
 
 fun sortLocalTracks(tracks: List<LocalTrack>, order: LocalTrackSortOrder): List<LocalTrack> = when (order) {
@@ -39,7 +44,7 @@ fun resolveResumePlayback(queueState: QueueState): ResumePlaybackInfo? {
     val safeIndex = queueState.currentIndex.coerceIn(0, queueState.queue.lastIndex)
     val current = queueState.queue[safeIndex]
     return ResumePlaybackInfo(
-        trackTitle = current.title.ifBlank { "未知歌曲" },
+        trackTitle = current.title.ifBlank { AppI18n.current.localMusic.unknownSong },
         artist = current.artist,
         itemCount = queueState.queue.size,
         currentIndex = safeIndex
@@ -93,7 +98,7 @@ object LocalFolderTree {
         val rootTracks = grouped[""].orEmpty().sortedBy { it.title.lowercase() }
         return LocalFolderNode(
             path = "",
-            name = "全部文件夹",
+            name = AppI18n.current.localMusic.allFolders,
             childFolders = rootChildren,
             tracks = rootTracks,
             totalTrackCount = rootTracks.size + rootChildren.sumOf { it.totalTrackCount }
@@ -135,7 +140,7 @@ object LocalFolderTree {
     }
 
     private fun folderDisplayName(path: String): String {
-        if (path.isEmpty()) return "全部文件夹"
+        if (path.isEmpty()) return AppI18n.current.localMusic.allFolders
         return path.substringAfterLast('/').ifBlank { path }
     }
 }

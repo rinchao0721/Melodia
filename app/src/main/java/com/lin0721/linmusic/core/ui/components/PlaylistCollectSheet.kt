@@ -65,6 +65,8 @@ import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.SubcomposeAsyncImage
+import com.lin0721.linmusic.core.i18n.S
+import com.lin0721.linmusic.core.i18n.strings.CoreUiStrings
 import com.lin0721.linmusic.core.model.isLikedSongsPlaylist
 import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.core.ui.icons.FavoriteFilled
@@ -90,9 +92,14 @@ private const val COLLAPSED_PLAYLIST_COUNT = 2
 private const val FLING_VELOCITY = 1500f
 private const val DISMISS_FRACTION = 0.7f
 
-private enum class CollectSortMode(val label: String) {
-    Default("默认排序"),
-    Name("按名称")
+private enum class CollectSortMode {
+    Default,
+    Name;
+
+    fun label(coreUi: CoreUiStrings): String = when (this) {
+        Default -> coreUi.sortDefault
+        Name -> coreUi.sortByName
+    }
 }
 
 // ────────────────────────────────────────────────────────────────────────────
@@ -261,9 +268,10 @@ fun PlaylistCollectSheet(
                 }
 
                 if (likedItem != null) {
+                    val coreUi = S.coreUi
                     CollectTargetRow(
-                        title = "已点赞的歌曲",
-                        subtitle = "${displayCount(likedItem)} 首歌曲",
+                        title = coreUi.likedSongsTitle,
+                        subtitle = coreUi.playlistSongCount(displayCount(likedItem).toString()),
                         platform = likedItem.platform,
                         checked = isChecked(likedItem),
                         onToggle = { toggle(likedItem) },
@@ -300,6 +308,7 @@ fun PlaylistCollectSheet(
                     modifier = Modifier.padding(horizontal = MelodiaSpacing.lg)
                 )
 
+                val coreUi = S.coreUi
                 Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                     when {
                         loading && allItems.isEmpty() -> CircularProgressIndicator(
@@ -307,7 +316,7 @@ fun PlaylistCollectSheet(
                             modifier = Modifier.align(Alignment.TopCenter).padding(top = MelodiaSpacing.md)
                         )
                         visiblePlaylists.isEmpty() -> Text(
-                            text = if (query.isNotBlank()) "没有找到相关歌单" else "暂无其他可用歌单",
+                            text = if (query.isNotBlank()) coreUi.noMatchingPlaylists else coreUi.noOtherPlaylists,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             fontSize = 13.sp,
                             modifier = Modifier.padding(MelodiaSpacing.lg)
@@ -319,7 +328,7 @@ fun PlaylistCollectSheet(
                             items(visiblePlaylists, key = { it.playlistId }) { item ->
                                 CollectTargetRow(
                                     title = item.playlistName,
-                                    subtitle = "${displayCount(item)} 首歌曲",
+                                    subtitle = coreUi.playlistSongCount(displayCount(item).toString()),
                                     platform = item.platform,
                                     checked = isChecked(item),
                                     onToggle = { toggle(item) },
@@ -352,7 +361,7 @@ fun PlaylistCollectSheet(
                                 .padding(bottom = with(density) { navBottomPx.toDp() } + MelodiaSpacing.md)
                                 .alpha(progress)
                         ) {
-                            Text("完成", color = MaterialTheme.colorScheme.onPrimary, fontWeight = FontWeight.Bold)
+                            Text(coreUi.done, color = MaterialTheme.colorScheme.onPrimary, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -371,6 +380,7 @@ fun PlaylistCollectSheet(
 
 @Composable
 private fun CollapsedHeader(onCreate: () -> Unit) {
+    val coreUi = S.coreUi
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -379,20 +389,21 @@ private fun CollapsedHeader(onCreate: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
-            text = "保存位置",
+            text = coreUi.saveLocationTitle,
             color = MaterialTheme.colorScheme.onSurface,
             fontSize = 18.sp,
             fontWeight = FontWeight.Bold,
             modifier = Modifier.weight(1f)
         )
         MelodiaTextButton(onClick = onCreate) {
-            Text("新建歌单", color = MaterialTheme.colorScheme.primary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            Text(coreUi.newPlaylistAction, color = MaterialTheme.colorScheme.primary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
         }
     }
 }
 
 @Composable
 private fun ExpandedHeader(onCancel: () -> Unit, onDone: () -> Unit) {
+    val coreUi = S.coreUi
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -400,17 +411,17 @@ private fun ExpandedHeader(onCancel: () -> Unit, onDone: () -> Unit) {
             .padding(horizontal = MelodiaSpacing.sm)
     ) {
         MelodiaTextButton(onClick = onCancel, modifier = Modifier.align(Alignment.CenterStart)) {
-            Text("取消", color = MaterialTheme.colorScheme.onSurface)
+            Text(S.common.cancel, color = MaterialTheme.colorScheme.onSurface)
         }
         Text(
-            text = "保存位置",
+            text = coreUi.saveLocationTitle,
             color = MaterialTheme.colorScheme.onSurface,
             fontSize = 16.sp,
             fontWeight = FontWeight.Bold,
             modifier = Modifier.align(Alignment.Center)
         )
         MelodiaTextButton(onClick = onDone, modifier = Modifier.align(Alignment.CenterEnd)) {
-            Text("完成", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+            Text(coreUi.done, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -423,6 +434,7 @@ private fun SearchAndSortBar(
     onSortChange: (CollectSortMode) -> Unit,
     onCreate: () -> Unit
 ) {
+    val coreUi = S.coreUi
     var menuOpen by remember { mutableStateOf(false) }
     Row(
         modifier = Modifier
@@ -450,7 +462,7 @@ private fun SearchAndSortBar(
             PlaceholderTextField(
                 value = query,
                 onValueChange = onQueryChange,
-                placeholder = "查找歌单",
+                placeholder = coreUi.findPlaylistPlaceholder,
                 containerColor = MaterialTheme.colorScheme.surfaceVariant,
                 modifier = Modifier.weight(1f)
             )
@@ -459,7 +471,7 @@ private fun SearchAndSortBar(
             MelodiaIconButton(onClick = { menuOpen = true }) {
                 Icon(
                     imageVector = MelodiaIcons.Sort,
-                    contentDescription = "排序",
+                    contentDescription = coreUi.sortDesc,
                     tint = if (sortMode == CollectSortMode.Default) {
                         MaterialTheme.colorScheme.onSurface
                     } else {
@@ -473,7 +485,7 @@ private fun SearchAndSortBar(
                     DropdownMenuItem(
                         text = {
                             Text(
-                                text = mode.label,
+                                text = mode.label(coreUi),
                                 color = if (mode == sortMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                             )
                         },
@@ -488,7 +500,7 @@ private fun SearchAndSortBar(
         MelodiaIconButton(onClick = onCreate) {
             Icon(
                 imageVector = MelodiaIcons.Plus,
-                contentDescription = "新建歌单",
+                contentDescription = coreUi.newPlaylistAction,
                 tint = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.size(22.dp)
             )
@@ -558,7 +570,7 @@ private fun LikedSongsMiniCover(
         ) {
             SubcomposeAsyncImage(
                 model = model,
-                contentDescription = "已点赞的歌曲",
+                contentDescription = S.coreUi.likedSongsTitle,
                 contentScale = ContentScale.Crop,
                 loading = { LikedSongsFallbackCover(size) },
                 error = { LikedSongsFallbackCover(size) },

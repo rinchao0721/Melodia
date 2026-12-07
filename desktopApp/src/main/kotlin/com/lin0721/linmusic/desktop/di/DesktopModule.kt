@@ -1,6 +1,7 @@
 package com.lin0721.linmusic.desktop.di
 
 import com.lin0721.linmusic.core.dlna.DlnaCastManager
+import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.lanlink.LanLinkSyncState
 import com.lin0721.linmusic.core.lanlink.PlaybackTarget
 import kotlinx.coroutines.flow.SharingStarted
@@ -191,7 +192,7 @@ private fun store(name: String) = PreferencesStores.get(DesktopPaths.preferences
 private fun desktopDeviceDisplayName(): String =
     System.getenv("COMPUTERNAME")?.takeIf { it.isNotBlank() }
         ?: runCatching { InetAddress.getLocalHost().hostName }.getOrNull()?.takeIf { it.isNotBlank() }
-        ?: "Desktop 设备"
+        ?: AppI18n.current.connectivity.defaultDesktopDeviceName
 
 // 启动参数，须先于依赖注入设置
 object DesktopLaunchOptions {

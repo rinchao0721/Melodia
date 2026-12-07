@@ -1569,15 +1569,15 @@ fun MelodiaApp() {
                         val readyTrack = readyPreview?.track
                         if (readyTrack != null) {
                             viewModel.playerManager.enqueueLinkTrackNext(readyTrack)
-                            ToastManager.showToast("已添加至下一首播放")
+                            ToastManager.showToast(AppI18n.current.playlist.toastAddedToPlayNext)
                         } else {
                             scope.launch {
                                 val track = playbackRepository.getSongDetail(target.id).first().getOrNull()
                                 if (track != null) {
                                     viewModel.playerManager.enqueueLinkTrackNext(track)
-                                    ToastManager.showToast("已添加至下一首播放")
+                                    ToastManager.showToast(AppI18n.current.playlist.toastAddedToPlayNext)
                                 } else {
-                                    ToastManager.showToast("这首歌打不开，可能已下架")
+                                    ToastManager.showToast(AppI18n.current.common.songUnavailable)
                                 }
                             }
                         }
@@ -1586,15 +1586,15 @@ fun MelodiaApp() {
                         val readyItem = readyPreview?.queueItem
                         if (readyItem != null) {
                             viewModel.playerManager.enqueueLinkQueueItemNext(readyItem)
-                            ToastManager.showToast("已添加至下一首播放")
+                            ToastManager.showToast(AppI18n.current.playlist.toastAddedToPlayNext)
                         } else {
                             scope.launch {
                                 val item = linkPreviewResolver.resolve(target)?.queueItem ?: target.toFallbackQueueItem()
                                 if (item != null) {
                                     viewModel.playerManager.enqueueLinkQueueItemNext(item)
-                                    ToastManager.showToast("已添加至下一首播放")
+                                    ToastManager.showToast(AppI18n.current.playlist.toastAddedToPlayNext)
                                 } else {
-                                    ToastManager.showToast("这首歌打不开，可能已下架")
+                                    ToastManager.showToast(AppI18n.current.common.songUnavailable)
                                 }
                             }
                         }

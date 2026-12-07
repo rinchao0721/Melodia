@@ -1,6 +1,7 @@
 package com.lin0721.linmusic.desktop.data.cloud
 
 import com.lin0721.linmusic.core.auth.UserPreferences
+import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.kugou.runCatchingCancellable
 import com.lin0721.linmusic.core.librarystore.CloudStore
 import com.lin0721.linmusic.core.librarystore.CloudStoreKey
@@ -172,7 +173,7 @@ class CloudLibrary(
     }
 
     suspend fun match(song: CloudSong, target: Track): Result<Unit> {
-        val userId = uid ?: return Result.failure(IllegalStateException("未登录"))
+        val userId = uid ?: return Result.failure(IllegalStateException(AppI18n.current.nav.sidebarNotLoggedIn))
         val result = repository.matchCloudSong(userId = userId, songId = song.songId, adjustSongId = target.id).first()
         result.onSuccess {
             val store = cloudStore

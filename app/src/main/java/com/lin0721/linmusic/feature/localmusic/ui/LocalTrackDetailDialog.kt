@@ -13,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.sp
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.ui.components.MelodiaTextButton
 import com.lin0721.linmusic.feature.localmusic.domain.LocalTrack
 import com.lin0721.linmusic.feature.localmusic.domain.LocalTrackSource
@@ -27,13 +28,14 @@ private fun formatTrackDuration(durationMs: Long): String {
 
 @Composable
 fun LocalTrackDetailDialog(track: LocalTrack, onDismiss: () -> Unit) {
+    val strings = S.localMusic
     val extension = track.path?.substringAfterLast('.', "")?.uppercase()?.takeIf { it.isNotBlank() }
         ?: track.uri.toString().substringAfterLast('.', "").uppercase().takeIf { it.isNotBlank() }
-        ?: "未知"
+        ?: strings.unknownValue
     val sourceLabel = if (track.source == LocalTrackSource.MELODIA_DOWNLOAD || track.source == LocalTrackSource.DOWNLOAD) {
-        "Melodia 下载"
+        strings.sourceMelodiaDownload
     } else {
-        "设备本地文件"
+        strings.sourceDeviceLocalFile
     }
 
     AlertDialog(
@@ -43,19 +45,19 @@ fun LocalTrackDetailDialog(track: LocalTrack, onDismiss: () -> Unit) {
         title = { Text(track.title, fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(MelodiaSpacing.sm)) {
-                DetailRow("歌手", track.artist)
-                DetailRow("专辑", track.album?.takeIf { it.isNotBlank() } ?: "未知专辑")
-                DetailRow("格式", extension)
-                DetailRow("时长", formatTrackDuration(track.durationMs))
-                DetailRow("大小", formatFileSize(track.sizeBytes))
-                DetailRow("来源", sourceLabel)
+                DetailRow(strings.detailArtistLabel, strings.displayArtist(track.artist))
+                DetailRow(strings.detailAlbumLabel, strings.displayAlbum(track.album))
+                DetailRow(strings.detailFormatLabel, extension)
+                DetailRow(strings.detailDurationLabel, formatTrackDuration(track.durationMs))
+                DetailRow(strings.detailSizeLabel, formatFileSize(track.sizeBytes))
+                DetailRow(strings.detailSourceLabel, sourceLabel)
                 if (track.path != null) {
-                    DetailRow("路径", track.path)
+                    DetailRow(strings.detailPathLabel, track.path)
                 }
             }
         },
         confirmButton = {
-            MelodiaTextButton(onClick = onDismiss) { Text("关闭", color = MaterialTheme.colorScheme.onSurface) }
+            MelodiaTextButton(onClick = onDismiss) { Text(S.common.close, color = MaterialTheme.colorScheme.onSurface) }
         }
     )
 }

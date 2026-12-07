@@ -1,0 +1,92 @@
+package com.lin0721.linmusic.core.i18n
+
+import com.lin0721.linmusic.core.i18n.strings.CloudStrings
+
+internal object ZhCnCloudStrings : CloudStrings {
+    override val title = "我的云盘"
+    override val kugouCloudTitle = "酷狗音乐云盘"
+    override val kugouCloudStorageLabel = "酷狗云端存储"
+    override val kugouServiceUnavailable = "酷狗云盘服务不可用"
+    override val kugouDisabledToast = "酷狗音乐平台未启用"
+    override val kugouLoginPromptTitle = "请先登录酷狗账号"
+    override val kugouLoginPromptSubtitle = "登录后即可查看与播放酷狗云盘歌曲"
+    override val kugouEmptyTitle = "酷狗云盘暂无歌曲"
+
+    override val searchDesc = "搜索"
+    override val closeSearchDesc = "关闭搜索"
+    override val clearInputDesc = "清空输入"
+    override val searchPlaceholder = "按歌名/歌手/专辑搜索云盘歌曲"
+    override val noMatchingSongs = "没有匹配的歌曲"
+    override val uploadToCloudDesc = "上传到云盘"
+    override val unrecognizedBadge = "未识别"
+    override val moreActionsDesc = "更多操作"
+    override val deleteSongDesc = "删除云盘歌曲"
+
+    override val actionPlayNext = "下一首播放"
+    override val actionAddToPlaylist = "添加到歌单"
+    override val actionLike = "喜欢"
+    override val actionUnlike = "取消喜欢"
+    override val actionDownload = "下载"
+    override val actionMatch = "重新匹配"
+    override val actionDelete = "删除"
+    override val batchDownloadTitle = "批量下载"
+
+    override val deleteDialogTitle = "删除云盘歌曲"
+    override val deleteConfirmYes = "是的"
+    override val deletingLabel = "删除中..."
+
+    override val matchSearchPlaceholder = "搜索正版曲目名或歌手"
+    override val matchEmptyPrompt = "输入歌曲名或歌手开始搜索"
+    override val matchNoResults = "没有找到匹配的曲目"
+    override val matchConfirmTitle = "确认匹配"
+    override val matchConfirmYes = "是的"
+    override val matchingLabel = "匹配中..."
+
+    override val uploadingTitle = "正在上传"
+    override val retryDesc = "重试"
+    override val uploadChannelName = "云盘上传"
+    override val uploadAllFinishedTitle = "全部上传完成"
+    override val uploadErrorOpenFile = "无法打开文件"
+    override val uploadErrorEmptyOrUnreadable = "文件为空或无法读取"
+    override val uploadErrorAllocToken = "申请上传凭证失败"
+    override val uploadErrorFetchHost = "获取上传服务器地址失败"
+    override val uploadErrorFailed = "上传失败"
+    override val uploadUnknownAlbum = "未知专辑"
+    override val uploadUnknownArtist = "未知艺术家"
+
+    override val playContextNetease = "我的云盘"
+    override val playContextKugou = "酷狗云盘"
+    override val toastAddedToLiked = "已添加到我喜欢的音乐"
+    override val toastRemovedFromLiked = "已从我喜欢的音乐中移除"
+    override val toastDeleted = "已删除"
+    override val toastMatchSuccess = "匹配成功"
+    override val toastDeleteFailed = "删除失败"
+    override val justNow = "刚刚"
+
+    override fun gbUsedOfTotal(maxGb: Int) = "GB 已用 / ${maxGb}GB"
+    override fun totalSongCount(count: Int) = "共 $count 首"
+    override fun kugouQuotaSummary(count: Int, usedText: String) = "$count 首歌曲 · $usedText"
+    override fun batchDownloadSupporting(count: Int) = "共 $count 首"
+    override fun deleteBatchMessage(count: Int) = "确定要删除选中的 $count 首云盘歌曲吗？删除后无法恢复。"
+    override fun deleteSingleMessage(songName: String) = "确定要删除「$songName」吗？删除后无法恢复。"
+    override fun matchSheetTitle(songName: String) = "重新匹配「$songName」"
+    override fun matchConfirmMessage(sourceName: String, targetName: String) =
+        "确定要把「$sourceName」关联到「$targetName」吗？"
+
+    override fun uploadProgressCount(done: Int, total: Int) = "$done / $total 完成"
+    override fun uploadNotificationTitle(done: Int, total: Int) = "正在上传 ($done/$total)"
+    override fun uploadNotificationFailedSummary(failedCount: Int) = "完成，$failedCount 首失败"
+    override fun uploadNotificationSucceededText(done: Int, total: Int) = "$done/$total 首成功"
+    override fun uploadErrorCheckFailed(code: Int) = "查重失败 code=$code"
+    override fun uploadErrorRegisterFailed(code: Int) = "登记歌曲信息失败 code=$code"
+    override fun uploadErrorPublishFailed(code: Int) = "发布失败 code=$code"
+    override fun uploadErrorNosHttp(code: Int) = "NOS 上传失败: HTTP $code"
+    override fun toastAddedPlayNext(count: Int) = "已添加 $count 首歌曲至下一首播放"
+    override fun toastRemovedTracks(count: Int) = "已从云盘移除 $count 首歌曲"
+    override fun toastRemovedTracksPartial(succeeded: Int, failed: Int) =
+        "已从云盘移除 $succeeded 首歌曲，$failed 首失败"
+
+    override fun minutesAgo(minutes: Long) = "$minutes 分钟前"
+    override fun hoursAgo(hours: Long) = "$hours 小时前"
+    override fun daysAgo(days: Long) = "$days 天前"
+}

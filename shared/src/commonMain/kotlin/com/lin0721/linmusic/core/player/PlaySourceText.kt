@@ -15,6 +15,9 @@ fun playSourceText(playContext: String?, podcastRadioName: String): Pair<String,
         "私信" -> p.playingFromPrefix to AppI18n.current.social.message.title
         "音乐新作" -> p.playingFromPrefix to AppI18n.current.explore.newWorks.sourceName
         "最近播放" -> p.playingFromPrefix to AppI18n.current.explore.recent.title
+        "我的云盘" -> p.playingFromPrefix to AppI18n.current.cloud.title
+        "酷狗云盘" -> p.playingFromPrefix to AppI18n.current.cloud.kugouCloudTitle
+        "链接" -> p.playingFromPrefix to AppI18n.current.common.linkSourceLabel
         "style_favourite" -> p.playingFromPrefix to AppI18n.current.explore.music.favouriteInStyle
         "intelligence" -> p.playingFromPrefix to p.sourceHeartMode
         PlaybackController.CONTEXT_PERSONAL_FM -> p.playingFromPrefix to p.sourcePersonalFm

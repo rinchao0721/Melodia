@@ -1,6 +1,7 @@
 package com.lin0721.linmusic.desktop.data.local
 
 import com.lin0721.linmusic.core.download.recognition.inferAudioQuality
+import com.lin0721.linmusic.core.i18n.AppI18n
 import org.jaudiotagger.audio.AudioFile
 import org.jaudiotagger.audio.AudioFileIO
 import org.jaudiotagger.audio.AudioHeader
@@ -39,7 +40,7 @@ sealed interface CoverChange {
     class Replace(val jpeg: ByteArray) : CoverChange
 }
 
-internal const val UNKNOWN_ARTIST = "未知歌手"
+internal val UNKNOWN_ARTIST: String get() = AppI18n.current.common.unknownArtist
 
 internal fun resolveDesktopAudioCodec(header: AudioHeader?): String? {
     if (header == null) return null
@@ -102,7 +103,7 @@ object LocalTagIo {
         )
         return LocalTagData(
             title = tag.field(FieldKey.TITLE).ifBlank { fallbackTitle },
-            artist = tag.field(FieldKey.ARTIST).ifBlank { fallbackArtist ?: UNKNOWN_ARTIST },
+            artist = tag.field(FieldKey.ARTIST).ifBlank { fallbackArtist ?: AppI18n.current.common.unknownArtist },
             album = tag.field(FieldKey.ALBUM),
             year = tag.field(FieldKey.YEAR).take(4).toIntOrNull() ?: 0,
             trackNumber = tag.field(FieldKey.TRACK).substringBefore('/').trim().toIntOrNull() ?: 0,

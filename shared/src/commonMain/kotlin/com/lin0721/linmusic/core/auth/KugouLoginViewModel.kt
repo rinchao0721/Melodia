@@ -5,6 +5,8 @@ import androidx.lifecycle.viewModelScope
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.MultiFormatWriter
 import com.google.zxing.common.BitMatrix
+import com.lin0721.linmusic.core.i18n.AppI18n
+import com.lin0721.linmusic.core.i18n.strings.AuthUiStrings
 import com.lin0721.linmusic.core.kugou.KugouRiskException
 import com.lin0721.linmusic.core.log.AppLogger
 import com.lin0721.linmusic.core.network.AppError
@@ -16,6 +18,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -72,26 +75,56 @@ class KugouLoginViewModel(
     private var pollJob: Job? = null
     private var phoneJob: Job? = null
     private var countdownJob: Job? = null
+    private var qrErrorBuilder: ((AuthUiStrings) -> String)? = null
+    private var phoneErrorBuilder: ((AuthUiStrings) -> String)? = null
+
+    init {
+        viewModelScope.launch(Dispatchers.Unconfined) {
+            AppI18n.stringsFlow.drop(1).collect { strings ->
+                val qrCurrent = _qrState.value
+                val qrBuilder = qrErrorBuilder
+                if (qrCurrent is KugouQrState.Error && qrBuilder != null) {
+                    _qrState.value = qrCurrent.copy(message = qrBuilder(strings.auth))
+                }
+                val phoneCurrent = _phoneState.value
+                val phoneBuilder = phoneErrorBuilder
+                if (phoneCurrent is KugouPhoneLoginState.Error && phoneBuilder != null) {
+                    _phoneState.value = phoneCurrent.copy(message = phoneBuilder(strings.auth))
+                }
+            }
+        }
+    }
+
+    private fun setQrError(suggestQrFallback: Boolean = false, builder: (AuthUiStrings) -> String) {
+        qrErrorBuilder = builder
+        _qrState.value = KugouQrState.Error(builder(AppI18n.current.auth), suggestQrFallback = suggestQrFallback)
+    }
+
+    private fun setPhoneError(suggestQrFallback: Boolean = false, builder: (AuthUiStrings) -> String) {
+        phoneErrorBuilder = builder
+        _phoneState.value = KugouPhoneLoginState.Error(builder(AppI18n.current.auth), suggestQrFallback = suggestQrFallback)
+    }
 
     // 启动/重试酷狗二维码登录：获取 key/url -> 生成点阵 -> 轮询扫码状态
     fun startQrLogin(onLoginSuccess: (StoredAccount) -> Unit = {}) {
         stopQrPolling()
+        qrErrorBuilder = null
         _qrState.value = KugouQrState.Loading
         qrStartJob = viewModelScope.launch {
             val qrResult = authProvider.createQrLogin()
             val qr = qrResult.getOrElse { err ->
                 AppLogger.w(TAG, "获取酷狗登录二维码失败", err)
-                _qrState.value = if (isRiskError(err)) {
-                    KugouQrState.Error("酷狗触发安全验证，建议稍后重试扫码", suggestQrFallback = true)
+                if (isRiskError(err)) {
+                    setQrError(suggestQrFallback = true) { it.kugouQrRiskRetry }
                 } else {
-                    KugouQrState.Error(formatFriendlyError(err, "二维码生成失败，请重试"))
+                    setQrError { formatFriendlyError(err, it.qrGenerateFailedRetry, it) }
                 }
                 return@launch
             }
 
             val content = qr.qrUrl.ifBlank { qr.key }
             if (content.isBlank()) {
-                _qrState.value = KugouQrState.Error("二维码内容为空，请重试")
+                setQrError { it.kugouQrEmptyRetry }
                 return@launch
             }
 
@@ -99,7 +132,7 @@ class KugouLoginViewModel(
                 withContext(qrDispatcher) { generateQrMatrix(content) }
             } catch (e: Exception) {
                 AppLogger.e(TAG, "生成酷狗二维码点阵失败", e)
-                _qrState.value = KugouQrState.Error("二维码生成失败，请重试")
+                setQrError { it.qrGenerateFailedRetry }
                 return@launch
             }
 
@@ -123,13 +156,13 @@ class KugouLoginViewModel(
                 if (err != null) {
                     if (isRiskError(err)) {
                         AppLogger.w(TAG, "酷狗二维码轮询触发风控", err)
-                        _qrState.value = KugouQrState.Error("酷狗触发安全验证，建议改用扫码登录", suggestQrFallback = true)
+                        setQrError(suggestQrFallback = true) { it.kugouRiskUseQr }
                         return@launch
                     }
                     consecutiveFailures++
                     if (consecutiveFailures >= MAX_CONSECUTIVE_POLL_FAILURES) {
                         AppLogger.w(TAG, "酷狗二维码轮询连续失败次数超限", err)
-                        _qrState.value = KugouQrState.Error("网络异常，请重试")
+                        setQrError { it.networkErrorRetry }
                         return@launch
                     }
                     continue
@@ -151,9 +184,13 @@ class KugouLoginViewModel(
                         return@launch
                     }
                     is PlatformQrPollResult.Failed -> {
-                        _qrState.value = KugouQrState.Error(
-                            status.message.ifBlank { "酷狗二维码登录失败，请重试" }
-                        )
+                        val rawMessage = status.message.takeIf { it.isNotBlank() }
+                        if (rawMessage != null) {
+                            qrErrorBuilder = null
+                            _qrState.value = KugouQrState.Error(rawMessage)
+                        } else {
+                            setQrError { it.kugouQrLoginFailedRetry }
+                        }
                         return@launch
                     }
                     is PlatformQrPollResult.Authorized -> {
@@ -172,22 +209,23 @@ class KugouLoginViewModel(
     fun sendPhoneCaptcha(mobile: String) {
         val cleanMobile = mobile.trim()
         if (!cleanMobile.matches(Regex("^\\d{6,15}$"))) {
-            _phoneState.value = KugouPhoneLoginState.Error("请输入正确的手机号")
+            setPhoneError { it.kugouInvalidMobileError }
             return
         }
         if (_captchaCountdownSec.value > 0) return
 
         phoneJob?.cancel()
+        phoneErrorBuilder = null
         _phoneState.value = KugouPhoneLoginState.SendingCaptcha
         phoneJob = viewModelScope.launch {
             val result = authProvider.sendPhoneCaptcha(cleanMobile)
             val err = result.exceptionOrNull()
             if (err != null) {
                 AppLogger.w(TAG, "发送酷狗短信验证码失败", err)
-                _phoneState.value = if (isRiskError(err)) {
-                    KugouPhoneLoginState.Error("酷狗触发安全验证，建议改用扫码登录", suggestQrFallback = true)
+                if (isRiskError(err)) {
+                    setPhoneError(suggestQrFallback = true) { it.kugouRiskUseQr }
                 } else {
-                    KugouPhoneLoginState.Error(formatFriendlyError(err, "验证码发送失败，请重试"))
+                    setPhoneError { formatFriendlyError(err, it.kugouSendCaptchaFailedRetry, it) }
                 }
                 return@launch
             }
@@ -205,11 +243,12 @@ class KugouLoginViewModel(
         val cleanMobile = mobile.trim()
         val cleanCode = code.trim()
         if (!cleanMobile.matches(Regex("^\\d{6,15}$")) || cleanCode.isBlank()) {
-            _phoneState.value = KugouPhoneLoginState.Error("请输入正确的手机号和验证码")
+            setPhoneError { it.kugouInvalidMobileOrCodeError }
             return
         }
 
         phoneJob?.cancel()
+        phoneErrorBuilder = null
         _phoneState.value = KugouPhoneLoginState.Submitting
         phoneJob = viewModelScope.launch {
             val previousAccountId = userPreferences.activeAccountOf(MusicPlatform.KUGOU).first()?.accountId
@@ -217,10 +256,10 @@ class KugouLoginViewModel(
             val err = result.exceptionOrNull()
             if (err != null) {
                 AppLogger.w(TAG, "酷狗手机验证码登录失败", err)
-                _phoneState.value = if (isRiskError(err)) {
-                    KugouPhoneLoginState.Error("酷狗触发安全验证，建议改用扫码登录", suggestQrFallback = true)
+                if (isRiskError(err)) {
+                    setPhoneError(suggestQrFallback = true) { it.kugouRiskUseQr }
                 } else {
-                    KugouPhoneLoginState.Error(formatFriendlyError(err, "验证码登录失败，请重试"))
+                    setPhoneError { formatFriendlyError(err, it.kugouPhoneLoginFailedRetry, it) }
                 }
                 return@launch
             }
@@ -249,6 +288,8 @@ class KugouLoginViewModel(
         phoneJob = null
         countdownJob?.cancel()
         countdownJob = null
+        qrErrorBuilder = null
+        phoneErrorBuilder = null
         _captchaCountdownSec.value = 0
         _qrState.value = KugouQrState.Idle
         _phoneState.value = KugouPhoneLoginState.Idle
@@ -257,6 +298,7 @@ class KugouLoginViewModel(
     fun resetPhoneState() {
         phoneJob?.cancel()
         phoneJob = null
+        phoneErrorBuilder = null
         _phoneState.value = KugouPhoneLoginState.Idle
     }
 
@@ -292,8 +334,8 @@ class KugouLoginViewModel(
     private fun isRiskError(error: Throwable): Boolean =
         error is KugouRiskException || error is AppError.RiskControl
 
-    private fun formatFriendlyError(error: Throwable, fallback: String): String = when (error) {
-        is AppError.NetworkError -> "网络连接异常，请检查网络后重试"
+    private fun formatFriendlyError(error: Throwable, fallback: String, auth: AuthUiStrings): String = when (error) {
+        is AppError.NetworkError -> auth.networkCheckAndRetry
         is AppError.BizError -> error.rawMsg?.takeIf { it.isNotBlank() } ?: fallback
         else -> error.message?.takeIf { it.isNotBlank() } ?: fallback
     }

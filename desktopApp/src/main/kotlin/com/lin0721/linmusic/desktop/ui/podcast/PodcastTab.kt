@@ -1,5 +1,6 @@
 package com.lin0721.linmusic.desktop.ui.podcast
 
+import com.lin0721.linmusic.core.i18n.S
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -87,7 +88,7 @@ private fun LazyListScope.overviewSections(state: PodcastHomeState, actions: Pod
     if (state.continueListening.isNotEmpty()) {
         item(key = "continue") {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                PodcastSectionHeader("继续收听")
+                PodcastSectionHeader(S.podcast.continueListeningTitle)
                 PodcastGrid(state.continueListening, ContinueTileWidth, gap = 8.dp, stretch = true) { entry, modifier ->
                     PodcastContinueTile(entry, onClick = { actions.onResume(entry) }, modifier = modifier)
                 }
@@ -101,14 +102,14 @@ private fun LazyListScope.overviewSections(state: PodcastHomeState, actions: Pod
         PodcastSection.Loading -> item(key = "picks_loading") { PodcastInlineLoading() }
         is PodcastSection.Error -> item(key = "picks_error") {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                PodcastSectionHeader("今日优选")
+                PodcastSectionHeader(S.podcast.todayPicksTitle)
                 PodcastInlineError(picks.message, actions.onRetryPicks)
             }
         }
         is PodcastSection.Success -> if (picks.data.isNotEmpty()) {
             item(key = "picks") {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PodcastSectionHeader("今日优选")
+                    PodcastSectionHeader(S.podcast.todayPicksTitle)
                     Column(Modifier.padding(horizontal = PodcastEdgePadding - 12.dp)) {
                         picks.data.take(PICK_LIMIT).forEachIndexed { index, program ->
                             PodcastProgramRow(
@@ -131,7 +132,7 @@ private fun LazyListScope.overviewSections(state: PodcastHomeState, actions: Pod
         is PodcastSection.Success -> groups.data.forEach { group ->
             item(key = "group_${group.categoryId}") {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    PodcastSectionHeader(group.categoryName, "全部") {
+                    PodcastSectionHeader(group.categoryName, S.podcast.filterAll) {
                         actions.onOpenCategory(group.categoryId, group.categoryName)
                     }
                     PodcastRadioShelf(group.radios, actions.onRadioClick)
@@ -148,7 +149,7 @@ private fun LazyListScope.overviewSections(state: PodcastHomeState, actions: Pod
         is PodcastSection.Success -> if (toplist.data.isNotEmpty()) {
             item(key = "toplist") {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    PodcastSectionHeader("热门电台榜", "全部", actions.onOpenToplist)
+                    PodcastSectionHeader(S.podcast.hotRadioChartTitle, S.podcast.filterAll, actions.onOpenToplist)
                     PodcastRadioShelf(toplist.data, actions.onRadioClick, showRank = true)
                 }
             }
@@ -163,14 +164,14 @@ private fun LazyListScope.subscribedShelf(state: PodcastHomeState, actions: Podc
         PodcastSection.Loading -> Unit
         is PodcastSection.Error -> item(key = "subs_error") {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                PodcastSectionHeader("我的订阅")
+                PodcastSectionHeader(S.podcast.mySubscriptionsTitle)
                 PodcastInlineError(subscribed.message, actions.onRetrySubscribed)
             }
         }
         is PodcastSection.Success -> if (subscribed.data.isNotEmpty()) {
             item(key = "subs") {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    PodcastSectionHeader("我的订阅", "全部", actions.onOpenSubscribed)
+                    PodcastSectionHeader(S.podcast.mySubscriptionsTitle, S.podcast.filterAll, actions.onOpenSubscribed)
                     PodcastRadioShelf(subscribed.data, actions.onRadioClick, updatedRadioIds = state.updatedRadioIds)
                 }
             }
@@ -181,7 +182,7 @@ private fun LazyListScope.subscribedShelf(state: PodcastHomeState, actions: Podc
 // 「已订阅」筛选：订阅的电台铺成网格
 private fun LazyListScope.subscribedSections(state: PodcastHomeState, actions: PodcastTabActions) {
     if (!state.isLoggedIn) {
-        item(key = "subs_login") { PodcastHint("登录后查看你订阅的电台", actionText = "去登录", onAction = actions.onLoginClick) }
+        item(key = "subs_login") { PodcastHint(S.podcast.loginToViewSubsHint, actionText = S.podcast.goToLogin, onAction = actions.onLoginClick) }
         return
     }
     when (val subscribed = state.subscribed) {
@@ -191,12 +192,12 @@ private fun LazyListScope.subscribedSections(state: PodcastHomeState, actions: P
         }
         is PodcastSection.Success -> {
             if (subscribed.data.isEmpty()) {
-                item(key = "subs_empty") { PodcastHint("还没有订阅的电台，在电台详情页点「订阅」，更新会出现在这里") }
+                item(key = "subs_empty") { PodcastHint(S.desktop.radioSubsEmptyHint) }
                 return
             }
             item(key = "subs_grid") {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    PodcastSectionHeader("我的订阅", "全部", actions.onOpenSubscribed)
+                    PodcastSectionHeader(S.podcast.mySubscriptionsTitle, S.podcast.filterAll, actions.onOpenSubscribed)
                     PodcastGrid(subscribed.data, CardWidth, gap = 16.dp, stretch = false) { radio, modifier ->
                         PodcastRadioTile(
                             radio = radio,
@@ -225,12 +226,12 @@ private fun LazyListScope.categorySections(
         }
         is PodcastSection.Success -> {
             if (radios.data.isEmpty()) {
-                item(key = "cat_empty") { PodcastHint("这个分类暂时没有电台") }
+                item(key = "cat_empty") { PodcastHint(S.podcast.emptyCategoryRadios) }
                 return
             }
             item(key = "cat_radios") {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    PodcastSectionHeader("热门电台", "全部") { actions.onOpenCategory(filter.id, categoryName) }
+                    PodcastSectionHeader(S.podcast.hotRadiosTitle, S.podcast.filterAll) { actions.onOpenCategory(filter.id, categoryName) }
                     PodcastGrid(radios.data, CardWidth, gap = 16.dp, stretch = false) { radio, modifier ->
                         PodcastRadioTile(radio = radio, onClick = { actions.onRadioClick(radio) }, modifier = modifier)
                     }

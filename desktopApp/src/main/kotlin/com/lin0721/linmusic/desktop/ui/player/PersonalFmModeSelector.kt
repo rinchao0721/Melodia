@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.player.PersonalFmMode
 import com.lin0721.linmusic.desktop.ui.components.DesktopMenu
 import com.lin0721.linmusic.desktop.ui.components.uiTween
@@ -123,7 +124,7 @@ fun PersonalFmModePill(
     ) {
         PersonalFmModeOrb(mode = mode, size = 18.dp)
         Text(
-            text = "${mode.displayName}模式",
+            text = S.player.core.fmModeChipLabel(mode.displayName),
             color = DesktopColors.TextPrimary,
             fontSize = 11.sp,
             fontWeight = FontWeight.Bold,
@@ -132,7 +133,7 @@ fun PersonalFmModePill(
         )
         Icon(
             imageVector = MelodiaIcons.ChevronDown,
-            contentDescription = "切换FM模式",
+            contentDescription = S.player.core.switchFmModeDesc,
             tint = DesktopColors.TextPrimary.copy(alpha = 0.8f),
             modifier = Modifier.size(14.dp)
         )
@@ -287,7 +288,7 @@ private fun PersonalFmModeAuroraCard(
                 ) {
                     Icon(
                         imageVector = MelodiaIcons.Check,
-                        contentDescription = "当前模式",
+                        contentDescription = S.desktop.currentMode,
                         tint = base,
                         modifier = Modifier.size(CheckIconSize)
                     )

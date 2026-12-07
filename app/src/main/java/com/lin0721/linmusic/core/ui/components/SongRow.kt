@@ -70,6 +70,7 @@ import coil3.compose.AsyncImage
 import coil3.compose.AsyncImagePainter
 import coil3.request.ImageRequest
 import com.lin0721.linmusic.core.download.DownloadPreferences
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.download.DownloadRecord
 import com.lin0721.linmusic.core.songquality.SongQualityCache
 import com.lin0721.linmusic.core.songquality.rememberSongQualityBadge
@@ -256,7 +257,7 @@ fun SongRow(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
                         .weight(1f, fill = false)
-                        .then(if (copyable && enabled) Modifier.copyOnLongClick(data.title, "歌名", onClick) else Modifier)
+                        .then(if (copyable && enabled) Modifier.copyOnLongClick(data.title, S.coreUi.copyLabelTitle, onClick) else Modifier)
                 )
                 if (showsPlatformBadge(data.platform)) {
                     Spacer(Modifier.width(6.dp))
@@ -300,7 +301,7 @@ fun SongRow(
                         .weight(1f, fill = false)
                         .then(
                             when {
-                                copyable && enabled -> Modifier.copyOnLongClick(data.copyArtist ?: data.artist, "歌手", onArtistClick ?: onClick)
+                                copyable && enabled -> Modifier.copyOnLongClick(data.copyArtist ?: data.artist, S.coreUi.copyLabelArtist, onArtistClick ?: onClick)
                                 onArtistClick != null && enabled -> Modifier.clickable { onArtistClick() }
                                 else -> Modifier
                             }
@@ -325,7 +326,7 @@ fun SongRow(
             val fuzzy = downloadBadgeRecord.fuzzyMatched
             Icon(
                 if (fuzzy) MelodiaIcons.DownloadedFuzzy else MelodiaIcons.Downloaded,
-                contentDescription = if (fuzzy) "已下载（模糊匹配）" else "已下载",
+                contentDescription = if (fuzzy) S.coreUi.downloadedFuzzyDesc else S.coreUi.downloadedDesc,
                 tint = if (fuzzy) FuzzyMatchedTint else MelodiaColors.Success,
                 modifier = Modifier
                     .padding(start = MelodiaSpacing.xs)

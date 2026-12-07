@@ -65,7 +65,7 @@ class LxPluginManager(
             when (val result = precheckAndImport(script.content)) {
                 is ImportCheckResult.Success -> imported += result.item
                 is ImportCheckResult.Duplicate -> duplicates += result
-                is ImportCheckResult.Failure -> failures += "${script.path}：${result.message}"
+                is ImportCheckResult.Failure -> failures += com.lin0721.linmusic.core.i18n.AppI18n.current.source.scriptFailureEntry(script.path, result.message)
             }
         }
         return BatchImportResult(imported, duplicates, failures)
@@ -85,7 +85,7 @@ class LxPluginManager(
     suspend fun precheckAndImport(scriptText: String): ImportCheckResult {
         val verifyRes = runtime.loadAndVerifyScript(scriptText)
         if (verifyRes.isFailure) {
-            return ImportCheckResult.Failure(verifyRes.exceptionOrNull()?.message ?: "脚本解析失败，请检查脚本语法")
+            return ImportCheckResult.Failure(verifyRes.exceptionOrNull()?.message ?: com.lin0721.linmusic.core.i18n.AppI18n.current.source.scriptParseFailed)
         }
         val info = verifyRes.getOrThrow()
         val existing = sourcePreferences.lxPlugins.first().firstOrNull { it.name.trim() == info.name.trim() }

@@ -1,15 +1,28 @@
 package com.lin0721.linmusic.desktop.platform
 
+import com.lin0721.linmusic.core.i18n.AppI18n
+import com.lin0721.linmusic.core.i18n.strings.DesktopStrings
 import java.awt.event.KeyEvent as AwtKeyEvent
 
-enum class HotkeyAction(val label: String) {
-    PlayPause("播放/暂停"),
-    Previous("上一首"),
-    Next("下一首"),
-    VolumeUp("音量加"),
-    VolumeDown("音量减"),
-    ToggleDesktopLyric("桌面歌词开关"),
-    ToggleDesktopLyricLock("锁定/解锁桌面歌词")
+enum class HotkeyAction(private val labelProvider: () -> String) {
+    PlayPause({ AppI18n.current.desktop.hotkeyPlayPause }),
+    Previous({ AppI18n.current.desktop.hotkeyPrevious }),
+    Next({ AppI18n.current.desktop.hotkeyNext }),
+    VolumeUp({ AppI18n.current.desktop.hotkeyVolumeUp }),
+    VolumeDown({ AppI18n.current.desktop.hotkeyVolumeDown }),
+    ToggleDesktopLyric({ AppI18n.current.desktop.hotkeyToggleDesktopLyric }),
+    ToggleDesktopLyricLock({ AppI18n.current.desktop.hotkeyToggleDesktopLyricLock });
+    val label: String get() = labelProvider()
+
+    fun localizedLabel(strings: DesktopStrings = AppI18n.current.desktop): String = when (this) {
+        PlayPause -> strings.hotkeyPlayPause
+        Previous -> strings.hotkeyPrevious
+        Next -> strings.hotkeyNext
+        VolumeUp -> strings.hotkeyVolumeUp
+        VolumeDown -> strings.hotkeyVolumeDown
+        ToggleDesktopLyric -> strings.hotkeyToggleDesktopLyric
+        ToggleDesktopLyricLock -> strings.hotkeyToggleDesktopLyricLock
+    }
 }
 
 // 与平台无关的组合键；修饰键位与键码取值沿用 Win32 的 MOD_* 与虚拟键码，已保存的配置因此无需迁移，

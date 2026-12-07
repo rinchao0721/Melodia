@@ -4,6 +4,7 @@ import android.media.AudioAttributes
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.os.Build
+import com.lin0721.linmusic.core.i18n.AppI18n
 
 // 物理音频输出设备类型集合，供设备切换弹层与当前输出设备查询共用
 internal val RELEVANT_OUTPUT_DEVICE_TYPES = setOf(
@@ -39,16 +40,19 @@ internal fun resolveEffectiveDeviceId(devices: List<AudioDeviceInfo>, preferredI
 internal fun formatOutputDeviceLabel(device: AudioDeviceInfo): String {
     val name = device.productName?.toString().orEmpty()
     if (name.isNotBlank() && name != "?") return name
-    return fallbackOutputDeviceTypeName(device.type) ?: "未知设备"
+    return fallbackOutputDeviceTypeName(device.type) ?: AppI18n.current.player.audio.outputDeviceUnknown
 }
 
-private fun fallbackOutputDeviceTypeName(type: Int): String? = when (type) {
-    AudioDeviceInfo.TYPE_BUILTIN_SPEAKER -> "此手机"
-    AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, AudioDeviceInfo.TYPE_BLE_HEADSET -> "蓝牙设备"
-    AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_WIRED_HEADPHONES -> "有线耳机"
-    AudioDeviceInfo.TYPE_USB_HEADSET -> "USB 耳机"
-    AudioDeviceInfo.TYPE_USB_DEVICE -> "USB 音频"
-    else -> null
+private fun fallbackOutputDeviceTypeName(type: Int): String? {
+    val audio = AppI18n.current.player.audio
+    return when (type) {
+        AudioDeviceInfo.TYPE_BUILTIN_SPEAKER -> audio.outputDeviceThisPhone
+        AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, AudioDeviceInfo.TYPE_BLE_HEADSET -> audio.outputDeviceBluetooth
+        AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_WIRED_HEADPHONES -> audio.outputDeviceWired
+        AudioDeviceInfo.TYPE_USB_HEADSET -> audio.outputDeviceUsbHeadset
+        AudioDeviceInfo.TYPE_USB_DEVICE -> audio.outputDeviceUsbAudio
+        else -> null
+    }
 }
 
 // 解析当前媒体输出设备名称；拿不到时返回 null

@@ -14,6 +14,7 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.lin0721.linmusic.MainActivity
 import com.lin0721.linmusic.R
+import com.lin0721.linmusic.core.i18n.AppI18n
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -85,7 +86,7 @@ class CloudUploadService : Service() {
         val manager = getSystemService(NotificationManager::class.java) ?: return
         val channel = NotificationChannel(
             NOTIFICATION_CHANNEL_ID,
-            "云盘上传",
+            AppI18n.current.cloud.uploadChannelName,
             NotificationManager.IMPORTANCE_LOW
         )
         manager.createNotificationChannel(channel)
@@ -138,19 +139,20 @@ class CloudUploadService : Service() {
             .setOnlyAlertOnce(true)
             .setOngoing(activeTask != null)
 
+        val strings = AppI18n.current.cloud
         return if (activeTask != null) {
             val percent = (activeTask.progress * 100).toInt()
             builder
-                .setContentTitle("正在上传 ($doneCount/$total)")
+                .setContentTitle(strings.uploadNotificationTitle(doneCount, total))
                 .setContentText("${activeTask.fileName} · $percent%")
                 .setProgress(100, percent, activeTask.status != UploadStatus.UPLOADING)
                 .build()
         } else {
             val failedCount = tasks.count { it.status == UploadStatus.FAILED }
-            val summary = if (failedCount > 0) "完成，$failedCount 首失败" else "全部上传完成"
+            val summary = if (failedCount > 0) strings.uploadNotificationFailedSummary(failedCount) else strings.uploadAllFinishedTitle
             builder
                 .setContentTitle(summary)
-                .setContentText("$doneCount/$total 首成功")
+                .setContentText(strings.uploadNotificationSucceededText(doneCount, total))
                 .setProgress(0, 0, false)
                 .build()
         }

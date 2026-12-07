@@ -28,7 +28,7 @@ fun SongLinkTarget.ExternalSong.toFallbackQueueItem(): QueueItem? {
         MusicPlatform.KUGOU -> QueueItem.fromUnified(
             UnifiedTrack(
                 id = TrackId.kugou(cleanId),
-                name = cleanTitle ?: "酷狗单曲",
+                name = cleanTitle ?: com.lin0721.linmusic.core.i18n.AppI18n.current.common.linkFallbackKugouTrack,
                 artists = splitArtistNames(cleanArtist).map { UnifiedArtist(name = it) },
                 artistNames = cleanArtist,
                 album = cleanAlbumId?.let { UnifiedAlbum(id = AlbumId.kugou(it), name = "") },
@@ -38,7 +38,7 @@ fun SongLinkTarget.ExternalSong.toFallbackQueueItem(): QueueItem? {
         MusicPlatform.QQ -> QueueItem.fromUnified(
             UnifiedTrack(
                 id = TrackId.qq(cleanId),
-                name = cleanTitle ?: "QQ 音乐单曲",
+                name = cleanTitle ?: com.lin0721.linmusic.core.i18n.AppI18n.current.common.linkFallbackQqTrack,
                 artists = splitArtistNames(cleanArtist).map { UnifiedArtist(name = it) },
                 artistNames = cleanArtist
             )
@@ -46,7 +46,7 @@ fun SongLinkTarget.ExternalSong.toFallbackQueueItem(): QueueItem? {
         MusicPlatform.NETEASE -> cleanId.toLongOrNull()?.takeIf { it > 0L }?.let { songId ->
             QueueItem(
                 songId = songId,
-                title = cleanTitle ?: "网易云单曲",
+                title = cleanTitle ?: com.lin0721.linmusic.core.i18n.AppI18n.current.common.linkFallbackNeteaseTrack,
                 artist = cleanArtist,
                 coverUrl = ""
             )

@@ -2,6 +2,7 @@ package com.lin0721.linmusic.feature.recognition.engine
 
 import android.media.AudioFormat
 import android.media.AudioRecord
+import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.log.AppLogger
 import com.lin0721.linmusic.feature.recognition.domain.RecognitionException
 import com.lin0721.linmusic.feature.recognition.domain.RecognitionFailure
@@ -56,7 +57,7 @@ internal fun OpenedRecord.asPcmFlow(): Flow<FloatArray> = flow {
     try {
         record.startRecording()
         if (record.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
-            throw RecognitionException(RecognitionFailure.RECORDER_UNAVAILABLE, "录音被占用，未能启动")
+            throw RecognitionException(RecognitionFailure.RECORDER_UNAVAILABLE, AppI18n.current.recognition.errorRecorderBusy)
         }
         val downsampler = Downsampler(sampleRate, RECOGNITION_SAMPLE_RATE)
         // 每次读约 100 ms，保证取消后能及时退出阻塞读
@@ -73,7 +74,7 @@ internal fun OpenedRecord.asPcmFlow(): Flow<FloatArray> = flow {
                 record.read(floatBuffer, 0, chunkSize, AudioRecord.READ_BLOCKING)
             }
             if (read < 0) {
-                throw RecognitionException(RecognitionFailure.RECORDER_UNAVAILABLE, "录音读取失败: $read")
+                throw RecognitionException(RecognitionFailure.RECORDER_UNAVAILABLE, AppI18n.current.recognition.errorRecorderReadFailed(read))
             }
             if (read == 0) continue
             val output = downsampler.process(floatBuffer, read)

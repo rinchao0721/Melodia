@@ -694,7 +694,7 @@ class MelodiaPlaybackService : MediaSessionService() {
                 null
             }
             if (last == null) {
-                future.setException(IllegalStateException("没有可恢复的歌曲"))
+                future.setException(IllegalStateException(AppI18n.current.player.core.noResumableTrackError))
             } else {
                 future.set(MediaSession.MediaItemsWithStartPosition(listOf(last.toRestoredMediaItem()), 0, last.lastPositionMs))
             }

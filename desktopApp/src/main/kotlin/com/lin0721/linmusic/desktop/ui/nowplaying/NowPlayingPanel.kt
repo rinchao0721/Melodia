@@ -1,6 +1,8 @@
 package com.lin0721.linmusic.desktop.ui.nowplaying
 
 import kotlinx.coroutines.flow.flowOf
+import com.lin0721.linmusic.core.i18n.AppI18n
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.preferences.PlayerCardEntries
 import com.lin0721.linmusic.core.plugin.PluginCardView
 import com.lin0721.linmusic.core.plugin.LocalPluginCards
@@ -205,7 +207,7 @@ fun NowPlayingPanel(
                                     onToggleFollow = { artistId ->
                                         val kugouTrack = detailState.kugouLinks != null
                                         val loggedIn = if (kugouTrack) navigator.isKugouLoggedIn else navigator.isLoggedIn
-                                        if (loggedIn) playerViewModel.toggleArtistFollow(artistId) else navigator.showMessage("请先登录账号")
+                                        if (loggedIn) playerViewModel.toggleArtistFollow(artistId) else navigator.showMessage(AppI18n.current.playlist.toastLoginRequired)
                                     },
                                     kugou = detailState.kugouLinks != null
                                 )
@@ -219,7 +221,7 @@ fun NowPlayingPanel(
                     contentAlignment = Alignment.Center
                 ) {
                     DialogButton(
-                        text = "编辑卡片",
+                        text = S.player.core.editCardsButton,
                         onClick = { showEditCardsDialog = true },
                         primary = false
                     )
@@ -227,10 +229,10 @@ fun NowPlayingPanel(
                 if (showEditCardsDialog) {
                     val editableEntries = cardEntries.ifEmpty { PlayerCardEntries.merge(null, emptyList()) }
                     DesktopDialog(
-                        title = "编辑卡片",
+                        title = S.player.core.editCardsButton,
                         onDismiss = { showEditCardsDialog = false },
                         actions = {
-                            DialogButton("完成", onClick = { showEditCardsDialog = false }, primary = true)
+                            DialogButton(S.playlist.doneAction, onClick = { showEditCardsDialog = false }, primary = true)
                         }
                     ) {
                         CardLayoutEditor(editableEntries) { updated ->
@@ -363,7 +365,7 @@ private fun PanelHeader(
             IconButton(onClick = onClose, modifier = Modifier.size(HeaderButtonSize)) {
                 Icon(
                     MelodiaIcons.PanelCollapse,
-                    "关闭正在播放",
+                    S.desktop.closeNowPlayingDesc,
                     tint = DesktopColors.TextGray,
                     modifier = Modifier.size(22.dp)
                 )
@@ -376,7 +378,7 @@ private fun PanelHeader(
         }
         ListenTogetherBadge(Modifier.padding(end = 6.dp))
         if (sleepActive) {
-            Icon(MelodiaIcons.Moon, "睡眠定时", tint = DesktopColors.Accent, modifier = Modifier.size(16.dp))
+            Icon(MelodiaIcons.Moon, S.desktop.sleepTimer2, tint = DesktopColors.Accent, modifier = Modifier.size(16.dp))
             Text(
                 formatSleepTimerRemaining(sleepRemaining),
                 color = DesktopColors.TextGray,
@@ -387,7 +389,7 @@ private fun PanelHeader(
         HoverReveal(revealed = hovered || menuOpen, modifier = Modifier.offset(x = HeaderButtonOffset)) {
             Box {
                 IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(HeaderButtonSize)) {
-                    Icon(MelodiaIcons.MoreHoriz, "更多有关《${track.title}》的选项", tint = DesktopColors.TextGray)
+                    Icon(MelodiaIcons.MoreHoriz, S.desktop.playlistMoreOptionsForTrack(track.title), tint = DesktopColors.TextGray)
                 }
                 NowPlayingMoreMenu(track, controller, playerViewModel, expanded = menuOpen, onDismiss = { menuOpen = false })
             }
@@ -400,7 +402,7 @@ private fun PanelHeader(
 private fun PodcastPanelTitle(radioId: Long, radioName: String, modifier: Modifier) {
     val navigator = LocalDesktopNavigator.current
     Text(
-        radioName.ifBlank { "播客" },
+        radioName.ifBlank { S.home.filterPodcast },
         color = DesktopColors.TextPrimary,
         fontWeight = FontWeight.Bold,
         fontSize = 15.sp,
@@ -446,7 +448,7 @@ private fun PanelTitle(track: NowPlaying, controller: PlaybackController, player
     val detailState by playerViewModel.songDetailState.collectAsState()
     val album = detailState.songDetail?.takeIf { it.id == track.songId }?.al?.takeIf { it.id > 0 && it.name.isNotBlank() }
     if (album == null) {
-        Text("正在播放", color = DesktopColors.TextPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp, modifier = modifier)
+        Text(S.desktop.nowPlayingTitle, color = DesktopColors.TextPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp, modifier = modifier)
         return
     }
     Text(
@@ -473,7 +475,7 @@ private fun PersonalFmPanelTitle(playerViewModel: PlayerViewModel, modifier: Mod
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         Text(
-            "播放自 私人FM",
+            S.desktop.playFromPersonalFmText,
             color = DesktopColors.TextPrimary,
             fontWeight = FontWeight.Bold,
             fontSize = 15.sp,

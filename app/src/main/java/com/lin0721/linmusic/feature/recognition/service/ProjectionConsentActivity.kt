@@ -9,6 +9,7 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
+import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.log.AppLogger
 import org.koin.android.ext.android.inject
 
@@ -20,7 +21,7 @@ class ProjectionConsentActivity : ComponentActivity() {
     private val launcher: PlaybackRecognitionLauncher by inject()
 
     private val micPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) requestNotificationPermission() else finishWithToast("需要录音权限才能识曲，可在 Melodia 设置中开启")
+        if (granted) requestNotificationPermission() else finishWithToast(AppI18n.current.recognition.toastNeedRecordPermission)
     }
 
     // 通知权限只影响结果呈现方式（通知 / Toast），拒绝也继续
@@ -39,7 +40,7 @@ class ProjectionConsentActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (!launcher.isSupported) {
-            finishWithToast("内录识曲需要 Android 10 及以上")
+            finishWithToast(AppI18n.current.recognition.toastPlaybackRequiresAndroid10)
             return
         }
         // 旋转等重建时授权流程已在进行中，不重复发起
@@ -62,13 +63,13 @@ class ProjectionConsentActivity : ComponentActivity() {
     private fun requestProjection() {
         val manager = getSystemService(MediaProjectionManager::class.java)
         if (manager == null) {
-            finishWithToast("系统不支持内录")
+            finishWithToast(AppI18n.current.recognition.toastPlaybackUnsupported)
             return
         }
         runCatching { projectionConsent.launch(manager.createScreenCaptureIntent()) }
             .onFailure {
                 AppLogger.e(TAG, "无法打开录屏授权", it)
-                finishWithToast("无法打开录屏授权")
+                finishWithToast(AppI18n.current.recognition.toastCannotOpenProjectionConsent)
             }
     }
 

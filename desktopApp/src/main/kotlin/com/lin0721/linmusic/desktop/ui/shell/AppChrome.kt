@@ -20,6 +20,8 @@ import androidx.compose.ui.window.WindowScope
 import androidx.compose.ui.window.WindowState
 import com.lin0721.linmusic.core.auth.UserProfile
 import com.lin0721.linmusic.core.dlna.DlnaCastManager
+import com.lin0721.linmusic.core.i18n.AppI18n
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.platform.PlatformCapabilities
 import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.desktop.data.LibraryShortcut
@@ -73,14 +75,18 @@ internal fun WindowScope.AppTitleBar(
     val activeShortcuts = remember(playContext, currentRoute) {
         activeLibraryShortcuts(playContext, currentRoute)
     }
+    val strings = S
+    val common = strings.common
+    val desktop = strings.desktop
     val accountScope = rememberCoroutineScope()
-    val accountEntries = remember(allAccounts, currentAccountId, activeNeteaseAccount, kugouPlatformEnabled, currentPlatform) {
+    val accountEntries = remember(allAccounts, currentAccountId, activeNeteaseAccount, kugouPlatformEnabled, currentPlatform, common) {
         buildAccountMenuEntries(
             allAccounts,
             currentAccountId,
             activeNeteaseAccount != null,
             kugouPlatformEnabled,
-            isLocalMode = currentPlatform == MusicPlatform.LOCAL
+            isLocalMode = currentPlatform == MusicPlatform.LOCAL,
+            common = common
         )
     }
     val addablePlatforms = remember(allAccounts, kugouPlatformEnabled) {
@@ -90,11 +96,12 @@ internal fun WindowScope.AppTitleBar(
     var pendingEnterLocal by remember { mutableStateOf(false) }
     val performSwitch: (AccountMenuEntry) -> Unit = { entry ->
         accountScope.launch {
+            val c = AppI18n.current.common
             val accountId = entry.accountId
             if (accountId == null) {
-                if (deps.accountSwitcher.browseAsGuest()) state.showMessage("已切换至网易云游客")
+                if (deps.accountSwitcher.browseAsGuest()) state.showMessage(c.switchedToNeteaseGuest)
             } else if (deps.accountSwitcher.switchToAccount(accountId)) {
-                state.showMessage("已切换至 ${entry.displayName}")
+                state.showMessage(c.switchedToAccount(entry.displayName))
             }
         }
     }
@@ -138,11 +145,11 @@ internal fun WindowScope.AppTitleBar(
             if (recentPlayOpen) add(TitleBarButton.RECENT_PLAY)
         }
     }
-    val titleBarTooltips = remember(isPersonalFmActive, isDailyRecommendActive, isLocalMusicActive) {
+    val titleBarTooltips = remember(isPersonalFmActive, isDailyRecommendActive, isLocalMusicActive, desktop) {
         mapOf(
-            TitleBarButton.PERSONAL_FM to shortcutTooltip(LibraryShortcut.PERSONAL_FM, isPersonalFmActive),
-            TitleBarButton.DAILY_RECOMMEND to shortcutTooltip(LibraryShortcut.DAILY_RECOMMEND, isDailyRecommendActive),
-            TitleBarButton.LOCAL_MUSIC to shortcutTooltip(LibraryShortcut.LOCAL_MUSIC, isLocalMusicActive)
+            TitleBarButton.PERSONAL_FM to shortcutTooltip(LibraryShortcut.PERSONAL_FM, isPersonalFmActive, desktop),
+            TitleBarButton.DAILY_RECOMMEND to shortcutTooltip(LibraryShortcut.DAILY_RECOMMEND, isDailyRecommendActive, desktop),
+            TitleBarButton.LOCAL_MUSIC to shortcutTooltip(LibraryShortcut.LOCAL_MUSIC, isLocalMusicActive, desktop)
         )
     }
 
@@ -167,7 +174,7 @@ internal fun WindowScope.AppTitleBar(
                     if (userProfile != null) {
                         state.navigate(DesktopRoute.Messages())
                     } else {
-                        state.showMessage("请先登录账号")
+                        state.showMessage(AppI18n.current.playlist.toastLoginRequired)
                         state.showLogin = true
                     }
                 }
@@ -208,7 +215,7 @@ internal fun WindowScope.AppTitleBar(
         },
         isMaximized = isMaximized,
         searchQuery = searchInput.query,
-        searchPlaceholder = defaultKeyword.ifBlank { "想播放什么？" },
+        searchPlaceholder = defaultKeyword.ifBlank { strings.search.defaultSearchHint },
         onSearchQueryChange = { query ->
             dropdown.selected = SearchDropdownState.NO_SELECTION
             searchViewModel.updateDraft(query)
@@ -261,7 +268,11 @@ internal fun WindowScope.AppTitleBar(
             accountScope.launch {
                 val target = accountEntries.firstOrNull { it.accountId == accountId }
                 deps.accountSwitcher.logout(accountId)
-                state.showMessage(if (target != null) "已退出 ${target.displayName}" else "已退出账户")
+                val detail = AppI18n.current.settingsDetail.accountAbout
+                state.showMessage(
+                    if (target != null) detail.toastLoggedOutAccount(target.displayName)
+                    else detail.toastLoggedOutCurrent
+                )
             }
         },
         canOpenProfile = currentPlatform == MusicPlatform.NETEASE && userProfile != null,
@@ -282,40 +293,46 @@ internal fun WindowScope.AppTitleBar(
     )
 
     pendingSwitch?.let { entry ->
+        val targetName = when (entry.platform) {
+            MusicPlatform.NETEASE -> common.platformNeteaseFull
+            MusicPlatform.KUGOU -> common.platformKugouFull
+            MusicPlatform.LOCAL -> common.localMode
+            else -> entry.platform.displayName
+        }
         DesktopDialog(
-            title = "切换到${entry.platform.displayName}",
+            title = common.switchAccountTitle(targetName),
             onDismiss = { pendingSwitch = null },
             width = 340.dp,
             actions = {
-                DialogButton("取消", { pendingSwitch = null })
-                DialogButton("切换", {
+                DialogButton(common.cancel, { pendingSwitch = null })
+                DialogButton(common.switchAction, {
                     pendingSwitch = null
                     performSwitch(entry)
                 }, primary = true)
             }
         ) {
-            Text("切换后将清空当前播放队列", color = DesktopColors.TextGray, fontSize = 13.sp)
+            Text(common.switchAccountMessage, color = DesktopColors.TextGray, fontSize = 13.sp)
         }
     }
 
     if (pendingEnterLocal) {
         DesktopDialog(
-            title = "切换到本地模式",
+            title = common.switchAccountTitle(common.localMode),
             onDismiss = { pendingEnterLocal = false },
             width = 340.dp,
             actions = {
-                DialogButton("取消", { pendingEnterLocal = false })
-                DialogButton("切换", {
+                DialogButton(common.cancel, { pendingEnterLocal = false })
+                DialogButton(common.switchAction, {
                     pendingEnterLocal = false
                     accountScope.launch {
                         if (deps.accountSwitcher.enterLocalMode()) {
-                            state.showMessage("已进入本地模式")
+                            state.showMessage(AppI18n.current.common.enteredLocalMode)
                         }
                     }
                 }, primary = true)
             }
         ) {
-            Text("切换后将清空当前播放队列", color = DesktopColors.TextGray, fontSize = 13.sp)
+            Text(common.switchAccountMessage, color = DesktopColors.TextGray, fontSize = 13.sp)
         }
     }
 }

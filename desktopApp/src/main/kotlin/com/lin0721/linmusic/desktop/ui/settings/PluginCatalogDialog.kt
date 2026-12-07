@@ -25,6 +25,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.plugin.InstalledPlugin
 import com.lin0721.linmusic.core.plugin.PluginCatalogEntry
 import com.lin0721.linmusic.core.plugin.PluginCatalogParser
@@ -45,6 +46,8 @@ private val CatalogRowShape = RoundedCornerShape(8.dp)
 // 插件目录：浏览、搜索、安装与更新，安装走和手动导入相同的预览确认
 @Composable
 internal fun PluginCatalogDialog(controller: PluginSettingsController, onDismiss: () -> Unit) {
+    val p = S.settingsDetail.plugins
+    val c = S.common
     val catalog by controller.catalog.collectAsState()
     val installed by controller.installed.collectAsState()
     var query by remember { mutableStateOf("") }
@@ -57,20 +60,20 @@ internal fun PluginCatalogDialog(controller: PluginSettingsController, onDismiss
     LaunchedEffect(controller) { controller.loadCatalog() }
 
     DesktopDialog(
-        title = "插件目录",
+        title = p.catalogTitle,
         onDismiss = onDismiss,
         width = 560.dp,
         actions = {
-            DialogButton(if (editingUrl) "收起地址" else "目录地址", onClick = { editingUrl = !editingUrl })
-            DialogButton("刷新", onClick = controller::loadCatalog, loading = catalog.loading)
-            DialogButton("关闭", onClick = onDismiss, primary = true)
+            DialogButton(if (editingUrl) p.collapseUrlButton else p.catalogUrlLabel, onClick = { editingUrl = !editingUrl })
+            DialogButton(p.refreshButton, onClick = controller::loadCatalog, loading = catalog.loading)
+            DialogButton(c.close, onClick = onDismiss, primary = true)
         }
     ) {
         Column {
-            DialogTextField(query, { query = it }, placeholder = "搜索插件")
+            DialogTextField(query, { query = it }, placeholder = p.catalogSearchPlaceholder)
             if (!catalog.isDefault) {
                 Text(
-                    "正在使用自定义目录，其中的插件没有经过官方审核，原生插件尤其要谨慎",
+                    p.catalogCustomSourceBanner,
                     color = DesktopColors.Error,
                     fontSize = 12.sp,
                     modifier = Modifier.padding(top = 8.dp)
@@ -80,14 +83,14 @@ internal fun PluginCatalogDialog(controller: PluginSettingsController, onDismiss
                 Text(it, color = DesktopColors.Error, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
             }
             if (editingUrl) {
-                DialogLabel("目录地址", Modifier.padding(top = 12.dp))
+                DialogLabel(p.catalogUrlLabel, Modifier.padding(top = 12.dp))
                 DialogTextField(urlText, { urlText = it }, placeholder = "https://…/index.json")
                 Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    DialogButton("保存", onClick = {
+                    DialogButton(c.save, onClick = {
                         editingUrl = false
                         controller.setCatalogUrl(urlText)
                     })
-                    DialogButton("恢复默认", onClick = {
+                    DialogButton(c.resetToDefault, onClick = {
                         editingUrl = false
                         controller.setCatalogUrl(null)
                     })
@@ -95,9 +98,9 @@ internal fun PluginCatalogDialog(controller: PluginSettingsController, onDismiss
             }
             if (entries.isEmpty()) {
                 val text = when {
-                    catalog.loading -> "正在读取目录…"
-                    catalog.entries.isEmpty() -> "目录里还没有插件"
-                    else -> "没有找到匹配的插件"
+                    catalog.loading -> p.catalogLoading
+                    catalog.entries.isEmpty() -> p.catalogEmpty
+                    else -> p.catalogNoMatches
                 }
                 Text(text, color = DesktopColors.TextTertiary, fontSize = 12.sp, modifier = Modifier.padding(top = 12.dp))
             } else {

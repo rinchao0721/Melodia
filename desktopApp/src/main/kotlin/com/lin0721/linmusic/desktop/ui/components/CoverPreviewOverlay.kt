@@ -59,6 +59,8 @@ import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.size.Size as CoilSize
 import coil3.toBitmap
+import com.lin0721.linmusic.core.i18n.AppI18n
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.ui.components.CoverPreviewRequest
 import com.lin0721.linmusic.core.ui.components.resolveHighResCoverUrl
 import com.lin0721.linmusic.core.ui.components.sanitizeCoverFileName
@@ -417,7 +419,7 @@ private fun CoverPreviewContent(
                         }
                         AsyncImage(
                             model = highResRequest,
-                            contentDescription = request.title.ifBlank { "封面大图" },
+                            contentDescription = request.title.ifBlank { S.coreUi.coverPreviewDesc },
                             contentScale = ContentScale.Fit,
                             onLoading = {
                                 highResLoaded = false
@@ -458,20 +460,22 @@ private fun CoverPreviewContent(
                 onClick = {
                     if (saving || isClosing) return@SaveCoverButton
                     saving = true
+                    val coreUi = AppI18n.current.coreUi
+                    val d = AppI18n.current.desktop
                     scope.launch {
                         try {
                             val defaultName = "${sanitizeCoverFileName(request.title)}.png"
-                            val file = chooseSaveFile("保存封面图片", defaultName, "png") ?: return@launch
+                            val file = chooseSaveFile(d.saveCoverImageTitle, defaultName, "png") ?: return@launch
                             val bitmap = loadOriginalCoverBitmap(highResUrl, request.url)
                             if (bitmap != null && ShareCardImageIO.savePng(bitmap, file)) {
-                                onMessage("已保存封面到 ${file.name}")
+                                onMessage(d.savedCoverToFileToast(file.name))
                             } else {
-                                onMessage("保存失败，请稍后重试")
+                                onMessage(coreUi.saveImageFailedRetryToast)
                             }
                         } catch (e: CancellationException) {
                             throw e
                         } catch (_: Exception) {
-                            onMessage("保存失败，请稍后重试")
+                            onMessage(coreUi.saveImageFailedRetryToast)
                         } finally {
                             saving = false
                         }
@@ -515,7 +519,7 @@ private fun SaveCoverButton(
             )
         }
         Text(
-            text = if (saving) "保存中..." else "保存图片",
+            text = if (saving) S.coreUi.savingLabel else S.coreUi.saveImageButton,
             color = DesktopColors.InverseText,
             fontSize = 13.sp,
             fontWeight = FontWeight.Bold

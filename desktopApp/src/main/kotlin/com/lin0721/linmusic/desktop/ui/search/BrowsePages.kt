@@ -40,6 +40,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.desktop.ui.components.HoverScrollbarBox
 import com.lin0721.linmusic.desktop.ui.components.sizedCoverUrl
@@ -114,7 +115,7 @@ fun BrowsePage(
             is DiscoveryUiState.Error -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(s.message, color = DesktopColors.TextGray)
-                    TextButton(onClick = viewModel::retryDiscovery) { Text("重试", color = DesktopColors.TextPrimary) }
+                    TextButton(onClick = viewModel::retryDiscovery) { Text(S.common.retry, color = DesktopColors.TextPrimary) }
                 }
             }
             is DiscoveryUiState.Success -> HoverScrollbarBox(discoveryGridState) {
@@ -127,13 +128,13 @@ fun BrowsePage(
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
                     if (s.hotSearches.isNotEmpty()) {
-                        item(span = { GridItemSpan(maxLineSpan) }) { PageTitle("热搜榜") }
+                        item(span = { GridItemSpan(maxLineSpan) }) { PageTitle(S.search.hotSearchHeader) }
                         item(span = { GridItemSpan(maxLineSpan) }) {
                             HotSearchColumns(s.hotSearches.take(HOT_SEARCH_SHOWN), onHotSearchClick)
                         }
                     }
                     if (s.playlistTags.isNotEmpty()) {
-                        item(span = { GridItemSpan(maxLineSpan) }) { PageTitle("歌单分类") }
+                        item(span = { GridItemSpan(maxLineSpan) }) { PageTitle(S.settings.playlistTagsTitle) }
                         itemsIndexed(s.playlistTags, key = { _, tag -> tag.name }) { index, tag ->
                             TagTile(tag, TagColors[index % TagColors.size]) { onCategoryClick(tag.name) }
                         }
@@ -218,12 +219,12 @@ fun PlaylistCategoryPage(
             CircularProgressIndicator(color = DesktopColors.Accent)
         }
         PlaylistCategoryUiState.Empty -> Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text("这个分类下暂时没有歌单", color = DesktopColors.TextGray)
+            Text(S.desktop.categoryEmptyPlaylistsHint, color = DesktopColors.TextGray)
         }
         is PlaylistCategoryUiState.Error -> Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(s.message, color = DesktopColors.TextGray)
-                TextButton(onClick = viewModel::retry) { Text("重试", color = DesktopColors.TextPrimary) }
+                TextButton(onClick = viewModel::retry) { Text(S.common.retry, color = DesktopColors.TextPrimary) }
             }
         }
         is PlaylistCategoryUiState.Success -> {

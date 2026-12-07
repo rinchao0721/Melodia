@@ -12,6 +12,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.desktop.data.LibraryShortcutLayout
 import com.lin0721.linmusic.desktop.data.LibraryShortcutSetting
 import com.lin0721.linmusic.desktop.ui.library.icon
@@ -44,7 +45,7 @@ internal fun LibraryShortcutEditor(
             ReorderableSettingRow(
                 reorder = reorder,
                 index = index,
-                title = setting.item.title,
+                title = setting.item.localizedTitle(S.desktop),
                 leadingIcon = setting.item.icon(),
                 onDragEnd = { currentOnChange(LibraryShortcutLayout.normalize(working)) }
             ) {
