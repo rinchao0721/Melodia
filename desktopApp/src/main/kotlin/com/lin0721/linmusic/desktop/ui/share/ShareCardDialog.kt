@@ -413,7 +413,7 @@ fun ShareCardDialog(
                     ) {
                         if (hasLyrics) {
                             Section(S.desktop.shareSectionType) {
-                                ShareCardKind.entries.forEach { option ->
+                                listOf(ShareCardKind.SONG, ShareCardKind.LYRIC).forEach { option ->
                                     OutlineChip(option.label, option == kind) { kind = option }
                                 }
                             }
