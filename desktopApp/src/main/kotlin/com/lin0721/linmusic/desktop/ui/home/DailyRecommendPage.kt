@@ -78,6 +78,8 @@ import coil3.PlatformContext
 import coil3.SingletonImageLoader
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
+import com.lin0721.linmusic.core.i18n.AppI18n
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.model.Track
 import com.lin0721.linmusic.core.player.PlaybackController
 import com.lin0721.linmusic.core.player.QueueItem
@@ -129,7 +131,6 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
-import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
 import kotlin.math.abs
@@ -171,16 +172,8 @@ internal fun resolveWheelPageStep(
 }
 
 internal fun formatTodayBadge(date: LocalDate = LocalDate.now()): String {
-    val weekText = when (date.dayOfWeek) {
-        DayOfWeek.MONDAY -> "周一"
-        DayOfWeek.TUESDAY -> "周二"
-        DayOfWeek.WEDNESDAY -> "周三"
-        DayOfWeek.THURSDAY -> "周四"
-        DayOfWeek.FRIDAY -> "周五"
-        DayOfWeek.SATURDAY -> "周六"
-        DayOfWeek.SUNDAY -> "周日"
-    }
-    return "${date.monthValue}月${date.dayOfMonth}日 · $weekText"
+    val weekText = AppI18n.current.home.weekdayShort(date.dayOfWeek.value)
+    return AppI18n.current.home.dailyTodayBadge(date.monthValue, date.dayOfMonth, weekText)
 }
 
 @Composable
@@ -196,15 +189,15 @@ fun DailyRecommendPage(
     when (val state = uiState) {
         DailyRecommendUiState.Loading -> HomeTabLoading(modifier.fillMaxSize())
         DailyRecommendUiState.LoginRequired -> DailyRecommendStatusPlaceholder(
-            message = "请先登录网易云账号后查看每日推荐",
-            actionLabel = "去登录",
+            message = S.home.dailyLoginRequired,
+            actionLabel = S.podcast.goToLogin,
             isPrimary = true,
             onAction = navigator.openLogin,
             modifier = modifier.fillMaxSize()
         )
         is DailyRecommendUiState.Error -> DailyRecommendStatusPlaceholder(
             message = state.message,
-            actionLabel = "重试",
+            actionLabel = S.common.retry,
             isPrimary = false,
             onAction = viewModel::retry,
             modifier = modifier.fillMaxSize()
@@ -262,13 +255,13 @@ private fun DailyRecommendReadyContent(
         onToggleLike = { songId, like ->
             scope.launch {
                 songActions.likes.likeSong(songId, like).collect { res ->
-                    res.onFailure { navigator.showMessage("操作失败") }
+                    res.onFailure { navigator.showMessage(AppI18n.current.home.dailyActionFailed) }
                 }
             }
         },
         onPlayNext = { track ->
             controller.addToPlayNext(listOf(track.toQueueItem()))
-            navigator.showMessage("已添加至下一首播放")
+            navigator.showMessage(AppI18n.current.home.toastAddedToPlayNext)
         },
         onPrepareCollect = { songId ->
             scope.launch {
@@ -346,7 +339,7 @@ private fun DailyRecommendReadyContent(
                     item(key = "list_error") {
                         DailyRecommendStatusPlaceholder(
                             message = activeContentState.message,
-                            actionLabel = "重试",
+                            actionLabel = S.common.retry,
                             isPrimary = false,
                             onAction = viewModel::retryCurrentSource,
                             modifier = Modifier.fillMaxWidth().height(240.dp)
@@ -357,7 +350,7 @@ private fun DailyRecommendReadyContent(
                     if (allTracks.isEmpty()) {
                         item(key = "list_empty") {
                             Box(Modifier.fillMaxWidth().height(200.dp), contentAlignment = Alignment.Center) {
-                                Text("暂无推荐歌曲", color = DesktopColors.TextGray, fontSize = 14.sp)
+                                Text(S.home.dailyEmptySongs, color = DesktopColors.TextGray, fontSize = 14.sp)
                             }
                         }
                     } else {
@@ -381,7 +374,7 @@ private fun DailyRecommendReadyContent(
                                         onPlayNext = {
                                             if (selectedTracks.isNotEmpty()) {
                                                 controller.addToPlayNext(selectedTracks.map { it.toQueueItem() })
-                                                navigator.showMessage("已将 ${selectedTracks.size} 首加入下一首播放")
+                                                navigator.showMessage(AppI18n.current.home.dailyAddedManyPlayNext(selectedTracks.size))
                                             }
                                         },
                                         onPrepareImport = {},
@@ -390,7 +383,7 @@ private fun DailyRecommendReadyContent(
                                         onCreateImport = {},
                                         onLike = {
                                             if (!navigator.hasCloudAccount) {
-                                                navigator.showMessage("请先登录账号")
+                                                navigator.showMessage(AppI18n.current.home.toastLoginAccountFirst)
                                             } else if (selectedTracks.isNotEmpty()) {
                                                 scope.launch {
                                                     selectedTracks.forEach { songActions.collect.quickLike(it.id) { } }
@@ -416,7 +409,7 @@ private fun DailyRecommendReadyContent(
                         if (displayedTracks.isEmpty() && query.isNotBlank()) {
                             item(key = "search_empty") {
                                 Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
-                                    Text("未找到匹配的歌曲", color = DesktopColors.TextGray, fontSize = 14.sp)
+                                    Text(S.desktop.localMatchStateNotFound, color = DesktopColors.TextGray, fontSize = 14.sp)
                                 }
                             }
                         } else {
@@ -550,17 +543,17 @@ private fun DailyRecommendHero(
         BlurredCoverBackdrop(coverUrls = coverUrls)
 
         val badgeText = when {
-            isHistoryMode -> "历史日推"
-            currentSource is DailyRecommendSource.MyStyle -> "风格 · ${currentSource.categoryName.ifBlank { "我的风格" }}"
+            isHistoryMode -> S.home.dailyHistoryBadge
+            currentSource is DailyRecommendSource.MyStyle -> S.home.dailyStyleCategoryBadge(currentSource.categoryName.ifBlank { S.home.dailyMyStyleLabel })
             currentSource is DailyRecommendSource.RecentStyle -> "风格 · ${currentSource.categoryName.ifBlank { "精选" }}"
             else -> formatTodayBadge()
         }
         val titleText = when {
             isHistoryMode -> state.historyState.activeDate.orEmpty()
             currentSource is DailyRecommendSource.MyStyle ->
-                currentSource.tagNames.takeIf { it.isNotEmpty() }?.joinToString(" · ") ?: "我的风格"
+                currentSource.tagNames.takeIf { it.isNotEmpty() }?.joinToString(" · ") ?: S.home.dailyMyStyleLabel
             currentSource is DailyRecommendSource.RecentStyle -> currentSource.name
-            else -> "每日推荐"
+            else -> S.home.dailyRecommendTitle
         }
         val descText = when (activeContentState) {
             is DailyRecommendSourceState.Success -> "今天为你挑了 ${songCount ?: 0} 首"
@@ -672,7 +665,7 @@ private fun DailyRecommendHero(
                         .clickable(onClick = onCloseHistory)
                         .padding(horizontal = 14.dp, vertical = 5.dp)
                 ) {
-                    Text("回到今日", color = HeroForeground, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                    Text(S.home.dailyBackToToday, color = HeroForeground, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                 }
             } else if (sources.size > 1) {
                 val prevSource = sources.getOrNull(selectedIdx - 1)
@@ -898,20 +891,20 @@ private fun DailyRecommendActionRow(
         }
         ActionIcon(
             icon = MelodiaIcons.Shuffle,
-            description = "随机播放",
+            description = S.home.dailyShufflePlayDesc,
             tint = if (canPlay) DesktopColors.TextGray else DesktopColors.TextDisabled,
             onClick = { if (canPlay) onShuffle() }
         )
         Box {
             ActionIcon(
                 icon = MelodiaIcons.MoreHoriz,
-                description = "更多",
+                description = S.home.dailyMoreDesc,
                 tint = if (canPlay) DesktopColors.TextGray else DesktopColors.TextDisabled,
                 onClick = { if (canPlay) moreOpen = true }
             )
             DesktopMenu(expanded = moreOpen, onDismiss = { moreOpen = false }) {
                 SimpleMenuItem(
-                    text = "全部添加到播放列表",
+                    text = S.home.dailyAddAllToPlaylist,
                     icon = MelodiaIcons.PlaylistAdd,
                     onClick = {
                         moreOpen = false
@@ -919,7 +912,7 @@ private fun DailyRecommendActionRow(
                     }
                 )
                 SimpleMenuItem(
-                    text = "下一首播放",
+                    text = S.home.playNext,
                     icon = MelodiaIcons.Queue,
                     onClick = {
                         moreOpen = false
@@ -929,16 +922,16 @@ private fun DailyRecommendActionRow(
             }
         }
         Spacer(Modifier.weight(1f))
-        ActionIcon(MelodiaIcons.Checklist, "多选", iconSize = 20.dp, onClick = onEnterSelection)
+        ActionIcon(MelodiaIcons.Checklist, S.podcast.multiSelect, iconSize = 20.dp, onClick = onEnterSelection)
         PlaylistSearchBox(query = query, onQueryChange = onQueryChange)
         ActionPillButton(
-            label = "历史",
+            label = S.home.dailyActionHistory,
             icon = MelodiaIcons.History,
             showDot = false,
             onClick = onOpenHistory
         )
         ActionPillButton(
-            label = "风格",
+            label = S.home.dailyActionStyle,
             icon = MelodiaIcons.Tune,
             showDot = isStyleSource,
             onClick = onOpenStyle
@@ -1017,13 +1010,13 @@ private fun StylePickerDialog(
         onDismiss = onDismiss,
         width = 520.dp,
         actions = {
-            DialogButton("关闭", onClick = onDismiss)
+            DialogButton(S.desktop.windowCloseDesc, onClick = onDismiss)
         }
     ) {
         DialogTextField(
             value = state.styleSearchQuery,
             onValueChange = onSearch,
-            placeholder = "搜索风格标签…"
+            placeholder = S.home.dailyStyleSearchPlaceholder
         )
         Spacer(Modifier.height(12.dp))
         Column(
@@ -1034,13 +1027,13 @@ private fun StylePickerDialog(
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             if (state.styleSearchQuery.isBlank()) {
-                Text("最近用过", color = DesktopColors.TextGray, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                Text(S.home.dailyStyleRecentlyUsed, color = DesktopColors.TextGray, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (myStyle != null) {
                         item(key = "recent_my_style") {
                             val selected = currentSourceId == myStyle.id
                             StyleRecentChip(
-                                title = "我的风格",
+                                title = S.home.dailyMyStyleLabel,
                                 subtitle = myStyle.tagNames.joinToString(" · ").ifBlank { myStyle.categoryName },
                                 selected = selected,
                                 onClick = onPickMyStyle
@@ -1051,7 +1044,7 @@ private fun StylePickerDialog(
                         val selected = currentSourceId == style.id
                         StyleRecentChip(
                             title = style.name,
-                            subtitle = style.categoryName.ifBlank { "风格" },
+                            subtitle = style.categoryName.ifBlank { S.home.dailyActionStyle },
                             selected = selected,
                             onClick = { onPickStyle(style.categoryId, style.tagId) }
                         )
@@ -1167,15 +1160,15 @@ private fun HistoryCalendarDialog(
     var month by remember { mutableStateOf(initialMonth) }
 
     DesktopDialog(
-        title = "历史日推",
+        title = S.home.dailyHistoryBadge,
         onDismiss = onDismiss,
         width = 360.dp,
         actions = {
-            DialogButton("关闭", onClick = onDismiss)
+            DialogButton(S.desktop.windowCloseDesc, onClick = onDismiss)
         }
     ) {
         if (historyState.availableDates.isEmpty()) {
-            Text("暂无可用的历史日推记录", color = DesktopColors.TextGray, fontSize = 13.sp)
+            Text(S.home.dailyHistoryEmpty, color = DesktopColors.TextGray, fontSize = 13.sp)
         } else {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1190,10 +1183,10 @@ private fun HistoryCalendarDialog(
                         .clickable { month = month.minusMonths(1) },
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(MelodiaIcons.ChevronLeft, "上一月", tint = DesktopColors.TextPrimary, modifier = Modifier.size(18.dp))
+                    Icon(MelodiaIcons.ChevronLeft, S.home.dailyCalendarPrevMonthDesc, tint = DesktopColors.TextPrimary, modifier = Modifier.size(18.dp))
                 }
                 Text(
-                    "${month.year}年${month.monthValue}月",
+                    S.home.dailyCalendarMonthTitle(month.year, month.monthValue),
                     color = DesktopColors.TextPrimary,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold
@@ -1206,12 +1199,12 @@ private fun HistoryCalendarDialog(
                         .clickable { month = month.plusMonths(1) },
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(MelodiaIcons.ChevronRight, "下一月", tint = DesktopColors.TextPrimary, modifier = Modifier.size(18.dp))
+                    Icon(MelodiaIcons.ChevronRight, S.home.dailyCalendarNextMonthDesc, tint = DesktopColors.TextPrimary, modifier = Modifier.size(18.dp))
                 }
             }
             Spacer(Modifier.height(10.dp))
             Row(Modifier.fillMaxWidth()) {
-                listOf("一", "二", "三", "四", "五", "六", "日").forEach { label ->
+                S.home.dailyCalendarWeekHeaders.forEach { label ->
                     Text(
                         text = label,
                         color = DesktopColors.TextGray,

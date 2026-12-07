@@ -1,5 +1,7 @@
 package com.lin0721.linmusic.desktop.data
 
+import com.lin0721.linmusic.core.i18n.AppI18n
+import com.lin0721.linmusic.core.i18n.strings.DesktopStrings
 import com.lin0721.linmusic.core.player.floatinglyric.FloatingLyricAlign
 import com.lin0721.linmusic.core.player.floatinglyric.FloatingLyricSecondary
 import com.lin0721.linmusic.desktop.app.WindowBounds
@@ -16,6 +18,12 @@ enum class MiniPlayerStyle(
     BAR("横条", 360, 72, resizableWidth = true, resizableHeight = false),
     CARD("方卡", 240, 240, resizableWidth = false, resizableHeight = false),
     LYRIC("歌词卡", 360, 220, resizableWidth = true, resizableHeight = true);
+
+    fun localizedLabel(strings: DesktopStrings = AppI18n.current.desktop): String = when (this) {
+        BAR -> strings.miniPlayerStyleBar
+        CARD -> strings.miniPlayerStyleCard
+        LYRIC -> strings.miniPlayerStyleLyric
+    }
 
     val defaultSize: MiniPlayerSize get() = MiniPlayerSize(width, height, 1f)
     val minWidth: Int get() = if (resizableWidth) (width * MiniPlayerSize.MIN_FACTOR).roundToInt() else width
@@ -37,6 +45,12 @@ enum class MiniLyricFontSize(val label: String, val sp: Int) {
     SMALL("小", 14),
     MEDIUM("中", 16),
     LARGE("大", 18);
+
+    fun localizedLabel(strings: DesktopStrings = AppI18n.current.desktop): String = when (this) {
+        SMALL -> strings.miniLyricSizeSmall
+        MEDIUM -> strings.miniLyricSizeMedium
+        LARGE -> strings.miniLyricSizeLarge
+    }
 
     companion object {
         fun fromName(name: String?): MiniLyricFontSize = entries.firstOrNull { it.name == name } ?: MEDIUM

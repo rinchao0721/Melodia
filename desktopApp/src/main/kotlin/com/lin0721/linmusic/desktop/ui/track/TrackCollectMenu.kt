@@ -27,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.model.Track
 import com.lin0721.linmusic.core.platform.repository.UnifiedUserPlaylist
 import com.lin0721.linmusic.core.source.MusicPlatform
@@ -59,7 +60,7 @@ internal fun CollectSubmenuContent(track: Track, actions: TrackActions, onDismis
 
     Column(Modifier.padding(vertical = 2.dp)) {
         SubmenuSearchBox(query) { query = it }
-        SimpleMenuItem("新建歌单", icon = MelodiaIcons.Plus, onClick = {
+        SimpleMenuItem(S.playlist.newPlaylistAction, icon = MelodiaIcons.Plus, onClick = {
             onDismissMenu()
             actions.onCreateCollect(track)
         })
@@ -124,7 +125,7 @@ internal fun ImportSubmenuContent(
     val visibleEmpty = if (useUnified) visibleUnified.isEmpty() else visible.isEmpty()
     Column(Modifier.padding(vertical = 2.dp)) {
         SubmenuSearchBox(query) { query = it }
-        SimpleMenuItem("新建歌单", icon = MelodiaIcons.Plus, onClick = onCreate)
+        SimpleMenuItem(S.playlist.newPlaylistAction, icon = MelodiaIcons.Plus, onClick = onCreate)
         MenuDivider()
         when {
             state.isLoading -> Box(Modifier.fillMaxWidth().padding(12.dp), contentAlignment = Alignment.Center) {
@@ -165,7 +166,7 @@ private fun SubmenuSearchBox(query: String, onQueryChange: (String) -> Unit) {
             showClear = query.isNotEmpty(),
             onQueryChange = onQueryChange,
             onClear = { onQueryChange("") },
-            placeholder = "查找歌单"
+            placeholder = S.coreUi.findPlaylistPlaceholder
         )
     }
 }

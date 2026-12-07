@@ -34,6 +34,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.ui.theme.themedShadow
 import com.lin0721.linmusic.desktop.ui.components.LocalUiMotion
 import com.lin0721.linmusic.desktop.ui.nowplaying.SupportedInfoCards
@@ -92,7 +93,7 @@ internal fun CardLayoutEditor(layout: List<PlayerCardEntry>, onChange: (List<Pla
             ) {
                 Icon(
                     MelodiaIcons.Drag,
-                    "拖动排序",
+                    S.desktop.enterEditSortAction,
                     tint = DesktopColors.TextGray,
                     modifier = Modifier.size(24.dp).pointerHoverIcon(PointerIcon.Hand).pointerInput(Unit) {
                         detectDragGestures(
@@ -107,7 +108,7 @@ internal fun CardLayoutEditor(layout: List<PlayerCardEntry>, onChange: (List<Pla
                     }
                 )
                 Text(
-                    setting.title,
+                    setting.card?.let { S.player.core.fullPlayerCardTitle(it) } ?: setting.title,
                     color = DesktopColors.TextPrimary,
                     fontSize = 14.sp,
                     modifier = Modifier.weight(1f).padding(start = 12.dp)

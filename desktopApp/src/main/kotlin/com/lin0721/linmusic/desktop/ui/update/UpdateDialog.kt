@@ -10,6 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.log.AppLogger
 import com.lin0721.linmusic.core.update.domain.UpdateInfo
 import com.lin0721.linmusic.desktop.ui.components.DesktopDialog
@@ -31,20 +32,22 @@ internal fun UpdateDialog(
     onIgnore: () -> Unit,
     onMessage: (String) -> Unit
 ) {
-    val channelSuffix = if (info.isPrerelease) "（测试版）" else ""
+    val about = S.settingsDetail.accountAbout
+    val d = S.desktop
+    val channelSuffix = if (info.isPrerelease) about.betaSuffix else ""
     DesktopDialog(
-        title = "发现新版本 ${info.versionName}$channelSuffix",
+        title = about.updateFoundTitle(info.versionName, channelSuffix),
         onDismiss = onHide,
         width = 440.dp,
         actions = {
-            DialogButton("忽略此版本", onIgnore)
+            DialogButton(about.updateIgnoreVersion, onIgnore)
             Spacer(Modifier.weight(1f))
-            DialogButton("稍后", onDismiss)
-            DialogButton("前往下载", primary = true, onClick = {
+            DialogButton(about.updateLater, onDismiss)
+            DialogButton(about.updateGoDownload, primary = true, onClick = {
                 when {
                     openInBrowser(info.releasePageUrl) -> onHide()
-                    copyTextToClipboard(info.releasePageUrl) -> onMessage("无法打开浏览器，已复制发布页链接")
-                    else -> onMessage("无法打开浏览器，请手动访问 GitHub 发布页")
+                    copyTextToClipboard(info.releasePageUrl) -> onMessage(d.updateReleaseLinkCopiedToast)
+                    else -> onMessage(d.updateOpenBrowserFallbackToast)
                 }
             })
         }
@@ -52,7 +55,7 @@ internal fun UpdateDialog(
         val scrollState = rememberScrollState()
         HoverScrollbarBox(scrollState, Modifier.fillMaxWidth().heightIn(max = 280.dp)) {
             Text(
-                text = info.changelog.ifBlank { "暂无更新说明" },
+                text = info.changelog.ifBlank { about.updateEmptyNotes },
                 color = DesktopColors.TextGray,
                 fontSize = 13.sp,
                 lineHeight = 19.sp,

@@ -1,5 +1,8 @@
 package com.lin0721.linmusic.desktop.data
 
+import com.lin0721.linmusic.core.i18n.AppI18n
+import com.lin0721.linmusic.core.i18n.strings.DesktopStrings
+
 // 音乐库侧栏快捷入口枚举，顺序同时作为默认排列顺序
 enum class LibraryShortcut(
     val key: String,
@@ -12,6 +15,15 @@ enum class LibraryShortcut(
     DAILY_RECOMMEND("daily_recommend", "每日推荐", defaultVisible = true),
     CLOUD("cloud", "云盘", defaultVisible = false),
     LOCAL_MUSIC("local_music", "本地音乐", defaultVisible = false);
+
+    fun localizedTitle(strings: DesktopStrings = AppI18n.current.desktop): String = when (this) {
+        PERSONAL_FM -> strings.shortcutPersonalFm
+        INTELLIGENCE -> strings.shortcutHeartMode
+        SIMILAR_ROAMING -> strings.shortcutSimilarRoaming
+        DAILY_RECOMMEND -> strings.shortcutDailyRecommend
+        CLOUD -> strings.shortcutCloud
+        LOCAL_MUSIC -> strings.shortcutLocalMusic
+    }
 
     companion object {
         fun fromKey(key: String): LibraryShortcut? = entries.firstOrNull { it.key == key }

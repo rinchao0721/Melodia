@@ -36,6 +36,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.localmusic.data.LocalSearch
 import com.lin0721.linmusic.core.localmusic.domain.LocalAlbum
 import com.lin0721.linmusic.core.localmusic.domain.LocalArtist
@@ -123,7 +124,7 @@ fun SearchPage(
         if (mode == SearchMode.Results) {
             ResultsContent(viewModel, controller, onOpenPlaylist)
         } else {
-            Centered { Text("在上方搜索框输入关键词后按回车搜索", color = DesktopColors.TextGray) }
+            Centered { Text(S.desktop.searchEmptyHintDesktop, color = DesktopColors.TextGray) }
         }
     }
 }
@@ -140,13 +141,13 @@ private fun LocalSearchResultsContent(
     val result = remember(query, index) { LocalSearch.search(query, index) }
     if (query.isBlank()) {
         Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text("在上方搜索框输入关键词搜索本地歌曲、专辑、歌手", color = DesktopColors.TextGray)
+            Text(S.desktop.searchLocalHintDesktop, color = DesktopColors.TextGray)
         }
         return
     }
     if (result.isEmpty) {
         Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text("未找到匹配的本地内容", color = DesktopColors.TextGray)
+            Text(S.desktop.searchLocalEmptyDesktop, color = DesktopColors.TextGray)
         }
         return
     }
@@ -156,7 +157,7 @@ private fun LocalSearchResultsContent(
     ) {
         if (result.songs.isNotEmpty()) {
             item {
-                Text("歌曲 (${result.songs.size})", color = DesktopColors.TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                Text(S.localMusic.searchSectionSongs(result.songs.size), color = DesktopColors.TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
             }
             items(result.songs.size, key = { result.songs[it].location }) { idx ->
                 val track = result.songs[idx]
@@ -177,7 +178,7 @@ private fun LocalSearchResultsContent(
         }
         if (result.albums.isNotEmpty()) {
             item {
-                Text("专辑 (${result.albums.size})", color = DesktopColors.TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
+                Text(S.localMusic.searchSectionAlbums(result.albums.size), color = DesktopColors.TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
             }
             items(result.albums.size, key = { "${result.albums[it].name}|${result.albums[it].artist}" }) { idx ->
                 val album = result.albums[idx]
@@ -195,7 +196,7 @@ private fun LocalSearchResultsContent(
         }
         if (result.artists.isNotEmpty()) {
             item {
-                Text("歌手 (${result.artists.size})", color = DesktopColors.TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
+                Text(S.localMusic.searchSectionArtists(result.artists.size), color = DesktopColors.TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
             }
             items(result.artists.size, key = { result.artists[it].name }) { idx ->
                 val artist = result.artists[idx]
@@ -343,7 +344,7 @@ private fun UnifiedResultsList(
         is SearchResultsUiState.Error -> Centered {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(state.message, color = DesktopColors.TextGray)
-                TextButton(onClick = onRetry) { Text("重试", color = DesktopColors.TextPrimary) }
+                TextButton(onClick = onRetry) { Text(S.common.retry, color = DesktopColors.TextPrimary) }
             }
         }
         is SearchResultsUiState.Success -> {
@@ -398,7 +399,7 @@ private fun ExternalResultsContent(
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(resultsState.message, color = DesktopColors.TextGray)
                 TextButton(onClick = { viewModel.searchExternal(viewModel.committedQuery.value, platform, false) }) {
-                    Text("重试", color = DesktopColors.TextPrimary)
+                    Text(S.common.retry, color = DesktopColors.TextPrimary)
                 }
             }
         }
@@ -525,7 +526,7 @@ private fun ResultEntry(
                 coverUrl = item.playlist.coverImgUrl,
                 coverSize = 56.dp,
                 title = item.playlist.name,
-                subtitle = "${item.playlist.trackCount} 首 · ${item.playlist.creator?.nickname.orEmpty()}",
+                subtitle = S.localMusic.folderTrackCountPath(item.playlist.trackCount, item.playlist.creator?.nickname.orEmpty()),
                 onClick = {
                     if (eid != null) navigator.openPlaylistEntity(eid, item.playlist.name, false)
                     else onOpenPlaylist(item.playlist.id, item.playlist.name, false)
@@ -549,7 +550,7 @@ private fun ResultEntry(
                 coverUrl = item.album.picUrl,
                 coverSize = 56.dp,
                 title = item.album.name,
-                subtitle = listOf("专辑", item.album.artists.joinToString(" / ") { it.name }).filter { it.isNotBlank() }
+                subtitle = listOf(S.search.suggestionAlbum, item.album.artists.joinToString(" / ") { it.name }).filter { it.isNotBlank() }
                     .joinToString(" · "),
                 onClick = {
                     if (eid != null) navigator.openPlaylistEntity(eid, item.album.name, true)
@@ -575,7 +576,7 @@ private fun ResultEntry(
                 coverSize = 56.dp,
                 circleCover = true,
                 title = item.artist.name,
-                subtitle = "歌手",
+                subtitle = S.search.suggestionArtist,
                 onClick = {
                     if (eid != null) navigator.openArtistEntity(eid, item.artist.name)
                     else navigator.openArtist(item.artist.id, item.artist.name)
@@ -589,8 +590,8 @@ private fun ResultEntry(
             title = item.radio.name,
             subtitle = listOfNotNull(
                 item.radio.djName.takeIf { it.isNotBlank() },
-                item.radio.programCount.takeIf { it > 0 }?.let { "$it 期" }
-            ).joinToString(" · ").ifBlank { "电台" },
+                item.radio.programCount.takeIf { it > 0 }?.let { S.search.radioProgramCount(it) }
+            ).joinToString(" · ").ifBlank { S.search.typeRadio },
             onClick = { navigator.openRadio(item.radio.id) },
             menu = { dismiss -> RadioMenuItems(item.radio.id, viewModel, dismiss) }
         )

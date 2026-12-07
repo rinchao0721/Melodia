@@ -65,6 +65,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.core.ui.components.PlaylistCollectItem
 import com.lin0721.linmusic.core.ui.components.PlaylistCollectState
@@ -163,7 +164,7 @@ private fun CollectPanel(
         modifier.width(PanelWidth).clip(PanelShape).background(DesktopColors.CardSurface).padding(12.dp)
     ) {
         Text(
-            "加入歌单",
+            S.explore.newWorks.addToPlaylist,
             color = DesktopColors.TextGray,
             fontSize = 13.sp,
             fontWeight = FontWeight.Medium,
@@ -172,7 +173,7 @@ private fun CollectPanel(
         CollectInput(
             value = query,
             onValueChange = { query = it },
-            placeholder = "查找歌单",
+            placeholder = S.coreUi.findPlaylistPlaceholder,
             leading = { Icon(MelodiaIcons.Search, null, tint = DesktopColors.TextGray, modifier = Modifier.size(18.dp)) },
             trailing = if (query.isNotEmpty()) {
                 {
@@ -201,7 +202,7 @@ private fun CollectPanel(
             ) {
                 Icon(MelodiaIcons.Plus, null, tint = DesktopColors.TextPrimary, modifier = Modifier.size(22.dp))
                 Text(
-                    "新建歌单",
+                    S.playlist.newPlaylistAction,
                     color = DesktopColors.TextPrimary,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Medium,
@@ -246,7 +247,7 @@ private fun CollectPanel(
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            DialogButton("取消", onDismiss)
+            DialogButton(S.common.cancel, onDismiss)
             if (changeCount > 0) {
                 DialogButton(
                     text = "保存 $changeCount 项更改",
@@ -282,14 +283,14 @@ private fun CreateRow(name: String, onNameChange: (String) -> Unit, onSubmit: ()
         CollectInput(
             value = name,
             onValueChange = onNameChange,
-            placeholder = "歌单名称",
+            placeholder = S.playlist.playlistNameLabel,
             leading = { Icon(MelodiaIcons.Plus, null, tint = DesktopColors.TextGray, modifier = Modifier.size(18.dp)) },
             modifier = Modifier.weight(1f),
             focusRequester = focusRequester,
             onSubmit = onSubmit
         )
         Spacer(Modifier.width(4.dp))
-        DialogButton("创建", onSubmit, enabled = name.isNotBlank())
+        DialogButton(S.library.createAction, onSubmit, enabled = name.isNotBlank())
     }
 }
 

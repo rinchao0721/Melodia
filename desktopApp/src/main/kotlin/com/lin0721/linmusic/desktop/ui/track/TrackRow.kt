@@ -1,5 +1,7 @@
 package com.lin0721.linmusic.desktop.ui.track
 
+import com.lin0721.linmusic.core.i18n.AppI18n
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.plugin.LocalPluginCommands
 import com.lin0721.linmusic.core.plugin.PluginMenuLocation
 import com.lin0721.linmusic.core.plugin.rememberPluginCommands
@@ -376,7 +378,7 @@ fun TrackRow(
                         modifier = Modifier.padding(start = 4.dp).size(32.dp)
                     ) {
                         if (hovered || moreMenuOpen) {
-                            Icon(MelodiaIcons.MoreHoriz, "更多有关《${track.name}》的选项", tint = DesktopColors.TextGray)
+                            Icon(MelodiaIcons.MoreHoriz, S.desktop.playlistMoreOptionsForTrack(track.name), tint = DesktopColors.TextGray)
                         }
                     }
                     RowMenu(moreMenuOpen, DpOffset.Zero, track, activeActions, activeMenu, artistEntityIds, albumEntityIds, onPlay) {
@@ -429,33 +431,33 @@ internal fun TrackMenu(
     val isLiked = track.id in actions.likedSongIds
     val artists = track.ar.filter { it.id > 0 || it.id in artistEntityIds }
     DesktopMenu(expanded = expanded, onDismiss = onDismiss, offset = offset) {
-        MenuItem("播放", icon = MelodiaIcons.Play, onClick = {
+        MenuItem(S.playlist.playDesc, icon = MelodiaIcons.Play, onClick = {
             onDismiss()
             onPlay()
         })
-        MenuItem("下一首播放", icon = MelodiaIcons.Queue, onClick = {
+        MenuItem(S.playlist.playNext, icon = MelodiaIcons.Queue, onClick = {
             onDismiss()
             actions.onPlayNext(track)
         })
         val listenTogether = LocalListenTogetherViewModel.current
         if (listenTogether != null && listenTogether.state.value.active && track.id > 0L) {
-            MenuItem("添加到一起听队列", icon = MelodiaIcons.Group, onClick = {
+            MenuItem(S.playlist.addToListenTogetherQueue, icon = MelodiaIcons.Group, onClick = {
                 onDismiss()
                 listenTogether.addToRoomQueue(listOf(track.id)) { navigator.showMessage(it) }
             })
         }
         if (navigator.hasCloudAccount) {
-            SubMenuItem("收藏到歌单", icon = MelodiaIcons.PlaylistAdd, onOpen = { actions.onPrepareCollect(track) }) {
+            SubMenuItem(S.playlist.collectToPlaylist, icon = MelodiaIcons.PlaylistAdd, onOpen = { actions.onPrepareCollect(track) }) {
                 CollectSubmenuContent(track, actions, onDismiss)
             }
         } else {
-            MenuItem("收藏到歌单", icon = MelodiaIcons.PlaylistAdd, onClick = {
+            MenuItem(S.playlist.collectToPlaylist, icon = MelodiaIcons.PlaylistAdd, onClick = {
                 onDismiss()
-                navigator.showMessage("请先登录账号")
+                navigator.showMessage(AppI18n.current.playlist.toastLoginRequired)
             })
         }
         MenuItem(
-            if (isLiked) "取消喜欢" else "喜欢",
+            if (isLiked) S.playlist.unlikeAction else S.playlist.likeAction,
             icon = if (isLiked) MelodiaIcons.FavoriteFilled else MelodiaIcons.Favorite,
             onClick = {
                 onDismiss()
@@ -496,13 +498,13 @@ internal fun TrackMenu(
             )
         }
         actions.onReduceRecommend?.let { reduce ->
-            MenuItem("减少推荐", icon = MelodiaIcons.HeartBroken, onClick = {
+            MenuItem(S.playlist.reduceRecommend, icon = MelodiaIcons.HeartBroken, onClick = {
                 onDismiss()
                 reduce(track)
             })
         }
         if (track.id > 0L) {
-            MenuItem("分享", icon = MelodiaIcons.Share, onClick = {
+            MenuItem(S.playlist.shareDesc, icon = MelodiaIcons.Share, onClick = {
                 onDismiss()
                 navigator.openSongShareCard(
                     DesktopAppState.ShareSongInfo(
@@ -516,20 +518,20 @@ internal fun TrackMenu(
             })
         }
         if (!isExternal) {
-            MenuItem("复制歌曲链接", icon = MelodiaIcons.Link, onClick = {
+            MenuItem(S.desktop.copySongLink, icon = MelodiaIcons.Link, onClick = {
                 onDismiss()
                 val ok = copySongLink(track.id)
-                navigator.showMessage(if (ok) "已复制链接" else "复制失败")
+                navigator.showMessage(if (ok) AppI18n.current.player.share.linkCopiedToast else "复制失败")
             })
         }
-        MenuItem("复制歌曲信息", icon = MelodiaIcons.Copy, onClick = {
+        MenuItem(S.desktop.copySongInfo, icon = MelodiaIcons.Copy, onClick = {
             onDismiss()
             val ok = copyTextToClipboard(songInfoText(track.name, track.ar.joinToString(" / ") { it.name }))
-            navigator.showMessage(if (ok) "已复制歌曲信息" else "复制失败")
+            navigator.showMessage(if (ok) AppI18n.current.desktop.copiedSongInfoToast else "复制失败")
         })
         actions.onRemove?.let { remove ->
             MenuDivider()
-            MenuItem("从歌单中删除", icon = MelodiaIcons.Delete, danger = true, onClick = {
+            MenuItem(S.playlist.removeFromPlaylist, icon = MelodiaIcons.Delete, danger = true, onClick = {
                 onDismiss()
                 remove(track)
             })
@@ -663,7 +665,7 @@ internal fun TrackLikeButton(track: Track, activeActions: TrackActions, hovered:
             IconButton(
                 onClick = {
                     if (!navigator.hasCloudAccount) {
-                        navigator.showMessage("请先登录账号")
+                        navigator.showMessage(AppI18n.current.playlist.toastLoginRequired)
                     } else if (isLiked) {
                         activeActions.onPrepareCollect(track)
                         collectPopupOpen = true
@@ -676,7 +678,7 @@ internal fun TrackLikeButton(track: Track, activeActions: TrackActions, hovered:
             ) {
                 Icon(
                     if (isLiked) MelodiaIcons.CheckCircleFilled else MelodiaIcons.AddCircle,
-                    if (isLiked) "收藏到歌单" else "添加到“已点赞的歌曲”",
+                    if (isLiked) S.playlist.collectToPlaylist else "添加到“已点赞的歌曲”",
                     tint = if (isLiked) DesktopColors.Accent else DesktopColors.TextGray,
                     modifier = Modifier.size(18.dp)
                 )
@@ -712,7 +714,7 @@ private fun LocalTrackLikeButton(localLike: LocalLikeControl, hovered: Boolean) 
         ) {
             Icon(
                 if (localLike.isLiked) MelodiaIcons.CheckCircleFilled else MelodiaIcons.AddCircle,
-                if (localLike.isLiked) "取消喜欢" else "添加到“我喜欢的音乐”",
+                if (localLike.isLiked) S.playlist.unlikeAction else "添加到“我喜欢的音乐”",
                 tint = if (localLike.isLiked) DesktopColors.Accent else DesktopColors.TextGray,
                 modifier = Modifier.size(18.dp)
             )

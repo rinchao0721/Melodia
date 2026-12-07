@@ -52,6 +52,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import com.lin0721.linmusic.core.i18n.AppI18n
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.ui.components.PlaylistCollectItem
 import com.lin0721.linmusic.core.ui.components.PlaylistCollectState
 import com.lin0721.linmusic.desktop.ui.components.Cover
@@ -89,7 +91,7 @@ private const val LOAD_MORE_THRESHOLD = 2
 private const val COVER_REQUEST_PX = 640
 private const val COVER_BLUR_RADIUS_DP = 10
 private const val CARD_ASPECT_RATIO = 0.8f
-private const val COPY_SUCCESS_MESSAGE = "已复制链接"
+private val COPY_SUCCESS_MESSAGE: String get() = AppI18n.current.player.share.linkCopiedToast
 private const val COPY_FAILURE_MESSAGE = "复制失败"
 private val EdgePadding = 24.dp
 private val ReleaseCardMinWidth = 300.dp
@@ -129,9 +131,9 @@ fun NewWorksTab(
         is NewWorksUiState.Success -> {
             if (uiState.releases.isEmpty()) {
                 Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("还没有关注歌手的新作", color = DesktopColors.TextPrimary, fontWeight = FontWeight.Bold)
+                    Text(S.explore.newWorks.emptyTitle, color = DesktopColors.TextPrimary, fontWeight = FontWeight.Bold)
                     Text(
-                        "多关注几位歌手，新歌会出现在这里",
+                        S.explore.newWorks.emptySubtitle,
                         color = DesktopColors.TextGray,
                         fontSize = 13.sp,
                         textAlign = TextAlign.Center,
@@ -181,7 +183,7 @@ private fun NewWorksGrid(
         ) {
             item(key = "title", span = { GridItemSpan(maxLineSpan) }) {
                 Text(
-                    "最新发布",
+                    S.explore.newWorks.latestReleasesTitle,
                     color = DesktopColors.TextPrimary,
                     fontSize = 28.sp,
                     fontWeight = FontWeight.Bold
@@ -302,7 +304,7 @@ private fun ReleaseCard(
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
                     Box {
                         IconButton(onClick = { menuOpen = true }) {
-                            Icon(MelodiaIcons.MoreHoriz, contentDescription = "更多", tint = Color.White)
+                            Icon(MelodiaIcons.MoreHoriz, contentDescription = S.home.dailyMoreDesc, tint = Color.White)
                         }
                         ReleaseMenu(
                             expanded = menuOpen,
@@ -324,7 +326,7 @@ private fun ReleaseCard(
                         StateIcon(inLibrary) { added ->
                             Icon(
                                 imageVector = if (added) MelodiaIcons.FavoriteFilled else MelodiaIcons.Favorite,
-                                contentDescription = if (added) "取消收藏" else "收藏",
+                                contentDescription = if (added) S.playlist.unsubscribeDesc else S.playlist.subscribeDesc,
                                 tint = if (added) DesktopColors.Accent else Color.White,
                                 modifier = Modifier.size(28.dp)
                             )
@@ -340,7 +342,7 @@ private fun ReleaseCard(
                             isPlaying = playing,
                             tint = Color.Black,
                             size = 32.dp,
-                            contentDescription = if (playing) "暂停" else "播放"
+                            contentDescription = if (playing) S.explore.newWorks.pauseDesc else S.home.dailyPlayButton
                         )
                     }
                 }
@@ -368,7 +370,7 @@ private fun ReleaseMenu(
         width = MenuWidth
     ) {
         MenuItem(
-            text = if (inLibrary) "从音乐库移除" else "添加到音乐库",
+            text = if (inLibrary) S.explore.newWorks.removeFromLibrary else S.explore.newWorks.addToLibrary,
             icon = if (inLibrary) MelodiaIcons.FavoriteFilled else MelodiaIcons.Favorite,
             onClick = {
                 onDismiss()
@@ -376,7 +378,7 @@ private fun ReleaseMenu(
             }
         )
         MenuItem(
-            text = "加入播放队列",
+            text = S.explore.newWorks.addToQueue,
             icon = MelodiaIcons.Queue,
             onClick = {
                 onDismiss()
@@ -384,13 +386,13 @@ private fun ReleaseMenu(
             }
         )
         SubMenuItem(
-            text = "加入歌单",
+            text = S.explore.newWorks.addToPlaylist,
             icon = MelodiaIcons.PlaylistAdd,
             width = MenuWidth,
             onOpen = { actions.onPrepareImportTargets {} }
         ) {
             SimpleMenuItem(
-                text = "新建歌单",
+                text = S.playlist.newPlaylistAction,
                 icon = MelodiaIcons.PlaylistAdd,
                 onClick = {
                     onDismiss()
@@ -401,7 +403,7 @@ private fun ReleaseMenu(
                 importState.isLoading -> Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(color = DesktopColors.Accent, modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
                 }
-                importState.items.isEmpty() -> SimpleMenuItem(text = "暂无歌单", enabled = false, onClick = {})
+                importState.items.isEmpty() -> SimpleMenuItem(text = S.social.profile.emptyPlaylistsTitle, enabled = false, onClick = {})
                 else -> importState.items.forEach { playlist ->
                     SimpleMenuItem(
                         text = playlist.name,
@@ -413,14 +415,14 @@ private fun ReleaseMenu(
                 }
             }
         }
-        MenuItem(text = "下载", icon = MelodiaIcons.Download, enabled = false, onClick = {})
+        MenuItem(text = S.desktop.titleBarDownloads, icon = MelodiaIcons.Download, enabled = false, onClick = {})
         SubMenuItem(
-            text = "分享",
+            text = S.explore.newWorks.shareAction,
             icon = MelodiaIcons.Share,
             width = MenuWidth
         ) {
             SimpleMenuItem(
-                text = "复制链接",
+                text = S.player.share.copyLinkChip,
                 onClick = {
                     onDismiss()
                     navigator.showMessage(if (copyReleaseLink(release)) COPY_SUCCESS_MESSAGE else COPY_FAILURE_MESSAGE)

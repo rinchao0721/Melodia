@@ -18,6 +18,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.rememberWindowState
+import com.lin0721.linmusic.core.i18n.AppI18n
+import com.lin0721.linmusic.core.i18n.LocalStrings
 import com.lin0721.linmusic.core.log.AppLogger
 import com.lin0721.linmusic.core.ui.font.LocalMelodiaFonts
 import com.lin0721.linmusic.core.ui.font.ResolvedFonts
@@ -66,6 +68,7 @@ fun DesktopLyricWindow(
     onOpenSettings: () -> Unit,
     onHide: () -> Unit
 ) {
+    val strings by AppI18n.stringsFlow.collectAsState()
     val initialWidth = (initialBounds?.width ?: DesktopLyricBounds.DEFAULT_WIDTH).dp
     val windowState = rememberWindowState(
         size = DpSize(initialWidth, InitialHeight),
@@ -82,7 +85,7 @@ fun DesktopLyricWindow(
     Window(
         onCloseRequest = onHide,
         state = windowState,
-        title = "Melodia 桌面歌词",
+        title = strings.desktop.desktopLyricWindowTitle,
         undecorated = true,
         transparent = true,
         alwaysOnTop = true,
@@ -151,7 +154,11 @@ fun DesktopLyricWindow(
             )
         }
 
-        CompositionLocalProvider(LocalWindowEffects provides windowEffects, LocalMelodiaFonts provides fonts) {
+        CompositionLocalProvider(
+            LocalStrings provides strings,
+            LocalWindowEffects provides windowEffects,
+            LocalMelodiaFonts provides fonts
+        ) {
             DesktopLyricContent(
                 frame = frame,
                 style = style,

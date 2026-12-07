@@ -40,6 +40,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lin0721.linmusic.core.i18n.AppI18n
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.source.ArchiveScript
 import com.lin0721.linmusic.core.source.LxArchiveReader
 import com.lin0721.linmusic.core.source.LxPluginItem
@@ -80,28 +82,35 @@ internal fun ColumnScope.LxPluginSection(viewModel: LxPluginSettingsViewModel) {
 
     LaunchedEffect(viewModel) { viewModel.messages.collect { navigator.showMessage(it) } }
 
+    val qs = S.settingsDetail.qualitySources
+    val d = S.desktop
+    val c = S.common
+
     val handleResult: (LxPluginManager.ImportCheckResult) -> Unit = { result ->
+        val curQs = AppI18n.current.settingsDetail.qualitySources
         when (result) {
-            is LxPluginManager.ImportCheckResult.Success -> navigator.showMessage("插件导入成功：${result.item.name}")
+            is LxPluginManager.ImportCheckResult.Success -> navigator.showMessage(curQs.pluginImportSuccessToast(result.item.name))
             is LxPluginManager.ImportCheckResult.Duplicate -> viewModel.addDuplicate(result)
-            is LxPluginManager.ImportCheckResult.Failure -> navigator.showMessage("插件解析失败：${result.message}")
+            is LxPluginManager.ImportCheckResult.Failure -> navigator.showMessage(curQs.pluginParseFailedToast(result.message))
         }
     }
 
     val pickFile: () -> Unit = {
         scope.launch {
-            val file = chooseFile("选择 LX 插件脚本或压缩包", "*.js;*.zip;*.7z") ?: return@launch
+            val cur = AppI18n.current
+            val curQs = cur.settingsDetail.qualitySources
+            val file = chooseFile(cur.desktop.pickLxScriptTitle, "*.js;*.zip;*.7z") ?: return@launch
             fileReading = true
             try {
                 val read = withContext(Dispatchers.IO) { file.inputStream().use { LxArchiveReader.readScripts(file.name, it) } }
                 val scripts = read.getOrNull()
                 when {
-                    scripts == null -> navigator.showMessage("读取失败：${read.exceptionOrNull()?.message}")
+                    scripts == null -> navigator.showMessage(curQs.readFileFailedWithReason(read.exceptionOrNull()?.message.orEmpty()))
                     scripts.size == 1 -> handleResult(viewModel.importFrom(scripts[0].content))
                     else -> pendingScripts = scripts
                 }
             } catch (e: Exception) {
-                navigator.showMessage("读取文件失败：${e.message}")
+                navigator.showMessage(curQs.readFileFailedWithReason(e.message.orEmpty()))
             } finally {
                 fileReading = false
             }
@@ -109,11 +118,12 @@ internal fun ColumnScope.LxPluginSection(viewModel: LxPluginSettingsViewModel) {
     }
 
     SettingRow(
-        title = "启用社区源插件",
-        subtitle = if (plugins.isEmpty()) "尚未导入脚本，请先导入 .js 脚本" else "开启后参与音源换源解析与第三方搜索结果播放"
+        title = qs.enableCommunityPluginsTitle,
+        subtitle = if (plugins.isEmpty()) qs.noScriptsImportedHint else qs.enableCommunityPluginsSubtitle
     ) {
         SettingSwitch(enabled && plugins.isNotEmpty()) {
-            if (plugins.isEmpty()) navigator.showMessage("请先导入源脚本") else viewModel.setEnabled(it)
+            if (plugins.isEmpty()) navigator.showMessage(AppI18n.current.settingsDetail.qualitySources.importScriptFirstToast)
+            else viewModel.setEnabled(it)
         }
     }
 
@@ -143,8 +153,8 @@ internal fun ColumnScope.LxPluginSection(viewModel: LxPluginSettingsViewModel) {
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        SettingsActionButton("选取文件 (.js/.zip/.7z)", enabled = !fileReading && !importing, onClick = pickFile)
-        SettingsActionButton("粘贴脚本或链接导入", enabled = !fileReading && !importing, onClick = { showImportDialog = true })
+        SettingsActionButton(d.lxPickFileButton, enabled = !fileReading && !importing, onClick = pickFile)
+        SettingsActionButton(d.lxPasteImportButton, enabled = !fileReading && !importing, onClick = { showImportDialog = true })
         if (fileReading || importing) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = DesktopColors.Accent)
     }
 
@@ -169,28 +179,28 @@ internal fun ColumnScope.LxPluginSection(viewModel: LxPluginSettingsViewModel) {
 
     duplicates.firstOrNull()?.let { dup ->
         DesktopDialog(
-            title = "检测到同名插件",
+            title = qs.duplicatePluginTitle,
             onDismiss = viewModel::skipFirstDuplicate,
             width = 440.dp,
             actions = {
-                DialogButton("取消", viewModel::skipFirstDuplicate)
-                DialogButton("保留为副本", { viewModel.resolveFirstDuplicate(overwrite = false) })
-                DialogButton("覆盖更新", { viewModel.resolveFirstDuplicate(overwrite = true) }, primary = true)
+                DialogButton(c.cancel, viewModel::skipFirstDuplicate)
+                DialogButton(qs.duplicateKeepCopyButton, { viewModel.resolveFirstDuplicate(overwrite = false) })
+                DialogButton(qs.duplicateOverwriteButton, { viewModel.resolveFirstDuplicate(overwrite = true) }, primary = true)
             }
         ) {
             Text(
-                text = "插件【${dup.existing.name}】已存在，请选择导入方式：",
+                text = qs.duplicatePluginMessage(dup.existing.name),
                 color = DesktopColors.TextPrimary,
                 fontSize = 14.sp
             )
             Spacer(Modifier.height(8.dp))
             Text(
-                text = "现有版本：v${dup.existing.version}（作者：${dup.existing.author.ifBlank { "未知" }}）",
+                text = qs.duplicateExistingVersion(dup.existing.version, dup.existing.author.ifBlank { qs.platformUnknown }),
                 color = DesktopColors.TextGray,
                 fontSize = 12.sp
             )
             Text(
-                text = "导入版本：v${dup.newInfo.version}（作者：${dup.newInfo.author.ifBlank { "未知" }}）",
+                text = qs.duplicateIncomingVersion(dup.newInfo.version, dup.newInfo.author.ifBlank { qs.platformUnknown }),
                 color = DesktopColors.TextPrimary,
                 fontSize = 12.sp
             )
@@ -205,16 +215,18 @@ private fun ScriptPickerDialog(
     onDismiss: () -> Unit,
     onConfirm: (List<ArchiveScript>) -> Unit
 ) {
+    val qs = S.settingsDetail.qualitySources
+    val c = S.common
     var selected by remember(scripts) { mutableStateOf(scripts.map { it.path }.toSet()) }
 
     DesktopDialog(
-        title = "选择要导入的脚本",
+        title = qs.scriptPickerTitle,
         onDismiss = onDismiss,
         width = 480.dp,
         actions = {
-            DialogButton("取消", onDismiss)
+            DialogButton(c.cancel, onDismiss)
             DialogButton(
-                text = "导入所选（${selected.size}）",
+                text = qs.scriptPickerImportButton(selected.size),
                 onClick = { onConfirm(scripts.filter { it.path in selected }) },
                 primary = true,
                 enabled = selected.isNotEmpty()
@@ -222,7 +234,7 @@ private fun ScriptPickerDialog(
         }
     ) {
         Text(
-            text = "压缩包内找到 ${scripts.size} 个 .js 脚本：",
+            text = qs.scriptPickerSubtitle(scripts.size),
             color = DesktopColors.TextGray,
             fontSize = 12.sp,
             modifier = Modifier.padding(bottom = 8.dp)
@@ -258,32 +270,35 @@ private fun ImportDialog(
     onDismiss: () -> Unit,
     onResult: (LxPluginManager.ImportCheckResult) -> Unit
 ) {
+    val qs = S.settingsDetail.qualitySources
+    val c = S.common
     val navigator = LocalDesktopNavigator.current
     val scope = rememberCoroutineScope()
     var text by remember { mutableStateOf("") }
     var processing by remember { mutableStateOf(false) }
 
     DesktopDialog(
-        title = "导入 LX 插件脚本",
+        title = qs.lxImportDialogTitle,
         onDismiss = { if (!processing) onDismiss() },
         width = 520.dp,
         actions = {
-            DialogButton("取消", onDismiss, enabled = !processing)
+            DialogButton(c.cancel, onDismiss, enabled = !processing)
             DialogButton(
-                text = "解析并导入",
+                text = qs.lxParseAndImportButton,
                 onClick = {
                     processing = true
                     scope.launch {
+                        val curQs = AppI18n.current.settingsDetail.qualitySources
                         try {
                             val result = viewModel.importFrom(text)
                             if (result is LxPluginManager.ImportCheckResult.Failure) {
-                                navigator.showMessage("解析失败：${result.message}")
+                                navigator.showMessage(curQs.pluginParseFailedToast(result.message))
                             } else {
                                 onResult(result)
                                 onDismiss()
                             }
                         } catch (e: Exception) {
-                            navigator.showMessage("导入异常：${e.message}")
+                            navigator.showMessage(curQs.importExceptionToast(e.message.orEmpty()))
                         } finally {
                             processing = false
                         }
@@ -296,7 +311,7 @@ private fun ImportDialog(
         }
     ) {
         Text(
-            text = "支持粘贴 JS 脚本内容，或粘贴远程脚本链接（http/https）：",
+            text = qs.lxImportDialogDesc,
             color = DesktopColors.TextGray,
             fontSize = 12.sp,
             modifier = Modifier.padding(bottom = 8.dp)
@@ -305,7 +320,7 @@ private fun ImportDialog(
             value = text,
             onValueChange = { text = it },
             modifier = Modifier.fillMaxWidth().height(180.dp),
-            placeholder = "脚本文本或以 http(s):// 开头的下载链接",
+            placeholder = qs.lxImportDialogPlaceholder,
             singleLine = false,
             minLines = 8,
             maxLines = 8,
@@ -324,6 +339,8 @@ private fun PluginRow(
     onMoveDown: () -> Unit,
     onRemove: () -> Unit
 ) {
+    val qs = S.settingsDetail.qualitySources
+    val searchStrings = S.search
     val primary = if (plugin.isEnabled) DesktopColors.TextPrimary else DesktopColors.TextGray
     Row(
         Modifier.fillMaxWidth()
@@ -340,26 +357,26 @@ private fun PluginRow(
                 Text("${plugin.name}（v${plugin.version}）", color = primary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
             }
             if (plugin.author.isNotBlank()) {
-                Text("作者：${plugin.author}", color = DesktopColors.TextGray, fontSize = 11.sp, modifier = Modifier.padding(top = 2.dp))
+                Text(qs.pluginAuthorLabel(plugin.author), color = DesktopColors.TextGray, fontSize = 11.sp, modifier = Modifier.padding(top = 2.dp))
             }
             if (plugin.description.isNotBlank()) {
                 Text(plugin.description, color = DesktopColors.TextGray, fontSize = 11.sp, modifier = Modifier.padding(top = 2.dp))
             }
             if (plugin.sources.isNotEmpty()) {
                 Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("支持平台：", color = DesktopColors.TextGray, fontSize = 10.sp)
+                    Text(qs.supportedPlatformsLabel, color = DesktopColors.TextGray, fontSize = 10.sp)
                     plugin.sources.forEach { key ->
                         Box(Modifier.clip(RoundedCornerShape(4.dp)).background(DesktopColors.SurfaceLight).padding(horizontal = 5.dp, vertical = 1.dp)) {
-                            Text(MusicPlatform.fromLxKey(key)?.shortName ?: key, color = primary, fontSize = 10.sp)
+                            Text(MusicPlatform.fromLxKey(key)?.let { searchStrings.platformShortName(it) } ?: key, color = primary, fontSize = 10.sp)
                         }
                     }
                 }
             }
         }
         SettingSwitch(plugin.isEnabled) { onToggle() }
-        PluginIconButton(MelodiaIcons.ArrowUp, "上移", enabled = index > 0, onClick = onMoveUp)
-        PluginIconButton(MelodiaIcons.ArrowDown, "下移", enabled = index < count - 1, onClick = onMoveDown)
-        PluginIconButton(MelodiaIcons.Delete, "卸载", enabled = true, danger = true, onClick = onRemove)
+        PluginIconButton(MelodiaIcons.ArrowUp, qs.moveUpDesc, enabled = index > 0, onClick = onMoveUp)
+        PluginIconButton(MelodiaIcons.ArrowDown, qs.moveDownDesc, enabled = index < count - 1, onClick = onMoveDown)
+        PluginIconButton(MelodiaIcons.Delete, qs.uninstallDesc, enabled = true, danger = true, onClick = onRemove)
     }
 }
 
@@ -374,7 +391,7 @@ private fun PluginExpandToggle(expanded: Boolean, hiddenCount: Int, onToggle: ()
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(if (expanded) "收起" else "展开其余 $hiddenCount 个插件", color = DesktopColors.TextGray, fontSize = 13.sp)
+        Text(if (expanded) S.common.collapse else S.desktop.lxExpandRemaining(hiddenCount), color = DesktopColors.TextGray, fontSize = 13.sp)
         Icon(
             if (expanded) MelodiaIcons.ChevronUp else MelodiaIcons.ChevronDown,
             null,

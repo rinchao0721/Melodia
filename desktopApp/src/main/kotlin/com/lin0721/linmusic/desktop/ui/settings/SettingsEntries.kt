@@ -53,6 +53,8 @@ import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lin0721.linmusic.core.i18n.AppLanguage
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.log.AppLogger
 import com.lin0721.linmusic.core.model.DOWNLOAD_QUALITY_LEVELS
 import com.lin0721.linmusic.core.model.getQualityDisplayName
@@ -480,6 +482,7 @@ internal fun settingsEntries(
     val uiScalePercent by common.uiScalePercent.collectAsState()
     val uiAnimationsEnabled by common.uiAnimationsEnabled.collectAsState()
     val themeSettings by common.themeSettings.collectAsState()
+    val appLanguage by common.appLanguage.collectAsState()
     val downloadFolder by common.downloadFolderUri.collectAsState()
     val downloadLyrics by common.downloadLyricsEnabled.collectAsState()
     val downloadScanning by downloadScanner.scanning.collectAsState()
@@ -978,6 +981,28 @@ internal fun settingsEntries(
         )
         addAll(localMusicEntries(localLibrary, localData.filter, localScan, localLoadFailed, scope))
 
+        add(
+            rowEntry(
+                "language", SettingsCategory.Interface, S.settings.languageTitle,
+                keywords = listOf("语言", "language", "English", "中文", "多语言")
+            ) {
+                val languageSystem = S.settings.languageSystem
+                val languageZhCn = S.settings.languageZhCn
+                val languageEn = S.settings.languageEn
+                SettingsDropdown(
+                    options = AppLanguage.entries,
+                    current = appLanguage,
+                    label = { language ->
+                        when (language) {
+                            AppLanguage.SYSTEM -> languageSystem
+                            AppLanguage.ZH_CN -> languageZhCn
+                            AppLanguage.EN -> languageEn
+                        }
+                    },
+                    onSelect = common::setAppLanguage
+                )
+            }
+        )
         add(
             SettingsEntry(
                 key = "theme",

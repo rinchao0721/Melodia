@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -44,15 +45,24 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.WindowScope
+import com.lin0721.linmusic.core.i18n.AppLanguage
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.source.MusicPlatform
+import com.lin0721.linmusic.core.ui.icons.Check
+import com.lin0721.linmusic.core.ui.icons.Globe
+import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
 import com.lin0721.linmusic.desktop.loadAppIcon
 import com.lin0721.linmusic.desktop.ui.components.Cover
+import com.lin0721.linmusic.desktop.ui.components.DesktopMenu
+import com.lin0721.linmusic.desktop.ui.components.MenuItem
 import com.lin0721.linmusic.desktop.ui.shell.PlatformBrandDot
 import com.lin0721.linmusic.desktop.ui.shell.WindowControlButtons
 import com.lin0721.linmusic.desktop.ui.shell.WindowDragArea
+import com.lin0721.linmusic.desktop.ui.theme.DesktopColors
 import com.lin0721.linmusic.desktop.ui.theme.DesktopDimens
 
 private val ButtonWidth = 280.dp
@@ -72,9 +82,20 @@ fun WindowScope.OnboardingScreen(
     onMinimize: () -> Unit,
     onToggleMaximize: () -> Unit,
     onClose: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    appLanguage: AppLanguage = AppLanguage.SYSTEM,
+    onLanguageChange: (AppLanguage) -> Unit = {}
 ) {
+    val navStrings = S.nav
+    val settingsStrings = S.settings
+    val commonStrings = S.common
     var showPlatformStep by remember { mutableStateOf(false) }
+    var showLanguageMenu by remember { mutableStateOf(false) }
+    val languageLabel = when (appLanguage) {
+        AppLanguage.SYSTEM -> settingsStrings.languageTitle
+        AppLanguage.ZH_CN -> settingsStrings.languageZhCn
+        AppLanguage.EN -> settingsStrings.languageEn
+    }
     Box(modifier.fillMaxSize().background(Color.Black)) {
         CoverCollage(coverUrls, Modifier.fillMaxSize())
         Box(
@@ -88,9 +109,68 @@ fun WindowScope.OnboardingScreen(
         )
         Row(
             Modifier.fillMaxWidth().height(DesktopDimens.TitleBarHeight),
-            verticalAlignment = Alignment.Top
+            verticalAlignment = Alignment.CenterVertically
         ) {
             WindowDragArea(Modifier.weight(1f).height(DesktopDimens.TitleBarHeight))
+            Box(Modifier.padding(end = 8.dp)) {
+                val langSource = remember { MutableInteractionSource() }
+                val langHovered by langSource.collectIsHoveredAsState()
+                Row(
+                    Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(if (langHovered) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.08f))
+                        .hoverable(langSource)
+                        .pointerHoverIcon(PointerIcon.Hand)
+                        .clickable { showLanguageMenu = true }
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Icon(
+                        imageVector = MelodiaIcons.Globe,
+                        contentDescription = settingsStrings.languageTitle,
+                        tint = Color.White,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Text(
+                        text = languageLabel,
+                        color = Color.White,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+                DesktopMenu(
+                    expanded = showLanguageMenu,
+                    onDismiss = { showLanguageMenu = false },
+                    offset = DpOffset(0.dp, 6.dp),
+                    width = 160.dp
+                ) {
+                    val options = listOf(
+                        AppLanguage.SYSTEM to settingsStrings.languageSystem,
+                        AppLanguage.ZH_CN to settingsStrings.languageZhCn,
+                        AppLanguage.EN to settingsStrings.languageEn
+                    )
+                    options.forEach { (option, label) ->
+                        MenuItem(
+                            text = label,
+                            onClick = {
+                                showLanguageMenu = false
+                                onLanguageChange(option)
+                            },
+                            trailing = if (option == appLanguage) {
+                                {
+                                    Icon(
+                                        MelodiaIcons.Check,
+                                        contentDescription = null,
+                                        tint = DesktopColors.AccentText,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            } else null
+                        )
+                    }
+                }
+            }
             Row(Modifier.height(DesktopDimens.TitleBarHeight)) {
                 WindowControlButtons(isMaximized, onMinimize, onToggleMaximize, onClose)
             }
@@ -103,12 +183,12 @@ fun WindowScope.OnboardingScreen(
             val logo = remember { loadAppIcon() }
             Image(
                 painter = logo,
-                contentDescription = "Melodia",
+                contentDescription = commonStrings.appName,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.size(56.dp).clip(CircleShape)
             )
             Text(
-                "欢迎来到\nMelodia 的世界",
+                navStrings.onboardingWelcome,
                 color = Color.White,
                 fontSize = 34.sp,
                 lineHeight = 40.sp,
@@ -126,12 +206,12 @@ fun WindowScope.OnboardingScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     if (!isPlatformStep) {
-                        OnboardingPill("在线", platform = null, solid = true, onClick = { showPlatformStep = true })
-                        OnboardingPill("本地", platform = null, solid = false, onClick = onEnterLocal)
+                        OnboardingPill(navStrings.onboardingOnline, platform = null, solid = true, onClick = { showPlatformStep = true })
+                        OnboardingPill(navStrings.onboardingLocal, platform = null, solid = false, onClick = onEnterLocal)
                     } else {
-                        OnboardingPill("登录网易云音乐", MusicPlatform.NETEASE, solid = true, onClick = onLoginNetease)
-                        OnboardingPill("登录酷狗音乐", MusicPlatform.KUGOU, solid = false, onClick = onLoginKugou)
-                        TextButton("返回") { showPlatformStep = false }
+                        OnboardingPill(navStrings.onboardingLoginNetease, MusicPlatform.NETEASE, solid = true, onClick = onLoginNetease)
+                        OnboardingPill(navStrings.onboardingLoginKugou, MusicPlatform.KUGOU, solid = false, onClick = onLoginKugou)
+                        TextButton(navStrings.onboardingBack) { showPlatformStep = false }
                     }
                 }
             }

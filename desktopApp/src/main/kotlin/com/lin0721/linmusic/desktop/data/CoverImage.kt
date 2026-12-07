@@ -1,5 +1,6 @@
 package com.lin0721.linmusic.desktop.data
 
+import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.desktop.platform.chooseFile
 import java.awt.RenderingHints
 import java.awt.image.BufferedImage
@@ -18,15 +19,17 @@ object CoverImage {
 
     // 居中裁成正方形后缩放，透明背景铺白
     fun prepareJpeg(file: File): Result<ByteArray> = runCatching {
-        require(file.isFile && file.length() in 1..MAX_FILE_BYTES) { "图片文件无效或超过 30MB" }
-        val source = ImageIO.read(file) ?: throw IllegalArgumentException("无法读取该图片，请选择 JPG 或 PNG")
+        val d = AppI18n.current.desktop
+        require(file.isFile && file.length() in 1..MAX_FILE_BYTES) { d.imageLoadInvalidOrTooLarge }
+        val source = ImageIO.read(file) ?: throw IllegalArgumentException(d.imageReadUnsupportedFormat)
         encodeJpeg(squareFit(source, MAX_EDGE))
     }
 
     // 内嵌封面转缩略图
     fun thumbnailJpeg(bytes: ByteArray, maxEdge: Int): Result<ByteArray> = runCatching {
-        require(bytes.isNotEmpty() && maxEdge > 0) { "封面数据为空" }
-        val source = ImageIO.read(bytes.inputStream()) ?: throw IllegalArgumentException("无法解码封面")
+        val d = AppI18n.current.desktop
+        require(bytes.isNotEmpty() && maxEdge > 0) { d.imageProcessFailed }
+        val source = ImageIO.read(bytes.inputStream()) ?: throw IllegalArgumentException(d.imageProcessFailed)
         encodeJpeg(squareFit(source, maxEdge))
     }
 

@@ -1,5 +1,6 @@
 package com.lin0721.linmusic.desktop.ui.podcast
 
+import com.lin0721.linmusic.core.i18n.S
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -107,9 +108,9 @@ fun PodcastSubscribedPage(viewModel: PodcastSubscribedViewModel, modifier: Modif
     when (val state = uiState) {
         PodcastSubscribedUiState.Loading -> HomeTabLoading(modifier)
         PodcastSubscribedUiState.NotLoggedIn -> PodcastHint(
-            text = "登录后查看订阅的电台",
+            text = S.podcast.loginToViewSubsTitle,
             modifier = modifier,
-            actionText = "去登录",
+            actionText = S.podcast.goToLogin,
             onAction = navigator.openLogin
         )
         is PodcastSubscribedUiState.Error -> HomeTabError(state.message, viewModel::retry, modifier)
@@ -131,7 +132,7 @@ fun PodcastSubscribedPage(viewModel: PodcastSubscribedViewModel, modifier: Modif
                 ) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            PodcastPageTitle("我的订阅")
+                            PodcastPageTitle(S.podcast.mySubscriptionsTitle)
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 PodcastSubscribedSort.entries.forEach { sort ->
                                     OutlineChip(sort.label, state.sort == sort) { viewModel.setSort(sort) }
@@ -184,7 +185,7 @@ fun PodcastCategoryPage(
                 ) {
                     item(span = { GridItemSpan(maxLineSpan) }) { PodcastPageTitle(name) }
                     if (state.radios.isEmpty()) {
-                        item(span = { GridItemSpan(maxLineSpan) }) { PodcastHint("这个分类暂时没有电台") }
+                        item(span = { GridItemSpan(maxLineSpan) }) { PodcastHint(S.podcast.emptyCategoryRadios) }
                     }
                     itemsIndexed(state.radios, key = { index, radio -> "${radio.id}_$index" }) { _, radio ->
                         PodcastRadioTile(radio = radio, onClick = { navigator.openRadio(radio.id) })
@@ -219,7 +220,7 @@ fun PodcastToplistPage(viewModel: PodcastToplistViewModel, modifier: Modifier = 
         ) {
             item(key = "header") {
                 Column(Modifier.padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    PodcastPageTitle("播客榜单")
+                    PodcastPageTitle(S.podcast.toplistTitle)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         PodcastToplistTab.entries.forEach { tab ->
                             OutlineChip(tab.label, state.tab == tab) { viewModel.selectTab(tab) }
@@ -306,7 +307,7 @@ private fun RankedRadioRow(rank: Int, radio: PodcastRadio) {
             }
         }
         Text(
-            text = radio.programCount.takeIf { it > 0 }?.let { "$it 期" }.orEmpty(),
+            text = radio.programCount.takeIf { it > 0 }?.let { S.podcast.episodeCount(it) }.orEmpty(),
             color = DesktopColors.TextGray,
             fontSize = 13.sp,
             modifier = Modifier.width(96.dp)

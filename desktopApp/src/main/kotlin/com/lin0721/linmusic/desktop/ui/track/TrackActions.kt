@@ -6,6 +6,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import com.lin0721.linmusic.core.i18n.AppI18n
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.model.Track
 import com.lin0721.linmusic.core.ui.components.PlaylistCollectItem
 import com.lin0721.linmusic.core.ui.components.PlaylistCollectState
@@ -68,7 +70,7 @@ fun rememberTrackActions(
     }
 
     val requireLogin: (() -> Unit) -> Unit = { action ->
-        if (navigator.hasCloudAccount) action() else navigator.showMessage("请先登录账号")
+        if (navigator.hasCloudAccount) action() else navigator.showMessage(AppI18n.current.playlist.toastLoginRequired)
     }
     return TrackActions(
         likedSongIds = likedSongIds,

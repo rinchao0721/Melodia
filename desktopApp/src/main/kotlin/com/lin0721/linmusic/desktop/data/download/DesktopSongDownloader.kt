@@ -14,6 +14,7 @@ import com.lin0721.linmusic.core.download.data.SongDownloadUrlRequest
 import com.lin0721.linmusic.core.download.recognition.DownloadRecognizer
 import com.lin0721.linmusic.core.download.recognition.toRecognitionTarget
 import com.lin0721.linmusic.core.download.skipsDownloadAt
+import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.log.AppLogger
 import com.lin0721.linmusic.core.platform.TrackId
 import com.lin0721.linmusic.core.player.PlaybackTrackMeta
@@ -343,7 +344,7 @@ class DesktopSongDownloader(
                 throw e
             } catch (e: Exception) {
                 AppLogger.e(TAG, "下载任务异常 songId=${task.songId}", e)
-                settle(taskId, Outcome.Failed("下载异常"))
+                settle(taskId, Outcome.Failed(AppI18n.current.desktop.downloaderTaskFailedFallback))
             } finally {
                 jobs.remove(taskId, currentCoroutineContext()[Job])
             }
@@ -423,19 +424,19 @@ class DesktopSongDownloader(
     }
 
     private fun report(outcome: Outcome, track: DownloadTrackInfo, batch: BatchProgress?) {
+        val d = AppI18n.current.desktop
         if (outcome is Outcome.Failed) batch?.failed?.incrementAndGet()
         if (batch == null) {
             when (outcome) {
-                Outcome.Success -> _messages.tryEmit("《${track.songName}》下载完成")
-                Outcome.Skipped -> _messages.tryEmit("《${track.songName}》已下载过")
-                is Outcome.Failed -> _messages.tryEmit("《${track.songName}》下载失败：${outcome.reason}")
+                Outcome.Success -> _messages.tryEmit(d.downloaderSingleCompleted(track.songName))
+                Outcome.Skipped -> _messages.tryEmit(d.downloaderSingleSkipped(track.songName))
+                is Outcome.Failed -> _messages.tryEmit(d.downloaderSingleFailed(track.songName, outcome.reason))
             }
             return
         }
         if (batch.settled.incrementAndGet() >= batch.total) {
             val failed = batch.failed.get()
-            val suffix = if (failed > 0) "，$failed 首失败" else ""
-            _messages.tryEmit("「${batch.label}」下载完成$suffix")
+            _messages.tryEmit(d.downloaderBatchCompleted(batch.label, failed))
         }
     }
 
@@ -453,11 +454,12 @@ class DesktopSongDownloader(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: NonRetryableException) {
-                return Outcome.Failed(e.message ?: "下载失败")
+                return Outcome.Failed(e.message ?: AppI18n.current.download.statusFailedFallback)
             } catch (e: Exception) {
                 AppLogger.w(TAG, "下载失败 songId=${track.songId} 第 $attempt 次", e)
                 if (attempt >= MAX_ATTEMPTS) {
-                    return Outcome.Failed(if (e is IOException) "网络异常，请检查网络后重试" else "下载异常")
+                    val d = AppI18n.current.desktop
+                    return Outcome.Failed(if (e is IOException) d.downloaderNetworkRetry else d.downloaderTaskFailedFallback)
                 }
                 delay(RETRY_DELAY_MS * attempt)
             }
@@ -544,7 +546,7 @@ class DesktopSongDownloader(
             directory.mkdirs()
             directory.isDirectory && directory.canWrite()
         }
-        if (!usable) throw NonRetryableException("下载目录不可用，请到设置里重新选择")
+        if (!usable) throw NonRetryableException(AppI18n.current.desktop.downloaderDirUnavailable)
         return directory
     }
 

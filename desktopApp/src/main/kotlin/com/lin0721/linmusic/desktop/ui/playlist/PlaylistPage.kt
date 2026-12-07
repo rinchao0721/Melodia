@@ -1,5 +1,7 @@
 package com.lin0721.linmusic.desktop.ui.playlist
 
+import com.lin0721.linmusic.core.i18n.AppI18n
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.plugin.isPluginCollectionId
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -155,7 +157,7 @@ private const val PRIVATE_PLAYLIST = 10
 
 // PlaylistViewModel 约定的特殊歌单 id：每日推荐
 internal const val DAILY_RECOMMEND_ID = -1L
-internal const val DAILY_RECOMMEND_NAME = "每日推荐"
+internal val DAILY_RECOMMEND_NAME: String get() = AppI18n.current.playlist.dailyRecommendTitle
 
 // 表头项与吸顶列头占用的列表下标
 private const val LEADING_LIST_ITEMS = 2
@@ -201,7 +203,7 @@ fun PlaylistPage(
                     if (entityId != null) viewModel.loadEntity(entityId, isAlbum)
                     else viewModel.loadPlaylist(playlistId, isAlbum)
                 }) {
-                    Text("重试", color = DesktopColors.TextPrimary)
+                    Text(S.common.retry, color = DesktopColors.TextPrimary)
                 }
             }
         }
@@ -304,28 +306,28 @@ private fun PlaylistDialogsHost(
     if (dialogState.showBatchRemove) {
         val selection by viewModel.selection.collectAsState()
         DesktopDialog(
-            title = "从歌单中删除",
+            title = S.playlist.removeFromPlaylist,
             onDismiss = { dialogState.showBatchRemove = false },
             width = 340.dp,
             actions = {
-                DialogButton("取消", { dialogState.showBatchRemove = false })
-                DialogButton("删除", {
+                DialogButton(S.common.cancel, { dialogState.showBatchRemove = false })
+                DialogButton(S.common.delete, {
                     dialogState.showBatchRemove = false
                     viewModel.batchRemove()
                 }, danger = true)
             }
         ) {
-            Text("确定要从歌单中删除选中的 ${selection.count} 首歌曲吗？", color = DesktopColors.TextGray, fontSize = 13.sp)
+            Text(S.playlist.batchRemoveConfirmMessage(selection.count), color = DesktopColors.TextGray, fontSize = 13.sp)
         }
     }
     if (dialogState.showDelete) {
         DesktopDialog(
-            title = "删除歌单",
+            title = S.playlist.deletePlaylistTitle,
             onDismiss = { dialogState.showDelete = false },
             width = 340.dp,
             actions = {
-                DialogButton("取消", { dialogState.showDelete = false })
-                DialogButton("删除", {
+                DialogButton(S.common.cancel, { dialogState.showDelete = false })
+                DialogButton(S.common.delete, {
                     dialogState.showDelete = false
                     viewModel.deletePlaylistByEntity(entityId) { navigator.goBack() }
                 }, danger = true)
@@ -621,7 +623,7 @@ private fun PlaylistContent(
                         isShuffleActive = playbackState.isShuffleActive,
                         onToggleShuffle = controller::toggleShuffle,
                         onToggleSubscribe = {
-                            if (hasCloudAccount) viewModel.toggleSubscribePlaylist() else navigator.showMessage("请先登录账号")
+                            if (hasCloudAccount) viewModel.toggleSubscribePlaylist() else navigator.showMessage(AppI18n.current.playlist.toastLoginRequired)
                         },
                         onDownload = { level -> viewModel.downloadPlaylist(playlist.id, playlist.name, level) },
                         onPlayNextAll = viewModel::addAllTracksToPlayNext,
@@ -633,7 +635,7 @@ private fun PlaylistContent(
                         canCopyLink = canCopyLink,
                         canDownload = canDownload,
                         onCopyLink = {
-                            navigator.showMessage(if (copyPlaylistLink(isAlbum, playlist.id)) "已复制链接" else "复制失败")
+                            navigator.showMessage(if (copyPlaylistLink(isAlbum, playlist.id)) AppI18n.current.player.share.linkCopiedToast else "复制失败")
                         },
                         onQueryChange = { query = it },
                         onOrderChange = { order = it },
@@ -644,7 +646,7 @@ private fun PlaylistContent(
                             Modifier.padding(start = HeaderPadding, end = HeaderPadding, bottom = 12.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            PlaylistPill(MelodiaIcons.Plus, "添加") { dialogState.showAddSongs = true }
+                            PlaylistPill(MelodiaIcons.Plus, S.playlist.addAction) { dialogState.showAddSongs = true }
                             PlaylistPill(MelodiaIcons.Edit, "名称和详情") { dialogState.showEdit = true }
                         }
                     }
@@ -738,7 +740,7 @@ private fun PlaylistContent(
             if (shown.isEmpty() && query.isNotBlank() && !state.isLoadingMoreTracks) {
                 item(key = "empty") {
                     Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
-                        Text("未找到匹配的歌曲", color = DesktopColors.TextGray, fontSize = 14.sp)
+                        Text(S.desktop.localMatchStateNotFound, color = DesktopColors.TextGray, fontSize = 14.sp)
                     }
                 }
             }
@@ -749,7 +751,7 @@ private fun PlaylistContent(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(Modifier.weight(1f)) {
-                            Text("推荐歌曲", color = DesktopColors.TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                            Text(S.playlist.recommendedSongsTitle, color = DesktopColors.TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                             Text("根据歌单里的歌挑选", color = DesktopColors.TextGray, fontSize = 13.sp)
                         }
                         TextButton(onClick = viewModel::refreshRecommendations) {
@@ -766,12 +768,12 @@ private fun PlaylistContent(
                         onPlay = { viewModel.playRecommendedTrack(track) },
                         modifier = Modifier.padding(horizontal = 16.dp),
                         trailingAction = {
-                            DesktopTooltip("添加到歌单") {
+                            DesktopTooltip(S.playlist.addToPlaylistTitle) {
                                 IconButton(
                                     onClick = { viewModel.addRecommendSongToPlaylist(playlist.id, track) },
                                     modifier = Modifier.padding(start = 4.dp).size(32.dp)
                                 ) {
-                                    Icon(MelodiaIcons.Plus, "添加到歌单", tint = DesktopColors.TextGray, modifier = Modifier.size(20.dp))
+                                    Icon(MelodiaIcons.Plus, S.playlist.addToPlaylistTitle, tint = DesktopColors.TextGray, modifier = Modifier.size(20.dp))
                                 }
                             }
                         }
@@ -817,11 +819,11 @@ private fun PlaylistHero(
     overlayLikedHeart: Boolean = false
 ) {
     val typeLabel = when {
-        isKugouDiscover -> platformScopedLabel(MusicPlatform.KUGOU, "发现")
+        isKugouDiscover -> platformScopedLabel(MusicPlatform.KUGOU, S.home.discoverTitle)
         playlist.id == DAILY_RECOMMEND_ID -> "为你推荐"
-        isAlbum -> "专辑"
+        isAlbum -> S.playlist.typeAlbum
         isKugou -> if (playlist.privacy == PRIVATE_PLAYLIST) "隐私歌单" else "公开歌单"
-        isPluginCollectionId(playlist.id) -> "歌单"
+        isPluginCollectionId(playlist.id) -> S.playlist.typePlaylist
         playlist.privacy == PRIVATE_PLAYLIST -> "隐私歌单"
         else -> "公开歌单"
     }
@@ -830,7 +832,7 @@ private fun PlaylistHero(
     val avatarUrl = if (isAlbum) null else playlist.creator?.avatarUrl
     val creatorId = playlist.creator?.userId?.takeIf { !isAlbum && !isKugou && it > 0 }
     val summary = buildString {
-        append("$count 首歌曲")
+        append(S.explore.newWorks.trackCountPrefix(count))
         if (totalMs != null) append("，${formatTotalDuration(totalMs)}")
     }
     Row(Modifier.fillMaxWidth().padding(HeaderPadding), verticalAlignment = Alignment.Bottom) {
@@ -943,7 +945,7 @@ internal fun PlayCircleButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    DesktopTooltip(if (isPlaying) "暂停" else "播放全部") {
+    DesktopTooltip(if (isPlaying) S.playlist.pauseDesc else S.explore.music.playAllDesc) {
         Box(
             modifier.size(size).clip(CircleShape).background(DesktopColors.Accent)
                 .pointerHoverIcon(PointerIcon.Hand).clickable(onClick = onClick),
@@ -951,7 +953,7 @@ internal fun PlayCircleButton(
         ) {
             Icon(
                 if (isPlaying) MelodiaIcons.Pause else MelodiaIcons.Play,
-                if (isPlaying) "暂停" else "播放全部",
+                if (isPlaying) S.playlist.pauseDesc else S.explore.music.playAllDesc,
                 tint = DesktopColors.OnAccent,
                 modifier = Modifier.size(iconSize)
             )
@@ -991,7 +993,7 @@ private fun PlaylistActionBar(
     onOrderChange: (PlaylistSortOrder) -> Unit,
     onEnterSelection: () -> Unit
 ) {
-    val resourceLabel = if (isAlbum) "专辑" else "歌单"
+    val resourceLabel = if (isAlbum) S.playlist.typeAlbum else S.playlist.typePlaylist
     Row(
         Modifier.fillMaxWidth().padding(horizontal = HeaderPadding, vertical = ActionBarVerticalPadding),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1023,7 +1025,7 @@ private fun PlaylistActionBar(
         if (canDownload) {
             var downloadMenuOpen by remember { mutableStateOf(false) }
             Box {
-                ActionIcon(MelodiaIcons.Download, "下载$resourceLabel") { downloadMenuOpen = true }
+                ActionIcon(MelodiaIcons.Download, S.playlist.downloadResourceTitle(resourceLabel)) { downloadMenuOpen = true }
                 DownloadQualityDropdown(
                     expanded = downloadMenuOpen,
                     onDismiss = { downloadMenuOpen = false },
@@ -1036,7 +1038,7 @@ private fun PlaylistActionBar(
             importState, onPrepareImport, onImportTo, onImportToUnified, onCreateImport, onCopyLink, onDelete
         )
         Spacer(Modifier.weight(1f))
-        ActionIcon(MelodiaIcons.Checklist, "多选", iconSize = 20.dp, onClick = onEnterSelection)
+        ActionIcon(MelodiaIcons.Checklist, S.podcast.multiSelect, iconSize = 20.dp, onClick = onEnterSelection)
         PlaylistSearchBox(query, onQueryChange)
         PlaylistSortMenu(order, showAdded) { key ->
             onOrderChange(if (key == PlaylistSortKey.CUSTOM) PlaylistSortOrder() else PlaylistSortOrder(key, true))
@@ -1076,14 +1078,14 @@ private fun PlaylistMoreMenu(
     val navigator = LocalDesktopNavigator.current
     var expanded by remember { mutableStateOf(false) }
     Box {
-        ActionIcon(MelodiaIcons.MoreHoriz, "更多") { expanded = true }
+        ActionIcon(MelodiaIcons.MoreHoriz, S.playlist.moreDesc) { expanded = true }
         DesktopMenu(expanded = expanded, onDismiss = { expanded = false }) {
-            MenuItem("全部加入下一首播放", icon = MelodiaIcons.Queue, onClick = {
+            MenuItem(S.desktop.playAllNextAction, icon = MelodiaIcons.Queue, onClick = {
                 expanded = false
                 onPlayNextAll()
             })
             if (navigator.hasCloudAccount) {
-                SubMenuItem("添加到歌单", icon = MelodiaIcons.PlaylistAdd, onOpen = onPrepareImport) {
+                SubMenuItem(S.playlist.addToPlaylistTitle, icon = MelodiaIcons.PlaylistAdd, onOpen = onPrepareImport) {
                     ImportSubmenuContent(
                         state = importState,
                         onImportTo = {
@@ -1103,9 +1105,9 @@ private fun PlaylistMoreMenu(
                     )
                 }
             } else {
-                MenuItem("添加到歌单", icon = MelodiaIcons.PlaylistAdd, onClick = {
+                MenuItem(S.playlist.addToPlaylistTitle, icon = MelodiaIcons.PlaylistAdd, onClick = {
                     expanded = false
-                    navigator.showMessage("请先登录账号")
+                    navigator.showMessage(AppI18n.current.playlist.toastLoginRequired)
                 })
             }
             if (canCopyLink) {
@@ -1116,7 +1118,7 @@ private fun PlaylistMoreMenu(
             }
             if (canDelete) {
                 MenuDivider()
-                MenuItem("删除歌单", icon = MelodiaIcons.Delete, danger = true, onClick = {
+                MenuItem(S.playlist.deletePlaylistTitle, icon = MelodiaIcons.Delete, danger = true, onClick = {
                     expanded = false
                     onDelete()
                 })
@@ -1189,7 +1191,7 @@ internal fun PlaylistSearchBox(query: String, onQueryChange: (String) -> Unit) {
         } else {
             DesktopTooltip("在歌单内搜索", modifier = Modifier.fillMaxSize()) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Icon(MelodiaIcons.Search, "搜索", tint = DesktopColors.TextGray, modifier = Modifier.size(20.dp))
+                    Icon(MelodiaIcons.Search, S.common.search, tint = DesktopColors.TextGray, modifier = Modifier.size(20.dp))
                 }
             }
         }
@@ -1212,7 +1214,7 @@ internal fun PlaylistSortMenu(order: PlaylistSortOrder, showAdded: Boolean, onSe
             Icon(MelodiaIcons.ListIcon, null, tint = DesktopColors.TextGray, modifier = Modifier.size(18.dp))
         }
         LibraryPopupMenu(expanded, { expanded = false }, anchorWidth, SortMenuWidth) {
-            MenuHeader("排序依据")
+            MenuHeader(S.desktop.playlistSortByHeader)
             PlaylistSortKey.entries.filter { it != PlaylistSortKey.ADDED || showAdded }.forEach { key ->
                 MenuOption(key.label, selected = key == order.key) {
                     expanded = false
@@ -1239,9 +1241,9 @@ internal fun TrackColumnHeader(order: PlaylistSortOrder, showAdded: Boolean, onS
                 modifier = Modifier.width(32.dp).pointerHoverIcon(PointerIcon.Hand).clickable { onSort(PlaylistSortKey.CUSTOM) }
             )
             Spacer(Modifier.width(56.dp))
-            HeaderCell("标题", PlaylistSortKey.TITLE, order, Modifier.weight(0.45f).padding(start = 12.dp), onSort)
-            HeaderCell("专辑", PlaylistSortKey.ALBUM, order, Modifier.weight(0.35f).padding(horizontal = 12.dp), onSort)
-            if (showAdded) HeaderCell("添加日期", PlaylistSortKey.ADDED, order, Modifier.width(ADDED_COLUMN_WIDTH), onSort)
+            HeaderCell(S.playlist.sortKeyTitle, PlaylistSortKey.TITLE, order, Modifier.weight(0.45f).padding(start = 12.dp), onSort)
+            HeaderCell(S.playlist.typeAlbum, PlaylistSortKey.ALBUM, order, Modifier.weight(0.35f).padding(horizontal = 12.dp), onSort)
+            if (showAdded) HeaderCell(S.playlist.sortKeyAdded, PlaylistSortKey.ADDED, order, Modifier.width(ADDED_COLUMN_WIDTH), onSort)
             Spacer(Modifier.width(32.dp))
             Row(
                 Modifier.width(48.dp).pointerHoverIcon(PointerIcon.Hand).clickable { onSort(PlaylistSortKey.DURATION) },
@@ -1251,7 +1253,7 @@ internal fun TrackColumnHeader(order: PlaylistSortOrder, showAdded: Boolean, onS
                 SortArrow(order, PlaylistSortKey.DURATION)
                 Icon(
                     MelodiaIcons.Clock,
-                    "时长",
+                    S.playlist.sortDuration,
                     tint = if (order.key == PlaylistSortKey.DURATION) DesktopColors.TextPrimary else DesktopColors.TextGray,
                     modifier = Modifier.size(16.dp)
                 )
@@ -1293,7 +1295,7 @@ private fun SortArrow(order: PlaylistSortOrder, key: PlaylistSortKey) {
     if (order.key != key) return
     Icon(
         if (order.ascending) MelodiaIcons.ArrowUp else MelodiaIcons.ArrowDown,
-        if (order.ascending) "升序" else "降序",
+        if (order.ascending) S.desktop.playlistSortAsc else S.desktop.playlistSortDesc,
         tint = DesktopColors.TextPrimary,
         modifier = Modifier.padding(horizontal = 2.dp).size(14.dp)
     )

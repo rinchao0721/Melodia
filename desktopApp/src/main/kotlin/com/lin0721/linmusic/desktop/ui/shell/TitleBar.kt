@@ -114,6 +114,7 @@ import com.lin0721.linmusic.core.plugin.PluginCommandItem
 import com.lin0721.linmusic.core.plugin.PluginMenuLocation
 import com.lin0721.linmusic.core.plugin.rememberPluginCommands
 import com.lin0721.linmusic.core.ui.badge.DraggableUnreadBadge
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
 import com.lin0721.linmusic.core.ui.icons.CloseWindow
 import com.lin0721.linmusic.core.ui.icons.Minimize
@@ -368,8 +369,9 @@ internal fun WindowScope.TitleBar(
                 Modifier.padding(start = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                NavArrow(MelodiaIcons.ChevronLeft, "后退", canGoBack, onBack)
-                NavArrow(MelodiaIcons.ChevronRight, "前进", canGoForward, onForward)
+                val desktop = S.desktop
+                NavArrow(MelodiaIcons.ChevronLeft, desktop.navBackDesc, canGoBack, onBack)
+                NavArrow(MelodiaIcons.ChevronRight, desktop.navForwardDesc, canGoForward, onForward)
             }
             Box(
                 Modifier.weight(1f).fillMaxHeight().padding(horizontal = 12.dp),
@@ -396,7 +398,7 @@ internal fun WindowScope.TitleBar(
                     )
                     SearchBox(
                         query = searchQuery,
-                        placeholder = if (isLocalMode) "搜索本地歌曲、专辑、歌手" else searchPlaceholder,
+                        placeholder = if (isLocalMode) S.desktop.localSearchPlaceholder else searchPlaceholder,
                         onQueryChange = onSearchQueryChange,
                         onFocusChange = onSearchFocusChange,
                         onBoundsChange = { bounds ->
@@ -493,7 +495,7 @@ internal fun WindowScope.TitleBar(
                     button = dragged,
                     inCenter = inCenter,
                     active = dragged in activeTitleBarButtons,
-                    tooltip = titleBarTooltips[dragged] ?: dragged.title,
+                    tooltip = titleBarTooltips[dragged] ?: dragged.localizedTitle(S.desktop),
                     unreadCount = privateUnreadCount,
                     onDismissUnread = {},
                     downloadFill = downloadFill,
@@ -512,19 +514,20 @@ internal fun WindowScope.TitleBar(
             offset = contextMenuOffset ?: DpOffset.Zero,
             width = TITLE_BAR_MENU_WIDTH
         ) {
-            MenuHeader("标题栏按钮")
+            val desktop = S.desktop
+            MenuHeader(desktop.titleBarButtonsMenuHeader)
             TitleBarButton.entries
                 .filterNot { isLocalMode && it in LocalModeHiddenButtons }
                 .forEach { button ->
                     MenuOption(
-                        label = button.title,
+                        label = button.localizedTitle(desktop),
                         selected = displayLayout.isVisible(button),
                         onClick = { onToggleTitleBarButton(button) }
                     )
                 }
             MenuDivider()
             MenuItem(
-                text = if (editMode) "退出编辑" else "编辑排序",
+                text = if (editMode) desktop.exitEditAction else desktop.enterEditSortAction,
                 icon = if (editMode) MelodiaIcons.Check else MelodiaIcons.Drag,
                 onClick = {
                     contextMenuOffset = null
@@ -610,7 +613,7 @@ private fun TitleBarSlotRow(
                                     button = button,
                                     inCenter = inCenter,
                                     active = button in activeButtons,
-                                    tooltip = tooltips[button] ?: button.title,
+                                    tooltip = tooltips[button] ?: button.localizedTitle(S.desktop),
                                     unreadCount = unreadCount,
                                     onDismissUnread = onDismissUnread,
                                     downloadFill = downloadFill,
@@ -644,9 +647,12 @@ private fun TitleBarButtonContent(
     editMode: Boolean,
     onClick: () -> Unit
 ) {
+    val desktop = S.desktop
     val resolvedTooltip = when (button) {
-        TitleBarButton.MESSAGES -> if (unreadCount > 0) "消息 · $unreadCount 条未读" else "消息"
-        TitleBarButton.DOWNLOADS -> downloadProgress?.let { "下载中 ${(it * 100).roundToInt()}%" } ?: "下载管理"
+        TitleBarButton.MESSAGES -> desktop.messagesButtonTooltip(unreadCount)
+        TitleBarButton.DOWNLOADS -> downloadProgress?.let {
+            desktop.downloadsProgressTooltip((it * 100).roundToInt())
+        } ?: desktop.downloadsPanelTitle
         else -> tooltip
     }
 
@@ -733,7 +739,7 @@ private fun CenterTitleBarButton(
                     size = iconSize
                 )
             } else {
-                Icon(button.icon(active), button.title, tint = iconTint, modifier = Modifier.size(iconSize))
+                Icon(button.icon(active), button.localizedTitle(S.desktop), tint = iconTint, modifier = Modifier.size(iconSize))
             }
         }
         if (button == TitleBarButton.MESSAGES && unreadCount > 0) {
@@ -809,7 +815,7 @@ private fun TrailingTitleBarButton(
                     size = DOWNLOAD_ICON_SIZE
                 )
             } else {
-                Icon(button.icon(active), button.title, tint = tint, modifier = Modifier.size(DOWNLOAD_ICON_SIZE))
+                Icon(button.icon(active), button.localizedTitle(S.desktop), tint = tint, modifier = Modifier.size(DOWNLOAD_ICON_SIZE))
             }
         }
         if (button == TitleBarButton.MESSAGES && unreadCount > 0) {
@@ -844,7 +850,12 @@ private fun DownloadProgressIcon(
     Crossfade(showCheck, animationSpec = uiTween(FILL_ANIMATION_MS), label = "downloadIcon") { check ->
         Box(Modifier.size(size)) {
             val icon = if (check) MelodiaIcons.Check else MelodiaIcons.Download
-            Icon(icon, "下载管理", tint = if (check) DesktopColors.TextPrimary else tint, modifier = Modifier.fillMaxSize())
+            Icon(
+                icon,
+                S.desktop.downloadsPanelTitle,
+                tint = if (check) DesktopColors.TextPrimary else tint,
+                modifier = Modifier.fillMaxSize()
+            )
             if (!check && fill > 0f) {
                 Icon(
                     icon,
@@ -960,6 +971,11 @@ private fun AvatarMenu(
     hasUpdate: Boolean
 ) {
     var expanded by remember { mutableStateOf(false) }
+    val strings = S
+    val common = strings.common
+    val nav = strings.nav
+    val settings = strings.settings
+    val desktop = strings.desktop
     val current = accountEntries.firstOrNull { it.isCurrent && !it.isGuest }
     Box(Modifier.padding(end = 12.dp)) {
         Box(
@@ -967,11 +983,16 @@ private fun AvatarMenu(
             contentAlignment = Alignment.Center
         ) {
             if (isLocalMode) {
-                Icon(MelodiaIcons.LocalMusic, "本地账户", tint = DesktopColors.TextGray, modifier = Modifier.size(20.dp))
+                Icon(MelodiaIcons.LocalMusic, common.localAccount, tint = DesktopColors.TextGray, modifier = Modifier.size(20.dp))
             } else if (current != null && current.avatarUrl.isNotBlank()) {
                 Cover(current.avatarUrl, 32.dp, shape = CircleShape)
             } else {
-                Icon(MelodiaIcons.Person, "账户", tint = DesktopColors.TextGray, modifier = Modifier.size(20.dp))
+                Icon(
+                    MelodiaIcons.Person,
+                    settings.subMenuAccount.title,
+                    tint = DesktopColors.TextGray,
+                    modifier = Modifier.size(20.dp)
+                )
             }
         }
         if (hasUpdate) AttentionDot(Modifier.align(Alignment.TopEnd))
@@ -982,7 +1003,7 @@ private fun AvatarMenu(
         ) {
             if (isLocalMode) {
                 Text(
-                    "本地账户",
+                    common.localAccount,
                     color = DesktopColors.TextPrimary,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
@@ -1017,7 +1038,7 @@ private fun AvatarMenu(
             }
             if (isLocalMode) {
                 SimpleMenuItem(
-                    text = "登录网易云音乐",
+                    text = nav.onboardingLoginNetease,
                     onClick = {
                         expanded = false
                         onAddAccount(MusicPlatform.NETEASE)
@@ -1025,7 +1046,7 @@ private fun AvatarMenu(
                     leading = { PlatformBrandDot(MusicPlatform.NETEASE, 10.dp) }
                 )
                 SimpleMenuItem(
-                    text = "登录酷狗音乐",
+                    text = nav.onboardingLoginKugou,
                     onClick = {
                         expanded = false
                         onAddAccount(MusicPlatform.KUGOU)
@@ -1034,16 +1055,16 @@ private fun AvatarMenu(
                 )
             } else if (addablePlatforms.isEmpty()) {
                 MenuItem(
-                    text = "添加账号（已达上限）",
+                    text = desktop.addAccountLimitReached,
                     onClick = {},
                     icon = MelodiaIcons.PersonAdd,
                     enabled = false
                 )
             } else {
-                SubMenuItem("添加账号", icon = MelodiaIcons.PersonAdd, width = DefaultMenuWidth) {
+                SubMenuItem(common.addAccount, icon = MelodiaIcons.PersonAdd, width = DefaultMenuWidth) {
                     addablePlatforms.forEach { platform ->
                         SimpleMenuItem(
-                            text = platform.displayName,
+                            text = strings.search.platformDisplayName(platform),
                             onClick = {
                                 expanded = false
                                 onAddAccount(platform)
@@ -1056,17 +1077,17 @@ private fun AvatarMenu(
 
             MenuDivider()
             if (canOpenRecent) {
-                AvatarMenuItem(MelodiaIcons.History, "最近播放") {
+                AvatarMenuItem(MelodiaIcons.History, nav.sidebarRecentPlay) {
                     expanded = false
                     onRecentClick()
                 }
-                AvatarMenuItem(MelodiaIcons.Cloud, "我的云盘") {
+                AvatarMenuItem(MelodiaIcons.Cloud, strings.cloud.title) {
                     expanded = false
                     onCloudClick()
                 }
             }
             MenuItem(
-                "设置",
+                settings.settingsTitle,
                 onClick = {
                     expanded = false
                     onSettingsClick()
@@ -1079,7 +1100,7 @@ private fun AvatarMenu(
                 }
             )
             current?.accountId?.let { id ->
-                AvatarMenuItem(MelodiaIcons.Logout, "退出当前账户") {
+                AvatarMenuItem(MelodiaIcons.Logout, settings.logoutCurrentAccount) {
                     expanded = false
                     onLogoutAccount(id)
                 }
@@ -1124,9 +1145,10 @@ private fun AccountMenuRow(
 // 本地账户行：与在线账号同列，处于本地模式时打勾
 @Composable
 private fun LocalAccountMenuRow(isCurrent: Boolean, onClick: () -> Unit) {
+    val common = S.common
     AccountMenuRowLayout(
-        title = "本地账户",
-        subtitle = "本机音乐",
+        title = common.localAccount,
+        subtitle = common.localMusicSubtitle,
         isCurrent = isCurrent,
         onClick = onClick,
         onLogout = null
@@ -1196,7 +1218,7 @@ private fun AccountMenuRowLayout(
                 ) {
                     Icon(
                         MelodiaIcons.Logout,
-                        contentDescription = "退出账户",
+                        contentDescription = S.common.logoutShort,
                         tint = DangerColor,
                         modifier = Modifier.size(14.dp)
                     )
@@ -1205,7 +1227,7 @@ private fun AccountMenuRowLayout(
         }
         if (isCurrent) {
             Spacer(Modifier.width(4.dp))
-            Icon(MelodiaIcons.Check, "当前账号", tint = DesktopColors.AccentText, modifier = Modifier.size(16.dp))
+            Icon(MelodiaIcons.Check, S.common.currentAccountDesc, tint = DesktopColors.AccentText, modifier = Modifier.size(16.dp))
         }
     }
 }
@@ -1236,7 +1258,7 @@ private fun AvatarMenuHeader(entry: AccountMenuEntry, clickable: Boolean, onClic
                 overflow = TextOverflow.Ellipsis
             )
             Text(
-                if (clickable) "查看个人主页" else entry.platform.displayName,
+                if (clickable) S.nav.sidebarViewProfile else S.search.platformDisplayName(entry.platform),
                 color = DesktopColors.TextGray,
                 fontSize = 12.sp,
                 maxLines = 1
@@ -1369,7 +1391,7 @@ private fun SearchBox(
         if (query.isNotEmpty() && enabled) {
             Icon(
                 MelodiaIcons.Close,
-                "清空",
+                S.search.clearSearchBoxDesc,
                 tint = DesktopColors.TextGray,
                 modifier = Modifier
                     .size(20.dp)
@@ -1380,7 +1402,7 @@ private fun SearchBox(
         }
         Box(Modifier.padding(horizontal = 12.dp).width(1.dp).height(24.dp).background(DesktopColors.SurfaceLight))
         if (enabled) {
-            DesktopTooltip("浏览", side = TooltipSide.Bottom) {
+            DesktopTooltip(S.desktop.browseTooltip, side = TooltipSide.Bottom) {
                 BrowseCabinetButton(
                     isActive = isBrowseActive,
                     onClick = onBrowseClick
@@ -1478,13 +1500,14 @@ internal fun WindowControlButtons(
     onToggleMaximize: () -> Unit,
     onClose: () -> Unit
 ) {
-    WindowButton(MelodiaIcons.Minimize, "最小化", onClick = onMinimize)
+    val d = S.desktop
+    WindowButton(MelodiaIcons.Minimize, d.windowMinimizeDesc, onClick = onMinimize)
     WindowButton(
         if (isMaximized) MelodiaIcons.RestoreWindow else MelodiaIcons.Maximize,
-        if (isMaximized) "还原" else "最大化",
+        if (isMaximized) d.windowRestoreDesc else d.windowMaximizeDesc,
         onClick = onToggleMaximize
     )
-    WindowButton(MelodiaIcons.CloseWindow, "关闭", hoverColor = CloseHover, onClick = onClose)
+    WindowButton(MelodiaIcons.CloseWindow, d.windowCloseDesc, hoverColor = CloseHover, onClick = onClose)
 }
 
 @OptIn(ExperimentalComposeUiApi::class)

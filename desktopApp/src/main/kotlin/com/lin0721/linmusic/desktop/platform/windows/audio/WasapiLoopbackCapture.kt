@@ -1,5 +1,6 @@
 package com.lin0721.linmusic.desktop.platform.windows.audio
 
+import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.feature.recognition.domain.RecognitionException
 import com.lin0721.linmusic.feature.recognition.domain.RecognitionFailure
 import com.lin0721.linmusic.feature.recognition.engine.AudioCapture
@@ -18,7 +19,7 @@ class WasapiLoopbackCapture : AudioCapture {
 
     override fun capture(): Flow<FloatArray> = flow {
         if (!isSupported) {
-            throw RecognitionException(RecognitionFailure.RECORDER_UNAVAILABLE, "当前系统不支持内录")
+            throw RecognitionException(RecognitionFailure.RECORDER_UNAVAILABLE, AppI18n.current.desktop.recognitionCaptureUnsupported)
         }
         var downsampler: Downsampler? = null
         try {

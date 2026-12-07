@@ -86,7 +86,9 @@ class CacheRelocator(
         } catch (e: IOException) {
             AppLogger.w(TAG, "迁移缓存失败：${target.path}", e)
             rollback(created)
-            return@withContext RelocationResult.Failed("复制失败：${e.message ?: e.javaClass.simpleName}")
+            return@withContext RelocationResult.Failed(
+                com.lin0721.linmusic.core.i18n.AppI18n.current.desktop.cacheErrorCopyFailed(e.message ?: e.javaClass.simpleName)
+            )
         }
 
         preferences.saveCacheRelocation(selected?.absolutePath, effectiveRoot.absolutePath)
@@ -117,18 +119,19 @@ class CacheRelocator(
     private fun rootFor(selected: File?): File = selected?.let { File(it, DesktopPaths.CACHE_SUBDIR) } ?: defaultRoot
 
     private fun checkTarget(selected: File?, target: File): String? {
-        if (selected != null && !selected.isDirectory) return "所选目录不存在"
-        if (isInside(target, effectiveRoot) || isInside(effectiveRoot, target)) return "不能选择缓存目录内部或包含缓存目录的位置"
+        val d = com.lin0721.linmusic.core.i18n.AppI18n.current.desktop
+        if (selected != null && !selected.isDirectory) return d.cacheErrorNotExist
+        if (isInside(target, effectiveRoot) || isInside(effectiveRoot, target)) return d.cacheErrorNested
         return try {
-            if (!target.isDirectory && !target.mkdirs()) return "无法在所选目录创建缓存文件夹"
+            if (!target.isDirectory && !target.mkdirs()) return d.cacheErrorCreateFailed
             val probe = File(target, ".write_test_${System.nanoTime()}")
             probe.writeBytes(ByteArray(0))
             probe.delete()
             null
         } catch (e: IOException) {
-            "所选目录不可写"
+            d.cacheErrorNotWritable
         } catch (e: SecurityException) {
-            "所选目录不可写"
+            d.cacheErrorNotWritable
         }
     }
 
@@ -138,7 +141,7 @@ class CacheRelocator(
         }
         val total = files.sumOf { it.length() }
         val free = target.usableSpace
-        if (free in 1 until total) throw IOException("目标磁盘空间不足")
+        if (free in 1 until total) throw IOException(com.lin0721.linmusic.core.i18n.AppI18n.current.desktop.cacheErrorDiskFull)
 
         var copied = 0L
         var lastReport = 0L

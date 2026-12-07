@@ -1,5 +1,6 @@
 package com.lin0721.linmusic.desktop.data.recognition
 
+import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.log.AppLogger
 import com.lin0721.linmusic.feature.recognition.domain.RecognitionException
 import com.lin0721.linmusic.feature.recognition.domain.RecognitionFailure
@@ -134,7 +135,7 @@ class GraalAfpFingerprintEngine : FingerprintGenerator {
 
     override suspend fun generate(pcm: FloatArray): String {
         if (pcm.isEmpty()) {
-            throw RecognitionException(RecognitionFailure.ENGINE_UNAVAILABLE, "PCM 为空")
+            throw RecognitionException(RecognitionFailure.ENGINE_UNAVAILABLE, AppI18n.current.desktop.recognitionAfpEngineUnavailable)
         }
         val encoded = withContext(Dispatchers.Default) { PcmMath.toLittleEndianBase64(pcm) }
         val fingerprint = withContext(dispatcher) {
@@ -144,11 +145,11 @@ class GraalAfpFingerprintEngine : FingerprintGenerator {
                 ctx.getBindings("js").getMember("afpGenerate").execute(encoded).asString()
             } catch (e: PolyglotException) {
                 AppLogger.e(TAG, "afp 指纹计算失败", e)
-                throw RecognitionException(RecognitionFailure.ENGINE_UNAVAILABLE, "指纹计算失败", e)
+                throw RecognitionException(RecognitionFailure.ENGINE_UNAVAILABLE, AppI18n.current.desktop.recognitionAfpEngineUnavailable, e)
             }
         }
         if (fingerprint.isNullOrEmpty()) {
-            throw RecognitionException(RecognitionFailure.ENGINE_UNAVAILABLE, "指纹为空")
+            throw RecognitionException(RecognitionFailure.ENGINE_UNAVAILABLE, AppI18n.current.desktop.recognitionAfpEngineUnavailable)
         }
         return fingerprint
     }
@@ -171,7 +172,7 @@ class GraalAfpFingerprintEngine : FingerprintGenerator {
                 .build()
         } catch (e: Exception) {
             AppLogger.e(TAG, "创建 GraalJS 上下文失败", e)
-            throw RecognitionException(RecognitionFailure.ENGINE_UNAVAILABLE, "指纹引擎不可用", e)
+            throw RecognitionException(RecognitionFailure.ENGINE_UNAVAILABLE, AppI18n.current.desktop.recognitionAfpEngineUnavailable, e)
         }
         try {
             ctx.eval("js", PRELUDE)
@@ -183,19 +184,22 @@ class GraalAfpFingerprintEngine : FingerprintGenerator {
             val deadline = started + INIT_TIMEOUT_MS * 1_000_000
             while (!tick.execute().asBoolean()) {
                 if (System.nanoTime() > deadline) {
-                    throw RecognitionException(RecognitionFailure.ENGINE_UNAVAILABLE, "指纹引擎加载超时")
+                    throw RecognitionException(RecognitionFailure.ENGINE_UNAVAILABLE, AppI18n.current.desktop.recognitionAfpEngineTimeout)
                 }
                 Thread.sleep(5)
             }
             val error = ctx.eval("js", "afpError()")
             if (!error.isNull) {
-                throw RecognitionException(RecognitionFailure.ENGINE_UNAVAILABLE, "指纹引擎加载失败: ${error.asString()}")
+                throw RecognitionException(
+                    RecognitionFailure.ENGINE_UNAVAILABLE,
+                    "${AppI18n.current.desktop.recognitionAfpEngineLoadFailed}: ${error.asString()}"
+                )
             }
         } catch (e: Exception) {
             ctx.close()
             if (e is RecognitionException) throw e
             AppLogger.e(TAG, "加载 afp 脚本失败", e)
-            throw RecognitionException(RecognitionFailure.ENGINE_UNAVAILABLE, "指纹引擎加载失败", e)
+            throw RecognitionException(RecognitionFailure.ENGINE_UNAVAILABLE, AppI18n.current.desktop.recognitionAfpEngineLoadFailed, e)
         }
         AppLogger.d(TAG, "afp WASM 已就绪，耗时 ${(System.nanoTime() - started) / 1_000_000} ms")
         context = ctx
@@ -205,7 +209,10 @@ class GraalAfpFingerprintEngine : FingerprintGenerator {
     private fun loadSource(name: String): Source {
         val text = javaClass.classLoader?.getResourceAsStream("$RESOURCE_DIR/$name")?.use { stream ->
             stream.readBytes().toString(Charsets.UTF_8)
-        } ?: throw RecognitionException(RecognitionFailure.ENGINE_UNAVAILABLE, "缺少指纹库资源 $name")
+        } ?: throw RecognitionException(
+            RecognitionFailure.ENGINE_UNAVAILABLE,
+            "${AppI18n.current.desktop.recognitionAfpEngineLoadFailed}: $name"
+        )
         return Source.newBuilder("js", text, name).build()
     }
 

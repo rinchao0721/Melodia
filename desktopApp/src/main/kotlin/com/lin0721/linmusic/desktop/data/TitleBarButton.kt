@@ -1,5 +1,8 @@
 package com.lin0721.linmusic.desktop.data
 
+import com.lin0721.linmusic.core.i18n.AppI18n
+import com.lin0721.linmusic.core.i18n.strings.DesktopStrings
+
 // 标题栏可自定义按钮，不包含搜索框、插件按钮、云盘上传、头像与窗口控制按钮
 enum class TitleBarButton(
     val key: String,
@@ -15,6 +18,18 @@ enum class TitleBarButton(
     LOCAL_MUSIC("local_music", "本地音乐"),
     RECENT_PLAY("recent_play", "最近播放");
 
+    fun localizedTitle(strings: DesktopStrings = AppI18n.current.desktop): String = when (this) {
+        HOME -> strings.titleBarHome
+        RECOGNITION -> strings.titleBarRecognition
+        MESSAGES -> strings.titleBarMessages
+        DOWNLOADS -> strings.titleBarDownloads
+        PERSONAL_FM -> strings.titleBarPersonalFm
+        DAILY_RECOMMEND -> strings.titleBarDailyRecommend
+        SETTINGS -> strings.titleBarSettings
+        LOCAL_MUSIC -> strings.titleBarLocalMusic
+        RECENT_PLAY -> strings.titleBarRecentPlay
+    }
+
     companion object {
         fun fromKey(key: String): TitleBarButton? = entries.firstOrNull { it.key == key }
     }
@@ -27,6 +42,12 @@ enum class TitleBarSlot(
     CENTER_START("cs", "中间左侧"),
     CENTER_END("ce", "中间右侧"),
     TRAILING("tr", "右侧");
+
+    fun localizedLabel(strings: DesktopStrings = AppI18n.current.desktop): String = when (this) {
+        CENTER_START -> strings.slotCenterStart
+        CENTER_END -> strings.slotCenterEnd
+        TRAILING -> strings.slotTrailing
+    }
 
     companion object {
         fun fromKey(key: String): TitleBarSlot? = entries.firstOrNull { it.key == key }
