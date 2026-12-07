@@ -219,7 +219,7 @@ fun PlaylistCategoryPage(
             CircularProgressIndicator(color = DesktopColors.Accent)
         }
         PlaylistCategoryUiState.Empty -> Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text(S.search.categoryEmptyTitle, color = DesktopColors.TextGray)
+            Text(S.desktop.categoryEmptyPlaylistsHint, color = DesktopColors.TextGray)
         }
         is PlaylistCategoryUiState.Error -> Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {

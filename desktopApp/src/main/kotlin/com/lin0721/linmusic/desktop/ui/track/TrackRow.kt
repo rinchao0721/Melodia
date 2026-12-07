@@ -276,7 +276,7 @@ fun TrackRow(
                 ) {
                     Icon(
                         MelodiaIcons.Play,
-                        "播放${track.name}",
+                        S.desktop.homePlayTitleDesc(track.name),
                         tint = DesktopColors.TextPrimary,
                         modifier = Modifier.size(22.dp)
                     )
@@ -466,7 +466,7 @@ internal fun TrackMenu(
         )
         MenuDivider()
         when {
-            artists.size > 1 -> SubMenuItem("查看歌手", icon = MelodiaIcons.Person) {
+            artists.size > 1 -> SubMenuItem(S.desktop.viewArtistAction, icon = MelodiaIcons.Person) {
                 artists.forEach { artist ->
                     SimpleMenuItem(artist.name, onClick = {
                         onDismiss()
@@ -475,7 +475,7 @@ internal fun TrackMenu(
                     })
                 }
             }
-            artists.size == 1 -> MenuItem("查看歌手", icon = MelodiaIcons.Person, onClick = {
+            artists.size == 1 -> MenuItem(S.desktop.viewArtistAction, icon = MelodiaIcons.Person, onClick = {
                 onDismiss()
                 val artist = artists[0]
                 val eid = artistEntityIds[artist.id]
@@ -483,7 +483,7 @@ internal fun TrackMenu(
             })
         }
         if (track.al.id > 0 || track.al.id in albumEntityIds) {
-            MenuItem("查看专辑", icon = MelodiaIcons.Album, onClick = {
+            MenuItem(S.desktop.viewAlbumAction, icon = MelodiaIcons.Album, onClick = {
                 onDismiss()
                 val eid = albumEntityIds[track.al.id]
                 if (eid != null) navigator.openPlaylistEntity(eid, track.al.name, true) else navigator.openAlbum(track.al.id, track.al.name)
@@ -521,13 +521,13 @@ internal fun TrackMenu(
             MenuItem(S.desktop.copySongLink, icon = MelodiaIcons.Link, onClick = {
                 onDismiss()
                 val ok = copySongLink(track.id)
-                navigator.showMessage(if (ok) AppI18n.current.player.share.linkCopiedToast else "复制失败")
+                navigator.showMessage(if (ok) AppI18n.current.player.share.linkCopiedToast else AppI18n.current.desktop.copyFailedToast)
             })
         }
         MenuItem(S.desktop.copySongInfo, icon = MelodiaIcons.Copy, onClick = {
             onDismiss()
             val ok = copyTextToClipboard(songInfoText(track.name, track.ar.joinToString(" / ") { it.name }))
-            navigator.showMessage(if (ok) AppI18n.current.desktop.copiedSongInfoToast else "复制失败")
+            navigator.showMessage(if (ok) AppI18n.current.desktop.copiedSongInfoToast else AppI18n.current.desktop.copyFailedToast)
         })
         actions.onRemove?.let { remove ->
             MenuDivider()
@@ -678,7 +678,7 @@ internal fun TrackLikeButton(track: Track, activeActions: TrackActions, hovered:
             ) {
                 Icon(
                     if (isLiked) MelodiaIcons.CheckCircleFilled else MelodiaIcons.AddCircle,
-                    if (isLiked) S.playlist.collectToPlaylist else "添加到“已点赞的歌曲”",
+                    if (isLiked) S.playlist.collectToPlaylist else S.desktop.addToLikedSongsAction,
                     tint = if (isLiked) DesktopColors.Accent else DesktopColors.TextGray,
                     modifier = Modifier.size(18.dp)
                 )
@@ -714,7 +714,7 @@ private fun LocalTrackLikeButton(localLike: LocalLikeControl, hovered: Boolean) 
         ) {
             Icon(
                 if (localLike.isLiked) MelodiaIcons.CheckCircleFilled else MelodiaIcons.AddCircle,
-                if (localLike.isLiked) S.playlist.unlikeAction else "添加到“我喜欢的音乐”",
+                if (localLike.isLiked) S.playlist.unlikeAction else S.desktop.addToMyFavoritesAction,
                 tint = if (localLike.isLiked) DesktopColors.Accent else DesktopColors.TextGray,
                 modifier = Modifier.size(18.dp)
             )

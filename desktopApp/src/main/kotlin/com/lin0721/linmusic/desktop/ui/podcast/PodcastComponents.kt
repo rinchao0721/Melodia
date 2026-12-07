@@ -469,7 +469,7 @@ internal fun PodcastProgramRow(
                     if (program.songId > 0L && onDownloadAt != null) {
                         MenuDivider()
                     }
-                    MenuItem("多选节目", icon = MelodiaIcons.Checklist, onClick = {
+                    MenuItem(S.desktop.radioMultiSelectEpisodesAction, icon = MelodiaIcons.Checklist, onClick = {
                         contextMenuOffset = null
                         onEnterSelection()
                     })

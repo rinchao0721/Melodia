@@ -116,7 +116,7 @@ fun PodcastSubscribedPage(viewModel: PodcastSubscribedViewModel, modifier: Modif
         is PodcastSubscribedUiState.Error -> HomeTabError(state.message, viewModel::retry, modifier)
         is PodcastSubscribedUiState.Success -> {
             if (state.radios.isEmpty()) {
-                PodcastHint("还没有订阅的电台，在电台详情页点「订阅」，更新会出现在这里", modifier)
+                PodcastHint(S.desktop.radioSubsEmptyHint, modifier)
                 return
             }
             val gridState = rememberLazyGridState()

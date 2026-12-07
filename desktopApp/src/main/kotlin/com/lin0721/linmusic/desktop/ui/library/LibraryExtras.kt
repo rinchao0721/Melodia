@@ -57,7 +57,7 @@ internal fun LibraryExtrasEntry.open(item: LibraryItem, fallback: (LibraryItem) 
 
 internal fun cloudSummaryText(state: CloudLibraryState): String {
     val quota = state.quota ?: return if (state.failed) AppI18n.current.desktop.pluginNativeLoadFailed else AppI18n.current.desktop.shortcutCloud
-    return "${quota.totalCount} 首 · ${formatFileSize(quota.usedBytes)} / ${formatFileSize(quota.maxBytes)}"
+    return AppI18n.current.desktop.librarySongCountQuota(quota.totalCount, formatFileSize(quota.usedBytes), formatFileSize(quota.maxBytes))
 }
 
 internal fun cloudLibraryItem(state: CloudLibraryState): LibraryItem = LibraryItem(

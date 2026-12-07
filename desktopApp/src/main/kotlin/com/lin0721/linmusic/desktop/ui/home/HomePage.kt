@@ -677,7 +677,7 @@ private fun RecentTile(
                 modifier = Modifier.weight(1f).padding(horizontal = 12.dp)
             )
             HoverReveal(revealed = hovered, modifier = Modifier.padding(end = 12.dp)) {
-                HomePlayButton(size = 32.dp, description = "播放${card.title}", onClick = onPlay)
+                HomePlayButton(size = 32.dp, description = S.desktop.homePlayTitleDesc(card.title), onClick = onPlay)
             }
         }
 
@@ -697,7 +697,7 @@ private fun RecentTile(
                 })
                 if (neteaseId != null) {
                     if (!isSubscribed) {
-                        MenuItem("收藏歌单", icon = MelodiaIcons.PlaylistAdd, onClick = {
+                        MenuItem(S.desktop.collectPlaylistAction, icon = MelodiaIcons.PlaylistAdd, onClick = {
                             contextMenuOffset = null
                             if (navigator.isLoggedIn) {
                                 viewModel.subscribePlaylist(neteaseId)
@@ -713,7 +713,7 @@ private fun RecentTile(
                     MenuItem(S.player.share.copyLinkChip, icon = MelodiaIcons.Link, onClick = {
                         contextMenuOffset = null
                         val ok = copyTextToClipboard("https://music.163.com/playlist?id=$neteaseId")
-                        navigator.showMessage(if (ok) AppI18n.current.player.share.linkCopiedToast else "复制失败")
+                        navigator.showMessage(if (ok) AppI18n.current.player.share.linkCopiedToast else AppI18n.current.desktop.copyFailedToast)
                     })
                 }
             }
@@ -838,7 +838,7 @@ private fun ServerShelf(
                 when (card.kind) {
                     HomeCardKind.PLAYLIST -> {
                         if (neteaseId !in subscribedPlaylistIds) {
-                            MenuItem("收藏歌单", icon = MelodiaIcons.PlaylistAdd, onClick = {
+                            MenuItem(S.desktop.collectPlaylistAction, icon = MelodiaIcons.PlaylistAdd, onClick = {
                                 onDismiss()
                                 if (navigator.isLoggedIn) {
                                     viewModel.subscribePlaylist(neteaseId)
@@ -854,7 +854,7 @@ private fun ServerShelf(
                         MenuItem(S.player.share.copyLinkChip, icon = MelodiaIcons.Link, onClick = {
                             onDismiss()
                             val ok = copyTextToClipboard("https://music.163.com/playlist?id=$neteaseId")
-                            navigator.showMessage(if (ok) AppI18n.current.player.share.linkCopiedToast else "复制失败")
+                            navigator.showMessage(if (ok) AppI18n.current.player.share.linkCopiedToast else AppI18n.current.desktop.copyFailedToast)
                         })
                     }
                     HomeCardKind.ALBUM -> {
@@ -865,7 +865,7 @@ private fun ServerShelf(
                         MenuItem(S.player.share.copyLinkChip, icon = MelodiaIcons.Link, onClick = {
                             onDismiss()
                             val ok = copyTextToClipboard("https://music.163.com/album?id=$neteaseId")
-                            navigator.showMessage(if (ok) AppI18n.current.player.share.linkCopiedToast else "复制失败")
+                            navigator.showMessage(if (ok) AppI18n.current.player.share.linkCopiedToast else AppI18n.current.desktop.copyFailedToast)
                         })
                     }
                     HomeCardKind.SONG -> {
@@ -885,7 +885,7 @@ private fun ServerShelf(
                         MenuItem(S.desktop.copySongLink, icon = MelodiaIcons.Link, onClick = {
                             onDismiss()
                             val ok = copyTextToClipboard("https://music.163.com/song?id=$neteaseId")
-                            navigator.showMessage(if (ok) AppI18n.current.player.share.linkCopiedToast else "复制失败")
+                            navigator.showMessage(if (ok) AppI18n.current.player.share.linkCopiedToast else AppI18n.current.desktop.copyFailedToast)
                         })
                     }
                     HomeCardKind.VOICE -> {
@@ -893,7 +893,7 @@ private fun ServerShelf(
                         MenuItem(S.desktop.copyProgramLink, icon = MelodiaIcons.Link, onClick = {
                             onDismiss()
                             val ok = copyTextToClipboard("https://music.163.com/program?id=$programId")
-                            navigator.showMessage(if (ok) AppI18n.current.player.share.linkCopiedToast else "复制失败")
+                            navigator.showMessage(if (ok) AppI18n.current.player.share.linkCopiedToast else AppI18n.current.desktop.copyFailedToast)
                         })
                     }
                     HomeCardKind.RANK -> Unit
@@ -945,13 +945,13 @@ internal fun <T> ShelfRow(title: String, items: List<T>, itemContent: @Composabl
             ScrollArrow(
                 revealed = hovered && listState.canScrollBackward,
                 left = true,
-                description = "上一页",
+                description = S.desktop.homePrevPageDesc,
                 modifier = Modifier
             ) { pageScroll(-1) }
             ScrollArrow(
                 revealed = hovered && listState.canScrollForward,
                 left = false,
-                description = "下一页",
+                description = S.desktop.homeNextPageDesc,
                 modifier = Modifier
             ) { pageScroll(1) }
         }
@@ -1018,7 +1018,7 @@ internal fun CardTile(
                 Cover(coverUrl, CardCoverSize, shape = RoundedCornerShape(TileRadius))
                 if (onPlay != null) {
                     HoverReveal(revealed = hovered, modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp)) {
-                        HomePlayButton(size = 40.dp, description = "播放$title", onClick = onPlay)
+                        HomePlayButton(size = 40.dp, description = S.desktop.homePlayTitleDesc(title), onClick = onPlay)
                     }
                 }
             }

@@ -103,7 +103,7 @@ internal fun EditPlaylistDialog(
     }
 
     DesktopDialog(
-        title = "名称和详情",
+        title = S.desktop.playlistNameAndDetailsTitle,
         onDismiss = { if (!isSaving) onDismiss() },
         width = 480.dp,
         actions = {
@@ -124,7 +124,7 @@ internal fun EditPlaylistDialog(
             ) {
                 val preview = coverPreview
                 if (preview != null) {
-                    Image(preview, "新封面", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                    Image(preview, S.desktop.playlistNewCoverDesc, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                 } else {
                     Cover(coverUrl, 120.dp, shape = RoundedCornerShape(6.dp))
                 }
@@ -133,9 +133,9 @@ internal fun EditPlaylistDialog(
                 }
             }
             Column(Modifier.weight(1f)) {
-                DialogLabel("名称  ${name.length}/$MAX_NAME_LENGTH")
+                DialogLabel(S.desktop.playlistNameCounterLabel(name.length, MAX_NAME_LENGTH))
                 DialogTextField(value = name, onValueChange = { name = it.take(MAX_NAME_LENGTH) }, enabled = !isSaving)
-                DialogLabel("简介", Modifier.padding(top = 10.dp))
+                DialogLabel(S.desktop.playlistIntroLabel, Modifier.padding(top = 10.dp))
                 DialogTextField(
                     value = description,
                     onValueChange = { description = it.take(MAX_DESC_LENGTH) },
@@ -204,7 +204,7 @@ internal fun AddSongsDialog(
         )
         Box(Modifier.fillMaxWidth().heightIn(min = 120.dp, max = SEARCH_RESULT_MAX_HEIGHT.dp).padding(top = 8.dp)) {
             when (val state = searchState) {
-                AddMusicSearchState.Idle -> CenteredHint("输入关键词搜索要添加的歌曲")
+                AddMusicSearchState.Idle -> CenteredHint(S.desktop.addMusicIdleHint)
                 AddMusicSearchState.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(Modifier.size(28.dp), color = DesktopColors.Accent)
                 }
@@ -316,7 +316,7 @@ internal fun ImportToPlaylistDialog(
                     if (isEmpty) {
                         item(key = "empty") {
                             Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
-                                Text("还没有自建歌单", color = DesktopColors.TextGray, fontSize = 13.sp)
+                                Text(S.desktop.noSelfCreatedPlaylistsHint, color = DesktopColors.TextGray, fontSize = 13.sp)
                             }
                         }
                     }
@@ -359,7 +359,7 @@ private fun AddSongRow(track: Track, added: Boolean, busy: Boolean, onAdd: () ->
         }
         IconButton(onClick = onAdd, enabled = !added && !busy, modifier = Modifier.size(36.dp)) {
             when {
-                added -> Icon(MelodiaIcons.Check, "已在歌单中", tint = DesktopColors.Accent, modifier = Modifier.size(20.dp))
+                added -> Icon(MelodiaIcons.Check, S.desktop.alreadyInPlaylistDesc, tint = DesktopColors.Accent, modifier = Modifier.size(20.dp))
                 busy -> CircularProgressIndicator(Modifier.size(16.dp), color = DesktopColors.TextGray, strokeWidth = 2.dp)
                 else -> Icon(MelodiaIcons.Plus, S.playlist.addToPlaylistTitle, tint = DesktopColors.TextPrimary, modifier = Modifier.size(20.dp))
             }

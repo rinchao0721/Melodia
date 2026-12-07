@@ -70,7 +70,7 @@ internal fun CollectSubmenuContent(track: Track, actions: TrackActions, onDismis
                 CircularProgressIndicator(Modifier.size(18.dp), color = DesktopColors.TextGray, strokeWidth = 2.dp)
             }
             visible.isEmpty() -> Box(Modifier.fillMaxWidth().padding(12.dp), contentAlignment = Alignment.Center) {
-                Text(if (items.isEmpty()) "还没有自建歌单" else "没有匹配的歌单", color = DesktopColors.TextGray, fontSize = 12.sp)
+                Text(if (items.isEmpty()) S.desktop.noSelfCreatedPlaylistsHint else S.desktop.noMatchingPlaylistsHint, color = DesktopColors.TextGray, fontSize = 12.sp)
             }
             else -> SubmenuList {
                 visible.forEach { item ->
@@ -90,7 +90,7 @@ internal fun CollectSubmenuContent(track: Track, actions: TrackActions, onDismis
                                 ) {
                                     if (isKugou) PlatformBadge(MusicPlatform.KUGOU)
                                     if (contains) {
-                                        Icon(MelodiaIcons.Check, "已在歌单中", tint = DesktopColors.Accent, modifier = Modifier.size(16.dp))
+                                        Icon(MelodiaIcons.Check, S.desktop.alreadyInPlaylistDesc, tint = DesktopColors.Accent, modifier = Modifier.size(16.dp))
                                     }
                                 }
                             }
@@ -132,7 +132,7 @@ internal fun ImportSubmenuContent(
                 CircularProgressIndicator(Modifier.size(18.dp), color = DesktopColors.TextGray, strokeWidth = 2.dp)
             }
             visibleEmpty -> Box(Modifier.fillMaxWidth().padding(12.dp), contentAlignment = Alignment.Center) {
-                Text(if (totalEmpty) "还没有自建歌单" else "没有匹配的歌单", color = DesktopColors.TextGray, fontSize = 12.sp)
+                Text(if (totalEmpty) S.desktop.noSelfCreatedPlaylistsHint else S.desktop.noMatchingPlaylistsHint, color = DesktopColors.TextGray, fontSize = 12.sp)
             }
             useUnified -> SubmenuList {
                 visibleUnified.forEach { playlist ->

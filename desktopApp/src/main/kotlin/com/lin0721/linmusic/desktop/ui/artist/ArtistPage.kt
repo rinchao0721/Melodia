@@ -122,7 +122,7 @@ private val PlayButtonSize = 56.dp
 private val StickyBarHeight = 64.dp
 private val StickyPlayButtonSize = 48.dp
 
-private enum class ArtistTab(val label: String) { SONGS(AppI18n.current.explore.music.songsTitle), ALBUMS(AppI18n.current.artist.tabAlbums), ABOUT("简介") }
+private enum class ArtistTab(val label: String) { SONGS(AppI18n.current.explore.music.songsTitle), ALBUMS(AppI18n.current.artist.tabAlbums), ABOUT(AppI18n.current.desktop.artistTabAbout) }
 
 @Composable
 fun ArtistPage(
@@ -318,7 +318,7 @@ private fun ArtistContent(
                                     onCreateImport = { showBatchCreate = true },
                                     onLike = viewModel::batchLike,
                                     onDownload = { level ->
-                                        if (isKugou) navigator.showMessage("酷狗歌曲暂不支持下载")
+                                        if (isKugou) navigator.showMessage(AppI18n.current.desktop.artistKugouDownloadUnsupportedToast)
                                         else viewModel.batchDownload(level)
                                     },
                                     onRemove = {},
@@ -544,13 +544,13 @@ private fun ArtistStickyBar(
 
 @Composable
 private fun PlayCircleButton(size: Dp, iconSize: Dp, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    DesktopTooltip("播放热门歌曲") {
+    DesktopTooltip(S.desktop.artistPlayHotSongsDesc) {
         Box(
             modifier.size(size).clip(CircleShape).background(DesktopColors.Accent)
                 .pointerHoverIcon(PointerIcon.Hand).clickable(onClick = onClick),
             contentAlignment = Alignment.Center
         ) {
-            Icon(MelodiaIcons.Play, "播放热门歌曲", tint = DesktopColors.OnAccent, modifier = Modifier.size(iconSize))
+            Icon(MelodiaIcons.Play, S.desktop.artistPlayHotSongsDesc, tint = DesktopColors.OnAccent, modifier = Modifier.size(iconSize))
         }
     }
 }
@@ -604,7 +604,7 @@ private fun ArtistHeader(
                 val subtitle = listOfNotNull(
                     artist.trans?.takeIf { it.isNotBlank() },
                     artist.alias?.filter { it.isNotBlank() }?.takeIf { it.isNotEmpty() }?.joinToString(" / "),
-                    state.fansCount.takeIf { it > 0 }?.let { "${formatCompactCount(it)} 粉丝" }
+                    state.fansCount.takeIf { it > 0 }?.let { S.desktop.artistFansCount(formatCompactCount(it)) }
                 ).joinToString(" · ")
                 if (subtitle.isNotBlank()) {
                     Text(subtitle, color = DesktopColors.TextGray, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -622,10 +622,10 @@ private fun ArtistHeader(
                     .clickable(enabled = state.topSongs.isNotEmpty(), onClick = onPlayHot),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(MelodiaIcons.Play, "播放热门歌曲", tint = DesktopColors.OnAccent, modifier = Modifier.size(32.dp))
+                Icon(MelodiaIcons.Play, S.desktop.artistPlayHotSongsDesc, tint = DesktopColors.OnAccent, modifier = Modifier.size(32.dp))
             }
             HeaderButton(if (state.isFollowed) S.artist.followedButton else S.artist.followButton, onToggleFollow)
-            HeaderButton(if (isBlocked) S.artist.unblockDesc else "屏蔽", onToggleBlock)
+            HeaderButton(if (isBlocked) S.artist.unblockDesc else S.desktop.artistBlockAction, onToggleBlock)
         }
     }
 }
@@ -700,7 +700,7 @@ private fun AboutSection(briefDesc: String, similar: List<ArtistInfo>, onArtistC
         Column(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(DesktopColors.CardSurface).padding(20.dp)
         ) {
-            Text("简介", color = DesktopColors.TextPrimary, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+            Text(S.desktop.artistTabAbout, color = DesktopColors.TextPrimary, fontWeight = FontWeight.Bold, fontSize = 18.sp)
             Text(
                 briefDesc.trim().ifBlank { S.artist.noBioFallback },
                 color = DesktopColors.TextGray,
@@ -711,7 +711,7 @@ private fun AboutSection(briefDesc: String, similar: List<ArtistInfo>, onArtistC
         }
         if (similar.isNotEmpty()) {
             Text(
-                "相似歌手",
+                S.desktop.artistSimilarArtistsTitle,
                 color = DesktopColors.TextPrimary,
                 fontWeight = FontWeight.Bold,
                 fontSize = 18.sp,

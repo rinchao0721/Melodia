@@ -192,7 +192,7 @@ private fun LazyListScope.subscribedSections(state: PodcastHomeState, actions: P
         }
         is PodcastSection.Success -> {
             if (subscribed.data.isEmpty()) {
-                item(key = "subs_empty") { PodcastHint("还没有订阅的电台，在电台详情页点「订阅」，更新会出现在这里") }
+                item(key = "subs_empty") { PodcastHint(S.desktop.radioSubsEmptyHint) }
                 return
             }
             item(key = "subs_grid") {

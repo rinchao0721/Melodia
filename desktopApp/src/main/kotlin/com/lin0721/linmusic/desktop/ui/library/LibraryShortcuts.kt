@@ -64,7 +64,7 @@ private val ShortcutIconSize = 24.dp
 private val ShortcutSpacing = 4.dp
 private val ShortcutWheelStep = 48.dp
 private val ShortcutMenuWidth = 196.dp
-private const val LOCAL_ALL_TRACKS_NAME = "全部本地歌曲"
+private val LOCAL_ALL_TRACKS_NAME: String get() = AppI18n.current.desktop.localAllTracksName
 
 @Immutable
 class LibraryShortcutsState(
@@ -258,7 +258,7 @@ internal fun performLibraryShortcutClick(
                         currentCoverUrl = track.artworkUri.orEmpty()
                     )
                 } else {
-                    appState.showMessage("当前歌曲暂无云端信息，无法开启心动模式")
+                    appState.showMessage(AppI18n.current.desktop.heartModeNoCloudInfoToast)
                 }
             }
         }
@@ -269,7 +269,7 @@ internal fun performLibraryShortcutClick(
             } else {
                 val track = nowPlaying
                 if (track == null || cloudSongId == null) {
-                    appState.showMessage("请先播放一首云端歌曲")
+                    appState.showMessage(AppI18n.current.desktop.playCloudSongFirstToast)
                 } else {
                     deps.playerViewModel.startSimilarSongsRoaming(
                         songId = cloudSongId,

@@ -541,4 +541,111 @@ interface DesktopStrings {
     fun shareSelectLyricsProgress(selected: Int, max: Int): String
     fun shareBgCoverColor(index: Int): String
     fun playlistMoreOptionsForTrack(title: String): String
+
+    // 浏览模块补充：艺人页
+    val artistTabAbout: String
+    val artistKugouDownloadUnsupportedToast: String
+    val artistPlayHotSongsDesc: String
+    fun artistFansCount(countText: String): String
+    val artistBlockAction: String
+    val artistSimilarArtistsTitle: String
+
+    // 浏览模块补充：歌单页与歌单弹窗
+    fun deletePlaylistConfirmMessage(name: String): String
+    val copyFailedToast: String
+    val playlistNameAndDetailsTitle: String
+    val playlistPickedFromSongsHint: String
+    val refreshBatchAction: String
+    val playlistRecommendedForYouLabel: String
+    val playlistPrivateLabel: String
+    val playlistPublicLabel: String
+    val shuffleOnToast: String
+    val shuffleOffToast: String
+    fun resourceCollectAction(label: String): String
+    fun resourceUncollectAction(label: String): String
+    fun resourceCommentsDesc(label: String): String
+    fun copyResourceLinkAction(label: String): String
+    val searchInPlaylistDesc: String
+    val playlistNewCoverDesc: String
+    fun playlistNameCounterLabel(length: Int, max: Int): String
+    val playlistIntroLabel: String
+    val addMusicIdleHint: String
+    val noSelfCreatedPlaylistsHint: String
+    val alreadyInPlaylistDesc: String
+    val noMatchingPlaylistsHint: String
+    val noPlaylistFoundHint: String
+    fun collectJoinedSectionLabel(count: Int): String
+    val collectOtherPlaylistsLabel: String
+    fun collectSaveChangesAction(count: Int): String
+    val collectJoinedStateDesc: String
+    val collectNotJoinedStateDesc: String
+    val collectLikedAddedMessage: String
+    val collectChangeAction: String
+    val addToLikedSongsAction: String
+    val addToMyFavoritesAction: String
+
+    // 浏览模块补充：首页与每日推荐
+    fun homePlayTitleDesc(title: String): String
+    val collectPlaylistAction: String
+    val homePrevPageDesc: String
+    val homeNextPageDesc: String
+    fun dailyLikedManyToast(count: Int): String
+    val dailyFeaturedLabel: String
+    fun dailyPickedTodayText(count: Int): String
+    val dailyPickingSongsText: String
+    val dailyLoadFailedRetryText: String
+    val dailyPrevSourceDesc: String
+    val dailyNextSourceDesc: String
+    val dailySelectStyleDialogTitle: String
+    val dailyNoMatchingStyleTags: String
+    val dailyCalendarPrevMonthDesc: String
+    val dailyCalendarNextMonthDesc: String
+    val dailyLoginRequiredNetease: String
+    val dailyHistoryEmptyRecords: String
+    fun dailyAddedPlayNextToast(count: Int): String
+    val dailyStyleSearchHint: String
+    val categoryEmptyPlaylistsHint: String
+
+    // 浏览模块补充：播客
+    val radioFetchingRangeText: String
+    val radioBatchSelectAction: String
+    val radioRangeSelectAction: String
+    fun radioConfirmSelectedCount(count: Int): String
+    val radioOldestFirstLabel: String
+    val radioNewestFirstLabel: String
+    val radioRangeStartLabel: String
+    val radioRangeEndLabel: String
+    val radioSubsEmptyHint: String
+    val radioMultiSelectEpisodesAction: String
+
+    // 浏览模块补充：音乐库、搜索与曲目菜单
+    val pinPlaylistAction: String
+    val localAllTracksName: String
+    val heartModeNoCloudInfoToast: String
+    val playCloudSongFirstToast: String
+    val searchRecentHeader: String
+    val clearRecentSearchesAction: String
+    fun searchSongEntrySubtitle(artists: String): String
+    val resolvingLinkText: String
+    fun tapToOpenTypeText(typeLabel: String): String
+    val viewArtistAction: String
+    val openArtistAction: String
+    val unfollowAction: String
+    val openRadioAction: String
+    val unsubscribeAction: String
+    val viewAlbumAction: String
+    val clearSearchDesc: String
+    fun librarySongCountQuota(total: Int, used: String, max: String): String
+    val librarySearchPlaceholder: String
+    fun noContentForQueryText(query: String): String
+    val loginToViewPlaylistsTitle: String
+    val loginToViewPlaylistsHint: String
+    fun searchAlbumRowText(name: String, artist: String, count: Int): String
+    fun searchArtistRowText(name: String, count: Int): String
+    val searchNoResultsText: String
+    fun searchNoResultsOnPlatform(platform: String): String
+
+    // 浏览模块补充：其他还原项
+    val lyricFilterClearCurrentList: String
+    val accountMenuDesc: String
 }

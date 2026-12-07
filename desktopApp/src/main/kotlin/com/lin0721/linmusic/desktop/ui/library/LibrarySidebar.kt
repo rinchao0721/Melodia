@@ -515,7 +515,7 @@ internal fun LibrarySearchInput(
     modifier: Modifier = Modifier,
     focusRequester: FocusRequester? = null,
     onFocusChange: (Boolean) -> Unit = {},
-    placeholder: String = "在音乐库中搜索"
+    placeholder: String = S.desktop.librarySearchPlaceholder
 ) {
     Row(modifier.fillMaxSize().padding(start = startPadding), verticalAlignment = Alignment.CenterVertically) {
         Icon(MelodiaIcons.Search, null, tint = DesktopColors.TextGray, modifier = Modifier.size(18.dp))
@@ -547,7 +547,7 @@ internal fun LibrarySearchInput(
         if (showClear) {
             Icon(
                 MelodiaIcons.Close,
-                "清除搜索",
+                S.desktop.clearSearchDesc,
                 tint = DesktopColors.TextGray,
                 modifier = Modifier.padding(horizontal = 8.dp).size(16.dp).pointerHoverIcon(PointerIcon.Hand).clickable(onClick = onClear)
             )
@@ -651,7 +651,7 @@ private fun LibraryItems(
                 }
             }
             displayItems.isEmpty() && query.isNotBlank() -> CenteredBox {
-                Text("未找到与“$query”相关的内容", color = DesktopColors.TextGray, fontSize = 13.sp)
+                Text(S.desktop.noContentForQueryText(query), color = DesktopColors.TextGray, fontSize = 13.sp)
             }
             else -> {
                 val coverTransition = LocalLibraryCoverTransition.current
@@ -740,7 +740,7 @@ internal fun rememberLibraryItemHandlers(
                     )
                 }
             ) {
-                Text("确定要删除歌单「${item.title}」吗？", color = DesktopColors.TextGray, fontSize = 13.sp)
+                Text(S.desktop.deletePlaylistConfirmMessage(item.title), color = DesktopColors.TextGray, fontSize = 13.sp)
             }
         }
     }
@@ -916,7 +916,7 @@ private fun LibraryItemMenu(
             })
         }
         MenuItem(
-            if (item.isPinned) S.library.unpinAction else "置顶歌单",
+            if (item.isPinned) S.library.unpinAction else S.desktop.pinPlaylistAction,
             icon = MelodiaIcons.PushPin,
             onClick = {
                 onDismiss()
@@ -934,7 +934,7 @@ private fun LibraryItemMenu(
                 onClick = {
                     onDismiss()
                     val ok = copyLibraryItemLink(item)
-                    navigator.showMessage(if (ok) AppI18n.current.player.share.linkCopiedToast else "复制失败")
+                    navigator.showMessage(if (ok) AppI18n.current.player.share.linkCopiedToast else AppI18n.current.desktop.copyFailedToast)
                 }
             )
         }
@@ -1286,9 +1286,9 @@ private fun LoginPrompt(onLoginClick: () -> Unit) {
         Modifier.fillMaxWidth().padding(16.dp).clip(RoundedCornerShape(8.dp))
             .background(DesktopColors.CardSurface).padding(16.dp)
     ) {
-        Text("登录后查看你的歌单", color = DesktopColors.TextPrimary, fontWeight = FontWeight.Bold)
+        Text(S.desktop.loginToViewPlaylistsTitle, color = DesktopColors.TextPrimary, fontWeight = FontWeight.Bold)
         Spacer(Modifier.padding(top = 4.dp))
-        Text("收藏的歌单、专辑和艺人会显示在这里", color = DesktopColors.TextGray, fontSize = 13.sp)
+        Text(S.desktop.loginToViewPlaylistsHint, color = DesktopColors.TextGray, fontSize = 13.sp)
         Spacer(Modifier.padding(top = 12.dp))
         Box(
             Modifier.clip(RoundedCornerShape(20.dp)).background(DesktopColors.TextPrimary)

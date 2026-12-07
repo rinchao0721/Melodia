@@ -190,7 +190,7 @@ private fun LocalSearchResultsContent(
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("${album.name} · ${album.artist} (${album.tracks.size} 首)", color = DesktopColors.TextPrimary, fontSize = 13.sp)
+                    Text(S.desktop.searchAlbumRowText(album.name, album.artist, album.tracks.size), color = DesktopColors.TextPrimary, fontSize = 13.sp)
                 }
             }
         }
@@ -208,7 +208,7 @@ private fun LocalSearchResultsContent(
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("${artist.name} (${artist.tracks.size} 首)", color = DesktopColors.TextPrimary, fontSize = 13.sp)
+                    Text(S.desktop.searchArtistRowText(artist.name, artist.tracks.size), color = DesktopColors.TextPrimary, fontSize = 13.sp)
                 }
             }
         }
@@ -340,7 +340,7 @@ private fun UnifiedResultsList(
     when (state) {
         SearchResultsUiState.Idle, SearchResultsUiState.Loading ->
             Centered { CircularProgressIndicator(color = DesktopColors.Accent) }
-        SearchResultsUiState.Empty -> Centered { Text("没有找到相关结果", color = DesktopColors.TextGray) }
+        SearchResultsUiState.Empty -> Centered { Text(S.desktop.searchNoResultsText, color = DesktopColors.TextGray) }
         is SearchResultsUiState.Error -> Centered {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(state.message, color = DesktopColors.TextGray)
@@ -394,7 +394,7 @@ private fun ExternalResultsContent(
     when (resultsState) {
         ExternalSearchUiState.Idle, ExternalSearchUiState.Loading ->
             Centered { CircularProgressIndicator(color = DesktopColors.Accent) }
-        ExternalSearchUiState.Empty -> Centered { Text("在 ${platform.displayName} 没有找到相关结果", color = DesktopColors.TextGray) }
+        ExternalSearchUiState.Empty -> Centered { Text(S.desktop.searchNoResultsOnPlatform(platform.displayName), color = DesktopColors.TextGray) }
         is ExternalSearchUiState.Error -> Centered {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(resultsState.message, color = DesktopColors.TextGray)
@@ -461,7 +461,7 @@ private fun ExternalResultEntry(
                 )
                 hovered -> Icon(
                     MelodiaIcons.Play,
-                    "播放${track.name}",
+                    S.desktop.homePlayTitleDesc(track.name),
                     tint = DesktopColors.TextPrimary,
                     modifier = Modifier.size(22.dp).clickable(onClick = onPlay)
                 )

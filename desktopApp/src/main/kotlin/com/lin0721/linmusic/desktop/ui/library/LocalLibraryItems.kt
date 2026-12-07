@@ -157,7 +157,7 @@ internal fun buildLocalModeLibraryItems(
         likedSummary?.toLibraryItem() ?: LibraryItem(
             id = "$LOCAL_ITEM_PREFIX$LOCAL_LIKED_ID",
             title = LocalPlaylist.LIKED_PLAYLIST_NAME,
-            subtitle = "0 首",
+            subtitle = AppI18n.current.home.songCountBadge(0),
             coverUrl = "",
             type = LibraryItemType.PLAYLIST,
             isPinned = true,
@@ -441,7 +441,7 @@ internal fun LocalLibraryItemMenu(
                 onRename()
             })
         }
-        MenuItem(if (item.isPinned) S.library.unpinAction else "置顶歌单", icon = MelodiaIcons.PushPin, onClick = {
+        MenuItem(if (item.isPinned) S.library.unpinAction else S.desktop.pinPlaylistAction, icon = MelodiaIcons.PushPin, onClick = {
             onDismiss()
             repository.setPinned(id, !item.isPinned)
         })

@@ -189,7 +189,7 @@ fun DailyRecommendPage(
     when (val state = uiState) {
         DailyRecommendUiState.Loading -> HomeTabLoading(modifier.fillMaxSize())
         DailyRecommendUiState.LoginRequired -> DailyRecommendStatusPlaceholder(
-            message = S.home.dailyLoginRequired,
+            message = S.desktop.dailyLoginRequiredNetease,
             actionLabel = S.podcast.goToLogin,
             isPrimary = true,
             onAction = navigator.openLogin,
@@ -374,7 +374,7 @@ private fun DailyRecommendReadyContent(
                                         onPlayNext = {
                                             if (selectedTracks.isNotEmpty()) {
                                                 controller.addToPlayNext(selectedTracks.map { it.toQueueItem() })
-                                                navigator.showMessage(AppI18n.current.home.dailyAddedManyPlayNext(selectedTracks.size))
+                                                navigator.showMessage(AppI18n.current.desktop.dailyAddedPlayNextToast(selectedTracks.size))
                                             }
                                         },
                                         onPrepareImport = {},
@@ -387,7 +387,7 @@ private fun DailyRecommendReadyContent(
                                             } else if (selectedTracks.isNotEmpty()) {
                                                 scope.launch {
                                                     selectedTracks.forEach { songActions.collect.quickLike(it.id) { } }
-                                                    navigator.showMessage("已喜欢 ${selectedTracks.size} 首歌曲")
+                                                    navigator.showMessage(AppI18n.current.desktop.dailyLikedManyToast(selectedTracks.size))
                                                 }
                                             }
                                         },
@@ -545,7 +545,7 @@ private fun DailyRecommendHero(
         val badgeText = when {
             isHistoryMode -> S.home.dailyHistoryBadge
             currentSource is DailyRecommendSource.MyStyle -> S.home.dailyStyleCategoryBadge(currentSource.categoryName.ifBlank { S.home.dailyMyStyleLabel })
-            currentSource is DailyRecommendSource.RecentStyle -> "风格 · ${currentSource.categoryName.ifBlank { "精选" }}"
+            currentSource is DailyRecommendSource.RecentStyle -> S.home.dailyStyleCategoryBadge(currentSource.categoryName.ifBlank { S.desktop.dailyFeaturedLabel })
             else -> formatTodayBadge()
         }
         val titleText = when {
@@ -556,10 +556,10 @@ private fun DailyRecommendHero(
             else -> S.home.dailyRecommendTitle
         }
         val descText = when (activeContentState) {
-            is DailyRecommendSourceState.Success -> "今天为你挑了 ${songCount ?: 0} 首"
+            is DailyRecommendSourceState.Success -> S.desktop.dailyPickedTodayText(songCount ?: 0)
             DailyRecommendSourceState.Idle,
-            DailyRecommendSourceState.Loading -> "正在为你挑选歌曲…"
-            is DailyRecommendSourceState.Error -> "加载失败，请重试"
+            DailyRecommendSourceState.Loading -> S.desktop.dailyPickingSongsText
+            is DailyRecommendSourceState.Error -> S.desktop.dailyLoadFailedRetryText
         }
 
         // 先淡出再淡入，避免新旧文字重叠
@@ -630,7 +630,7 @@ private fun DailyRecommendHero(
                 HoverReveal(revealed = hovered && canPrev) {
                     HeroArrowButton(
                         icon = MelodiaIcons.ChevronLeft,
-                        description = "上一个来源",
+                        description = S.desktop.dailyPrevSourceDesc,
                         enabled = canPrev,
                         onClick = { onSelectSource(selectedIdx - 1) }
                     )
@@ -640,7 +640,7 @@ private fun DailyRecommendHero(
                 HoverReveal(revealed = hovered && canNext) {
                     HeroArrowButton(
                         icon = MelodiaIcons.ChevronRight,
-                        description = "下一个来源",
+                        description = S.desktop.dailyNextSourceDesc,
                         enabled = canNext,
                         onClick = { onSelectSource(selectedIdx + 1) }
                     )
@@ -1006,7 +1006,7 @@ private fun StylePickerDialog(
     val currentSourceId = state.currentSource?.id
 
     DesktopDialog(
-        title = "选择日推风格",
+        title = S.desktop.dailySelectStyleDialogTitle,
         onDismiss = onDismiss,
         width = 520.dp,
         actions = {
@@ -1016,7 +1016,7 @@ private fun StylePickerDialog(
         DialogTextField(
             value = state.styleSearchQuery,
             onValueChange = onSearch,
-            placeholder = S.home.dailyStyleSearchPlaceholder
+            placeholder = S.desktop.dailyStyleSearchHint
         )
         Spacer(Modifier.height(12.dp))
         Column(
@@ -1052,7 +1052,7 @@ private fun StylePickerDialog(
                 }
             }
             if (state.filteredStyleCatalog.isEmpty()) {
-                Text("没有匹配的风格标签", color = DesktopColors.TextGray, fontSize = 13.sp)
+                Text(S.desktop.dailyNoMatchingStyleTags, color = DesktopColors.TextGray, fontSize = 13.sp)
             } else {
                 state.filteredStyleCatalog.forEach { category ->
                     StyleCategorySection(
@@ -1168,7 +1168,7 @@ private fun HistoryCalendarDialog(
         }
     ) {
         if (historyState.availableDates.isEmpty()) {
-            Text(S.home.dailyHistoryEmpty, color = DesktopColors.TextGray, fontSize = 13.sp)
+            Text(S.desktop.dailyHistoryEmptyRecords, color = DesktopColors.TextGray, fontSize = 13.sp)
         } else {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1183,7 +1183,7 @@ private fun HistoryCalendarDialog(
                         .clickable { month = month.minusMonths(1) },
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(MelodiaIcons.ChevronLeft, S.home.dailyCalendarPrevMonthDesc, tint = DesktopColors.TextPrimary, modifier = Modifier.size(18.dp))
+                    Icon(MelodiaIcons.ChevronLeft, S.desktop.dailyCalendarPrevMonthDesc, tint = DesktopColors.TextPrimary, modifier = Modifier.size(18.dp))
                 }
                 Text(
                     S.home.dailyCalendarMonthTitle(month.year, month.monthValue),
@@ -1199,7 +1199,7 @@ private fun HistoryCalendarDialog(
                         .clickable { month = month.plusMonths(1) },
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(MelodiaIcons.ChevronRight, S.home.dailyCalendarNextMonthDesc, tint = DesktopColors.TextPrimary, modifier = Modifier.size(18.dp))
+                    Icon(MelodiaIcons.ChevronRight, S.desktop.dailyCalendarNextMonthDesc, tint = DesktopColors.TextPrimary, modifier = Modifier.size(18.dp))
                 }
             }
             Spacer(Modifier.height(10.dp))

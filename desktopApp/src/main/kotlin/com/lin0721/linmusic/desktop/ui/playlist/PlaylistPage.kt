@@ -333,7 +333,7 @@ private fun PlaylistDialogsHost(
                 }, danger = true)
             }
         ) {
-            Text("确定要删除歌单「${playlist.name}」吗？", color = DesktopColors.TextGray, fontSize = 13.sp)
+            Text(S.desktop.deletePlaylistConfirmMessage(playlist.name), color = DesktopColors.TextGray, fontSize = 13.sp)
         }
     }
 }
@@ -635,7 +635,7 @@ private fun PlaylistContent(
                         canCopyLink = canCopyLink,
                         canDownload = canDownload,
                         onCopyLink = {
-                            navigator.showMessage(if (copyPlaylistLink(isAlbum, playlist.id)) AppI18n.current.player.share.linkCopiedToast else "复制失败")
+                            navigator.showMessage(if (copyPlaylistLink(isAlbum, playlist.id)) AppI18n.current.player.share.linkCopiedToast else AppI18n.current.desktop.copyFailedToast)
                         },
                         onQueryChange = { query = it },
                         onOrderChange = { order = it },
@@ -647,7 +647,7 @@ private fun PlaylistContent(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             PlaylistPill(MelodiaIcons.Plus, S.playlist.addAction) { dialogState.showAddSongs = true }
-                            PlaylistPill(MelodiaIcons.Edit, "名称和详情") { dialogState.showEdit = true }
+                            PlaylistPill(MelodiaIcons.Edit, S.desktop.playlistNameAndDetailsTitle) { dialogState.showEdit = true }
                         }
                     }
                 }
@@ -752,10 +752,10 @@ private fun PlaylistContent(
                     ) {
                         Column(Modifier.weight(1f)) {
                             Text(S.playlist.recommendedSongsTitle, color = DesktopColors.TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                            Text("根据歌单里的歌挑选", color = DesktopColors.TextGray, fontSize = 13.sp)
+                            Text(S.desktop.playlistPickedFromSongsHint, color = DesktopColors.TextGray, fontSize = 13.sp)
                         }
                         TextButton(onClick = viewModel::refreshRecommendations) {
-                            Text("换一批", color = DesktopColors.TextGray, fontSize = 13.sp)
+                            Text(S.desktop.refreshBatchAction, color = DesktopColors.TextGray, fontSize = 13.sp)
                         }
                     }
                 }
@@ -820,12 +820,12 @@ private fun PlaylistHero(
 ) {
     val typeLabel = when {
         isKugouDiscover -> platformScopedLabel(MusicPlatform.KUGOU, S.home.discoverTitle)
-        playlist.id == DAILY_RECOMMEND_ID -> "为你推荐"
+        playlist.id == DAILY_RECOMMEND_ID -> S.desktop.playlistRecommendedForYouLabel
         isAlbum -> S.playlist.typeAlbum
-        isKugou -> if (playlist.privacy == PRIVATE_PLAYLIST) "隐私歌单" else "公开歌单"
+        isKugou -> if (playlist.privacy == PRIVATE_PLAYLIST) S.desktop.playlistPrivateLabel else S.desktop.playlistPublicLabel
         isPluginCollectionId(playlist.id) -> S.playlist.typePlaylist
-        playlist.privacy == PRIVATE_PLAYLIST -> "隐私歌单"
-        else -> "公开歌单"
+        playlist.privacy == PRIVATE_PLAYLIST -> S.desktop.playlistPrivateLabel
+        else -> S.desktop.playlistPublicLabel
     }
     val navigator = LocalDesktopNavigator.current
     val owner = if (isAlbum) playlist.artists.joinToString(" / ") { it.name } else playlist.creator?.nickname.orEmpty()
@@ -1002,14 +1002,14 @@ private fun PlaylistActionBar(
         PlayCircleButton(PlayButtonSize, 24.dp, isPlaying, onPlay)
         ActionIcon(
             MelodiaIcons.Shuffle,
-            if (isShuffleActive) "随机播放已开启" else "随机播放已关闭",
+            if (isShuffleActive) S.desktop.shuffleOnToast else S.desktop.shuffleOffToast,
             tint = if (isShuffleActive) DesktopColors.Accent else DesktopColors.TextGray,
             onClick = onToggleShuffle
         )
         if (canSubscribe) {
             ActionIcon(
                 if (isSubscribed) MelodiaIcons.CheckCircleFilled else MelodiaIcons.AddCircle,
-                if (isSubscribed) "取消收藏$resourceLabel" else "收藏$resourceLabel",
+                if (isSubscribed) S.desktop.resourceUncollectAction(resourceLabel) else S.desktop.resourceCollectAction(resourceLabel),
                 tint = if (isSubscribed) DesktopColors.Accent else DesktopColors.TextGray,
                 onClick = onToggleSubscribe
             )
@@ -1017,7 +1017,7 @@ private fun PlaylistActionBar(
         if (showComments) {
             ActionIcon(
                 MelodiaIcons.Comment,
-                "${resourceLabel}评论",
+                S.desktop.resourceCommentsDesc(resourceLabel),
                 tint = if (commentsOpen) DesktopColors.TextPrimary else DesktopColors.TextGray,
                 onClick = onToggleComments
             )
@@ -1111,7 +1111,7 @@ private fun PlaylistMoreMenu(
                 })
             }
             if (canCopyLink) {
-                MenuItem("复制${resourceLabel}链接", icon = MelodiaIcons.Link, onClick = {
+                MenuItem(S.desktop.copyResourceLinkAction(resourceLabel), icon = MelodiaIcons.Link, onClick = {
                     expanded = false
                     onCopyLink()
                 })
@@ -1186,10 +1186,10 @@ internal fun PlaylistSearchBox(query: String, onQueryChange: (String) -> Unit) {
                 onFocusChange = { focused ->
                     if (focused) focusedOnce = true else if (focusedOnce && query.isEmpty()) searching = false
                 },
-                placeholder = "在歌单内搜索"
+                placeholder = S.desktop.searchInPlaylistDesc
             )
         } else {
-            DesktopTooltip("在歌单内搜索", modifier = Modifier.fillMaxSize()) {
+            DesktopTooltip(S.desktop.searchInPlaylistDesc, modifier = Modifier.fillMaxSize()) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Icon(MelodiaIcons.Search, S.common.search, tint = DesktopColors.TextGray, modifier = Modifier.size(20.dp))
                 }

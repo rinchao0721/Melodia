@@ -245,7 +245,7 @@ internal fun LyricFilterDialog(
         }
         Spacer(Modifier.height(4.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            DialogButton(lyricsStrings.clearAllButton, danger = true, enabled = current.isNotEmpty(), onClick = {
+            DialogButton(desktopStrings.lyricFilterClearCurrentList, danger = true, enabled = current.isNotEmpty(), onClick = {
                 when (tab) {
                     RuleTab.Keywords -> keywords = emptyList()
                     RuleTab.Regexes -> regexes = emptyList()

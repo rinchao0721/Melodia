@@ -989,7 +989,7 @@ private fun AvatarMenu(
             } else {
                 Icon(
                     MelodiaIcons.Person,
-                    settings.subMenuAccount.title,
+                    S.desktop.accountMenuDesc,
                     tint = DesktopColors.TextGray,
                     modifier = Modifier.size(20.dp)
                 )

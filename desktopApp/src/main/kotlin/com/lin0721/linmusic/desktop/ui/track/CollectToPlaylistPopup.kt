@@ -179,7 +179,7 @@ private fun CollectPanel(
                 {
                     Icon(
                         MelodiaIcons.Close,
-                        "清除搜索",
+                        S.desktop.clearSearchDesc,
                         tint = DesktopColors.TextGray,
                         modifier = Modifier.size(16.dp).pointerHoverIcon(PointerIcon.Hand).clickable { query = "" }
                     )
@@ -216,8 +216,8 @@ private fun CollectPanel(
             !ready -> Box(Modifier.fillMaxWidth().height(160.dp), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(color = DesktopColors.Accent, modifier = Modifier.size(28.dp))
             }
-            state.collectItems.isEmpty() -> EmptyHint("还没有自建歌单")
-            visible.isEmpty() -> EmptyHint("未找到匹配的歌单")
+            state.collectItems.isEmpty() -> EmptyHint(S.desktop.noSelfCreatedPlaylistsHint)
+            visible.isEmpty() -> EmptyHint(S.desktop.noPlaylistFoundHint)
             else -> HoverScrollbarBox(listState, Modifier.topScrollShadow(DesktopColors.ShadowSpot) { topShadowAlpha }) {
                 LazyColumn(
                     state = listState,
@@ -225,14 +225,14 @@ private fun CollectPanel(
                     contentPadding = PaddingValues(top = 4.dp, bottom = 4.dp)
                 ) {
                     if (joined.isNotEmpty()) {
-                        item(key = "header_joined") { SectionLabel("已加入 · ${joined.size}") }
+                        item(key = "header_joined") { SectionLabel(S.desktop.collectJoinedSectionLabel(joined.size)) }
                         items(joined, key = { it.playlistId }) { item ->
                             val checked = overrides[item.playlistId] ?: item.isContains
                             CollectRow(item, checked, state.currentPlatform) { overrides[item.playlistId] = !checked }
                         }
                     }
                     if (others.isNotEmpty()) {
-                        if (joined.isNotEmpty()) item(key = "header_others") { SectionLabel("其他歌单") }
+                        if (joined.isNotEmpty()) item(key = "header_others") { SectionLabel(S.desktop.collectOtherPlaylistsLabel) }
                         items(others, key = { it.playlistId }) { item ->
                             val checked = overrides[item.playlistId] ?: item.isContains
                             CollectRow(item, checked, state.currentPlatform) { overrides[item.playlistId] = !checked }
@@ -250,7 +250,7 @@ private fun CollectPanel(
             DialogButton(S.common.cancel, onDismiss)
             if (changeCount > 0) {
                 DialogButton(
-                    text = "保存 $changeCount 项更改",
+                    text = S.desktop.collectSaveChangesAction(changeCount),
                     onClick = {
                         onSave(state.collectItems.map { it.copy(isContains = overrides[it.playlistId] ?: it.isContains) })
                     },
@@ -386,7 +386,7 @@ private fun CollectRow(item: PlaylistCollectItem, checked: Boolean, currentPlatf
         }
         Icon(
             if (checked) MelodiaIcons.CheckCircleFilled else MelodiaIcons.Unchecked,
-            if (checked) "已加入" else "未加入",
+            if (checked) S.desktop.collectJoinedStateDesc else S.desktop.collectNotJoinedStateDesc,
             tint = if (checked) DesktopColors.Accent else DesktopColors.TextGray,
             modifier = Modifier.size(22.dp)
         )

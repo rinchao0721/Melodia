@@ -63,6 +63,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.deeplink.LinkPreviewState
 import com.lin0721.linmusic.core.deeplink.SongLinkTarget
@@ -193,7 +194,7 @@ internal fun buildRows(
     fun item(entry: DropdownEntry) = rows.add(DropdownRow.Item(entry, index++))
     if (query.isBlank()) {
         if (history.isEmpty()) return rows
-        rows.add(DropdownRow.Header("最近的搜索记录"))
+        rows.add(DropdownRow.Header(AppI18n.current.desktop.searchRecentHeader))
         history.forEach { item(DropdownEntry.Recent(it)) }
         rows.add(DropdownRow.ClearHistory)
         return rows
@@ -344,7 +345,7 @@ internal fun SearchDropdownPanel(
                         border = BorderStroke(1.dp, DesktopColors.TextGray),
                         modifier = Modifier.padding(start = 8.dp, top = 8.dp, bottom = 4.dp)
                     ) {
-                        Text("清空最近的搜索记录", color = DesktopColors.TextPrimary, fontSize = 13.sp)
+                        Text(S.desktop.clearRecentSearchesAction, color = DesktopColors.TextPrimary, fontSize = 13.sp)
                     }
                     is DropdownRow.Item -> EntryRow(
                         entry = row.entry,
@@ -385,7 +386,7 @@ private fun EntryRow(
             is DropdownEntry.Keyword -> Line(MelodiaIcons.Search, entry.text, entry.tag, entry.highlights)
             is DropdownEntry.SongHit -> Card(
                 entry.track.al.picUrl, entry.track.name,
-                "歌曲 · ${entry.track.ar.joinToString(" / ") { it.name }}", circle = false,
+                S.desktop.searchSongEntrySubtitle(entry.track.ar.joinToString(" / ") { it.name }), circle = false,
                 tag = entry.tag,
                 highlights = entry.highlights
             )
@@ -420,9 +421,9 @@ private fun RowScope.LinkHitRow(hit: SearchLinkHit) {
     val subtitleText = when {
         preview != null && preview.subtitle.isNotBlank() -> preview.subtitle
         hit.previewState is LinkPreviewState.Loading ->
-            externalTarget?.artist?.takeIf { it.isNotBlank() } ?: "解析链接中…"
+            externalTarget?.artist?.takeIf { it.isNotBlank() } ?: S.desktop.resolvingLinkText
         externalTarget != null && !externalTarget.artist.isNullOrBlank() -> externalTarget.artist!!
-        else -> if (isSong) S.common.clipboardTapToPlay else "点击打开${target.typeLabel}"
+        else -> if (isSong) S.common.clipboardTapToPlay else S.desktop.tapToOpenTypeText(target.typeLabel)
     }
     Cover(preview?.coverUrl.orEmpty(), 40.dp, shape = if (isCircle) CircleShape else RoundedCornerShape(4.dp))
     Column(

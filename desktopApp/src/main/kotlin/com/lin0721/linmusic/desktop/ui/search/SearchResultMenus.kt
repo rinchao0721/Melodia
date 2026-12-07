@@ -34,7 +34,7 @@ import com.lin0721.linmusic.core.ui.icons.PersonRemove
 private const val NETEASE_WEB = "https://music.163.com"
 
 private fun DesktopNavigator.copyLink(url: String) {
-    showMessage(if (copyTextToClipboard(url)) AppI18n.current.player.share.linkCopiedToast else "复制失败")
+    showMessage(if (copyTextToClipboard(url)) AppI18n.current.player.share.linkCopiedToast else AppI18n.current.desktop.copyFailedToast)
 }
 
 private fun DesktopNavigator.requireLogin(action: () -> Unit) {
@@ -73,7 +73,7 @@ internal fun MenuScope.CollectionMenuItems(
         else viewModel.addCollectionToPlayNext(id, isAlbum)
     })
     if (!isAlbum) {
-        MenuItem("收藏歌单", icon = MelodiaIcons.PlaylistAdd, onClick = {
+        MenuItem(S.desktop.collectPlaylistAction, icon = MelodiaIcons.PlaylistAdd, onClick = {
             dismiss()
             navigator.requireCloudFor(isKugou) {
                 if (entityId != null) viewModel.subscribePlaylistEntity(entityId)
@@ -91,7 +91,7 @@ internal fun MenuScope.CollectionMenuItems(
     if (isAlbum && artists.isNotEmpty()) {
         MenuDivider()
         if (artists.size > 1) {
-            SubMenuItem("查看歌手", icon = MelodiaIcons.Person) {
+            SubMenuItem(S.desktop.viewArtistAction, icon = MelodiaIcons.Person) {
                 artists.forEach { artist ->
                     val artistEid = entityIds["artist_${artist.id}"]
                     SimpleMenuItem(artist.name, onClick = {
@@ -104,7 +104,7 @@ internal fun MenuScope.CollectionMenuItems(
         } else {
             val artist = artists[0]
             val artistEid = entityIds["artist_${artist.id}"]
-            MenuItem("查看歌手", icon = MelodiaIcons.Person, onClick = {
+            MenuItem(S.desktop.viewArtistAction, icon = MelodiaIcons.Person, onClick = {
                 dismiss()
                 if (artistEid != null) navigator.openArtistEntity(artistEid, artist.name)
                 else navigator.openArtist(artist.id, artist.name)
@@ -133,13 +133,13 @@ internal fun MenuScope.ArtistMenuItems(
     val followed by produceState<Boolean?>(null, artist.id, entityId, accountReady) {
         value = if (accountReady) viewModel.isArtistFollowed(artist.id, entityId) else false
     }
-    MenuItem("打开歌手", icon = MelodiaIcons.Person, onClick = {
+    MenuItem(S.desktop.openArtistAction, icon = MelodiaIcons.Person, onClick = {
         dismiss()
         if (entityId != null) navigator.openArtistEntity(entityId, artist.name)
         else navigator.openArtist(artist.id, artist.name)
     })
     MenuItem(
-        if (followed == true) "取消关注" else S.artist.followButton,
+        if (followed == true) S.desktop.unfollowAction else S.artist.followButton,
         icon = if (followed == true) MelodiaIcons.PersonRemove else MelodiaIcons.PersonAdd,
         enabled = followed != null,
         onClick = {
@@ -161,12 +161,12 @@ internal fun MenuScope.RadioMenuItems(radioId: Long, viewModel: SearchViewModel,
     val subscribed by produceState<Boolean?>(null, radioId, navigator.isLoggedIn) {
         value = if (navigator.isLoggedIn) viewModel.isRadioSubscribed(radioId) else false
     }
-    MenuItem("打开电台", icon = MelodiaIcons.Mic, onClick = {
+    MenuItem(S.desktop.openRadioAction, icon = MelodiaIcons.Mic, onClick = {
         dismiss()
         navigator.openRadio(radioId)
     })
     MenuItem(
-        if (subscribed == true) "取消订阅" else S.podcast.subscribeLabel,
+        if (subscribed == true) S.desktop.unsubscribeAction else S.podcast.subscribeLabel,
         icon = if (subscribed == true) MelodiaIcons.PersonRemove else MelodiaIcons.PersonAdd,
         enabled = subscribed != null,
         onClick = {
@@ -197,7 +197,7 @@ internal fun MenuScope.ProgramMenuItems(
         viewModel.addProgramToPlayNext(program)
     })
     if (program.radioId > 0) {
-        MenuItem("打开电台", icon = MelodiaIcons.Mic, onClick = {
+        MenuItem(S.desktop.openRadioAction, icon = MelodiaIcons.Mic, onClick = {
             dismiss()
             navigator.openRadio(program.radioId)
         })
@@ -245,6 +245,6 @@ internal fun MenuScope.ExternalTrackMenuItems(
     MenuItem(S.desktop.copySongInfo, icon = MelodiaIcons.Copy, onClick = {
         dismiss()
         val ok = copyTextToClipboard(songInfoText(track.name, track.artists))
-        navigator.showMessage(if (ok) AppI18n.current.desktop.copiedSongInfoToast else "复制失败")
+        navigator.showMessage(if (ok) AppI18n.current.desktop.copiedSongInfoToast else AppI18n.current.desktop.copyFailedToast)
     })
 }
