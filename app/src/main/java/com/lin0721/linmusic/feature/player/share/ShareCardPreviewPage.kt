@@ -321,7 +321,7 @@ private fun KindToggle(kind: ShareCardKind, onChange: (ShareCardKind) -> Unit, m
     Row(
         modifier.width(260.dp).height(40.dp).clip(PillShape).background(MelodiaColors.Fill)
     ) {
-        ShareCardKind.entries.forEach { option ->
+        listOf(ShareCardKind.SONG, ShareCardKind.LYRIC).forEach { option ->
             val selected = option == kind
             val bg by animateColorAsState(if (selected) MelodiaColors.TextPrimary else Color.Transparent, label = "kindBg")
             val fg by animateColorAsState(if (selected) MelodiaColors.InverseText else MelodiaColors.TextPrimary, label = "kindFg")

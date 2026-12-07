@@ -1,5 +1,6 @@
 package com.lin0721.linmusic.core.deeplink
 
+import com.lin0721.linmusic.core.share.ShareCollectionKind
 import com.lin0721.linmusic.core.share.SongShareLink
 import com.lin0721.linmusic.core.source.MusicPlatform
 import org.junit.Assert.assertEquals
@@ -143,6 +144,45 @@ class NeteaseLinkTest {
         assertEquals(
             SongLinkTarget.ExternalSong(MusicPlatform.KUGOU, "abc123", null),
             NeteaseLink.target("https://www.kugou.com/song/#hash=abc123&album_id=0")
+        )
+    }
+
+    @Test
+    fun `parses collection bridge and melodia scheme links`() {
+        assertEquals(
+            SongLinkTarget.Playlist(12345L, isAlbum = false),
+            NeteaseLink.target("https://rinchao0721.github.io/Melodia/share/c/?k=playlist&p=netease&id=12345&t=%E6%AD%8C")
+        )
+        assertEquals(
+            SongLinkTarget.Playlist(12345L, isAlbum = true),
+            NeteaseLink.target("rinchao0721.github.io/Melodia/share/c?k=album&p=netease&id=12345")
+        )
+        assertEquals(SongLinkTarget.Artist(6452L), NeteaseLink.target("melodia://artist?p=netease&id=6452"))
+        assertEquals(
+            SongLinkTarget.ExternalCollection(MusicPlatform.KUGOU, ShareCollectionKind.PLAYLIST, "collection_3_1", "名", null),
+            NeteaseLink.target("melodia://playlist/?p=kugou&id=collection_3_1&t=%E5%90%8D")
+        )
+
+        // 类型缺失、平台不支持或 id 非法时不识别
+        assertNull(NeteaseLink.target("https://rinchao0721.github.io/Melodia/share/c/?p=netease&id=1"))
+        assertNull(NeteaseLink.target("https://rinchao0721.github.io/Melodia/share/c/?k=song&p=netease&id=1"))
+        assertNull(NeteaseLink.target("https://rinchao0721.github.io/Melodia/share/c/?k=playlist&p=qq&id=1"))
+        assertNull(NeteaseLink.target("https://rinchao0721.github.io/Melodia/share/c/?k=playlist&p=netease&id=0"))
+        assertNull(NeteaseLink.target("melodia://album?p=kugou&id=a.b"))
+        assertNull(NeteaseLink.target("melodia://playlist?id=1"))
+    }
+
+    @Test
+    fun `single song links are unaffected by collection routes`() {
+        assertEquals(
+            SongLinkTarget.Song(411314657L),
+            NeteaseLink.target("https://rinchao0721.github.io/Melodia/share/?p=netease&id=411314657")
+        )
+        // 旧中转页不会把合集 id 当作歌曲
+        assertNull(NeteaseLink.target("https://rinchao0721.github.io/Melodia/share/c/?p=netease&id=411314657"))
+        assertEquals(
+            SongLinkTarget.Song(411314657L),
+            NeteaseLink.target("melodia://song?p=netease&id=411314657")
         )
     }
 }

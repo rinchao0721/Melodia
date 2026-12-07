@@ -739,6 +739,9 @@ fun MelodiaApp() {
                     isPanelFullscreen = false
                     navigation.openArtist(target.id)
                 }
+                // 酷狗合集页尚未接入
+                is SongLinkTarget.ExternalCollection ->
+                    ToastManager.showToast(AppI18n.current.common.unsupportedOrExpiredLink)
                 is SongLinkTarget.Song -> {
                     val track = playbackRepository.getSongDetail(target.id).first().getOrNull()
                     if (track == null) {

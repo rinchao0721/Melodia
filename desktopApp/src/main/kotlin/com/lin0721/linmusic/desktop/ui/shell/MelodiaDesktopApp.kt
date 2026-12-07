@@ -358,6 +358,8 @@ fun WindowScope.MelodiaDesktopApp(
                         }
                         controller.playLinkQueueItem(item, AppI18n.current.common.linkSourceLabel)
                     }
+                    // 酷狗合集页尚未接入
+                    is SongLinkTarget.ExternalCollection -> state.showMessage(AppI18n.current.common.unsupportedOrExpiredLink)
                 }
             }
         }
@@ -570,6 +572,7 @@ private fun DesktopClipboardLinkBanner(
                     lyricsView.close()
                     navigator.openArtist(target.id, readyPreview?.title.orEmpty())
                 }
+                is SongLinkTarget.ExternalCollection -> state.showMessage(AppI18n.current.common.unsupportedOrExpiredLink)
             }
         },
         onEnqueueNext = {

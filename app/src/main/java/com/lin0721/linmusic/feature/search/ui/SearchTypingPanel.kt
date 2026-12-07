@@ -43,6 +43,7 @@ import com.lin0721.linmusic.LocalBottomOverlayInset
 import com.lin0721.linmusic.core.deeplink.LinkPreview
 import com.lin0721.linmusic.core.deeplink.LinkPreviewState
 import com.lin0721.linmusic.core.deeplink.SongLinkTarget
+import com.lin0721.linmusic.core.share.ShareCollectionKind
 import com.lin0721.linmusic.core.deeplink.isSongTarget
 import com.lin0721.linmusic.core.deeplink.localizedTypeLabel
 import com.lin0721.linmusic.core.i18n.S
@@ -247,6 +248,11 @@ private fun SearchLinkHitCard(
         is SongLinkTarget.ExternalSong -> MelodiaIcons.MusicNote
         is SongLinkTarget.Playlist -> if (target.isAlbum) MelodiaIcons.Album else MelodiaIcons.Queue
         is SongLinkTarget.Artist -> MelodiaIcons.Person
+        is SongLinkTarget.ExternalCollection -> when (target.kind) {
+            ShareCollectionKind.PLAYLIST -> MelodiaIcons.Queue
+            ShareCollectionKind.ALBUM -> MelodiaIcons.Album
+            ShareCollectionKind.ARTIST -> MelodiaIcons.Person
+        }
     }
     val common = S.common
     val typeLabel = target.localizedTypeLabel(common)

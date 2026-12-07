@@ -75,6 +75,7 @@ import com.lin0721.linmusic.core.ui.icons.MusicNote
 import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.i18n.strings.CommonStrings
 import com.lin0721.linmusic.core.ui.components.platformScopedLabel
+import com.lin0721.linmusic.core.share.ShareCollectionKind
 import com.lin0721.linmusic.core.source.MusicPlatform
 
 private const val AUTO_DISMISS_DELAY_MS = 12_000L
@@ -257,6 +258,7 @@ internal fun SongLinkTarget.localizedTypeLabel(common: CommonStrings): String = 
     is SongLinkTarget.ExternalSong -> common.linkTypeSong
     is SongLinkTarget.Playlist -> if (isAlbum) common.linkTypeAlbum else common.linkTypePlaylist
     is SongLinkTarget.Artist -> common.linkTypeArtist
+    is SongLinkTarget.ExternalCollection -> typeLabel
 }
 
 @Composable
@@ -278,6 +280,11 @@ private fun FloatingLinkCover(url: String?, target: SongLinkTarget, circle: Bool
         is SongLinkTarget.ExternalSong -> MelodiaIcons.MusicNote
         is SongLinkTarget.Playlist -> if (target.isAlbum) MelodiaIcons.Album else MelodiaIcons.Queue
         is SongLinkTarget.Artist -> MelodiaIcons.Person
+        is SongLinkTarget.ExternalCollection -> when (target.kind) {
+            ShareCollectionKind.PLAYLIST -> MelodiaIcons.Queue
+            ShareCollectionKind.ALBUM -> MelodiaIcons.Album
+            ShareCollectionKind.ARTIST -> MelodiaIcons.Person
+        }
     }
     val fallback = @Composable {
         Box(

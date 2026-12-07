@@ -269,6 +269,8 @@ fun SearchDropdown(
                         if (target.isAlbum) navigator.openAlbum(target.id, title) else navigator.openPlaylist(target.id, title)
                     }
                     is SongLinkTarget.Artist -> navigator.openArtist(target.id, preview?.title.orEmpty())
+                    // 酷狗合集页尚未接入，暂不跳转
+                    is SongLinkTarget.ExternalCollection -> Unit
                 }
             }
         }

@@ -226,6 +226,8 @@ fun SearchScreen(
                                     onPlaylistClick(target.id, target.isAlbum)
                                 is com.lin0721.linmusic.core.deeplink.SongLinkTarget.Artist ->
                                     onArtistClick(target.id)
+                                // 酷狗合集页尚未接入，暂不跳转
+                                is com.lin0721.linmusic.core.deeplink.SongLinkTarget.ExternalCollection -> Unit
                             }
                         },
                         onEnqueueLinkNext = { target, cachedPreview ->
