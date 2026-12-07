@@ -26,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lin0721.linmusic.LocalBottomOverlayInset
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.ui.components.AdaptiveContentWidth
 import com.lin0721.linmusic.core.ui.components.ErrorState
 import com.lin0721.linmusic.core.ui.components.MelodiaIconButton
@@ -146,6 +147,7 @@ fun ProfileScreen(
                     }
 
                     AdaptiveContentWidth(modifier = Modifier.weight(1f)) {
+                        val p = S.social.profile
                         LazyColumn(
                             state = listState,
                             modifier = Modifier.fillMaxSize(),
@@ -171,6 +173,7 @@ fun ProfileScreen(
                                 0 -> profilePlaylistItems(
                                     playlists = state.playlists,
                                     isLoading = state.playlistsLoadingMore,
+                                    strings = p,
                                     onPlaylistClick = onPlaylistClick
                                 )
                                 1 -> profileRecordItems(
@@ -178,7 +181,8 @@ fun ProfileScreen(
                                     isLoading = state.rankLoading,
                                     subTab = state.rankSubTab,
                                     onSubTabSelected = { viewModel.selectRankSubTab(it) },
-                                    showPlayCount = state.isSelf
+                                    showPlayCount = state.isSelf,
+                                    strings = p
                                 )
                             }
                         }
@@ -195,6 +199,7 @@ private fun TopNavigationBar(
     onBack: () -> Unit,
     onMoreClick: () -> Unit
 ) {
+    val p = S.social.profile
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -204,7 +209,7 @@ private fun TopNavigationBar(
         MelodiaIconButton(onClick = onBack) {
             Icon(
                 imageVector = MelodiaIcons.ArrowBack,
-                contentDescription = "返回",
+                contentDescription = p.backDesc,
                 tint = MelodiaColors.TextPrimary
             )
         }
@@ -215,7 +220,7 @@ private fun TopNavigationBar(
             MelodiaIconButton(onClick = onMoreClick) {
                 Icon(
                     imageVector = MelodiaIcons.MoreVert,
-                    contentDescription = "更多",
+                    contentDescription = p.moreDesc,
                     tint = MelodiaColors.TextPrimary
                 )
             }

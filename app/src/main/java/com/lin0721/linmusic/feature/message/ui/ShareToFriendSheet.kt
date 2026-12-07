@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.ui.components.EmptyState
 import com.lin0721.linmusic.core.ui.components.ErrorState
 import com.lin0721.linmusic.core.ui.components.MelodiaDragHandle
@@ -114,17 +115,18 @@ fun ShareToFriendSheet(
         viewModel.shareCompleted.collect { onDismiss() }
     }
 
+    val m = S.social.message
     val title = when (mode) {
-        is ShareToFriendMode.Song -> "分享给好友"
-        is ShareToFriendMode.ListenInvite -> "邀请好友一起听"
+        is ShareToFriendMode.Song -> m.shareToFriendTitle
+        is ShareToFriendMode.ListenInvite -> m.inviteToListenTitle
     }
     val subtitle = when (mode) {
         is ShareToFriendMode.Song -> mode.songName
-        is ShareToFriendMode.ListenInvite -> mode.songName.takeIf { it.isNotBlank() }?.let { "正在听「$it」" }.orEmpty()
+        is ShareToFriendMode.ListenInvite -> mode.songName.takeIf { it.isNotBlank() }?.let { m.listeningSongSubtitle(it) }.orEmpty()
     }
     val emptyTitle = when (mode) {
-        is ShareToFriendMode.Song -> "暂无可分享的好友"
-        is ShareToFriendMode.ListenInvite -> "暂无可邀请的好友"
+        is ShareToFriendMode.Song -> m.emptyShareFriends
+        is ShareToFriendMode.ListenInvite -> m.emptyInviteFriends
     }
 
     fun sendToFriend(userId: Long) {
@@ -222,7 +224,7 @@ fun ShareToFriendSheet(
                     PlaceholderTextField(
                         value = current.query,
                         onValueChange = viewModel::updateQuery,
-                        placeholder = "搜索好友",
+                        placeholder = m.searchFriendsPlaceholder,
                         shape = RoundedCornerShape(20.dp),
                         containerColor = MelodiaColors.CardSurface,
                         borderColor = MelodiaColors.Divider,
@@ -248,7 +250,7 @@ fun ShareToFriendSheet(
                         ) {
                             EmptyState(
                                 icon = MelodiaIcons.Person,
-                                title = if (current.query.isNotBlank()) "没有找到匹配的好友" else emptyTitle
+                                title = if (current.query.isNotBlank()) m.noMatchingFriends else emptyTitle
                             )
                         }
                     } else {
@@ -281,7 +283,7 @@ fun ShareToFriendSheet(
                         ) {
                             if (recentUsers.isNotEmpty()) {
                                 item(key = "section_recent") {
-                                    SectionHeader(title = "最近联系人")
+                                    SectionHeader(title = m.sectionRecentContacts)
                                 }
                                 items(recentUsers, key = { "recent_${it.uid}" }) { user ->
                                     ShareFriendRow(
@@ -295,7 +297,7 @@ fun ShareToFriendSheet(
 
                             if (followUsers.isNotEmpty()) {
                                 item(key = "section_follows") {
-                                    SectionHeader(title = "关注列表")
+                                    SectionHeader(title = m.sectionFollowing)
                                 }
                                 items(followUsers, key = { "follow_${it.uid}" }) { user ->
                                     ShareFriendRow(
@@ -369,8 +371,9 @@ private fun ShareFriendRow(
             contentScale = ContentScale.Crop
         )
 
+        val m = S.social.message
         Text(
-            text = user.nickname.takeIf { it.isNotBlank() } ?: platformScopedLabel(MusicPlatform.NETEASE, "用户"),
+            text = user.nickname.takeIf { it.isNotBlank() } ?: platformScopedLabel(MusicPlatform.NETEASE, m.userFallbackLabel),
             color = MelodiaColors.TextPrimary,
             fontSize = 15.sp,
             maxLines = 1,
@@ -386,7 +389,7 @@ private fun ShareFriendRow(
             )
         } else {
             Text(
-                text = "发送",
+                text = m.sendAction,
                 color = if (enabled) MelodiaColors.AccentText else MelodiaColors.TextDisabled,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Medium

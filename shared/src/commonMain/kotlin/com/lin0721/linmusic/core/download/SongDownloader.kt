@@ -1,5 +1,6 @@
 package com.lin0721.linmusic.core.download
 
+import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.model.Track
 import com.lin0721.linmusic.core.platform.KugouTrackMeta
 import com.lin0721.linmusic.core.platform.TrackId
@@ -80,17 +81,13 @@ data class BatchEnqueueResult(
 )
 
 // 批量下载入队结果提示文案
-fun BatchEnqueueResult.toToastMessage(unit: String = "首", noun: String = "歌曲"): String {
-    val notes = buildList {
-        if (skippedCount > 0) add("跳过 $skippedCount ${unit}已下载")
-        if (queuedCount > 0) add("$queuedCount ${unit}已在队列中")
-    }.joinToString("，")
-    return when {
-        enqueuedCount == 0 && notes.isNotEmpty() -> "没有需要下载的$noun：$notes"
-        notes.isNotEmpty() -> "已将 $enqueuedCount $unit${noun}加入下载队列，$notes"
-        else -> "已将 $enqueuedCount $unit${noun}加入下载队列"
-    }
-}
+fun BatchEnqueueResult.toToastMessage(isPodcast: Boolean = false): String =
+    AppI18n.current.common.batchDownloadResult(
+        enqueuedCount = enqueuedCount,
+        skippedCount = skippedCount,
+        queuedCount = queuedCount,
+        isPodcast = isPodcast
+    )
 
 // 时间戳转年份
 fun yearFromEpochMillis(epochMillis: Long): Int {

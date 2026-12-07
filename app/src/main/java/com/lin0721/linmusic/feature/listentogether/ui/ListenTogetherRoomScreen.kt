@@ -63,6 +63,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil3.compose.AsyncImage
+import com.lin0721.linmusic.core.i18n.AppI18n
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.listentogether.ListenTogetherState
 import com.lin0721.linmusic.core.listentogether.domain.ListenTogetherMember
 import com.lin0721.linmusic.core.player.QueueItem
@@ -198,6 +200,7 @@ fun ListenTogetherRoomScreen(
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
         ImmersiveTheme(paletteBase) {
+            val lt = S.social.listenTogether
             val content = MelodiaColors.OnPlayer
             val secondary = MelodiaColors.OnCoverSecondary
             val cardFill = content.copy(alpha = 0.10f)
@@ -228,9 +231,9 @@ fun ListenTogetherRoomScreen(
                             artist = nowPlaying?.artist.orEmpty(),
                             progress = if (duration > 0L) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f,
                             followText = when {
-                                !state.isHost -> "你和房主都可以控制播放"
-                                state.allowMemberControl -> "成员可以一起控制播放"
-                                else -> "仅你可以控制播放"
+                                !state.isHost -> lt.controlHintMember
+                                state.allowMemberControl -> lt.controlHintHostAllowed
+                                else -> lt.controlHintHostOnly
                             },
                             content = content,
                             secondary = secondary
@@ -251,8 +254,8 @@ fun ListenTogetherRoomScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text(text = "允许成员控制", color = content, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                                    Text(text = "关闭后成员的切歌、暂停、点歌会被还原", color = secondary, fontSize = 12.sp)
+                                    Text(text = lt.allowMemberControlTitle, color = content, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                                    Text(text = lt.allowMemberControlSubtitle, color = secondary, fontSize = 12.sp)
                                 }
                                 MelodiaSwitch(checked = state.allowMemberControl, onCheckedChange = viewModel::setAllowMemberControl)
                             }
@@ -260,7 +263,7 @@ fun ListenTogetherRoomScreen(
                     }
                     item {
                         Text(
-                            text = if (state.roomSongIds.isEmpty()) "房间队列" else "房间队列 · ${state.roomSongIds.size} 首",
+                            text = if (state.roomSongIds.isEmpty()) lt.roomQueueTitle else lt.roomQueueTitleWithCount(state.roomSongIds.size),
                             color = content,
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Bold,
@@ -270,7 +273,7 @@ fun ListenTogetherRoomScreen(
                     if (tracks.isEmpty()) {
                         item {
                             Text(
-                                text = if (state.roomSongIds.isEmpty()) "还没有歌曲，点「添加歌曲」一起点歌" else "曲目信息加载中",
+                                text = if (state.roomSongIds.isEmpty()) lt.roomQueueEmpty else lt.roomQueueLoading,
                                 color = secondary,
                                 fontSize = 13.sp,
                                 modifier = Modifier.padding(horizontal = MelodiaSpacing.lg)
@@ -303,7 +306,7 @@ fun ListenTogetherRoomScreen(
                             val text = viewModel.currentInviteText()
                             if (text.isNotBlank()) {
                                 clipboard.setText(AnnotatedString(text))
-                                Toast.makeText(context, "邀请文案已复制，发给好友粘贴加入", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, AppI18n.current.social.listenTogether.toastInviteCopied, Toast.LENGTH_SHORT).show()
                             }
                         }
                     },
@@ -341,8 +344,8 @@ fun ListenTogetherRoomScreen(
                         label = "inviteSentNotice"
                     ) { current ->
                         ShareSentCapsule(
-                            prefixText = "已发送给 ",
-                            highlightText = current.user.nickname.trim().ifEmpty { "对方" },
+                            prefixText = lt.inviteSentPrefix,
+                            highlightText = current.user.nickname.trim().ifEmpty { lt.peerFallbackName },
                             user = current.user
                         )
                     }
@@ -355,6 +358,7 @@ fun ListenTogetherRoomScreen(
 
 @Composable
 private fun RoomTopBar(state: ListenTogetherState, content: Color, secondary: Color, onClose: () -> Unit) {
+    val lt = S.social.listenTogether
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -362,10 +366,10 @@ private fun RoomTopBar(state: ListenTogetherState, content: Color, secondary: Co
         verticalAlignment = Alignment.CenterVertically
     ) {
         MelodiaIconButton(onClick = onClose) {
-            Icon(MelodiaIcons.ChevronDown, contentDescription = "收起房间", tint = content)
+            Icon(MelodiaIcons.ChevronDown, contentDescription = lt.collapseRoomDesc, tint = content)
         }
         Column(modifier = Modifier.weight(1f)) {
-            Text(text = "一起听", color = content, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Text(text = lt.title, color = content, fontSize = 18.sp, fontWeight = FontWeight.Bold)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 val unstable = state.message != null
                 Box(
@@ -376,7 +380,7 @@ private fun RoomTopBar(state: ListenTogetherState, content: Color, secondary: Co
                 )
                 Spacer(Modifier.width(6.dp))
                 Text(
-                    text = (state.message ?: "同步中") + if (state.isHost) " · 你是房主" else " · 跟随中",
+                    text = (state.message ?: lt.syncingStatus) + if (state.isHost) lt.roleHostSuffix else lt.roleGuestSuffix,
                     color = secondary,
                     fontSize = 12.sp
                 )
@@ -409,7 +413,7 @@ private fun NowPlayingSection(
         )
         Spacer(Modifier.height(MelodiaSpacing.lg))
         Text(
-            text = title.ifBlank { "暂无播放" },
+            text = title.ifBlank { S.social.listenTogether.notPlaying },
             color = content,
             fontSize = 20.sp,
             fontWeight = FontWeight.Bold,
@@ -437,6 +441,7 @@ private fun NowPlayingSection(
 
 @Composable
 private fun MembersSection(state: ListenTogetherState, content: Color, secondary: Color, cardFill: Color) {
+    val lt = S.social.listenTogether
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -446,12 +451,12 @@ private fun MembersSection(state: ListenTogetherState, content: Color, secondary
             .padding(MelodiaSpacing.md)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(text = "成员", color = content, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            Text(text = "${state.members.size} 人", color = secondary, fontSize = 12.sp)
+            Text(text = lt.membersTitle, color = content, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            Text(text = lt.memberCount(state.members.size), color = secondary, fontSize = 12.sp)
         }
         Spacer(Modifier.height(MelodiaSpacing.sm))
         if (state.members.isEmpty()) {
-            Text(text = "等待好友加入", color = secondary, fontSize = 13.sp)
+            Text(text = lt.waitingForMembers, color = secondary, fontSize = 13.sp)
         } else {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(MelodiaSpacing.md), verticalAlignment = Alignment.CenterVertically) {
                 items(state.members, key = { it.userId }) { member ->
@@ -490,7 +495,7 @@ private fun MemberAvatar(member: ListenTogetherMember, isHost: Boolean, content:
                         .background(content),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(MelodiaIcons.Star, contentDescription = "房主", tint = MelodiaColors.Vip, modifier = Modifier.size(12.dp))
+                    Icon(MelodiaIcons.Star, contentDescription = S.social.listenTogether.hostBadgeDesc, tint = MelodiaColors.Vip, modifier = Modifier.size(12.dp))
                 }
             }
         }
@@ -559,6 +564,7 @@ private fun RoomActionBar(
     onLeave: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val lt = S.social.listenTogether
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -575,7 +581,7 @@ private fun RoomActionBar(
         ) {
             Icon(MelodiaIcons.Plus, contentDescription = null, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(4.dp))
-            Text("添加歌曲", fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(lt.addSongsAction, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (isHost) {
             MelodiaButton(
@@ -586,7 +592,7 @@ private fun RoomActionBar(
             ) {
                 Icon(MelodiaIcons.PersonAdd, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
-                Text("邀请好友", fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(lt.inviteFriendsAction, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             MelodiaIconButton(
                 onClick = onCopyInvite,
@@ -594,7 +600,7 @@ private fun RoomActionBar(
             ) {
                 Icon(
                     imageVector = MelodiaIcons.Copy,
-                    contentDescription = "复制邀请文案",
+                    contentDescription = lt.copyInviteDesc,
                     tint = content,
                     modifier = Modifier.size(18.dp)
                 )
@@ -607,7 +613,7 @@ private fun RoomActionBar(
             modifier = Modifier.weight(1f)
         ) {
             Text(
-                text = if (isHost) "结束房间" else "退出",
+                text = if (isHost) lt.endRoomAction else lt.leaveAction,
                 fontSize = 13.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis

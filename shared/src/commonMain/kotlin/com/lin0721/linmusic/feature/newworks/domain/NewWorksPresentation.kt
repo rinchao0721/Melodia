@@ -1,5 +1,7 @@
 package com.lin0721.linmusic.feature.newworks.domain
 
+import com.lin0721.linmusic.core.i18n.AppI18n
+import com.lin0721.linmusic.core.i18n.strings.NewWorksStrings
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -11,23 +13,31 @@ private const val SUMMARY_NAME_LIMIT = 6
 
 private val dateFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd")
 
-// 发布时间的相对说法：不足 7 天用「刚刚/N 分钟前/N 小时前/N 天前」，更早用日期；无发布时间返回空串
-fun formatRelativeTime(publishTime: Long, nowMillis: Long, zone: ZoneId = ZoneId.systemDefault()): String {
+// 发布时间的相对说法：不足 7 天用相对时间，更早用日期；无发布时间返回空串
+fun formatRelativeTime(
+    publishTime: Long,
+    nowMillis: Long,
+    zone: ZoneId = ZoneId.systemDefault(),
+    strings: NewWorksStrings = AppI18n.current.explore.newWorks
+): String {
     if (publishTime <= 0) return ""
     val diff = nowMillis - publishTime
     return when {
-        diff < MINUTE_MS -> "刚刚"
-        diff < HOUR_MS -> "${diff / MINUTE_MS} 分钟前"
-        diff < DAY_MS -> "${diff / HOUR_MS} 小时前"
-        diff < 7 * DAY_MS -> "${diff / DAY_MS} 天前"
+        diff < MINUTE_MS -> strings.timeJustNow
+        diff < HOUR_MS -> strings.timeMinutesAgo(diff / MINUTE_MS)
+        diff < DAY_MS -> strings.timeHoursAgo(diff / HOUR_MS)
+        diff < 7 * DAY_MS -> strings.timeDaysAgo(diff / DAY_MS)
         else -> Instant.ofEpochMilli(publishTime).atZone(zone).toLocalDate().format(dateFormatter)
     }
 }
 
-val NewWorksRelease.typeLabel: String get() = if (isAlbum) "专辑" else "单曲"
+val NewWorksRelease.typeLabel: String get() = localizedTypeLabel()
+
+fun NewWorksRelease.localizedTypeLabel(strings: NewWorksStrings = AppI18n.current.explore.newWorks): String =
+    if (isAlbum) strings.typeAlbum else strings.typeSingle
 
 // 「4 首歌曲 • 曲名 • 曲名」，曲目为空时只剩数量
-fun NewWorksRelease.trackSummary(): String {
+fun NewWorksRelease.trackSummary(strings: NewWorksStrings = AppI18n.current.explore.newWorks): String {
     val names = tracks.take(SUMMARY_NAME_LIMIT).map { it.title }.filter { it.isNotBlank() }
-    return (listOf("$trackCount 首歌曲") + names).joinToString(" • ")
+    return (listOf(strings.trackCountPrefix(trackCount)) + names).joinToString(" • ")
 }

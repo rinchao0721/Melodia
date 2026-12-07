@@ -16,6 +16,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.ui.components.MelodiaIconButton
 import com.lin0721.linmusic.core.ui.theme.MelodiaColors
 import com.lin0721.linmusic.core.ui.theme.MelodiaSpacing
@@ -74,13 +75,14 @@ fun ArtistTopBarOverlay(
         ) {
             Icon(
                 imageVector = MelodiaIcons.ChevronLeft,
-                contentDescription = "Back",
+                contentDescription = S.common.back,
                 tint = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.size(32.dp)
             )
         }
 
         if (showSearch) {
+            val a = S.artist
             MelodiaIconButton(
                 onClick = onSearchClick,
                 modifier = Modifier
@@ -89,7 +91,7 @@ fun ArtistTopBarOverlay(
             ) {
                 Icon(
                     imageVector = if (searchOpen) MelodiaIcons.Close else MelodiaIcons.Search,
-                    contentDescription = if (searchOpen) "关闭搜索" else "搜索歌曲",
+                    contentDescription = if (searchOpen) a.closeSearchDesc else a.searchSongsDesc,
                     tint = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.size(24.dp)
                 )

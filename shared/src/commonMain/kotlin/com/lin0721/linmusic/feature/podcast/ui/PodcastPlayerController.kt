@@ -1,6 +1,7 @@
 package com.lin0721.linmusic.feature.podcast.ui
 
 import com.lin0721.linmusic.core.auth.UserPreferences
+import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.network.ResourceProvider
 import com.lin0721.linmusic.core.network.toUserMessage
 import com.lin0721.linmusic.core.player.PlaybackController
@@ -84,8 +85,9 @@ class PodcastPlayerController(
         val radioId = current.radioId
 
         scope.launch {
+            val s = AppI18n.current.podcast
             if (userPreferences.userProfile.first() == null) {
-                onToast("登录后才能订阅电台")
+                onToast(s.toastLoginToSubscribe)
                 return@launch
             }
             val target = !current.subscribed
@@ -104,10 +106,13 @@ class PodcastPlayerController(
                 _state.update {
                     if (it.radioId == radioId) it.copy(subscribed = target, isSubscribing = false) else it
                 }
-                onToast(if (target) "已订阅" else "已取消订阅")
+                onToast(if (target) s.toastSubscribed else s.toastUnsubscribed)
             } else {
                 _state.update { if (it.radioId == radioId) it.copy(isSubscribing = false) else it }
-                onToast(result.exceptionOrNull()?.toUserMessage(resourceProvider).orEmpty().ifBlank { "操作失败" })
+                onToast(
+                    result.exceptionOrNull()?.toUserMessage(resourceProvider).orEmpty()
+                        .ifBlank { AppI18n.current.error.bizDefault }
+                )
             }
         }
     }

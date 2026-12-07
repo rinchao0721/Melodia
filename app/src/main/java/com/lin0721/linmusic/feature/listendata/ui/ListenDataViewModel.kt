@@ -2,6 +2,7 @@ package com.lin0721.linmusic.feature.listendata.ui
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.log.AppLogger
 import com.lin0721.linmusic.core.network.ResourceProvider
 import com.lin0721.linmusic.core.network.toUserMessage
@@ -130,7 +131,7 @@ class ListenDataViewModel(
         if (report.isFailure && rank.isFailure) {
             val cause = report.exceptionOrNull() ?: rank.exceptionOrNull()
             return ListenDataContent.Error(
-                cause?.toUserMessage(resourceProvider) ?: "加载失败，请稍后重试"
+                cause?.toUserMessage(resourceProvider) ?: AppI18n.current.social.listenData.loadFailed
             )
         }
         val rankData = rank.getOrNull()

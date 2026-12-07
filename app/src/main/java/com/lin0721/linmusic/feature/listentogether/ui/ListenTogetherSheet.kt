@@ -23,6 +23,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import com.lin0721.linmusic.core.i18n.AppI18n
+import com.lin0721.linmusic.core.i18n.ResolvedLanguage
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.ui.components.MelodiaButton
 import com.lin0721.linmusic.core.ui.components.MelodiaDragHandle
 import com.lin0721.linmusic.core.ui.theme.BottomSheetShape
@@ -42,6 +45,7 @@ fun ListenTogetherSheet(
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
+    val lt = S.social.listenTogether
 
     LaunchedEffect(Unit) { viewModel.resumeExisting() }
     LaunchedEffect(Unit) {
@@ -51,7 +55,7 @@ fun ListenTogetherSheet(
     fun copyInvite(text: String) {
         if (text.isBlank()) return
         clipboard.setText(AnnotatedString(text))
-        Toast.makeText(context, "邀请文案已复制，发给好友粘贴加入", Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, AppI18n.current.social.listenTogether.toastInviteCopied, Toast.LENGTH_SHORT).show()
     }
 
     ModalBottomSheet(
@@ -69,7 +73,7 @@ fun ListenTogetherSheet(
             verticalArrangement = Arrangement.spacedBy(MelodiaSpacing.md)
         ) {
             Text(
-                text = "一起听",
+                text = lt.title,
                 color = MaterialTheme.colorScheme.onSurface,
                 fontSize = 20.sp,
                 fontWeight = FontWeight.ExtraBold
@@ -80,7 +84,7 @@ fun ListenTogetherSheet(
 
             if (!state.active) {
                 Text(
-                    text = "与好友同步收听，房间队列由大家一起点歌，双方各自播放，互不占用流量。",
+                    text = lt.introDescription,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 13.sp
                 )
@@ -88,21 +92,22 @@ fun ListenTogetherSheet(
                     onClick = { viewModel.startRoom(::copyInvite) },
                     enabled = !busy,
                     modifier = Modifier.fillMaxWidth()
-                ) { Text("发起一起听并复制邀请") }
+                ) { Text(lt.startAndCopyInviteAction) }
                 MelodiaButton(
                     onClick = { viewModel.joinByInvite(clipboard.getText()?.text.orEmpty()) },
                     enabled = !busy,
                     modifier = Modifier.fillMaxWidth()
-                ) { Text("粘贴邀请加入") }
+                ) { Text(lt.pasteInviteToJoinAction) }
             } else {
                 Text(
-                    text = if (state.isHost) "你是房主，好友会跟随你的播放" else "正在跟随房主播放",
+                    text = if (state.isHost) lt.hostActiveHint else lt.guestActiveHint,
                     color = MaterialTheme.colorScheme.onSurface,
                     fontSize = 15.sp
                 )
                 if (state.members.isNotEmpty()) {
+                    val separator = if (AppI18n.currentLanguage == ResolvedLanguage.EN) ", " else "、"
                     Text(
-                        text = "成员：" + state.members.joinToString("、") { it.nickname.ifBlank { it.userId.toString() } },
+                        text = lt.membersLine(state.members.joinToString(separator) { it.nickname.ifBlank { it.userId.toString() } }),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         fontSize = 13.sp
                     )
@@ -111,13 +116,13 @@ fun ListenTogetherSheet(
                     MelodiaButton(
                         onClick = { scope.launch { copyInvite(viewModel.currentInviteText()) } },
                         modifier = Modifier.fillMaxWidth()
-                    ) { Text("复制邀请文案") }
+                    ) { Text(lt.copyInviteAction) }
                 }
                 Row(modifier = Modifier.fillMaxWidth()) {
                     MelodiaButton(
                         onClick = { viewModel.leave() },
                         modifier = Modifier.fillMaxWidth()
-                    ) { Text(if (state.isHost) "结束房间" else "退出一起听") }
+                    ) { Text(if (state.isHost) lt.endRoomAction else lt.leaveRoomAction) }
                 }
             }
         }

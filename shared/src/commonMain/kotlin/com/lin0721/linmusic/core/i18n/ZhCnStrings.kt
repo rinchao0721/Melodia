@@ -1,16 +1,21 @@
 package com.lin0721.linmusic.core.i18n
 
+import com.lin0721.linmusic.core.i18n.strings.ArtistStrings
 import com.lin0721.linmusic.core.i18n.strings.CommonStrings
 import com.lin0721.linmusic.core.i18n.strings.ErrorStrings
+import com.lin0721.linmusic.core.i18n.strings.ExploreStrings
 import com.lin0721.linmusic.core.i18n.strings.HomeStrings
 import com.lin0721.linmusic.core.i18n.strings.LibraryStrings
 import com.lin0721.linmusic.core.i18n.strings.NavStrings
 import com.lin0721.linmusic.core.i18n.strings.PlayerStrings
+import com.lin0721.linmusic.core.i18n.strings.PlaylistStrings
+import com.lin0721.linmusic.core.i18n.strings.PodcastStrings
 import com.lin0721.linmusic.core.i18n.strings.SearchStrings
 import com.lin0721.linmusic.core.i18n.strings.SettingsDetailStrings
 import com.lin0721.linmusic.core.i18n.strings.SettingsSearchEntryText
 import com.lin0721.linmusic.core.i18n.strings.SettingsStrings
 import com.lin0721.linmusic.core.i18n.strings.SettingsSubMenuText
+import com.lin0721.linmusic.core.i18n.strings.SocialStrings
 import com.lin0721.linmusic.core.i18n.strings.SystemStrings
 
 object ZhCnStrings : MelodiaStrings {
@@ -19,7 +24,12 @@ object ZhCnStrings : MelodiaStrings {
     override val home: HomeStrings = ZhCnHomeStrings
     override val library: LibraryStrings = ZhCnLibraryStrings
     override val search: SearchStrings = ZhCnSearchStrings
+    override val playlist: PlaylistStrings = ZhCnPlaylistStrings
+    override val artist: ArtistStrings = ZhCnArtistStrings
+    override val podcast: PodcastStrings = ZhCnPodcastStrings
+    override val explore: ExploreStrings = ZhCnExploreStrings
     override val player: PlayerStrings = ZhCnPlayerStrings
+    override val social: SocialStrings = ZhCnSocialStrings
 
     override val common: CommonStrings = object : CommonStrings {
         override val appName = "Melodia"
@@ -121,6 +131,25 @@ object ZhCnStrings : MelodiaStrings {
         override fun loginPlatform(platformName: String) = "登录$platformName"
 
         override fun onboardingAccountLimitReached(maxAccounts: Int) = "最多只能登录 $maxAccounts 个账户"
+
+        override fun batchDownloadResult(
+            enqueuedCount: Int,
+            skippedCount: Int,
+            queuedCount: Int,
+            isPodcast: Boolean
+        ): String {
+            val unit = if (isPodcast) "期" else "首"
+            val noun = if (isPodcast) "节目" else "歌曲"
+            val notes = buildList {
+                if (skippedCount > 0) add("跳过 $skippedCount ${unit}已下载")
+                if (queuedCount > 0) add("$queuedCount ${unit}已在队列中")
+            }.joinToString("，")
+            return when {
+                enqueuedCount == 0 && notes.isNotEmpty() -> "没有需要下载的$noun：$notes"
+                notes.isNotEmpty() -> "已将 $enqueuedCount $unit${noun}加入下载队列，$notes"
+                else -> "已将 $enqueuedCount $unit${noun}加入下载队列"
+            }
+        }
     }
 
     override val error: ErrorStrings = object : ErrorStrings {

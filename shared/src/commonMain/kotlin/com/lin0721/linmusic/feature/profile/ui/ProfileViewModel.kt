@@ -3,6 +3,8 @@ package com.lin0721.linmusic.feature.profile.ui
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.lin0721.linmusic.core.auth.UserPreferences
+import com.lin0721.linmusic.core.i18n.AppI18n
+import com.lin0721.linmusic.core.i18n.MelodiaStrings
 import com.lin0721.linmusic.core.songquality.SongQualityCache
 import com.lin0721.linmusic.feature.profile.data.ProfileRepository
 import com.lin0721.linmusic.feature.profile.domain.ProfileListenRankItem
@@ -52,11 +54,24 @@ class ProfileViewModel(
 
     private val _uiState = MutableStateFlow<ProfileUiState>(ProfileUiState.Loading)
     val uiState: StateFlow<ProfileUiState> = _uiState.asStateFlow()
+    private var errorResolver: ((MelodiaStrings) -> String)? = null
 
     private val _toastEvent = MutableSharedFlow<String>()
     val toastEvent: SharedFlow<String> = _toastEvent.asSharedFlow()
 
     private var playlistOffset = 0
+
+    init {
+        viewModelScope.launch {
+            AppI18n.stringsFlow.collect { strings ->
+                errorResolver?.let { resolver ->
+                    if (_uiState.value is ProfileUiState.Error) {
+                        _uiState.value = ProfileUiState.Error(resolver(strings))
+                    }
+                }
+            }
+        }
+    }
 
     // 页面重新进入组合（如从详情页返回）时复用已有数据，仅 uid 变化或加载失败时才请求
     fun loadIfNeeded(uid: Long) {
@@ -73,6 +88,7 @@ class ProfileViewModel(
     }
 
     fun loadUserProfile() {
+        errorResolver = null
         _uiState.value = ProfileUiState.Loading
         viewModelScope.launch {
             val primaryResult = profileRepository.getUserDetail(uid).first()
@@ -86,15 +102,22 @@ class ProfileViewModel(
             finalResult.onSuccess { userInfo ->
                 val currentUserProfile = userPreferences.userProfile.firstOrNull()
                 val isSelf = currentUserProfile?.uid == uid
+                errorResolver = null
                 _uiState.value = ProfileUiState.Success(
                     userInfo = userInfo,
                     isSelf = isSelf
                 )
                 loadPlaylistsIfNeeded()
             }.onFailure { error ->
-                _uiState.value = ProfileUiState.Error(
-                    error.message ?: "获取用户信息失败"
-                )
+                val rawMsg = error.message
+                if (rawMsg != null) {
+                    errorResolver = null
+                    _uiState.value = ProfileUiState.Error(rawMsg)
+                } else {
+                    val resolver: (MelodiaStrings) -> String = { it.social.profile.errorFetchProfile }
+                    errorResolver = resolver
+                    _uiState.value = ProfileUiState.Error(resolver(AppI18n.current))
+                }
             }
         }
     }
@@ -133,7 +156,7 @@ class ProfileViewModel(
                     )
                 }
                 .onFailure { error ->
-                    _toastEvent.emit(error.message ?: "加载歌单失败")
+                    _toastEvent.emit(error.message ?: AppI18n.current.social.profile.toastLoadPlaylistsFailed)
                     val latest = _uiState.value as? ProfileUiState.Success ?: return@onFailure
                     _uiState.value = latest.copy(playlistsLoaded = true, playlistsLoadingMore = false)
                 }
@@ -157,7 +180,7 @@ class ProfileViewModel(
                     )
                 }
                 .onFailure { error ->
-                    _toastEvent.emit(error.message ?: "加载更多歌单失败")
+                    _toastEvent.emit(error.message ?: AppI18n.current.social.profile.toastLoadMorePlaylistsFailed)
                     val latest = _uiState.value as? ProfileUiState.Success ?: return@onFailure
                     _uiState.value = latest.copy(playlistsLoadingMore = false)
                 }
@@ -197,7 +220,7 @@ class ProfileViewModel(
                     )
                 }
                 .onFailure { error ->
-                    _toastEvent.emit(error.message ?: "加载听歌排行失败")
+                    _toastEvent.emit(error.message ?: AppI18n.current.social.profile.toastLoadListenRankFailed)
                     val latest = _uiState.value as? ProfileUiState.Success ?: return@onFailure
                     _uiState.value = latest.copy(
                         rankLoading = false,
@@ -231,11 +254,12 @@ class ProfileViewModel(
                         followedsCount = newFollowedsCount
                     )
                     _uiState.value = latest.copy(userInfo = updatedUserInfo)
-                    val msg = if (targetFollowed) "关注成功" else "已取消关注"
-                    _toastEvent.emit(msg)
+                    val s = AppI18n.current.social.profile
+                    _toastEvent.emit(if (targetFollowed) s.toastFollowSuccess else s.toastUnfollowSuccess)
                 }
                 .onFailure { error ->
-                    val defaultMsg = if (targetFollowed) "关注失败" else "取消关注失败"
+                    val s = AppI18n.current.social.profile
+                    val defaultMsg = if (targetFollowed) s.toastFollowFailed else s.toastUnfollowFailed
                     _toastEvent.emit(error.message ?: defaultMsg)
                 }
         }

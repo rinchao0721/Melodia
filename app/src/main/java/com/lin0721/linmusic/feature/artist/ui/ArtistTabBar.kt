@@ -12,6 +12,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.ui.interaction.pressable
 import com.lin0721.linmusic.core.ui.theme.MelodiaPress
 import com.lin0721.linmusic.core.ui.theme.MelodiaSpacing
@@ -23,7 +24,8 @@ fun ArtistTabBar(
     selectedTab: Int,
     onTabSelected: (Int) -> Unit
 ) {
-    val tabs = listOf("音乐", "专辑", "关于艺人")
+    val a = S.artist
+    val tabs = listOf(a.tabMusic, a.tabAlbums, a.tabAbout)
     Row(
         modifier = Modifier
             .fillMaxWidth()

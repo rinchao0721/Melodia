@@ -1,15 +1,20 @@
 package com.lin0721.linmusic.core.i18n
 
 import androidx.compose.runtime.Immutable
+import com.lin0721.linmusic.core.i18n.strings.ArtistStrings
 import com.lin0721.linmusic.core.i18n.strings.CommonStrings
 import com.lin0721.linmusic.core.i18n.strings.ErrorStrings
+import com.lin0721.linmusic.core.i18n.strings.ExploreStrings
 import com.lin0721.linmusic.core.i18n.strings.HomeStrings
 import com.lin0721.linmusic.core.i18n.strings.LibraryStrings
 import com.lin0721.linmusic.core.i18n.strings.NavStrings
 import com.lin0721.linmusic.core.i18n.strings.PlayerStrings
+import com.lin0721.linmusic.core.i18n.strings.PlaylistStrings
+import com.lin0721.linmusic.core.i18n.strings.PodcastStrings
 import com.lin0721.linmusic.core.i18n.strings.SearchStrings
 import com.lin0721.linmusic.core.i18n.strings.SettingsDetailStrings
 import com.lin0721.linmusic.core.i18n.strings.SettingsStrings
+import com.lin0721.linmusic.core.i18n.strings.SocialStrings
 import com.lin0721.linmusic.core.i18n.strings.SystemStrings
 
 // 应用全量强类型字符串表聚合根
@@ -23,6 +28,11 @@ interface MelodiaStrings {
     val home: HomeStrings
     val library: LibraryStrings
     val search: SearchStrings
+    val playlist: PlaylistStrings
+    val artist: ArtistStrings
+    val podcast: PodcastStrings
+    val explore: ExploreStrings
     val player: PlayerStrings
+    val social: SocialStrings
     val system: SystemStrings
 }

@@ -27,6 +27,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.ui.components.MelodiaDragHandle
 import com.lin0721.linmusic.core.ui.components.MelodiaIconButton
 import com.lin0721.linmusic.core.ui.components.PlaceholderTextField
@@ -49,6 +50,7 @@ fun RoomSongPickerSheet(
     val state by viewModel.state.collectAsState()
     val roomSongIds by viewModel.roomSongIds.collectAsState()
     val context = LocalContext.current
+    val lt = S.social.listenTogether
 
     LaunchedEffect(viewModel) { viewModel.open() }
     LaunchedEffect(viewModel) {
@@ -69,7 +71,7 @@ fun RoomSongPickerSheet(
                 .navigationBarsPadding()
         ) {
             Text(
-                text = "添加歌曲到一起听",
+                text = lt.pickerTitle,
                 color = MaterialTheme.colorScheme.onSurface,
                 fontSize = 20.sp,
                 fontWeight = FontWeight.ExtraBold,
@@ -78,7 +80,7 @@ fun RoomSongPickerSheet(
             PlaceholderTextField(
                 value = state.query,
                 onValueChange = viewModel::setQuery,
-                placeholder = "搜索歌曲、歌手",
+                placeholder = lt.pickerSearchPlaceholder,
                 containerColor = MelodiaColors.Surface,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -99,7 +101,7 @@ fun RoomSongPickerSheet(
                         modifier = Modifier.align(Alignment.Center)
                     )
                     state.tracks.isEmpty() -> Text(
-                        text = if (state.query.isBlank()) "暂无喜欢的音乐，试试搜索" else "没有找到相关歌曲",
+                        text = if (state.query.isBlank()) lt.pickerEmptyLiked else lt.pickerEmptySearch,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.align(Alignment.Center)
                     )
@@ -120,7 +122,7 @@ fun RoomSongPickerSheet(
                                     MelodiaIconButton(onClick = { viewModel.add(track) }, enabled = !added) {
                                         Icon(
                                             imageVector = if (added) MelodiaIcons.Check else MelodiaIcons.Plus,
-                                            contentDescription = if (added) "已添加" else "添加到一起听队列",
+                                            contentDescription = if (added) lt.addedDesc else lt.addToRoomQueueDesc,
                                             tint = if (added) MelodiaColors.Success else MaterialTheme.colorScheme.onSurface,
                                             modifier = Modifier.size(22.dp)
                                         )

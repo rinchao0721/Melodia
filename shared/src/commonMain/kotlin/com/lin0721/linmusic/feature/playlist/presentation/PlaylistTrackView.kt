@@ -1,5 +1,7 @@
 package com.lin0721.linmusic.feature.playlist.presentation
 
+import com.lin0721.linmusic.core.i18n.AppI18n
+import com.lin0721.linmusic.core.i18n.strings.PlaylistStrings
 import com.lin0721.linmusic.core.model.Track
 import java.text.Collator
 import java.time.Instant
@@ -50,19 +52,23 @@ fun sortTracks(tracks: List<Track>, order: PlaylistSortOrder, addedAt: Map<Long,
     return if (order.ascending) ascending else ascending.reversed()
 }
 
-fun formatTotalDuration(ms: Long): String {
+fun formatTotalDuration(ms: Long, strings: PlaylistStrings = AppI18n.current.playlist): String {
     val totalSeconds = (ms / 1000).coerceAtLeast(0)
     val hours = totalSeconds / 3600
     val minutes = totalSeconds % 3600 / 60
     return when {
-        hours > 0 -> "$hours 小时 $minutes 分钟"
-        minutes > 0 -> "$minutes 分钟"
-        else -> "$totalSeconds 秒"
+        hours > 0 -> strings.totalDurationHoursMinutes(hours, minutes)
+        minutes > 0 -> strings.totalDurationMinutes(minutes)
+        else -> strings.totalDurationSeconds(totalSeconds)
     }
 }
 
-fun formatAddedDate(epochMs: Long, zone: ZoneId = ZoneId.systemDefault()): String {
+fun formatAddedDate(
+    epochMs: Long,
+    zone: ZoneId = ZoneId.systemDefault(),
+    strings: PlaylistStrings = AppI18n.current.playlist
+): String {
     if (epochMs <= 0) return ""
     val date = Instant.ofEpochMilli(epochMs).atZone(zone).toLocalDate()
-    return "${date.year}年${date.monthValue}月${date.dayOfMonth}日"
+    return strings.addedDate(date.year, date.monthValue, date.dayOfMonth)
 }

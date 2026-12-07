@@ -85,4 +85,5 @@ interface CommonStrings {
     fun switchAccountTitle(targetName: String): String
     fun loginPlatform(platformName: String): String
     fun onboardingAccountLimitReached(maxAccounts: Int): String
+    fun batchDownloadResult(enqueuedCount: Int, skippedCount: Int, queuedCount: Int, isPodcast: Boolean): String
 }

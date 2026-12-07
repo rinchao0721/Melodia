@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lin0721.linmusic.LocalBottomOverlayInset
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.ui.components.EmptyState
 import com.lin0721.linmusic.core.ui.components.ErrorState
 import com.lin0721.linmusic.core.ui.components.FilterChipsRow
@@ -66,10 +67,12 @@ fun ListenDataScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val currentTrack by viewModel.playerManager.nowPlaying.collectAsStateWithLifecycle()
     val isPlaying by viewModel.playerManager.playWhenReady.collectAsStateWithLifecycle()
+    val ld = S.social.listenData
+    val tabLabels = remember(ld) { ListenTab.entries.map { it.localizedLabel(ld) } }
 
-    SecondaryScreenScaffold(title = "听歌数据", onBack = onBack) {
+    SecondaryScreenScaffold(title = ld.title, onBack = onBack) {
         FilterChipsRow(
-            items = ListenTab.entries.map { it.label },
+            items = tabLabels,
             selectedIndex = uiState.selectedTab.ordinal,
             onSelected = { index -> viewModel.selectTab(ListenTab.entries[index]) }
         )
@@ -119,7 +122,8 @@ fun ListenDataScreen(
                         content = content,
                         // 取动画帧自己的快照，退场那一份才不会串到新 Tab 的标签
                         totalSeconds = state.totalSeconds,
-                        periodLabel = state.selectedTab.label,
+                        selectedTab = state.selectedTab,
+                        periodLabel = state.selectedTab.localizedLabel(ld),
                         currentTrackId = currentTrack?.mediaId,
                         isPlaying = isPlaying,
                         onSongClick = { viewModel.playSongAt(it) },
@@ -155,12 +159,13 @@ private fun TodayList(
     isPlaying: Boolean,
     onSongClick: (Int) -> Unit
 ) {
+    val ld = S.social.listenData
     if (content.songs.isEmpty()) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             EmptyState(
                 icon = MelodiaIcons.Insights,
-                title = "今天还没有收听记录",
-                subtitle = "听几首歌之后再回来看看"
+                title = ld.todayEmptyTitle,
+                subtitle = ld.todayEmptySubtitle
             )
         }
         return
@@ -170,12 +175,12 @@ private fun TodayList(
         paddedItem("today_header") {
             Column(modifier = Modifier.fillMaxWidth().padding(top = MelodiaSpacing.sm)) {
                 Text(
-                    text = "今日播放",
+                    text = ld.todayPlayLabel,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 12.sp
                 )
                 Text(
-                    text = "${content.songs.size} 首",
+                    text = ld.songCount(content.songs.size),
                     color = MaterialTheme.colorScheme.onSurface,
                     fontSize = 34.sp
                 )
@@ -206,6 +211,7 @@ private fun TodayList(
 private fun PeriodList(
     content: ListenDataContent.Period,
     totalSeconds: Long,
+    selectedTab: ListenTab,
     periodLabel: String,
     currentTrackId: String?,
     isPlaying: Boolean,
@@ -213,15 +219,16 @@ private fun PeriodList(
     onHighlightClick: (Long) -> Unit,
     onArtistClick: (Long) -> Unit
 ) {
+    val ld = S.social.listenData
     val report = content.report
     val rank = content.rank
-    var expanded by rememberSaveable(periodLabel) { mutableStateOf(false) }
+    var expanded by rememberSaveable(selectedTab) { mutableStateOf(false) }
     val rankSongs = rank?.songs.orEmpty()
     val visibleSongs = if (expanded) rankSongs else rankSongs.take(COLLAPSED_RANK_COUNT)
     val enterProgress = rememberDataEnterProgress(content)
-    // 图表选中是纯展示状态，不入 ViewModel；切 Tab 时随 periodLabel 重置
-    var selectedDay by rememberSaveable(periodLabel) { mutableStateOf<Int?>(null) }
-    var selectedPeriod by rememberSaveable(periodLabel) { mutableStateOf<Int?>(null) }
+    // 图表选中是纯展示状态，不入 ViewModel；切 Tab 时随 selectedTab 重置
+    var selectedDay by rememberSaveable(selectedTab) { mutableStateOf<Int?>(null) }
+    var selectedPeriod by rememberSaveable(selectedTab) { mutableStateOf<Int?>(null) }
 
     LazyColumn(contentPadding = bottomInsetPadding()) {
         if (report != null) {
@@ -262,7 +269,7 @@ private fun PeriodList(
 
         if (rankSongs.isNotEmpty()) {
             paddedItem("rank_title") {
-                SectionTitle("最常听", "共 ${rank?.totalCount ?: rankSongs.size} 首")
+                SectionTitle(ld.mostPlayedTitle, ld.totalSongCount(rank?.totalCount ?: rankSongs.size))
             }
             itemsIndexed(visibleSongs.size) { index ->
                 val song = visibleSongs[index]
@@ -272,7 +279,7 @@ private fun PeriodList(
                         title = song.name,
                         artist = song.artistName,
                         coverUrl = song.coverUrl,
-                        durationText = "${song.playCount}次",
+                        durationText = ld.playCountText(song.playCount),
                         qualitySongId = song.id
                     ),
                     isActive = currentTrackId == song.id.toString(),
@@ -284,7 +291,7 @@ private fun PeriodList(
             if (rankSongs.size > COLLAPSED_RANK_COUNT) {
                 item(key = "rank_expand") {
                     Text(
-                        text = if (expanded) "收起" else "展开全部 ${rankSongs.size} 首",
+                        text = if (expanded) ld.collapseAction else ld.expandAllSongs(rankSongs.size),
                         color = MaterialTheme.colorScheme.primary,
                         fontSize = 13.sp,
                         textAlign = TextAlign.Center,
@@ -323,9 +330,10 @@ private fun PeriodList(
 
 @Composable
 private fun YearList(content: ListenDataContent.Year) {
+    val ld = S.social.listenData
     if (content.stats.isEmpty()) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            EmptyState(icon = MelodiaIcons.Insights, title = "还没有历年收听记录")
+            EmptyState(icon = MelodiaIcons.Insights, title = ld.yearEmptyTitle)
         }
         return
     }

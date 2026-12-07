@@ -42,6 +42,7 @@ import android.net.Uri
 import coil3.compose.SubcomposeAsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.ui.components.CoverPlaceholder
 import com.lin0721.linmusic.core.ui.components.MelodiaButton
 import com.lin0721.linmusic.core.ui.components.MelodiaDragHandle
@@ -71,6 +72,8 @@ fun EditPlaylistInfoDialog(
     onDismiss: () -> Unit,
     onConfirm: (name: String, description: String) -> Unit
 ) {
+    val p = S.playlist
+    val common = S.common
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var nameInput by remember { mutableStateOf(initialName) }
     var descInput by remember { mutableStateOf(initialDescription) }
@@ -95,7 +98,7 @@ fun EditPlaylistInfoDialog(
                 .padding(horizontal = MelodiaSpacing.lg, vertical = MelodiaSpacing.md)
         ) {
             Text(
-                text = "编辑歌单信息",
+                text = p.editPlaylistInfoTitle,
                 color = MaterialTheme.colorScheme.onSurface,
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold,
@@ -109,7 +112,7 @@ fun EditPlaylistInfoDialog(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "歌单名称",
+                    text = p.playlistNameLabel,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 13.sp
                 )
@@ -141,7 +144,7 @@ fun EditPlaylistInfoDialog(
                 ) {
                     SubcomposeAsyncImage(
                         model = coverRequest,
-                        contentDescription = "歌单封面",
+                        contentDescription = p.playlistCoverDesc,
                         contentScale = ContentScale.Crop,
                         loading = { CoverPlaceholder() },
                         error = { CoverPlaceholder() },
@@ -155,7 +158,7 @@ fun EditPlaylistInfoDialog(
                     ) {
                         Icon(
                             imageVector = MelodiaIcons.Edit,
-                            contentDescription = "更换封面",
+                            contentDescription = p.changeCoverDesc,
                             tint = Color.White,
                             modifier = Modifier.size(14.dp)
                         )
@@ -168,7 +171,7 @@ fun EditPlaylistInfoDialog(
                             nameInput = it
                         }
                     },
-                    placeholder = "请输入歌单名称",
+                    placeholder = p.playlistNamePlaceholder,
                     singleLine = true,
                     modifier = Modifier.weight(1f)
                 )
@@ -183,7 +186,7 @@ fun EditPlaylistInfoDialog(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "歌单简介",
+                    text = p.playlistDescLabel,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 13.sp
                 )
@@ -201,7 +204,7 @@ fun EditPlaylistInfoDialog(
                         descInput = it
                     }
                 },
-                placeholder = "修改歌单简介",
+                placeholder = p.playlistDescPlaceholder,
                 modifier = Modifier.height(100.dp),
                 singleLine = false,
                 minLines = 3,
@@ -217,14 +220,14 @@ fun EditPlaylistInfoDialog(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 MelodiaTextButton(onClick = onDismiss, enabled = !isSaving) {
-                    Text("取消", color = MaterialTheme.colorScheme.onSurface)
+                    Text(common.cancel, color = MaterialTheme.colorScheme.onSurface)
                 }
                 Spacer(modifier = Modifier.width(MelodiaSpacing.sm))
                 MelodiaButton(
                     onClick = {
                         val trimmedName = nameInput.trim()
                         if (trimmedName.isEmpty()) {
-                            ToastManager.showToast("歌单名称不能为空")
+                            ToastManager.showToast(p.playlistNameEmptyToast)
                             return@MelodiaButton
                         }
                         if (!isChanged) {
@@ -244,7 +247,7 @@ fun EditPlaylistInfoDialog(
                             strokeWidth = 2.dp
                         )
                     } else {
-                        Text("保存", fontWeight = FontWeight.Bold)
+                        Text(common.save, fontWeight = FontWeight.Bold)
                     }
                 }
             }

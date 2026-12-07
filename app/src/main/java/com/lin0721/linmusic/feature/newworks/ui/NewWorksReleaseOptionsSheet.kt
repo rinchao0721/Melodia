@@ -30,6 +30,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.SubcomposeAsyncImage
+import com.lin0721.linmusic.core.i18n.S
+import com.lin0721.linmusic.core.i18n.strings.NewWorksStrings
 import com.lin0721.linmusic.core.ui.components.CoverPlaceholder
 import com.lin0721.linmusic.core.ui.components.MelodiaDragHandle
 import com.lin0721.linmusic.core.ui.interaction.pressable
@@ -37,7 +39,7 @@ import com.lin0721.linmusic.core.ui.theme.BottomSheetShape
 import com.lin0721.linmusic.core.ui.theme.MelodiaColors
 import com.lin0721.linmusic.core.ui.theme.MelodiaSpacing
 import com.lin0721.linmusic.feature.newworks.domain.NewWorksRelease
-import com.lin0721.linmusic.feature.newworks.domain.typeLabel
+import com.lin0721.linmusic.feature.newworks.domain.localizedTypeLabel
 import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
 import com.lin0721.linmusic.core.ui.icons.Favorite
 import com.lin0721.linmusic.core.ui.icons.FavoriteFilled
@@ -60,6 +62,8 @@ fun NewWorksReleaseOptionsSheet(
     onAddToPlaylist: () -> Unit
 ) {
     val context = LocalContext.current
+    val nw = S.explore.newWorks
+    val common = S.common
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -97,7 +101,7 @@ fun NewWorksReleaseOptionsSheet(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = "${release.typeLabel} · ${release.artistName}",
+                        text = "${release.localizedTypeLabel(nw)} · ${release.artistName}",
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         fontSize = 13.sp,
                         maxLines = 1,
@@ -113,23 +117,23 @@ fun NewWorksReleaseOptionsSheet(
 
             OptionRow(
                 if (inLibrary) MelodiaIcons.FavoriteFilled else MelodiaIcons.Favorite,
-                if (inLibrary) "从音乐库移除" else "添加到音乐库"
+                if (inLibrary) nw.removeFromLibrary else nw.addToLibrary
             ) {
                 onDismiss()
                 onAddToLibrary()
             }
-            OptionRow(MelodiaIcons.Queue, "加入播放队列") {
+            OptionRow(MelodiaIcons.Queue, nw.addToQueue) {
                 onDismiss()
                 onAddToPlayNext()
             }
-            OptionRow(MelodiaIcons.PlaylistAdd, "加入歌单") {
+            OptionRow(MelodiaIcons.PlaylistAdd, nw.addToPlaylist) {
                 onDismiss()
                 onAddToPlaylist()
             }
-            OptionRow(MelodiaIcons.Download, "下载", enabled = false) {}
-            OptionRow(MelodiaIcons.Share, "分享") {
+            OptionRow(MelodiaIcons.Download, common.download, enabled = false) {}
+            OptionRow(MelodiaIcons.Share, nw.shareAction) {
                 onDismiss()
-                shareRelease(context, release)
+                shareRelease(context, release, nw)
             }
         }
     }
@@ -155,11 +159,11 @@ private fun OptionRow(icon: ImageVector, title: String, enabled: Boolean = true,
     }
 }
 
-private fun shareRelease(context: android.content.Context, release: NewWorksRelease) {
+private fun shareRelease(context: android.content.Context, release: NewWorksRelease, nw: NewWorksStrings) {
     val path = if (release.isAlbum) "album" else "song"
     val intent = Intent(Intent.ACTION_SEND).apply {
         type = "text/plain"
         putExtra(Intent.EXTRA_TEXT, "${release.title} https://music.163.com/$path?id=${release.id}")
     }
-    context.startActivity(Intent.createChooser(intent, "分享${release.typeLabel}"))
+    context.startActivity(Intent.createChooser(intent, nw.shareTitle(release.localizedTypeLabel(nw))))
 }

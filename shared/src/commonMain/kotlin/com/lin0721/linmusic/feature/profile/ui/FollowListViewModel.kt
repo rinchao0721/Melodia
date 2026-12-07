@@ -2,6 +2,8 @@ package com.lin0721.linmusic.feature.profile.ui
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.lin0721.linmusic.core.i18n.AppI18n
+import com.lin0721.linmusic.core.i18n.MelodiaStrings
 import com.lin0721.linmusic.feature.profile.data.ProfileRepository
 import com.lin0721.linmusic.feature.profile.domain.ProfileFollowUserItem
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -44,11 +46,24 @@ class FollowListViewModel(
 
     private val _uiState = MutableStateFlow<FollowListUiState>(FollowListUiState.Loading)
     val uiState: StateFlow<FollowListUiState> = _uiState.asStateFlow()
+    private var errorResolver: ((MelodiaStrings) -> String)? = null
 
     private val _toastEvent = MutableSharedFlow<String>()
     val toastEvent: SharedFlow<String> = _toastEvent.asSharedFlow()
 
     private var offset = 0
+
+    init {
+        viewModelScope.launch {
+            AppI18n.stringsFlow.collect { strings ->
+                errorResolver?.let { resolver ->
+                    if (_uiState.value is FollowListUiState.Error) {
+                        _uiState.value = FollowListUiState.Error(resolver(strings))
+                    }
+                }
+            }
+        }
+    }
 
     // 页面重新进入组合（如从用户主页返回）时复用已有数据，仅参数变化或加载失败时才请求
     fun loadIfNeeded(uid: Long, mode: FollowListMode) {
@@ -66,6 +81,7 @@ class FollowListViewModel(
     }
 
     fun load() {
+        errorResolver = null
         _uiState.value = FollowListUiState.Loading
         offset = 0
         viewModelScope.launch {
@@ -78,6 +94,7 @@ class FollowListViewModel(
             flow.first()
                 .onSuccess { page ->
                     offset = page.users.size
+                    errorResolver = null
                     _uiState.value = FollowListUiState.Success(
                         users = page.users,
                         hasMore = page.hasMore,
@@ -85,8 +102,18 @@ class FollowListViewModel(
                     )
                 }
                 .onFailure { error ->
-                    val defaultMsg = if (mode == FollowListMode.FOLLOWS) "获取关注列表失败" else "获取粉丝列表失败"
-                    _uiState.value = FollowListUiState.Error(error.message ?: defaultMsg)
+                    val rawMsg = error.message
+                    if (rawMsg != null) {
+                        errorResolver = null
+                        _uiState.value = FollowListUiState.Error(rawMsg)
+                    } else {
+                        val resolver: (MelodiaStrings) -> String = { strings ->
+                            if (mode == FollowListMode.FOLLOWS) strings.social.profile.errorFetchFollows
+                            else strings.social.profile.errorFetchFollowers
+                        }
+                        errorResolver = resolver
+                        _uiState.value = FollowListUiState.Error(resolver(AppI18n.current))
+                    }
                 }
         }
     }
@@ -111,10 +138,12 @@ class FollowListViewModel(
                     _uiState.value = latest.copy(
                         users = latest.users.map { if (it.uid == targetUid) it.copy(isFollowedByMe = targetFollowed) else it }
                     )
-                    _toastEvent.emit(if (targetFollowed) "关注成功" else "已取消关注")
+                    val s = AppI18n.current.social.profile
+                    _toastEvent.emit(if (targetFollowed) s.toastFollowSuccess else s.toastUnfollowSuccess)
                 }
                 .onFailure { error ->
-                    _toastEvent.emit(error.message ?: if (targetFollowed) "关注失败" else "取消关注失败")
+                    val s = AppI18n.current.social.profile
+                    _toastEvent.emit(error.message ?: if (targetFollowed) s.toastFollowFailed else s.toastUnfollowFailed)
                 }
         }
     }
@@ -141,7 +170,7 @@ class FollowListViewModel(
                     )
                 }
                 .onFailure { error ->
-                    _toastEvent.emit(error.message ?: "加载更多失败")
+                    _toastEvent.emit(error.message ?: AppI18n.current.social.profile.toastLoadMoreFailed)
                     val latest = _uiState.value as? FollowListUiState.Success ?: return@onFailure
                     _uiState.value = latest.copy(isLoadingMore = false)
                 }

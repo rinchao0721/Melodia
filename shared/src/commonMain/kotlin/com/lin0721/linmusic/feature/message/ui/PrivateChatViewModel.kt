@@ -3,6 +3,9 @@ package com.lin0721.linmusic.feature.message.ui
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.lin0721.linmusic.core.auth.UserPreferences
+import com.lin0721.linmusic.core.i18n.AppI18n
+import com.lin0721.linmusic.core.i18n.MelodiaStrings
+import com.lin0721.linmusic.core.i18n.strings.MessageStrings
 import com.lin0721.linmusic.core.listentogether.data.ListenTogetherRepository
 import com.lin0721.linmusic.core.network.ResourceProvider
 import com.lin0721.linmusic.core.network.toUserMessage
@@ -66,7 +69,8 @@ private fun PrivateMessage.isUnsupportedPlaceholder(): Boolean =
 internal fun groupPrivateMessages(
     messages: List<PrivateMessage>,
     isMine: (PrivateMessage) -> Boolean,
-    timeGapMs: Long = PRIVATE_CHAT_TIME_GAP_MS
+    timeGapMs: Long = PRIVATE_CHAT_TIME_GAP_MS,
+    strings: MessageStrings = AppI18n.current.social.message
 ): List<PrivateChatItem> {
     if (messages.isEmpty()) return emptyList()
     return messages.mapIndexed { index, current ->
@@ -76,8 +80,8 @@ internal fun groupPrivateMessages(
         // 房间结束时服务端紧跟邀请下发一条占位消息
         val notice = when {
             !current.isUnsupportedPlaceholder() -> null
-            prev?.listenInvite != null -> "一起听已结束"
-            else -> "暂不支持显示该消息"
+            prev?.listenInvite != null -> strings.listenEndedNotice
+            else -> strings.unsupportedMessage
         }
         val showTimeDivider = prev == null || (current.time - prev.time) >= timeGapMs
         val sameAsPrev = prev != null && notice == null && !prev.isUnsupportedPlaceholder() &&
@@ -123,6 +127,7 @@ class PrivateChatViewModel(
 
     private val _state = MutableStateFlow<ChatState>(ChatState.Loading)
     val state: StateFlow<ChatState> = _state.asStateFlow()
+    private var errorResolver: ((MelodiaStrings) -> String)? = null
 
     private val _messages = MutableStateFlow<List<PrivateMessage>>(emptyList())
     val messages: StateFlow<List<PrivateMessage>> = _messages.asStateFlow()
@@ -167,6 +172,18 @@ class PrivateChatViewModel(
         viewModelScope.launch {
             unreadMonitor.messageSent.collect { uid ->
                 if (uid == peerUid) loadPage(time = 0L, isLoadMore = false, showLoading = false)
+            }
+        }
+        viewModelScope.launch {
+            AppI18n.stringsFlow.collect { strings ->
+                errorResolver?.let { resolver ->
+                    if (_state.value is ChatState.Error) {
+                        _state.value = ChatState.Error(resolver(strings))
+                    }
+                }
+                if (byId.isNotEmpty()) {
+                    publish(strings.social.message)
+                }
             }
         }
     }
@@ -266,13 +283,14 @@ class PrivateChatViewModel(
         val now = currentShareableSong()
         val songId = now?.songId ?: 0L
         val targetUid = peerUid
+        val s = AppI18n.current.social.message
         if (now == null || songId <= 0L || targetUid <= 0L || _sending.value) {
-            viewModelScope.launch { _toastEvent.emit("当前没有可分享的网易云歌曲") }
+            viewModelScope.launch { _toastEvent.emit(s.toastNoShareableNeteaseSong) }
             return
         }
         _sending.value = true
         viewModelScope.launch {
-            messageRepository.sendPrivateSong(targetUid, songId, "分享单曲：${now.title}").first()
+            messageRepository.sendPrivateSong(targetUid, songId, s.shareSongMessage(now.title)).first()
                 .onSuccess {
                     loadPage(time = 0L, isLoadMore = false, showLoading = false)
                     unreadMonitor.notifyConversationsChanged()
@@ -287,7 +305,7 @@ class PrivateChatViewModel(
         viewModelScope.launch {
             val track = playerRepository.getSongDetail(songId).first().getOrNull()
             if (track == null) {
-                _toastEvent.emit("这首歌取不到详情，暂时播不了")
+                _toastEvent.emit(AppI18n.current.social.message.toastSongDetailUnavailable)
                 return@launch
             }
             playbackController.playQueue(
@@ -350,6 +368,7 @@ class PrivateChatViewModel(
         loadJob?.cancel()
         _isLoadingMore.value = isLoadMore
         if (!isLoadMore && showLoading) {
+            errorResolver = null
             _state.value = ChatState.Loading
         }
         loadJob = viewModelScope.launch {
@@ -359,9 +378,11 @@ class PrivateChatViewModel(
             if (uid <= 0L) {
                 _isLoadingMore.value = false
                 if (byId.isEmpty()) {
-                    _state.value = ChatState.Error("请先登录")
+                    val resolver: (MelodiaStrings) -> String = { it.social.message.loginRequiredError }
+                    errorResolver = resolver
+                    _state.value = ChatState.Error(resolver(AppI18n.current))
                 } else {
-                    _toastEvent.emit("请先登录")
+                    _toastEvent.emit(AppI18n.current.social.message.loginRequiredError)
                 }
                 return@launch
             }
@@ -374,6 +395,7 @@ class PrivateChatViewModel(
                     resolvePeerProfile(targetUid, page.items)
                     publish()
                     _isLoadingMore.value = false
+                    errorResolver = null
                     _state.value = ChatState.Ready
                     if (time == 0L) {
                         markReadUpToLatest(uid, targetUid)
@@ -385,9 +407,11 @@ class PrivateChatViewModel(
                     _isLoadingMore.value = false
                     val message = failure.toUserMessage(resourceProvider)
                     if (byId.isEmpty()) {
+                        errorResolver = null
                         _state.value = ChatState.Error(message)
                     } else {
                         _toastEvent.emit(message)
+                        errorResolver = null
                         _state.value = ChatState.Ready
                     }
                 }
@@ -430,9 +454,9 @@ class PrivateChatViewModel(
         avatarUrl = avatarUrl.ifBlank { other.avatarUrl }
     )
 
-    private fun publish() {
+    private fun publish(strings: MessageStrings = AppI18n.current.social.message) {
         val sorted = byId.values.sortedWith(compareBy<PrivateMessage> { it.time }.thenBy { it.id })
         _messages.value = sorted
-        _chatItems.value = groupPrivateMessages(sorted, ::isMine)
+        _chatItems.value = groupPrivateMessages(sorted, ::isMine, strings = strings)
     }
 }

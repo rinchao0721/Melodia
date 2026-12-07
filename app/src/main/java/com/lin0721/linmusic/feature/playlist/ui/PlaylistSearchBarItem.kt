@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.ui.theme.MelodiaColors
 import com.lin0721.linmusic.core.ui.theme.MelodiaSpacing
 import com.lin0721.linmusic.core.ui.theme.RadiusCompact
@@ -39,7 +40,7 @@ fun SearchBarItem(
     topPadding: Dp,
     backgroundColor: Color,
     modifier: Modifier = Modifier,
-    placeholder: String = "在歌单中搜索",
+    placeholder: String = S.playlist.searchInPlaylistPlaceholder,
     // true 时聚焦输入框弹出键盘，回到 false 时收起键盘，随搜索栏展开状态联动
     requestFocus: Boolean = false
 ) {

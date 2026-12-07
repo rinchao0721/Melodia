@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lin0721.linmusic.core.comment.domain.CommentComposerState
 import com.lin0721.linmusic.core.comment.domain.CommentFloorState
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.model.CommentItem
 import com.lin0721.linmusic.core.ui.components.MelodiaButton
 import com.lin0721.linmusic.core.ui.components.MelodiaIconButton
@@ -64,6 +65,7 @@ fun CommentFloorScreen(
     var replyTarget by remember { mutableStateOf<CommentItem?>(null) }
     val focusRequester = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
+    val c = S.social.comment
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -79,12 +81,12 @@ fun CommentFloorScreen(
             MelodiaIconButton(onClick = onBack) {
                 Icon(
                     imageVector = MelodiaIcons.ArrowBack,
-                    contentDescription = "返回",
+                    contentDescription = S.common.back,
                     tint = MelodiaColors.TextPrimary
                 )
             }
             Text(
-                text = "评论详情",
+                text = c.floorTitle,
                 color = MelodiaColors.TextPrimary,
                 fontSize = 16.sp,
                 fontWeight = FontWeight.Bold,
@@ -109,7 +111,7 @@ fun CommentFloorScreen(
                         onClick = onRetry,
                         colors = ButtonDefaults.buttonColors(containerColor = MelodiaColors.Accent)
                     ) {
-                        Text("重试", color = MelodiaColors.OnAccent)
+                        Text(S.common.retry, color = MelodiaColors.OnAccent)
                     }
                 }
             }
@@ -159,7 +161,7 @@ fun CommentFloorScreen(
                             color = MelodiaColors.Divider
                         )
                         Text(
-                            text = "全部回复 · ${floorState.replies.size}",
+                            text = c.allRepliesHeader(floorState.replies.size),
                             color = MelodiaColors.TextSecondary,
                             fontSize = 12.sp,
                             modifier = Modifier.padding(bottom = MelodiaSpacing.sm)
@@ -199,7 +201,7 @@ fun CommentFloorScreen(
                                     CircularProgressIndicator(color = MelodiaColors.Accent, modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
                                 } else {
                                     Text(
-                                        text = "加载更多",
+                                        text = c.loadMoreAction,
                                         color = MelodiaColors.AccentText,
                                         fontSize = 13.sp,
                                         modifier = Modifier.padding(8.dp)
@@ -214,7 +216,7 @@ fun CommentFloorScreen(
                     replyTarget = replyTarget,
                     composerState = composerState,
                     focusRequester = focusRequester,
-                    placeholder = "回复 @${floorState.ownerComment.user.nickname}...",
+                    placeholder = c.replyToPlaceholder(floorState.ownerComment.user.nickname),
                     onClearReplyTarget = { replyTarget = null },
                     onSubmit = { content ->
                         if (currentUserId == null) {

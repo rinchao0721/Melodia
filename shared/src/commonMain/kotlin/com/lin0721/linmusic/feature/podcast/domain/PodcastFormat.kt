@@ -1,5 +1,7 @@
 package com.lin0721.linmusic.feature.podcast.domain
 
+import com.lin0721.linmusic.core.i18n.AppI18n
+import com.lin0721.linmusic.core.i18n.strings.PodcastStrings
 import java.util.Calendar
 import java.util.Locale
 
@@ -17,21 +19,13 @@ fun formatProgramDuration(durationMs: Long): String {
     }
 }
 
-// 收听人数，过万折算成「万」
-fun formatListenerCount(count: Long): String = when {
-    count <= 0 -> ""
-    count >= 100_000_000 -> "${count / 100_000_000} 亿人听过"
-    count >= 10_000 -> String.format(Locale.US, "%.1f 万人听过", count / 10_000.0)
-    else -> "$count 人听过"
-}
+// 收听人数，按当前语言格式化
+fun formatListenerCount(count: Long, strings: PodcastStrings = AppI18n.current.podcast): String =
+    strings.formatListenerCount(count)
 
 // 订阅数，用于电台卡副标题
-fun formatSubCount(count: Long): String = when {
-    count <= 0 -> ""
-    count >= 100_000_000 -> "${count / 100_000_000} 亿订阅"
-    count >= 10_000 -> String.format(Locale.US, "%.1f 万订阅", count / 10_000.0)
-    else -> "$count 订阅"
-}
+fun formatSubCount(count: Long, strings: PodcastStrings = AppI18n.current.podcast): String =
+    strings.formatSubCount(count)
 
 // 发布日期。跨年才带年份，当年只显示月日
 fun formatProgramDate(timeMs: Long, nowMs: Long = System.currentTimeMillis()): String {
@@ -47,15 +41,6 @@ fun formatProgramDate(timeMs: Long, nowMs: Long = System.currentTimeMillis()): S
     }
 }
 
-// 剩余时长，不足一分钟按一分钟计，如「剩 12 分钟」「剩 1 小时 5 分钟」
-fun formatRemaining(remainingMs: Long): String {
-    if (remainingMs <= 0) return ""
-    val totalMinutes = (remainingMs + 59_999) / 60_000
-    val hours = totalMinutes / 60
-    val minutes = totalMinutes % 60
-    return when {
-        hours == 0L -> "剩 $minutes 分钟"
-        minutes == 0L -> "剩 $hours 小时"
-        else -> "剩 $hours 小时 $minutes 分钟"
-    }
-}
+// 剩余时长，不足一分钟按一分钟计
+fun formatRemaining(remainingMs: Long, strings: PodcastStrings = AppI18n.current.podcast): String =
+    strings.formatRemaining(remainingMs)
