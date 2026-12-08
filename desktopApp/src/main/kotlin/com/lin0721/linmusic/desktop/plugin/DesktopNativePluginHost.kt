@@ -1,5 +1,6 @@
 package com.lin0721.linmusic.desktop.plugin
 
+import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.log.AppLogger
 import com.lin0721.linmusic.core.plugin.Extension
 import com.lin0721.linmusic.core.plugin.ExtensionPoint
@@ -55,8 +56,8 @@ private const val UNLOAD_TIMEOUT_MS = 2_000L
 private const val MAX_CONSECUTIVE_ERRORS = 5
 private const val MARKER_FILE = "loading"
 private const val RUN_DIRECTORY = "run"
-private const val REASON_SAFE_MODE = "安全模式下未加载"
-private const val REASON_NOT_ALLOWED = "「允许原生插件」未开启"
+private val REASON_SAFE_MODE: String get() = AppI18n.current.desktop.pluginNativeReasonSafeMode
+private val REASON_NOT_ALLOWED: String get() = AppI18n.current.desktop.pluginNativeReasonNotAllowed
 private val BLOCK_REASONS = setOf(REASON_SAFE_MODE, REASON_NOT_ALLOWED)
 
 // 这些类由宿主提供，保证插件与宿主看到的是同一份；其余类只能来自 JDK 或插件自己的 JAR
@@ -180,8 +181,8 @@ class DesktopNativePluginHost(
     }
 
     private suspend fun reportCrash(plugin: InstalledPlugin) {
-        notices.post("「${plugin.name}」上次启动时导致应用退出，已自动停用")
-        fail(plugin.id, "上次启动时导致应用退出，已自动停用")
+        notices.post(AppI18n.current.desktop.pluginNativeCrashNotice(plugin.name))
+        fail(plugin.id, AppI18n.current.desktop.pluginNativeCrashReason)
     }
 
     private suspend fun load(plugin: InstalledPlugin) {
@@ -207,10 +208,10 @@ class DesktopNativePluginHost(
         } catch (e: NativeLoadException) {
             AppLogger.w(TAG, "加载原生插件失败: ${manifest.id} ${e.message}", e.cause)
             discard(created)
-            fail(manifest.id, e.message ?: "加载失败")
+            fail(manifest.id, e.message ?: AppI18n.current.desktop.pluginNativeLoadFailed)
         } catch (e: IOException) {
             AppLogger.w(TAG, "加载原生插件失败: ${manifest.id}", e)
-            fail(manifest.id, "读取插件文件失败：${e.message}")
+            fail(manifest.id, AppI18n.current.desktop.pluginNativeReadFailed(e.message ?: ""))
         } finally {
             withContext(Dispatchers.IO) { marker.delete() }
         }
@@ -225,13 +226,13 @@ class DesktopNativePluginHost(
 
     // 在运行副本上加载，安装目录不被文件锁占用，运行中也能升级和删除
     private fun prepare(manifest: PluginManifest, state: PluginState): File {
-        val directory = manifest.directory ?: throw NativeLoadException("安装目录无效")
+        val directory = manifest.directory ?: throw NativeLoadException(AppI18n.current.desktop.pluginNativeInvalidDir)
         val apiMajor = manifest.apiVersion?.substringBefore('.')?.toIntOrNull()
         if (apiMajor != PLUGIN_API_MAJOR || PluginApiVersion.MAJOR != PLUGIN_API_MAJOR) {
-            throw NativeLoadException("插件需要 API ${manifest.apiVersion}，当前应用提供 $PLUGIN_API_MAJOR.x")
+            throw NativeLoadException(AppI18n.current.desktop.pluginNativeApiMismatch(manifest.apiVersion ?: "", PLUGIN_API_MAJOR))
         }
         val jar = File(directory, PluginPaths.JAR)
-        if (PluginPackage.sha256(jar) != state.nativeHash) throw NativeLoadException("${PluginPaths.JAR} 与安装时不一致，请重新导入")
+        if (PluginPackage.sha256(jar) != state.nativeHash) throw NativeLoadException(AppI18n.current.desktop.pluginNativeHashMismatch(PluginPaths.JAR))
         val workDirectory = File(runRoot, manifest.id)
         workDirectory.deleteRecursively()
         workDirectory.mkdirs()
@@ -241,21 +242,21 @@ class DesktopNativePluginHost(
     }
 
     private fun instantiate(manifest: PluginManifest, workDirectory: File): MelodiaPlugin {
-        val className = manifest.main ?: throw NativeLoadException("清单缺少入口类")
+        val className = manifest.main ?: throw NativeLoadException(AppI18n.current.desktop.pluginNativeMissingMain)
         val classLoader = NativePluginClassLoader(File(workDirectory, PluginPaths.JAR), hostLoader)
         // 插件 JAR 不可信，缺类、版本不符等都是 Error 而不是 Exception
         return try {
             val type = classLoader.loadClass(className)
             type.getDeclaredConstructor().newInstance() as? MelodiaPlugin
-                ?: throw NativeLoadException("$className 没有实现 MelodiaPlugin")
+                ?: throw NativeLoadException(AppI18n.current.desktop.pluginNativeNotImplementing(className))
         } catch (e: NativeLoadException) {
             throw e
         } catch (e: ClassNotFoundException) {
-            throw NativeLoadException("找不到入口类 $className", e)
+            throw NativeLoadException(AppI18n.current.desktop.pluginNativeClassNotFound(className), e)
         } catch (e: NoSuchMethodException) {
-            throw NativeLoadException("$className 需要公开的无参构造函数", e)
+            throw NativeLoadException(AppI18n.current.desktop.pluginNativeMissingNoArgCtor(className), e)
         } catch (e: Throwable) {
-            throw NativeLoadException("无法创建 $className：${e.message ?: e.javaClass.simpleName}", e)
+            throw NativeLoadException(AppI18n.current.desktop.pluginNativeInstantiateFailed(className, e.message ?: e.javaClass.simpleName), e)
         }
     }
 
@@ -273,8 +274,8 @@ class DesktopNativePluginHost(
             start()
         }
         worker.join(timeoutMs)
-        if (worker.isAlive) throw NativeLoadException("$label 超过 ${timeoutMs / 1000} 秒没有返回")
-        failure?.let { throw NativeLoadException("$label 失败：${it.message ?: it.javaClass.simpleName}", it) }
+        if (worker.isAlive) throw NativeLoadException(AppI18n.current.desktop.pluginNativeTimeout(label, timeoutMs / 1000))
+        failure?.let { throw NativeLoadException(AppI18n.current.desktop.pluginNativeCallFailed(label, it.message ?: it.javaClass.simpleName), it) }
     }
 
     private suspend fun unloadLocked(pluginId: String) {
@@ -317,7 +318,7 @@ class DesktopNativePluginHost(
             return try {
                 withTimeout(timeoutMs) { call.await() }.also { consecutiveErrors.set(0) }
             } catch (e: TimeoutCancellationException) {
-                recordError("$label 超过 ${timeoutMs / 1000} 秒没有返回")
+                recordError(AppI18n.current.desktop.pluginNativeTimeout(label, timeoutMs / 1000))
                 null
             } catch (e: CancellationException) {
                 // 调用方被取消时继续传播；插件卸载导致的取消按没有结果处理
@@ -325,7 +326,7 @@ class DesktopNativePluginHost(
                 null
             } catch (e: Throwable) {
                 AppLogger.w(TAG, "[${manifest.id}] $label 出错", e)
-                recordError("$label 出错：${e.message ?: e.javaClass.simpleName}")
+                recordError(AppI18n.current.desktop.pluginNativeCallError(label, e.message ?: e.javaClass.simpleName))
                 null
             } finally {
                 call.cancel()
@@ -334,7 +335,7 @@ class DesktopNativePluginHost(
 
         // 卸载后不再接受注册，插件残留的线程写不进注册表
         override fun <T : Any> register(extension: Extension<T>) {
-            check(scope.isActive) { "插件已卸载" }
+            check(scope.isActive) { AppI18n.current.desktop.pluginNativeUnloaded }
             registry.register(extension)
             if (!scope.isActive) registry.unregister(manifest.id, NATIVE_POINTS)
         }
@@ -351,7 +352,7 @@ class DesktopNativePluginHost(
                 val stopped = lock.withLock {
                     (loaded[manifest.id] === this@LoadedPlugin).also { if (it) unloadLocked(manifest.id) }
                 }
-                if (stopped) fail(manifest.id, "连续出错 $MAX_CONSECUTIVE_ERRORS 次，已自动停用：$reason")
+                if (stopped) fail(manifest.id, AppI18n.current.desktop.pluginNativeAutoDisabled(MAX_CONSECUTIVE_ERRORS, reason))
             }
         }
     }

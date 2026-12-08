@@ -175,6 +175,29 @@ class CollectionActionsDelegate(
         onToast(result.toToastMessage())
     }
 
+    suspend fun downloadEntity(
+        entityId: String,
+        isAlbum: Boolean,
+        level: String,
+        batchTag: String,
+        onToast: suspend (String) -> Unit
+    ) {
+        val numericNetease = entityId.toLongOrNull()?.takeIf { it > 0L }
+            ?: (if (isAlbum) AlbumId.parseOrNull(entityId)?.neteaseIdOrNull() else PlaylistId.parseOrNull(entityId)?.neteaseIdOrNull())
+        if (numericNetease != null) {
+            download(numericNetease, isAlbum, level, batchTag, onToast)
+            return
+        }
+        val loaded = loadUnified(entityId, isAlbum, onToast) ?: return
+        if (loaded.tracks.isEmpty()) {
+            onToast(if (isAlbum) "该专辑没有可下载的歌曲" else "该歌单没有可下载的歌曲")
+            return
+        }
+        val downloadTracks = loaded.tracks.map { it.toDownloadTrackInfo() }
+        val result = songDownloadManager.enqueueBatch(downloadTracks, level, batchTag = batchTag, batchLabel = loaded.name)
+        onToast(result.toToastMessage())
+    }
+
     // 成功返回 true，由调用方同步各自的已收藏状态
     suspend fun subscribePlaylist(
         playlistId: Long,

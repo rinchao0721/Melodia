@@ -4,6 +4,8 @@ import com.lin0721.linmusic.core.auth.UserPreferences
 import com.lin0721.linmusic.core.auth.UserProfile
 import com.lin0721.linmusic.core.player.PlaybackController
 import com.lin0721.linmusic.core.player.QueueItem
+import com.lin0721.linmusic.feature.podcast.data.PodcastProgressPreferences
+import com.lin0721.linmusic.feature.podcast.domain.PodcastProgressEntry
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -24,6 +26,7 @@ class PodcastPlayerControllerTest {
     private val repository = FakePodcastRepository()
     private val controller = FakePlaybackController()
     private val userPreferences = UserPreferences(InMemoryPreferencesStore())
+    private val progressPreferences = PodcastProgressPreferences(InMemoryPreferencesStore())
     private val toasts = mutableListOf<String>()
 
     @Before
@@ -36,12 +39,13 @@ class PodcastPlayerControllerTest {
         Dispatchers.resetMain()
     }
 
-    private fun player() = PodcastPlayerController(
+    private fun player(withProgress: Boolean = false) = PodcastPlayerController(
         scope = CoroutineScope(UnconfinedTestDispatcher()),
         repository = repository,
         userPreferences = userPreferences,
         playbackController = controller,
-        resourceProvider = testResourceProvider
+        resourceProvider = testResourceProvider,
+        progressPreferences = progressPreferences.takeIf { withProgress }
     )
 
     private fun logIn() = runBlocking { userPreferences.saveUserProfile(UserProfile(1, "用户", "")) }
@@ -166,5 +170,25 @@ class PodcastPlayerControllerTest {
         controller.mutablePlayContext.value = "搜索"
 
         assertEquals(PodcastPlayerState(), player.state.value)
+    }
+
+    @Test
+    fun `progressMap实时同步播客进度存储`() = runBlocking {
+        val player = player(withProgress = true)
+        assertTrue(player.progressMap.value.isEmpty())
+
+        val entry = PodcastProgressEntry(
+            songId = 10L,
+            title = "节目10",
+            subtitle = "电台 · 主播",
+            coverUrl = "",
+            durationMs = 100_000L,
+            positionMs = 45_000L,
+            updatedAtMs = 123L,
+            radioId = 7L
+        )
+        progressPreferences.upsert(entry)
+
+        assertEquals(entry, player.progressMap.value[10L])
     }
 }

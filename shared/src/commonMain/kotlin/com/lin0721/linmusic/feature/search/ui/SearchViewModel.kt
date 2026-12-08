@@ -733,16 +733,23 @@ class SearchViewModel(
                         .firstOrNull()
                         ?.onSuccess { page ->
                             val additions = LinkedHashMap<Long, UnifiedTrack>()
-                            val tracks = page.items.filterIsInstance<UnifiedSearchResultItem.SongItem>().map { item ->
-                                val d = item.track.toDisplayTrack()
-                                additions[d.id] = item.track
+                            val unifiedHits = page.items.filterIsInstance<UnifiedSearchResultItem.SongItem>().map { it.track }
+                            val hitTrackIds = LinkedHashMap<Long, TrackId>()
+                            val tracks = unifiedHits.map { unified ->
+                                val d = unified.toDisplayTrack()
+                                additions[d.id] = unified
+                                hitTrackIds[d.id] = unified.id
                                 d
+                            }
+                            if (unifiedHits.isNotEmpty()) {
+                                songQualityCache?.prefetchTracks(MusicPlatform.KUGOU, unifiedHits)
                             }
                             if (additions.isNotEmpty()) _unifiedTracks.update { it + additions }
                             _inputState.value = _inputState.value.copy(
                                 songHits = tracks,
                                 songHitsQuery = query,
-                                platform = MusicPlatform.KUGOU
+                                platform = MusicPlatform.KUGOU,
+                                songHitTrackIds = hitTrackIds
                             )
                         }
                 }
@@ -854,7 +861,7 @@ class SearchViewModel(
                     }
                     playerManager.playLinkQueueItem(item, "链接")
                 }
-                is SongLinkTarget.Playlist, is SongLinkTarget.Artist -> return@launch
+                is SongLinkTarget.Playlist, is SongLinkTarget.Artist, is SongLinkTarget.ExternalCollection -> return@launch
             }
             onOpened?.invoke()
         }
@@ -897,7 +904,7 @@ class SearchViewModel(
                     playerManager.enqueueLinkQueueItemNext(item)
                     _toastEvent.emit(AppI18n.current.home.toastAddedToPlayNext)
                 }
-                is SongLinkTarget.Playlist, is SongLinkTarget.Artist -> Unit
+                is SongLinkTarget.Playlist, is SongLinkTarget.Artist, is SongLinkTarget.ExternalCollection -> Unit
             }
         }
     }
@@ -1152,6 +1159,13 @@ class SearchViewModel(
         val actions = collectionActions ?: return
         viewModelScope.launch {
             actions.download(id, isAlbum, level, "search_collection_$id") { _toastEvent.emit(it) }
+        }
+    }
+
+    fun downloadCollectionEntity(entityId: String, isAlbum: Boolean, level: String) {
+        val actions = collectionActions ?: return
+        viewModelScope.launch {
+            actions.downloadEntity(entityId, isAlbum, level, "search_collection_$entityId") { _toastEvent.emit(it) }
         }
     }
 
@@ -1442,7 +1456,17 @@ class SearchViewModel(
                 result.onSuccess { page ->
                     val fetchedCount = page.rawFetchedCount.coerceAtLeast(page.items.size)
                     kugouOffsetByType[type] = offset + fetchedCount
-                    val (mappedItems, newEntityIds) = mapUnifiedSearchItems(page.items)
+                    val kugouTracks = page.items.mapNotNull { item ->
+                        when (item) {
+                            is UnifiedSearchResultItem.SongItem -> item.track
+                            is UnifiedSearchResultItem.LyricItem -> item.track
+                            else -> null
+                        }
+                    }
+                    if (kugouTracks.isNotEmpty()) {
+                        songQualityCache?.prefetchTracks(MusicPlatform.KUGOU, kugouTracks)
+                    }
+                    val (mappedItems, newEntityIds, newTrackIds) = mapUnifiedSearchItems(page.items)
                     val previous = if (isLoadMore) stateFlow.value as? SearchResultsUiState.Success else null
                     val currentItems = if (previous != null) {
                         val existingKeys = previous.items.mapTo(hashSetOf()) { it.stableKey }
@@ -1451,6 +1475,7 @@ class SearchViewModel(
                         mappedItems.distinctBy { it.stableKey }
                     }
                     val mergedEntityIds = if (previous != null) previous.entityIds + newEntityIds else newEntityIds
+                    val mergedTrackIds = if (previous != null) previous.trackIdByLegacyId + newTrackIds else newTrackIds
 
                     stateFlow.value = if (currentItems.isEmpty()) {
                         SearchResultsUiState.Empty
@@ -1460,7 +1485,8 @@ class SearchViewModel(
                             totalCount = page.totalCount,
                             hasMore = page.hasMore && mappedItems.isNotEmpty(),
                             isLoadingMore = false,
-                            entityIds = mergedEntityIds
+                            entityIds = mergedEntityIds,
+                            trackIdByLegacyId = mergedTrackIds
                         )
                     }
                 }.onFailure { error ->
@@ -1477,7 +1503,7 @@ class SearchViewModel(
 
     private fun mapUnifiedSearchItems(
         items: List<UnifiedSearchResultItem>
-    ): Pair<List<SearchResultItem>, Map<String, String>> {
+    ): Triple<List<SearchResultItem>, Map<String, String>, Map<Long, TrackId>> {
         val mapped = ArrayList<SearchResultItem>(items.size)
         val entityIds = LinkedHashMap<String, String>(items.size)
         val unifiedAdditions = LinkedHashMap<Long, UnifiedTrack>()
@@ -1487,6 +1513,17 @@ class SearchViewModel(
                     val track = item.track.toDisplayTrack()
                     unifiedAdditions[track.id] = item.track
                     val res = SearchResultItem.SongItem(track)
+                    mapped.add(res)
+                    entityIds[res.stableKey] = item.track.id.canonical
+                }
+                is UnifiedSearchResultItem.LyricItem -> {
+                    val track = item.track.toDisplayTrack()
+                    unifiedAdditions[track.id] = item.track
+                    val res = SearchResultItem.LyricItem(
+                        track = track,
+                        matchedLyric = item.matchedLyric,
+                        highlightText = item.highlightText
+                    )
                     mapped.add(res)
                     entityIds[res.stableKey] = item.track.id.canonical
                 }
@@ -1536,7 +1573,7 @@ class SearchViewModel(
         if (unifiedAdditions.isNotEmpty()) {
             _unifiedTracks.update { it + unifiedAdditions }
         }
-        return mapped to entityIds
+        return Triple(mapped, entityIds, unifiedAdditions.mapValues { it.value.id })
     }
 
     fun clearHistory() {

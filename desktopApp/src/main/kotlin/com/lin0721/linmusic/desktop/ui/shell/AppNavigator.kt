@@ -1,13 +1,17 @@
 package com.lin0721.linmusic.desktop.ui.shell
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import com.lin0721.linmusic.core.download.toDownloadTrackInfo
+import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.model.Track
 import com.lin0721.linmusic.core.share.ShareCardKind
 import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.core.ui.components.CoverPreviewRequest
 import com.lin0721.linmusic.desktop.ui.navigation.DesktopRoute
 
-// 把应用状态与下载能力包装成页面使用的跳转与提示入口
+// 把应用状态与下载能力包装成页面使用的跳转与提示入口，缓存稳定实例避免触发全树重组
+@Composable
 internal fun desktopNavigator(
     state: DesktopAppState,
     deps: DesktopAppDependencies,
@@ -17,15 +21,24 @@ internal fun desktopNavigator(
     isKugouLoggedIn: Boolean = false,
     isKugouEnabled: Boolean = false,
     browsePlatform: MusicPlatform = MusicPlatform.NETEASE
-): DesktopNavigator {
+): DesktopNavigator = remember(
+    state,
+    deps,
+    isLoggedIn,
+    downloadLevel,
+    defaultPlaylistPrivate,
+    isKugouLoggedIn,
+    isKugouEnabled,
+    browsePlatform
+) {
     val downloadAt: (Track, String) -> Unit = { track, level ->
         deps.downloader.enqueueSingle(
             track.toDownloadTrackInfo(),
             level
         )
-        state.showMessage("已加入下载队列")
+        state.showMessage(AppI18n.current.playlist.toastAddedToDownloadQueue)
     }
-    return DesktopNavigator(
+    DesktopNavigator(
         isLoggedIn = isLoggedIn,
         isKugouLoggedIn = isKugouLoggedIn,
         isKugouEnabled = isKugouEnabled,
@@ -58,13 +71,14 @@ internal fun desktopNavigator(
         isCommentsPanelOpen = state::isCommentsPanelOpen,
         openShareCard = { kind -> state.shareCardTarget = DesktopAppState.ShareCardTarget(kind) },
         openSongShareCard = { song -> state.shareCardTarget = DesktopAppState.ShareCardTarget(ShareCardKind.SONG, song) },
+        openCollectionShareCard = { info -> state.collectionShareTarget = info },
         openListenTogether = { state.navigate(DesktopRoute.ListenTogether) },
-        isListenTogetherOpen = state.backStack.current == DesktopRoute.ListenTogether,
+        checkListenTogetherOpen = { state.backStack.current == DesktopRoute.ListenTogether },
         openMessages = { peerUid, peerName, peerAvatar ->
             if (isLoggedIn) {
                 state.navigate(DesktopRoute.Messages(peerUid, peerName, peerAvatar))
             } else {
-                state.showMessage("请先登录账号")
+                state.showMessage(AppI18n.current.playlist.toastLoginRequired)
                 state.showLogin = true
             }
         },

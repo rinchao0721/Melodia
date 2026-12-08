@@ -84,10 +84,9 @@ import org.koin.compose.koinInject
 
 private const val TAG = "LyricShareSheet"
 private const val SENT_NOTICE_DURATION_MS = 2500L
+private const val EXTRA_COVER_SIZE_PX = 540
 
 private enum class ShareStep { SELECT, PREVIEW }
-
-private enum class ExportAction { SAVE, SHARE }
 
 internal data class ShareSentNotice(
     val id: Long,
@@ -104,7 +103,11 @@ private object SharePaletteCache {
 
 // 统一加载分享卡片所需封面与取色板，聊天列表滚动复用时避免重复量化取色
 @Composable
-fun rememberShareCardArt(coverUrl: String?, coverSizePx: Int = 1080): ShareCardArt {
+fun rememberShareCardArt(
+    coverUrl: String?,
+    coverSizePx: Int = 1080,
+    extraCoverUrls: List<String> = emptyList()
+): ShareCardArt {
     val context = LocalContext.current
     val canonicalUrl = remember(coverUrl) {
         coverUrl?.takeIf { it.isNotBlank() }?.substringBefore("?param=").orEmpty()
@@ -131,8 +134,13 @@ fun rememberShareCardArt(coverUrl: String?, coverSizePx: Int = 1080): ShareCardA
             palette = extracted
         }
     }
+    // 叠放样式的底层封面只露出一角，用较小尺寸加载
+    var extraCovers by remember(extraCoverUrls) { mutableStateOf<List<Painter>>(emptyList()) }
+    LaunchedEffect(extraCoverUrls) {
+        extraCovers = extraCoverUrls.mapNotNull { loadCoverPainter(context, it, EXTRA_COVER_SIZE_PX) }
+    }
     val logo = painterResource(R.drawable.ic_share_logo)
-    return remember(cover, palette, logo) { ShareCardArt(cover, logo, palette) }
+    return remember(cover, palette, logo, extraCovers) { ShareCardArt(cover, logo, palette, extraCovers) }
 }
 
 @Composable
@@ -182,9 +190,6 @@ fun LyricShareSheet(
     onDismiss: () -> Unit,
     onNavigateToPrivateChat: (Long) -> Unit = {}
 ) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val hasLyrics = remember(lyrics) { lyrics.any { LyricShareSelection.isSelectable(it) } }
     val validSongId = songId?.takeIf { it > 0L }
     val validSongLink = songLink?.takeIf { it.isNotBlank() }
@@ -192,13 +197,8 @@ fun LyricShareSheet(
         qrUrl?.takeIf { it.isNotBlank() }
             ?: SongShareLink.qrShareUrlFromLink(validSongLink, title, artist)
     }
-    val settingsPreferences: SettingsPreferences = koinInject()
-    val persistedShareWithLink by settingsPreferences.shareImageWithLink.collectAsStateWithLifecycle(initialValue = false)
-    // 本地乐观状态，避免快速切换开关或立即导出时读到尚未落盘的旧值
-    var showQrCode by remember { mutableStateOf(persistedShareWithLink) }
-    LaunchedEffect(persistedShareWithLink) {
-        showQrCode = persistedShareWithLink
-    }
+    val qrToggle = rememberShareQrToggle()
+    val showQrCode = qrToggle.enabled
     val activeQrUrl = validQrUrl?.takeIf { showQrCode }
     val shareToFriendViewModel: ShareToFriendViewModel = koinViewModel()
     val friendUiState by shareToFriendViewModel.uiState.collectAsStateWithLifecycle()
@@ -243,8 +243,6 @@ fun LyricShareSheet(
     var background by remember { mutableStateOf<ShareCardBackground>(ShareCardBackground.Auto) }
     var ratio by remember { mutableStateOf(ShareCardRatio.PORTRAIT) }
     var typography by remember { mutableStateOf(ShareCardTypography()) }
-    var exporting by remember { mutableStateOf(false) }
-    var pendingSave by remember { mutableStateOf(false) }
 
     val art = rememberShareCardArt(coverUrl)
 
@@ -270,194 +268,83 @@ fun LyricShareSheet(
         )
     }
 
-    fun export(action: ExportAction) {
-        if (exporting) return
-        exporting = true
-        scope.launch {
-            val shareStrings = AppI18n.current.player.share
-            try {
-                val bitmap = capture.capture().asAndroidBitmap().let {
-                    // 硬件位图不能直接编码
-                    if (it.config == Bitmap.Config.HARDWARE) it.copy(Bitmap.Config.ARGB_8888, false) else it
-                }
-                val name = "${title}_${shareStrings.shareCardStyleLabel(style)}"
-                when (action) {
-                    ExportAction.SAVE -> ToastManager.showToast(
-                        if (ShareCardImages.saveToGallery(context, bitmap, name)) shareStrings.savedToGalleryToast else shareStrings.saveFailedToast
-                    )
-                    ExportAction.SHARE -> {
-                        val uri = ShareCardImages.writeShareFile(context, bitmap, name)
-                        if (uri != null) {
-                            ShareCardImages.launchShare(context, uri)
+    val exporter = rememberShareImageExporter(capture) {
+        "${title}_${AppI18n.current.player.share.shareCardStyleLabel(style)}"
+    }
+
+    ShareSheetFrame(onDismiss = onDismiss) {
+        ShareCardExportSurface(capture, content, style, background, ratio, art, typography, qrUrl = activeQrUrl)
+        AnimatedContent(
+            targetState = step,
+            transitionSpec = { fadeIn() togetherWith fadeOut() },
+            label = "shareStep"
+        ) { target ->
+            when (target) {
+                ShareStep.SELECT -> LyricSelectPage(
+                    lyrics = lyrics,
+                    pick = pick,
+                    tint = art.palette.firstOrNull(),
+                    onToggle = { index, translation ->
+                        val next = if (translation) {
+                            LyricShareSelection.toggleTranslation(lyrics, pick, index)
                         } else {
-                            ToastManager.showToast(shareStrings.generateImageFailedToast)
+                            LyricShareSelection.toggleOriginal(lyrics, pick, index)
                         }
+                        if (next == pick && index !in pick.lineIndices) {
+                            ToastManager.showToast(AppI18n.current.player.share.maxLinesSelectedToast(LyricShareSelection.MAX_LINES))
+                        }
+                        pick = next
+                    },
+                    onClose = onDismiss,
+                    onContinue = {
+                        kind = ShareCardKind.LYRIC
+                        step = ShareStep.PREVIEW
                     }
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                AppLogger.e(TAG, "导出分享卡片失败", e)
-                ToastManager.showToast(shareStrings.generateImageFailedToast)
-            } finally {
-                exporting = false
+                )
+                ShareStep.PREVIEW -> ShareCardPreviewPage(
+                    content = content,
+                    art = art,
+                    kind = kind,
+                    hasLyrics = hasLyrics && !pick.isEmpty,
+                    styleIndex = styleByKind.value[kind] ?: 0,
+                    background = background,
+                    ratio = ratio,
+                    typography = typography,
+                    blurSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && art.cover != null,
+                    exporting = exporter.exporting,
+                    songLink = validSongLink,
+                    qrUrl = validQrUrl,
+                    showQrCode = showQrCode,
+                    onShowQrCodeChange = qrToggle.onChange,
+                    showFriendBar = validSongId != null,
+                    friendUiState = friendUiState,
+                    sentNotice = sentNotice,
+                    onNavigateToPrivateChat = { uid ->
+                        sentNotice = null
+                        onDismiss()
+                        onNavigateToPrivateChat(uid)
+                    },
+                    onSendToFriend = { uid ->
+                        if (validSongId != null) {
+                            shareToFriendViewModel.shareSong(
+                                userId = uid,
+                                songId = validSongId,
+                                songName = title,
+                                note = buildShareNote()
+                            )
+                        }
+                    },
+                    onOpenMoreFriends = { showFriendSheet = true },
+                    onKindChange = { kind = it },
+                    onStyleIndexChange = { styleByKind.value = styleByKind.value + (kind to it) },
+                    onBackgroundChange = { background = it },
+                    onRatioChange = { ratio = it },
+                    onTypographyChange = { typography = it },
+                    onEditLyrics = if (hasLyrics) ({ step = ShareStep.SELECT }) else null,
+                    onSave = exporter.save,
+                    onShare = exporter.share
+                )
             }
-        }
-    }
-
-    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) export(ExportAction.SAVE) else ToastManager.showToast(AppI18n.current.player.share.noStoragePermissionToast)
-    }
-
-    LaunchedEffect(pendingSave) {
-        if (!pendingSave) return@LaunchedEffect
-        pendingSave = false
-        if (ShareCardImages.needsLegacyPermission(context)) {
-            permissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
-        } else {
-            export(ExportAction.SAVE)
-        }
-    }
-
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.background,
-        shape = BottomSheetShape,
-        dragHandle = { MelodiaDragHandle() }
-    ) {
-        val nestedScrollConnection = remember(sheetState) {
-            object : NestedScrollConnection {
-                // 全展开时拦截子列表滚到底后剩余的向上位移与惯性，防止传给底栏引发回弹抽动
-                override fun onPostScroll(
-                    consumed: Offset,
-                    available: Offset,
-                    source: NestedScrollSource
-                ): Offset {
-                    return if (available.y < 0f && sheetState.targetValue == SheetValue.Expanded) {
-                        available
-                    } else {
-                        Offset.Zero
-                    }
-                }
-
-                override suspend fun onPreFling(available: Velocity): Velocity {
-                    return if (available.y < 0f && sheetState.targetValue == SheetValue.Expanded) {
-                        available
-                    } else {
-                        Velocity.Zero
-                    }
-                }
-
-                override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
-                    return if (available.y < 0f && sheetState.targetValue == SheetValue.Expanded) {
-                        available
-                    } else {
-                        Velocity.Zero
-                    }
-                }
-            }
-        }
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .fillMaxHeight(0.94f)
-                .nestedScroll(nestedScrollConnection)
-                // 预览页无垂直滚动容器，全展开时消费初始向上的垂直拖拽，保留下滑关闭能力
-                .pointerInput(sheetState) {
-                    awaitEachGesture {
-                        val down = awaitFirstDown(requireUnconsumed = false)
-                        var interceptUpward = false
-                        val drag = awaitVerticalTouchSlopOrCancellation(down.id) { change, over ->
-                            if (over < 0f && sheetState.targetValue == SheetValue.Expanded) {
-                                interceptUpward = true
-                                change.consume()
-                            }
-                        }
-                        if (drag != null && interceptUpward) {
-                            verticalDrag(drag.id) { it.consume() }
-                        }
-                    }
-                }
-        ) {
-            ShareCardExportSurface(capture, content, style, background, ratio, art, typography, qrUrl = activeQrUrl)
-            AnimatedContent(
-                targetState = step,
-                transitionSpec = { fadeIn() togetherWith fadeOut() },
-                label = "shareStep"
-            ) { target ->
-                when (target) {
-                    ShareStep.SELECT -> LyricSelectPage(
-                        lyrics = lyrics,
-                        pick = pick,
-                        tint = art.palette.firstOrNull(),
-                        onToggle = { index, translation ->
-                            val next = if (translation) {
-                                LyricShareSelection.toggleTranslation(lyrics, pick, index)
-                            } else {
-                                LyricShareSelection.toggleOriginal(lyrics, pick, index)
-                            }
-                            if (next == pick && index !in pick.lineIndices) {
-                                ToastManager.showToast(AppI18n.current.player.share.maxLinesSelectedToast(LyricShareSelection.MAX_LINES))
-                            }
-                            pick = next
-                        },
-                        onClose = onDismiss,
-                        onContinue = {
-                            kind = ShareCardKind.LYRIC
-                            step = ShareStep.PREVIEW
-                        }
-                    )
-                    ShareStep.PREVIEW -> ShareCardPreviewPage(
-                        content = content,
-                        art = art,
-                        kind = kind,
-                        hasLyrics = hasLyrics && !pick.isEmpty,
-                        styleIndex = styleByKind.value[kind] ?: 0,
-                        background = background,
-                        ratio = ratio,
-                        typography = typography,
-                        blurSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && art.cover != null,
-                        exporting = exporting,
-                        songLink = validSongLink,
-                        qrUrl = validQrUrl,
-                        showQrCode = showQrCode,
-                        onShowQrCodeChange = { enabled ->
-                            showQrCode = enabled
-                            scope.launch { settingsPreferences.saveShareImageWithLink(enabled) }
-                        },
-                        showFriendBar = validSongId != null,
-                        friendUiState = friendUiState,
-                        sentNotice = sentNotice,
-                        onNavigateToPrivateChat = { uid ->
-                            sentNotice = null
-                            onDismiss()
-                            onNavigateToPrivateChat(uid)
-                        },
-                        onSendToFriend = { uid ->
-                            if (validSongId != null) {
-                                shareToFriendViewModel.shareSong(
-                                    userId = uid,
-                                    songId = validSongId,
-                                    songName = title,
-                                    note = buildShareNote()
-                                )
-                            }
-                        },
-                        onOpenMoreFriends = { showFriendSheet = true },
-                        onKindChange = { kind = it },
-                        onStyleIndexChange = { styleByKind.value = styleByKind.value + (kind to it) },
-                        onBackgroundChange = { background = it },
-                        onRatioChange = { ratio = it },
-                        onTypographyChange = { typography = it },
-                        onEditLyrics = if (hasLyrics) ({ step = ShareStep.SELECT }) else null,
-                        onSave = { pendingSave = true },
-                        onShare = { export(ExportAction.SHARE) }
-                    )
-                }
-            }
-            // 弹窗是独立窗口，会盖住主界面的提示条，这里再挂一份
-            MelodiaToastHost(rememberGlobalToastMessage())
         }
     }
 

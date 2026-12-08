@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import com.lin0721.linmusic.core.i18n.AppI18n
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
 import com.lin0721.linmusic.core.ui.icons.Apps
 import com.lin0721.linmusic.core.ui.icons.Check
@@ -79,7 +81,7 @@ import com.lin0721.linmusic.core.ui.icons.List as ListIcon
 import com.lin0721.linmusic.core.ui.icons.Menu
 
 private const val PLAYLIST_NAME_MAX_LENGTH = 40
-internal const val EMPTY_NAME_MESSAGE = "名字不能为空哦！"
+internal val EMPTY_NAME_MESSAGE: String get() = AppI18n.current.library.playlistNameEmptyToast
 
 private val SortMenuWidth = 232.dp
 private val CreateMenuWidth = 176.dp
@@ -88,9 +90,9 @@ private val MenuGap = 6.dp
 internal const val SEARCH_ANIMATION_MS = 220
 
 internal fun sortLabel(order: LibrarySortOrder): String = when (order) {
-    LibrarySortOrder.RECENTLY_PLAYED -> "最近播放"
-    LibrarySortOrder.NAME -> "字母排序"
-    LibrarySortOrder.CUSTOM -> "自定义"
+    LibrarySortOrder.RECENTLY_PLAYED -> AppI18n.current.library.sortRecentlyPlayed
+    LibrarySortOrder.NAME -> AppI18n.current.library.sortName
+    LibrarySortOrder.CUSTOM -> AppI18n.current.library.sortCustom
 }
 
 internal fun viewModeIcon(mode: LibraryViewMode): ImageVector = when (mode) {
@@ -101,10 +103,10 @@ internal fun viewModeIcon(mode: LibraryViewMode): ImageVector = when (mode) {
 }
 
 private fun viewModeLabel(mode: LibraryViewMode): String = when (mode) {
-    LibraryViewMode.COMPACT_LIST -> "紧凑列表"
-    LibraryViewMode.LIST -> "列表"
-    LibraryViewMode.SMALL_GRID -> "小网格"
-    LibraryViewMode.LARGE_GRID -> "大网格"
+    LibraryViewMode.COMPACT_LIST -> AppI18n.current.desktop.viewModeCompactList
+    LibraryViewMode.LIST -> AppI18n.current.desktop.viewModeList
+    LibraryViewMode.SMALL_GRID -> AppI18n.current.desktop.viewModeSmallGrid
+    LibraryViewMode.LARGE_GRID -> AppI18n.current.desktop.viewModeLargeGrid
 }
 
 // 音乐库内弹出的菜单统一样式：与触发按钮右缘对齐，保证落在音乐库范围内
@@ -139,7 +141,7 @@ internal fun LibrarySortViewMenu(
     var anchorWidth by remember { mutableStateOf(0.dp) }
     val density = LocalDensity.current
     Box(Modifier.onSizeChanged { anchorWidth = with(density) { it.width.toDp() } }) {
-        DesktopTooltip("排序与视图", side = TooltipSide.Right) {
+        DesktopTooltip(S.desktop.sortAndViewTooltip, side = TooltipSide.Right) {
             Row(
                 Modifier.height(32.dp).clip(RoundedCornerShape(16.dp)).pointerHoverIcon(PointerIcon.Hand)
                     .clickable { expanded = true }.padding(horizontal = 10.dp),
@@ -159,7 +161,7 @@ internal fun LibrarySortViewMenu(
             }
         }
         LibraryPopupMenu(expanded, { expanded = false }, anchorWidth, SortMenuWidth) {
-            MenuHeader("排序方式")
+            MenuHeader(S.playlist.sortSheetTitle)
             sortOptions.forEachIndexed { index, (label, selected) ->
                 MenuOption(label, selected = selected) {
                     onSelectSortIndex(index)
@@ -167,7 +169,7 @@ internal fun LibrarySortViewMenu(
                 }
             }
             HorizontalDivider(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), color = DesktopColors.SurfaceLight)
-            MenuHeader("视图模式", trailing = viewModeLabel(viewMode))
+            MenuHeader(S.desktop.viewModeHeader, trailing = viewModeLabel(viewMode))
             Row(
                 Modifier.padding(horizontal = 12.dp, vertical = 4.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp))
                     .background(DesktopColors.Pane).padding(3.dp),
@@ -266,7 +268,7 @@ internal fun LibraryCreateButton(
             ) {
                 Icon(MelodiaIcons.Plus, null, tint = DesktopColors.TextPrimary, modifier = Modifier.size(18.dp))
                 Text(
-                    "创建",
+                    S.library.createAction,
                     color = DesktopColors.TextPrimary,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,
@@ -274,13 +276,13 @@ internal fun LibraryCreateButton(
                 )
             }
         } else {
-            LibraryIconButton(MelodiaIcons.Plus, if (localViewModel != null) "新建本地歌单" else "创建", filled = true, onClick = onTriggerClick)
+            LibraryIconButton(MelodiaIcons.Plus, if (localViewModel != null) S.desktop.createLocalPlaylistDesc else S.library.createAction, filled = true, onClick = onTriggerClick)
         }
         if (localViewModel == null) {
             LibraryPopupMenu(menuOpen, { menuOpen = false }, anchorWidth, CreateMenuWidth) {
                 if (availablePlatforms.isNotEmpty()) {
                     SimpleMenuItem(
-                        text = "创建歌单",
+                        text = S.library.createPlaylistDesc,
                         icon = MelodiaIcons.PlaylistAdd,
                         modifier = Modifier.padding(horizontal = 4.dp),
                         onClick = {
@@ -290,7 +292,7 @@ internal fun LibraryCreateButton(
                     )
                 }
                 SimpleMenuItem(
-                    text = "添加歌单",
+                    text = S.desktop.addPlaylistMenu,
                     icon = MelodiaIcons.LibraryAdd,
                     modifier = Modifier.padding(horizontal = 4.dp),
                     onClick = {
@@ -371,12 +373,12 @@ internal fun CreatePlaylistDialog(
         }
     }
     DesktopDialog(
-        title = "新建歌单",
+        title = S.library.newPlaylistTitle,
         onDismiss = onDismiss,
         width = 360.dp,
         actions = {
-            DialogButton("取消", onDismiss)
-            DialogButton("创建", submit, primary = true)
+            DialogButton(S.common.cancel, onDismiss)
+            DialogButton(S.library.createAction, submit, primary = true)
         }
     ) {
         if (availablePlatforms.size > 1) {
@@ -387,7 +389,7 @@ internal fun CreatePlaylistDialog(
             ) {
                 availablePlatforms.forEach { platform ->
                     val selected = platform == selectedPlatform
-                    val label = if (platform == MusicPlatform.KUGOU) "酷狗音乐" else "网易云音乐"
+                    val label = if (platform == MusicPlatform.KUGOU) S.desktop.accountKugouGroup else S.desktop.accountNeteaseGroup
                     Box(
                         Modifier.weight(1f).height(32.dp).clip(RoundedCornerShape(8.dp))
                             .background(if (selected) DesktopColors.SurfaceLight else Color.Transparent)
@@ -408,7 +410,7 @@ internal fun CreatePlaylistDialog(
         DialogTextField(
             value = name,
             onValueChange = { name = it.take(PLAYLIST_NAME_MAX_LENGTH) },
-            placeholder = "歌单名称",
+            placeholder = S.library.playlistNameLabel,
             focusRequester = focusRequester,
             onEnter = submit
         )
@@ -419,8 +421,8 @@ internal fun CreatePlaylistDialog(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Column {
-                    Text("设为隐私歌单", color = DesktopColors.TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                    Text("仅自己可见", color = DesktopColors.TextGray, fontSize = 11.sp)
+                    Text(S.desktop.setPrivatePlaylistTitle, color = DesktopColors.TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                    Text(S.desktop.setPrivatePlaylistSubtitle, color = DesktopColors.TextGray, fontSize = 11.sp)
                 }
                 SettingSwitch(isPrivate) { isPrivate = it }
             }

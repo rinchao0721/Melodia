@@ -82,6 +82,7 @@ import com.lin0721.linmusic.feature.podcast.domain.formatRemaining
 import com.lin0721.linmusic.feature.podcast.domain.formatSubCount
 import com.lin0721.linmusic.feature.podcast.domain.podcastSubtitle
 import com.lin0721.linmusic.feature.podcast.ui.PodcastFilter
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
 import com.lin0721.linmusic.core.ui.icons.Play
 import com.lin0721.linmusic.core.ui.icons.Check
@@ -127,9 +128,9 @@ internal fun PodcastFilterBar(
         contentPadding = PaddingValues(horizontal = PodcastEdgePadding),
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        item(key = "all") { OutlineChip("全部", filter == PodcastFilter.All) { onSelect(PodcastFilter.All) } }
+        item(key = "all") { OutlineChip(S.podcast.filterAll, filter == PodcastFilter.All) { onSelect(PodcastFilter.All) } }
         item(key = "subscribed") {
-            OutlineChip("已订阅", filter == PodcastFilter.Subscribed) { onSelect(PodcastFilter.Subscribed) }
+            OutlineChip(S.podcast.subscribedLabel, filter == PodcastFilter.Subscribed) { onSelect(PodcastFilter.Subscribed) }
         }
         itemsIndexed(categories, key = { _, item -> item.id }) { _, category ->
             OutlineChip(category.name, (filter as? PodcastFilter.Category)?.id == category.id) {
@@ -166,7 +167,7 @@ internal fun PodcastRadioTile(
                 PodcastBadge("$rank", Color.Black.copy(alpha = 0.55f), Modifier.align(Alignment.TopStart).padding(8.dp))
             }
             if (hasUpdate) {
-                PodcastBadge("新", DesktopColors.Accent, Modifier.align(Alignment.TopEnd).padding(8.dp))
+                PodcastBadge(S.podcast.newBadge, DesktopColors.Accent, Modifier.align(Alignment.TopEnd).padding(8.dp))
             }
         }
         Text(
@@ -178,7 +179,7 @@ internal fun PodcastRadioTile(
             modifier = Modifier.padding(top = 8.dp)
         )
         val meta = listOfNotNull(
-            radio.programCount.takeIf { it > 0 }?.let { "$it 期" },
+            radio.programCount.takeIf { it > 0 }?.let { S.podcast.episodeCount(it) },
             formatSubCount(radio.subCount).takeIf { it.isNotBlank() }
         ).joinToString(" · ")
         if (meta.isNotBlank()) {
@@ -355,7 +356,7 @@ internal fun PodcastProgramRow(
                     HoverReveal(revealed = hovered) {
                         Icon(
                             imageVector = MelodiaIcons.Play,
-                            contentDescription = "播放",
+                            contentDescription = S.podcast.playDesc,
                             tint = DesktopColors.TextPrimary,
                             modifier = Modifier.size(22.dp).clickable(onClick = onPlay)
                         )
@@ -401,7 +402,7 @@ internal fun PodcastProgramRow(
             }
             if (selectionActive && showRangeToChip && onSelectRangeTo != null) {
                 Text(
-                    text = "连选到此",
+                    text = S.podcast.selectToHere,
                     color = DesktopColors.AccentText,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Medium,
@@ -417,11 +418,11 @@ internal fun PodcastProgramRow(
                 Box(Modifier.padding(start = 8.dp).size(32.dp), contentAlignment = Alignment.Center) {
                     if (program.songId > 0L) {
                         if (isDownloaded) {
-                            DesktopTooltip("已下载，点击重新选择音质") {
+                            DesktopTooltip(S.desktop.downloadsTooltipDownloaded) {
                                 IconButton(onClick = { downloadMenuOpen = true }, modifier = Modifier.size(32.dp)) {
                                     Icon(
                                         imageVector = MelodiaIcons.CheckCircleFilled,
-                                        contentDescription = "已下载",
+                                        contentDescription = S.podcast.downloadedDesc,
                                         tint = DesktopColors.Accent,
                                         modifier = Modifier.size(18.dp)
                                     )
@@ -429,11 +430,11 @@ internal fun PodcastProgramRow(
                             }
                         } else {
                             HoverReveal(revealed = hovered || downloadMenuOpen || contextMenuOffset != null) {
-                                DesktopTooltip("下载节目") {
+                                DesktopTooltip(S.podcast.downloadEpisodeDesc) {
                                     IconButton(onClick = { downloadMenuOpen = true }, modifier = Modifier.size(32.dp)) {
                                         Icon(
                                             imageVector = MelodiaIcons.Download,
-                                            contentDescription = "下载节目",
+                                            contentDescription = S.podcast.downloadEpisodeDesc,
                                             tint = DesktopColors.TextGray,
                                             modifier = Modifier.size(18.dp)
                                         )
@@ -459,7 +460,7 @@ internal fun PodcastProgramRow(
             ) {
                 if (program.songId > 0L && onDownloadAt != null) {
                     DownloadQualitySubMenu(
-                        label = "下载节目",
+                        label = S.podcast.downloadEpisodeDesc,
                         onDismissParent = { contextMenuOffset = null },
                         onSelectQuality = onDownloadAt
                     )
@@ -468,7 +469,7 @@ internal fun PodcastProgramRow(
                     if (program.songId > 0L && onDownloadAt != null) {
                         MenuDivider()
                     }
-                    MenuItem("多选节目", icon = MelodiaIcons.Checklist, onClick = {
+                    MenuItem(S.desktop.radioMultiSelectEpisodesAction, icon = MelodiaIcons.Checklist, onClick = {
                         contextMenuOffset = null
                         onEnterSelection()
                     })
@@ -489,7 +490,7 @@ private fun ProgramProgress(program: PodcastProgram, progress: PodcastProgressEn
         }
         progress.isFinished -> Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(MelodiaIcons.Check, null, tint = DesktopColors.Accent, modifier = Modifier.size(14.dp))
-            Text("已听完", color = DesktopColors.AccentText, fontSize = 12.sp, modifier = Modifier.padding(start = 2.dp))
+            Text(S.podcast.finishedLabel, color = DesktopColors.AccentText, fontSize = 12.sp, modifier = Modifier.padding(start = 2.dp))
         }
         progress.fraction > 0f -> LinearProgressIndicator(
             progress = { progress.fraction },
@@ -512,8 +513,8 @@ internal fun PodcastInlineError(message: String, onRetry: () -> Unit) {
         modifier = Modifier.fillMaxWidth().padding(horizontal = PodcastEdgePadding),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text(message.ifBlank { "加载失败" }, color = DesktopColors.TextGray, fontSize = 13.sp)
-        TextButton(onClick = onRetry) { Text("重试", color = DesktopColors.TextPrimary) }
+        Text(message.ifBlank { S.podcast.loadFailed }, color = DesktopColors.TextGray, fontSize = 13.sp)
+        TextButton(onClick = onRetry) { Text(S.common.retry, color = DesktopColors.TextPrimary) }
     }
 }
 

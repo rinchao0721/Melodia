@@ -469,6 +469,9 @@ internal val EnPlayerStrings: PlayerStrings = object : PlayerStrings {
 
         override val kindSong = "Song"
         override val kindLyric = "Lyrics"
+        override val kindPlaylist = "Playlist"
+        override val kindAlbum = "Album"
+        override val kindArtist = "Artist"
         override val styleCover = "Cover"
         override val styleVinyl = "Vinyl"
         override val styleClassic = "Classic"
@@ -476,6 +479,9 @@ internal val EnPlayerStrings: PlayerStrings = object : PlayerStrings {
         override val stylePoster = "Poster"
         override val styleSnapshot = "Snapshot"
         override val styleScroll = "Scroll"
+        override val styleList = "List"
+        override val styleStack = "Stack"
+        override val styleArtistPoster = "Poster"
         override val colorBlack = "Black"
         override val colorNeteaseRed = "Crimson"
         override val colorNavyBlue = "Navy"
@@ -490,6 +496,9 @@ internal val EnPlayerStrings: PlayerStrings = object : PlayerStrings {
         override fun shareCardKindLabel(kind: ShareCardKind) = when (kind) {
             ShareCardKind.SONG -> kindSong
             ShareCardKind.LYRIC -> kindLyric
+            ShareCardKind.PLAYLIST -> kindPlaylist
+            ShareCardKind.ALBUM -> kindAlbum
+            ShareCardKind.ARTIST -> kindArtist
         }
 
         override fun shareCardStyleLabel(style: ShareCardStyle) = when (style) {
@@ -500,6 +509,11 @@ internal val EnPlayerStrings: PlayerStrings = object : PlayerStrings {
             ShareCardStyle.POSTER -> stylePoster
             ShareCardStyle.SNAPSHOT -> styleSnapshot
             ShareCardStyle.SCROLL -> styleScroll
+            ShareCardStyle.PLAYLIST_COVER, ShareCardStyle.ALBUM_COVER, ShareCardStyle.ARTIST_COVER -> styleCover
+            ShareCardStyle.PLAYLIST_LIST, ShareCardStyle.ALBUM_LIST, ShareCardStyle.ARTIST_LIST -> styleList
+            ShareCardStyle.PLAYLIST_STACK -> styleStack
+            ShareCardStyle.ALBUM_VINYL -> styleVinyl
+            ShareCardStyle.ARTIST_POSTER -> styleArtistPoster
         }
     }
 }

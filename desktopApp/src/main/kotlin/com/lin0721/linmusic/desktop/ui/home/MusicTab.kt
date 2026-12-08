@@ -31,6 +31,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -56,6 +57,7 @@ import com.lin0721.linmusic.feature.music.domain.StylePortrait
 import com.lin0721.linmusic.feature.music.domain.StylePreference
 import com.lin0721.linmusic.feature.music.ui.MusicBrowseData
 import com.lin0721.linmusic.feature.music.ui.MusicUiState
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
 import com.lin0721.linmusic.core.ui.icons.ChevronDown
 import com.lin0721.linmusic.core.ui.icons.ChevronUp
@@ -107,6 +109,8 @@ private fun MusicBrowseList(
     onStyleClick: (id: Long, name: String) -> Unit,
     onRequestStyleCover: (Long) -> Unit
 ) {
+    val preferenceRows = remember(data.preferences, preferenceColumns) { data.preferences.chunked(preferenceColumns) }
+    val styleRows = remember(data.styles, styleColumns) { data.styles.chunked(styleColumns) }
     HoverScrollbarBox(listState) {
         LazyColumn(
             state = listState,
@@ -117,19 +121,19 @@ private fun MusicBrowseList(
             if (data.hasPreference) {
                 item(key = "preference_title") {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SectionTitle("你的偏好")
+                        SectionTitle(S.explore.music.yourPreferences)
                         data.portrait?.let { PortraitSummary(it) }
                     }
                 }
-                items(data.preferences.chunked(preferenceColumns), key = { row -> "pref_${row.first().id}" }) { row ->
+                items(preferenceRows, key = { row -> "pref_${row.first().id}" }) { row ->
                     TileRow(row, preferenceColumns) { pref ->
                         PreferenceTile(pref, data.styleCovers[pref.id]) { onStyleClick(pref.id, pref.name) }
                     }
                 }
                 item(key = "styles_gap") { Spacer(Modifier.height(8.dp)) }
             }
-            item(key = "styles_title") { SectionTitle("全部曲风") }
-            items(data.styles.chunked(styleColumns), key = { row -> "style_${row.first().id}" }) { row ->
+            item(key = "styles_title") { SectionTitle(S.explore.music.allStyles) }
+            items(styleRows, key = { row -> "style_${row.first().id}" }) { row ->
                 TileRow(row, styleColumns) { style ->
                     LaunchedEffect(style.id) { onRequestStyleCover(style.id) }
                     StyleTile(style, data.styleCovers[style.id]) { onStyleClick(style.id, style.name) }
@@ -181,7 +185,7 @@ private fun PortraitSummary(portrait: StylePortrait) {
         }
         Icon(
             if (expanded) MelodiaIcons.ChevronUp else MelodiaIcons.ChevronDown,
-            if (expanded) "收起画像" else "展开画像",
+            if (expanded) S.explore.music.collapsePortraitDesc else S.explore.music.expandPortraitDesc,
             tint = DesktopColors.TextGray,
             modifier = Modifier.padding(start = 8.dp).size(20.dp)
         )

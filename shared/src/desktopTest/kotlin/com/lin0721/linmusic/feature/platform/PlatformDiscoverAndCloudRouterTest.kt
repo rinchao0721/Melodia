@@ -582,7 +582,7 @@ class PlatformDiscoverAndCloudRouterTest {
             return flowOf(Result.success(Unit))
         }
 
-        override fun getRecommendedPlaylists(platform: MusicPlatform, page: Int, pageSize: Int) =
+        override fun getRecommendedPlaylists(platform: MusicPlatform, page: Int, pageSize: Int, categoryId: Int, sort: Int) =
             flowOf(Result.success(UnifiedDiscoverPlaylistPage(emptyList(), page, false)))
 
         override fun getRankList(platform: MusicPlatform) = flowOf(Result.success(toplists))

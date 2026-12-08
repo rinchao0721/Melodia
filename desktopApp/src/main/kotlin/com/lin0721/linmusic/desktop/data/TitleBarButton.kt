@@ -1,19 +1,35 @@
 package com.lin0721.linmusic.desktop.data
 
+import com.lin0721.linmusic.core.i18n.AppI18n
+import com.lin0721.linmusic.core.i18n.strings.DesktopStrings
+
 // 标题栏可自定义按钮，不包含搜索框、插件按钮、云盘上传、头像与窗口控制按钮
 enum class TitleBarButton(
     val key: String,
-    val title: String
+    private val titleProvider: () -> String
 ) {
-    HOME("home", "首页"),
-    RECOGNITION("recognition", "听歌识曲"),
-    MESSAGES("messages", "消息"),
-    DOWNLOADS("downloads", "下载"),
-    PERSONAL_FM("personal_fm", "私人FM"),
-    DAILY_RECOMMEND("daily_recommend", "每日推荐"),
-    SETTINGS("settings", "设置"),
-    LOCAL_MUSIC("local_music", "本地音乐"),
-    RECENT_PLAY("recent_play", "最近播放");
+    HOME("home", { AppI18n.current.desktop.titleBarHome }),
+    RECOGNITION("recognition", { AppI18n.current.desktop.titleBarRecognition }),
+    MESSAGES("messages", { AppI18n.current.desktop.titleBarMessages }),
+    DOWNLOADS("downloads", { AppI18n.current.common.download }),
+    PERSONAL_FM("personal_fm", { AppI18n.current.desktop.titleBarPersonalFm }),
+    DAILY_RECOMMEND("daily_recommend", { AppI18n.current.desktop.titleBarDailyRecommend }),
+    SETTINGS("settings", { AppI18n.current.desktop.titleBarSettings }),
+    LOCAL_MUSIC("local_music", { AppI18n.current.desktop.titleBarLocalMusic }),
+    RECENT_PLAY("recent_play", { AppI18n.current.desktop.titleBarRecentPlay });
+    val title: String get() = titleProvider()
+
+    fun localizedTitle(strings: DesktopStrings = AppI18n.current.desktop): String = when (this) {
+        HOME -> strings.titleBarHome
+        RECOGNITION -> strings.titleBarRecognition
+        MESSAGES -> strings.titleBarMessages
+        DOWNLOADS -> strings.titleBarDownloads
+        PERSONAL_FM -> strings.titleBarPersonalFm
+        DAILY_RECOMMEND -> strings.titleBarDailyRecommend
+        SETTINGS -> strings.titleBarSettings
+        LOCAL_MUSIC -> strings.titleBarLocalMusic
+        RECENT_PLAY -> strings.titleBarRecentPlay
+    }
 
     companion object {
         fun fromKey(key: String): TitleBarButton? = entries.firstOrNull { it.key == key }
@@ -22,11 +38,18 @@ enum class TitleBarButton(
 
 enum class TitleBarSlot(
     val key: String,
-    val label: String
+    private val labelProvider: () -> String
 ) {
-    CENTER_START("cs", "中间左侧"),
-    CENTER_END("ce", "中间右侧"),
-    TRAILING("tr", "右侧");
+    CENTER_START("cs", { AppI18n.current.desktop.slotCenterStart }),
+    CENTER_END("ce", { AppI18n.current.desktop.slotCenterEnd }),
+    TRAILING("tr", { AppI18n.current.desktop.slotTrailing });
+    val label: String get() = labelProvider()
+
+    fun localizedLabel(strings: DesktopStrings = AppI18n.current.desktop): String = when (this) {
+        CENTER_START -> strings.slotCenterStart
+        CENTER_END -> strings.slotCenterEnd
+        TRAILING -> strings.slotTrailing
+    }
 
     companion object {
         fun fromKey(key: String): TitleBarSlot? = entries.firstOrNull { it.key == key }

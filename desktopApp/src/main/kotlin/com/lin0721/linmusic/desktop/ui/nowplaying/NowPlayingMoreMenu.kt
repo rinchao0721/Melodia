@@ -24,6 +24,8 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
+import com.lin0721.linmusic.core.i18n.AppI18n
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.model.Album
 import com.lin0721.linmusic.core.model.Artist
 import com.lin0721.linmusic.core.model.DOWNLOAD_QUALITY_LEVELS
@@ -137,7 +139,7 @@ internal fun NowPlayingMoreMenu(
 
     DesktopMenu(expanded = expanded, onDismiss = onDismiss, offset = offset, width = MoreMenuWidth) {
         if (isPersonalFm) {
-            SubMenuItem("FM 模式: ${personalFmMode.displayName}", icon = MelodiaIcons.Radio, width = 300.dp) {
+            SubMenuItem(S.desktop.fmMode(personalFmMode.displayName), icon = MelodiaIcons.Radio, width = 300.dp) {
                 PersonalFmModeGrid(
                     currentMode = personalFmMode,
                     onSelectMode = { mode ->
@@ -147,11 +149,11 @@ internal fun NowPlayingMoreMenu(
                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                 )
             }
-            MenuItem("不喜欢", icon = MelodiaIcons.Delete, onClick = {
+            MenuItem(S.player.core.dislikeActionDesc, icon = MelodiaIcons.Delete, onClick = {
                 onDismiss()
                 playerViewModel.trashCurrentFmSong()
             })
-            MenuItem("退出私人FM", icon = MelodiaIcons.Close, onClick = {
+            MenuItem(S.player.queue.exitPersonalFm, icon = MelodiaIcons.Close, onClick = {
                 onDismiss()
                 playerViewModel.disablePersonalFm()
             })
@@ -159,15 +161,15 @@ internal fun NowPlayingMoreMenu(
         }
 
         if (cloud && cloudSongId != null) {
-            val albumName = detail?.al?.name?.takeIf { it.isNotBlank() } ?: detailState.songWiki?.album ?: "未知专辑"
-            MenuItem("专辑: $albumName", icon = MelodiaIcons.AlbumIcon, onClick = {
+            val albumName = detail?.al?.name?.takeIf { it.isNotBlank() } ?: detailState.songWiki?.album ?: S.common.unknownAlbum
+            MenuItem(S.playlist.albumWithName(albumName), icon = MelodiaIcons.AlbumIcon, onClick = {
                 onDismiss()
                 scope.launch { openCurrentSongAlbum(songId, playerViewModel, navigator) }
             })
 
             val artists = detail?.ar.orEmpty().filter { it.id > 0L }
             when {
-                artists.size > 1 -> SubMenuItem("歌手", icon = MelodiaIcons.Person) {
+                artists.size > 1 -> SubMenuItem(S.common.linkTypeArtist, icon = MelodiaIcons.Person) {
                     artists.forEach { artist ->
                         SimpleMenuItem(artist.name, onClick = {
                             onDismiss()
@@ -175,26 +177,26 @@ internal fun NowPlayingMoreMenu(
                         })
                     }
                 }
-                artists.size == 1 -> MenuItem("歌手: ${artists[0].name}", icon = MelodiaIcons.Person, onClick = {
+                artists.size == 1 -> MenuItem(S.playlist.artistWithName(artists[0].name), icon = MelodiaIcons.Person, onClick = {
                     onDismiss()
                     navigator.openArtist(artists[0].id, artists[0].name)
                 })
-                else -> MenuItem("歌手: ${track.artist}", icon = MelodiaIcons.Person, enabled = false, onClick = {})
+                else -> MenuItem(S.playlist.artistWithName(track.artist), icon = MelodiaIcons.Person, enabled = false, onClick = {})
             }
 
             if (navigator.isLoggedIn) {
                 val collectTrack = detail ?: Track(id = cloudSongId, name = track.title)
                 SubMenuItem(
-                    "收藏到歌单",
+                    S.playlist.collectToPlaylist,
                     icon = MelodiaIcons.PlaylistAdd,
                     onOpen = { playerViewModel.prepareCollectDialog(cloudSongId) }
                 ) {
                     CollectSubmenuContent(collectTrack, collectActions, onDismiss)
                 }
             } else {
-                MenuItem("收藏到歌单", icon = MelodiaIcons.PlaylistAdd, onClick = {
+                MenuItem(S.playlist.collectToPlaylist, icon = MelodiaIcons.PlaylistAdd, onClick = {
                     onDismiss()
-                    navigator.showMessage("请先登录账号")
+                    navigator.showMessage(AppI18n.current.playlist.toastLoginRequired)
                 })
             }
             MenuDivider()
@@ -204,24 +206,24 @@ internal fun NowPlayingMoreMenu(
         if (!podcast.isPodcast && detailState.isExternal && songId != null) {
             if (navigator.hasCloudAccount) {
                 SubMenuItem(
-                    "收藏到歌单",
+                    S.playlist.collectToPlaylist,
                     icon = MelodiaIcons.PlaylistAdd,
                     onOpen = { playerViewModel.prepareCollectDialog(songId) }
                 ) {
                     CollectSubmenuContent(Track(id = songId, name = track.title), collectActions, onDismiss)
                 }
             } else {
-                MenuItem("收藏到歌单", icon = MelodiaIcons.PlaylistAdd, onClick = {
+                MenuItem(S.playlist.collectToPlaylist, icon = MelodiaIcons.PlaylistAdd, onClick = {
                     onDismiss()
-                    navigator.showMessage("请先登录账号")
+                    navigator.showMessage(AppI18n.current.playlist.toastLoginRequired)
                 })
             }
             MenuItem(
-                if (detailState.isLiked) "取消喜欢" else "喜欢",
+                if (detailState.isLiked) S.playlist.unlikeAction else S.playlist.likeAction,
                 icon = if (detailState.isLiked) MelodiaIcons.FavoriteFilled else MelodiaIcons.Favorite,
                 onClick = {
                     onDismiss()
-                    if (navigator.hasCloudAccount) playerViewModel.toggleLike() else navigator.showMessage("请先登录账号")
+                    if (navigator.hasCloudAccount) playerViewModel.toggleLike() else navigator.showMessage(AppI18n.current.playlist.toastLoginRequired)
                 }
             )
             MenuDivider()
@@ -229,7 +231,7 @@ internal fun NowPlayingMoreMenu(
 
         if (modes) {
             if (isIntelligence || cloudSongId != null) {
-                MenuItem(if (isIntelligence) "退出心动模式" else "心动模式", icon = MelodiaIcons.Heart, onClick = {
+                MenuItem(if (isIntelligence) S.desktop.exitHeartMode else S.desktop.shortcutHeartMode, icon = MelodiaIcons.Heart, onClick = {
                     onDismiss()
                     if (isIntelligence) {
                         controller.disableIntelligence()
@@ -239,7 +241,7 @@ internal fun NowPlayingMoreMenu(
                 })
             }
             if (isRoaming || cloudSongId != null) {
-                MenuItem(if (isRoaming) "退出相似歌曲漫游" else "相似歌曲漫游", icon = MelodiaIcons.Radio, onClick = {
+                MenuItem(if (isRoaming) S.desktop.exitSimilarSongRoaming else S.desktop.shortcutSimilarRoaming, icon = MelodiaIcons.Radio, onClick = {
                     onDismiss()
                     if (isRoaming) {
                         controller.disableRoaming()
@@ -249,7 +251,7 @@ internal fun NowPlayingMoreMenu(
                 })
             }
             if (cloud && cloudSongId != null) {
-                MenuItem("插播相似歌曲", icon = MelodiaIcons.AddToQueue, onClick = {
+                MenuItem(S.player.core.insertSimilarTrack, icon = MelodiaIcons.AddToQueue, onClick = {
                     onDismiss()
                     playerViewModel.insertSimilarSongs(cloudSongId)
                 })
@@ -258,14 +260,14 @@ internal fun NowPlayingMoreMenu(
         }
 
         if (cloud && cloudSongId != null) {
-            MenuItem("分享", icon = MelodiaIcons.Share, onClick = {
+            MenuItem(S.playlist.shareDesc, icon = MelodiaIcons.Share, onClick = {
                 onDismiss()
                 navigator.openShareCard(ShareCardKind.SONG)
             })
-            MenuItem("复制歌曲链接", icon = MelodiaIcons.Link, onClick = {
+            MenuItem(S.desktop.copySongLink, icon = MelodiaIcons.Link, onClick = {
                 onDismiss()
                 val ok = copyTextToClipboard(songLink(cloudSongId))
-                navigator.showMessage(if (ok) "已复制链接" else "复制失败")
+                navigator.showMessage(if (ok) AppI18n.current.player.share.linkCopiedToast else AppI18n.current.desktop.copyFailedToast)
             })
             // 账号权限未知时不限制，超出可下载上限的档位置灰
             val maxDownloadRank = qualityRank(detail?.privilege?.dlLevel).takeIf { it >= 0 }
@@ -284,7 +286,7 @@ internal fun NowPlayingMoreMenu(
                     }
                 }
             )
-            SubMenuItem("音质: ${getQualityDisplayName(currentQuality)}", icon = MelodiaIcons.Tune) {
+            SubMenuItem(S.player.audio.currentQualityLabel(getQualityDisplayName(currentQuality)), icon = MelodiaIcons.Tune) {
                 DOWNLOAD_QUALITY_LEVELS.forEach { key ->
                     val selected = key == currentQuality
                     SimpleMenuItem(
@@ -294,7 +296,7 @@ internal fun NowPlayingMoreMenu(
                             if (!selected) playerViewModel.updateQuality(key)
                         },
                         trailing = if (selected) {
-                            { Icon(MelodiaIcons.Check, "当前音质", tint = DesktopColors.Accent, modifier = Modifier.size(16.dp)) }
+                            { Icon(MelodiaIcons.Check, S.desktop.currentQuality, tint = DesktopColors.Accent, modifier = Modifier.size(16.dp)) }
                         } else {
                             null
                         }
@@ -305,7 +307,7 @@ internal fun NowPlayingMoreMenu(
 
         if (podcast.isPodcast && songId != null && songId > 0L) {
             DownloadQualitySubMenu(
-                label = "下载节目",
+                label = S.podcast.downloadEpisodeDesc,
                 onDismissParent = onDismiss,
                 onSelectQuality = { level ->
                     playerViewModel.downloadCurrentSong(
@@ -325,10 +327,10 @@ internal fun NowPlayingMoreMenu(
         }
 
         if (cloud) {
-            MenuItem("一起听", icon = MelodiaIcons.Group, onClick = {
+            MenuItem(S.player.core.listenTogether, icon = MelodiaIcons.Group, onClick = {
                 onDismiss()
                 when {
-                    !navigator.isLoggedIn -> navigator.showMessage("请先登录账号")
+                    !navigator.isLoggedIn -> navigator.showMessage(AppI18n.current.playlist.toastLoginRequired)
                     listenTogether?.state?.value?.active == true -> navigator.openListenTogether()
                     else -> showListenTogether = true
                 }
@@ -336,7 +338,7 @@ internal fun NowPlayingMoreMenu(
         }
 
         SubMenuItem(
-            if (sleepActive) "睡眠定时 (${formatSleepTimerRemaining(sleepRemaining)})" else "睡眠定时",
+            if (sleepActive) S.desktop.sleepTimer(formatSleepTimerRemaining(sleepRemaining)) else S.desktop.sleepTimer2,
             icon = MelodiaIcons.Moon
         ) {
             SleepTimerMenuItems(
@@ -351,7 +353,7 @@ internal fun NowPlayingMoreMenu(
         if (!podcast.isPodcast) {
             MenuDivider()
             MenuOption(
-                label = "歌词卡片显示翻译",
+                label = S.desktop.showTranslationOnLyricsCard,
                 selected = lyricsCardShowTranslation,
                 onClick = {
                     onDismiss()
@@ -369,12 +371,12 @@ internal fun com.lin0721.linmusic.desktop.ui.components.MenuScope.SleepTimerMenu
     onSelectMinutes: (Int) -> Unit
 ) {
     SleepTimerOptions.forEach { minutes ->
-        SimpleMenuItem("$minutes 分钟", icon = MelodiaIcons.Timer, onClick = {
+        SimpleMenuItem(S.desktop.sleepTimerMinutes(minutes), icon = MelodiaIcons.Timer, onClick = {
             onSelectMinutes(minutes)
         })
     }
     if (sleepActive) {
-        SimpleMenuItem("取消定时", icon = MelodiaIcons.TimerOff, onClick = {
+        SimpleMenuItem(S.desktop.cancelTimer, icon = MelodiaIcons.TimerOff, onClick = {
             onSelectMinutes(0)
         })
     }
@@ -403,7 +405,7 @@ private fun CustomSleepTimerInput(onConfirm: (Int) -> Unit) {
                 input = ""
                 invalid = false
             },
-            placeholder = if (invalid) "请输入 1-$MAX_SLEEP_TIMER_MINUTES" else "自定义分钟数",
+            placeholder = if (invalid) S.desktop.sleepTimerRangeHint(MAX_SLEEP_TIMER_MINUTES) else S.desktop.sleepTimerCustomPlaceholder,
             modifier = Modifier.onPreviewKeyEvent { event ->
                 val isEnter = event.key == Key.Enter || event.key == Key.NumPadEnter
                 if (event.type == KeyEventType.KeyDown && isEnter) {

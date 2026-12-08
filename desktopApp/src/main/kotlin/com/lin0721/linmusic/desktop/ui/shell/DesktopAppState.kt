@@ -22,6 +22,7 @@ import com.lin0721.linmusic.desktop.ui.lyricsview.LyricsViewState
 import com.lin0721.linmusic.desktop.ui.navigation.BackStack
 import com.lin0721.linmusic.desktop.ui.navigation.DesktopRoute
 import com.lin0721.linmusic.desktop.ui.nowplaying.DockOverlay
+import com.lin0721.linmusic.desktop.ui.share.CollectionShareInfo
 import com.lin0721.linmusic.feature.library.ui.KUGOU_RECENT_PLAYLIST_ID
 import com.lin0721.linmusic.feature.library.ui.LibraryFilter
 import com.lin0721.linmusic.feature.library.ui.LibraryItem
@@ -54,6 +55,8 @@ class DesktopAppState(
 
     // 非空时显示分享卡片对话框；song 为 null 时分享当前正在播放的歌曲
     var shareCardTarget by mutableStateOf<ShareCardTarget?>(null)
+    // 非空时显示歌单、专辑、歌手的分享卡片对话框
+    var collectionShareTarget by mutableStateOf<CollectionShareInfo?>(null)
     var coverPreview by mutableStateOf<CoverPreviewRequest?>(null)
     var showRecognition by mutableStateOf(false)
     var titleBarEditMode by mutableStateOf(false)

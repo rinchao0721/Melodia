@@ -204,6 +204,6 @@ class KugouParitySharedTest {
         assertTrue(state.canReply)
         assertTrue(state.canDelete)
         assertTrue(state.supportsFloor)
-        assertFalse(state.supportsSort)
+        assertTrue(state.supportsSort)
     }
 }

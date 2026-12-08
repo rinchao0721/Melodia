@@ -32,6 +32,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.model.ArtistAlbum
 import com.lin0721.linmusic.core.model.ArtistInfo
 import com.lin0721.linmusic.core.platform.AlbumId
@@ -82,7 +83,7 @@ fun ArtistAlbumsCard(albums: List<ArtistAlbum>, artistName: String?, modifier: M
 @Composable
 fun SimilarArtistsCard(artists: List<ArtistInfo>, modifier: Modifier = Modifier) {
     val navigator = LocalDesktopNavigator.current
-    InfoCard("探索类似艺人", modifier) {
+    InfoCard(S.player.core.similarArtistsTitle, modifier) {
         HoverArrowRow(Modifier.padding(top = 12.dp)) {
             items(artists, key = { it.id }) { artist ->
                 Column(
@@ -123,7 +124,7 @@ private fun HoverArrowRow(modifier: Modifier = Modifier, content: LazyListScope.
     }
     Box(modifier.fillMaxWidth().hoverable(hoverSource)) {
         LazyRow(state = state, horizontalArrangement = Arrangement.spacedBy(8.dp), content = content)
-        ScrollArrow(hovered && state.canScrollBackward, left = true, "向左", Modifier.align(Alignment.CenterStart)) { scrollBy(-1) }
-        ScrollArrow(hovered && state.canScrollForward, left = false, "向右", Modifier.align(Alignment.CenterEnd)) { scrollBy(1) }
+        ScrollArrow(hovered && state.canScrollBackward, left = true, S.desktop.scrollLeftDesc, Modifier.align(Alignment.CenterStart)) { scrollBy(-1) }
+        ScrollArrow(hovered && state.canScrollForward, left = false, S.desktop.scrollRightDesc, Modifier.align(Alignment.CenterEnd)) { scrollBy(1) }
     }
 }

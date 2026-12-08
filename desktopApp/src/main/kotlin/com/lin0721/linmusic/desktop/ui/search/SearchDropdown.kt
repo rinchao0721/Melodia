@@ -63,6 +63,8 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lin0721.linmusic.core.i18n.AppI18n
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.deeplink.LinkPreviewState
 import com.lin0721.linmusic.core.deeplink.SongLinkTarget
 import com.lin0721.linmusic.core.deeplink.isSongTarget
@@ -74,6 +76,7 @@ import com.lin0721.linmusic.desktop.ui.components.Cover
 import com.lin0721.linmusic.desktop.ui.components.HoverReveal
 import com.lin0721.linmusic.desktop.ui.components.LocalUiMotion
 import com.lin0721.linmusic.desktop.ui.shell.LocalDesktopNavigator
+import com.lin0721.linmusic.desktop.ui.shell.openExternalCollection
 import com.lin0721.linmusic.desktop.ui.theme.DesktopColors
 import com.lin0721.linmusic.feature.search.domain.SearchSuggestion
 import com.lin0721.linmusic.feature.search.domain.SuggestionHighlightSpan
@@ -192,7 +195,7 @@ internal fun buildRows(
     fun item(entry: DropdownEntry) = rows.add(DropdownRow.Item(entry, index++))
     if (query.isBlank()) {
         if (history.isEmpty()) return rows
-        rows.add(DropdownRow.Header("最近的搜索记录"))
+        rows.add(DropdownRow.Header(AppI18n.current.desktop.searchRecentHeader))
         history.forEach { item(DropdownEntry.Recent(it)) }
         rows.add(DropdownRow.ClearHistory)
         return rows
@@ -267,6 +270,7 @@ fun SearchDropdown(
                         if (target.isAlbum) navigator.openAlbum(target.id, title) else navigator.openPlaylist(target.id, title)
                     }
                     is SongLinkTarget.Artist -> navigator.openArtist(target.id, preview?.title.orEmpty())
+                    is SongLinkTarget.ExternalCollection -> navigator.openExternalCollection(target)
                 }
             }
         }
@@ -343,7 +347,7 @@ internal fun SearchDropdownPanel(
                         border = BorderStroke(1.dp, DesktopColors.TextGray),
                         modifier = Modifier.padding(start = 8.dp, top = 8.dp, bottom = 4.dp)
                     ) {
-                        Text("清空最近的搜索记录", color = DesktopColors.TextPrimary, fontSize = 13.sp)
+                        Text(S.desktop.clearRecentSearchesAction, color = DesktopColors.TextPrimary, fontSize = 13.sp)
                     }
                     is DropdownRow.Item -> EntryRow(
                         entry = row.entry,
@@ -380,21 +384,21 @@ private fun EntryRow(
         when (entry) {
             is DropdownEntry.LinkHit -> LinkHitRow(entry.hit)
             is DropdownEntry.Recent -> Line(MelodiaIcons.History, entry.keyword)
-            is DropdownEntry.Literal -> Line(MelodiaIcons.Search, "搜索“${entry.query}”")
+            is DropdownEntry.Literal -> Line(MelodiaIcons.Search, S.search.searchExactQueryTitle(entry.query))
             is DropdownEntry.Keyword -> Line(MelodiaIcons.Search, entry.text, entry.tag, entry.highlights)
             is DropdownEntry.SongHit -> Card(
                 entry.track.al.picUrl, entry.track.name,
-                "歌曲 · ${entry.track.ar.joinToString(" / ") { it.name }}", circle = false,
+                S.desktop.searchSongEntrySubtitle(entry.track.ar.joinToString(" / ") { it.name }), circle = false,
                 tag = entry.tag,
                 highlights = entry.highlights
             )
-            is DropdownEntry.ArtistHit -> Card(entry.avatarUrl, entry.name, "歌手", circle = true)
-            is DropdownEntry.AlbumHit -> Card("", entry.name, listOf("专辑", entry.artistName).filter { it.isNotBlank() }.joinToString(" · "), circle = false)
+            is DropdownEntry.ArtistHit -> Card(entry.avatarUrl, entry.name, S.search.suggestionArtist, circle = true)
+            is DropdownEntry.AlbumHit -> Card("", entry.name, listOf(S.search.suggestionAlbum, entry.artistName).filter { it.isNotBlank() }.joinToString(" · "), circle = false)
         }
         if (onRemove != null) {
             HoverReveal(revealed = hovered || selected) {
                 IconButton(onClick = onRemove, modifier = Modifier.size(28.dp)) {
-                    Icon(MelodiaIcons.Close, "删除", tint = DesktopColors.TextGray, modifier = Modifier.size(18.dp))
+                    Icon(MelodiaIcons.Close, S.common.delete, tint = DesktopColors.TextGray, modifier = Modifier.size(18.dp))
                 }
             }
         }
@@ -411,7 +415,7 @@ private fun RowScope.LinkHitRow(hit: SearchLinkHit) {
     val titleText = when {
         preview != null -> preview.title
         hit.previewState is LinkPreviewState.Loading ->
-            externalTarget?.title?.takeIf { it.isNotBlank() } ?: "正在读取${target.typeLabel}信息…"
+            externalTarget?.title?.takeIf { it.isNotBlank() } ?: S.common.clipboardLoadingTitle(target.typeLabel)
         externalTarget != null ->
             externalTarget.title?.takeIf { it.isNotBlank() } ?: platformScopedLabel(externalTarget.platform, target.typeLabel)
         else -> platformScopedLabel(MusicPlatform.NETEASE, target.typeLabel)
@@ -419,9 +423,9 @@ private fun RowScope.LinkHitRow(hit: SearchLinkHit) {
     val subtitleText = when {
         preview != null && preview.subtitle.isNotBlank() -> preview.subtitle
         hit.previewState is LinkPreviewState.Loading ->
-            externalTarget?.artist?.takeIf { it.isNotBlank() } ?: "解析链接中…"
+            externalTarget?.artist?.takeIf { it.isNotBlank() } ?: S.desktop.resolvingLinkText
         externalTarget != null && !externalTarget.artist.isNullOrBlank() -> externalTarget.artist!!
-        else -> if (isSong) "点击插播" else "点击打开${target.typeLabel}"
+        else -> if (isSong) S.common.clipboardTapToPlay else S.desktop.tapToOpenTypeText(target.typeLabel)
     }
     Cover(preview?.coverUrl.orEmpty(), 40.dp, shape = if (isCircle) CircleShape else RoundedCornerShape(4.dp))
     Column(
@@ -432,7 +436,7 @@ private fun RowScope.LinkHitRow(hit: SearchLinkHit) {
         Text(subtitleText, color = DesktopColors.TextGray, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
     Text(
-        text = if (isSong) "插播" else "打开",
+        text = if (isSong) S.common.clipboardPlayNow else S.common.open,
         color = DesktopColors.AccentText,
         fontSize = 12.sp,
         fontWeight = FontWeight.Medium,

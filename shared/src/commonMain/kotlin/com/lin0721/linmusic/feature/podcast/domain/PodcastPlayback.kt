@@ -19,7 +19,8 @@ fun PodcastProgram.toQueueItem(): QueueItem = QueueItem(
     title = name,
     artist = podcastSubtitle(radioName, djName),
     coverUrl = coverUrl,
-    radioId = radioId
+    radioId = radioId,
+    durationMs = durationMs
 )
 
 fun PodcastProgressEntry.toQueueItem(): QueueItem = QueueItem(
@@ -27,7 +28,8 @@ fun PodcastProgressEntry.toQueueItem(): QueueItem = QueueItem(
     title = title,
     artist = subtitle,
     coverUrl = coverUrl,
-    radioId = radioId
+    radioId = radioId,
+    durationMs = durationMs
 )
 
 // 听完或没有记录从头播，否则从上次进度续播

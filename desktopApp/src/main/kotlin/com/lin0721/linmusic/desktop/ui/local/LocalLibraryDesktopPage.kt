@@ -39,6 +39,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lin0721.linmusic.core.i18n.AppI18n
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.localmusic.domain.LocalAlbum
 import com.lin0721.linmusic.core.localmusic.domain.LocalArtist
 import com.lin0721.linmusic.core.localmusic.domain.LocalPlaylist
@@ -111,20 +113,20 @@ fun LocalLibraryDesktopPage(
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             DialogButton(
-                text = "随机播放全部",
+                text = S.localMusic.shufflePlayAllDesc,
                 onClick = { viewModel.shuffleAll(activeTracks) },
                 primary = true
             )
             resumeInfo?.let { info ->
                 DialogButton(
-                    text = "继续播放 · ${info.trackTitle}",
+                    text = S.localMusic.resumePlaybackTitle(info.trackTitle),
                     onClick = { viewModel.resumeLastQueue() },
                     primary = false
                 )
             }
             Spacer(Modifier.weight(1f))
             Text(
-                text = "共 ${activeTracks.size} 首",
+                text = S.playlist.batchCountSupporting(activeTracks.size),
                 color = DesktopColors.TextGray,
                 fontSize = 12.sp
             )
@@ -140,12 +142,12 @@ fun LocalLibraryDesktopPage(
             LocalLibraryNav.SONGS -> LocalTrackList(
                 tracks = sortedTracks,
                 context = rowContext,
-                emptyText = "暂无本地歌曲，可在左侧新建歌单并添加文件夹"
+                emptyText = S.desktop.localEmptyLibraryDesktopHint
             )
             LocalLibraryNav.DOWNLOADS -> LocalTrackList(
                 tracks = downloadTracks,
                 context = rowContext,
-                emptyText = "暂无已下载歌曲"
+                emptyText = S.localMusic.emptyDownloadsTitle
             )
             LocalLibraryNav.ALBUMS -> {
                 val album = selectedAlbum
@@ -158,7 +160,7 @@ fun LocalLibraryDesktopPage(
                     LocalTrackList(
                         tracks = list,
                         context = rowContext,
-                        emptyText = "该专辑暂无歌曲"
+                        emptyText = S.desktop.noSongsInThisAlbum
                     )
                 } else {
                     LocalAlbumGrid(
@@ -178,7 +180,7 @@ fun LocalLibraryDesktopPage(
                     LocalTrackList(
                         tracks = list,
                         context = rowContext,
-                        emptyText = "该歌手暂无歌曲"
+                        emptyText = S.desktop.noSongsByThisArtist
                     )
                 } else {
                     LocalArtistGrid(
@@ -259,7 +261,7 @@ private fun DetailHeader(title: String, onBack: () -> Unit) {
                 .clickable(onClick = onBack),
             contentAlignment = Alignment.Center
         ) {
-            Icon(MelodiaIcons.ArrowBack, contentDescription = "返回", tint = DesktopColors.TextPrimary, modifier = Modifier.size(18.dp))
+            Icon(MelodiaIcons.ArrowBack, contentDescription = S.common.back, tint = DesktopColors.TextPrimary, modifier = Modifier.size(18.dp))
         }
         Spacer(Modifier.width(8.dp))
         Text(title, color = DesktopColors.TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
@@ -329,7 +331,7 @@ private fun LocalTrackList(
                             onPlay = { vm.playTracks(orderedShared, index) },
                             onPlayNext = {
                                 vm.addTracksToPlayNext(listOf(shared))
-                                navigator.showMessage("已添加至下一首播放")
+                                navigator.showMessage(AppI18n.current.playlist.toastAddedToPlayNext)
                             },
                             onToggleLike = { vm.toggleLiked(shared) },
                             onEditTags = { context.onEditTags(shared) },
@@ -348,7 +350,7 @@ private fun LocalTrackList(
 private fun LocalAlbumGrid(albums: List<LocalAlbum>, onSelect: (LocalAlbum) -> Unit) {
     if (albums.isEmpty()) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text("暂无本地专辑", color = DesktopColors.TextGray, fontSize = 13.sp)
+            Text(S.desktop.noLocalAlbums, color = DesktopColors.TextGray, fontSize = 13.sp)
         }
         return
     }
@@ -378,7 +380,7 @@ private fun LocalAlbumGrid(albums: List<LocalAlbum>, onSelect: (LocalAlbum) -> U
                 }
                 Spacer(Modifier.height(8.dp))
                 Text(album.name, color = DesktopColors.TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text("${album.artist} · ${album.tracks.size} 首", color = DesktopColors.TextGray, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(S.localMusic.albumSummary(album.artist, album.tracks.size), color = DesktopColors.TextGray, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }
@@ -388,7 +390,7 @@ private fun LocalAlbumGrid(albums: List<LocalAlbum>, onSelect: (LocalAlbum) -> U
 private fun LocalArtistGrid(artists: List<LocalArtist>, onSelect: (LocalArtist) -> Unit) {
     if (artists.isEmpty()) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text("暂无本地歌手", color = DesktopColors.TextGray, fontSize = 13.sp)
+            Text(S.desktop.noLocalArtists, color = DesktopColors.TextGray, fontSize = 13.sp)
         }
         return
     }
@@ -418,7 +420,7 @@ private fun LocalArtistGrid(artists: List<LocalArtist>, onSelect: (LocalArtist) 
                 }
                 Spacer(Modifier.height(8.dp))
                 Text(artist.name, color = DesktopColors.TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text("${artist.tracks.size} 首", color = DesktopColors.TextGray, fontSize = 11.sp)
+                Text(S.common.linkSongCount(artist.tracks.size), color = DesktopColors.TextGray, fontSize = 11.sp)
             }
         }
     }
@@ -482,7 +484,7 @@ private fun LocalFolderSplitView(
             LocalTrackList(
                 tracks = currentNode.tracks,
                 context = context,
-                emptyText = "该文件夹下暂无歌曲"
+                emptyText = S.desktop.noSongsInThisFolder
             )
         }
     }

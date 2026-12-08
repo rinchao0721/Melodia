@@ -1,5 +1,7 @@
 package com.lin0721.linmusic.desktop.ui.local
 
+import com.lin0721.linmusic.core.i18n.AppI18n
+import com.lin0721.linmusic.core.i18n.S
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -76,22 +78,22 @@ internal fun LocalTagEditorDialog(
 
     when (val state = load) {
         TagLoad.Loading -> DesktopDialog(
-            title = "编辑歌曲信息",
+            title = S.desktop.editSongInfo,
             onDismiss = onDismiss,
             width = 520.dp,
-            actions = { DialogButton("取消", onDismiss) }
+            actions = { DialogButton(S.common.cancel, onDismiss) }
         ) {
             Box(Modifier.fillMaxWidth().height(120.dp), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(color = DesktopColors.Accent)
             }
         }
         TagLoad.Unsupported -> DesktopDialog(
-            title = "编辑歌曲信息",
+            title = S.desktop.editSongInfo,
             onDismiss = onDismiss,
             width = 400.dp,
-            actions = { DialogButton("知道了", onDismiss, primary = true) }
+            actions = { DialogButton(S.common.gotIt, onDismiss, primary = true) }
         ) {
-            Text("无法读取该文件的标签，暂不支持编辑这种格式。", color = DesktopColors.TextGray, fontSize = 13.sp)
+            Text(S.desktop.localTagUnsupportedRead, color = DesktopColors.TextGray, fontSize = 13.sp)
         }
         is TagLoad.Ready -> TagEditorForm(
             track = track,
@@ -105,10 +107,10 @@ internal fun LocalTagEditorDialog(
                     val result = repository.updateTags(track.path, edit, cover)
                     saving = false
                     if (result.isSuccess) {
-                        navigator.showMessage("已保存歌曲信息")
+                        navigator.showMessage(AppI18n.current.desktop.songInfoSaved)
                         onDismiss()
                     } else {
-                        navigator.showMessage("保存失败，文件可能正在播放或为只读")
+                        navigator.showMessage(AppI18n.current.desktop.localTagSaveFailedReadOnly)
                     }
                 }
             }
@@ -141,23 +143,23 @@ private fun TagEditorForm(
     val changed = edit != initial || cover != CoverChange.Keep
     val pickCover: () -> Unit = {
         scope.launch {
-            val file = chooseImageFile("选择封面") ?: return@launch
+            val file = chooseImageFile(AppI18n.current.desktop.pickCoverImageTitle) ?: return@launch
             withContext(Dispatchers.IO) { CoverImage.prepareJpeg(file) }
                 .onSuccess { bytes ->
                     cover = CoverChange.Replace(bytes)
                     coverPreview = withContext(Dispatchers.IO) { SkiaImage.makeFromEncoded(bytes).toComposeImageBitmap() }
                 }
-                .onFailure { navigator.showMessage(it.message ?: "无法处理该图片") }
+                .onFailure { navigator.showMessage(it.message ?: AppI18n.current.desktop.imageProcessFailed) }
         }
     }
 
     DesktopDialog(
-        title = "编辑歌曲信息",
+        title = S.desktop.editSongInfo,
         onDismiss = { if (!saving) onDismiss() },
         width = 560.dp,
         actions = {
-            DialogButton("取消", onDismiss, enabled = !saving)
-            DialogButton("保存", { onSave(edit, cover) }, primary = true, enabled = valid && changed, loading = saving)
+            DialogButton(S.common.cancel, onDismiss, enabled = !saving)
+            DialogButton(S.common.save, { onSave(edit, cover) }, primary = true, enabled = valid && changed, loading = saving)
         }
     ) {
         Text(
@@ -173,40 +175,40 @@ private fun TagEditorForm(
                 Box(Modifier.size(120.dp).clip(RoundedCornerShape(6.dp))) {
                     val preview = coverPreview
                     when {
-                        preview != null -> Image(preview, "新封面", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                        preview != null -> Image(preview, S.desktop.playlistNewCoverDesc, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                         cover == CoverChange.Remove -> Cover(null, 120.dp, shape = RoundedCornerShape(6.dp))
                         else -> Cover(coverUri, 120.dp, shape = RoundedCornerShape(6.dp))
                     }
                 }
                 Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    DialogButton("更换", pickCover, enabled = !saving)
-                    DialogButton("移除", {
+                    DialogButton(S.desktop.changeLabel, pickCover, enabled = !saving)
+                    DialogButton(S.localMusic.removeAction, {
                         cover = CoverChange.Remove
                         coverPreview = null
                     }, enabled = !saving)
                 }
             }
             Column(Modifier.weight(1f)) {
-                DialogLabel("标题")
+                DialogLabel(S.desktop.playlistHeaderTitle)
                 DialogTextField(title, { title = it.take(TEXT_MAX_LENGTH) }, enabled = !saving)
-                DialogLabel("歌手（多位用 / 分隔）", Modifier.padding(top = 8.dp))
+                DialogLabel(S.desktop.artistsSeparateWith, Modifier.padding(top = 8.dp))
                 DialogTextField(artist, { artist = it.take(TEXT_MAX_LENGTH) }, enabled = !saving)
-                DialogLabel("专辑", Modifier.padding(top = 8.dp))
+                DialogLabel(S.common.linkTypeAlbum, Modifier.padding(top = 8.dp))
                 DialogTextField(album, { album = it.take(TEXT_MAX_LENGTH) }, enabled = !saving)
                 Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Column(Modifier.weight(1f)) {
-                        DialogLabel("年份")
-                        DialogTextField(year, { if (it.matches(YEAR_PATTERN)) year = it }, enabled = !saving, placeholder = "如 2024")
+                        DialogLabel(S.localMusic.tagFieldYear)
+                        DialogTextField(year, { if (it.matches(YEAR_PATTERN)) year = it }, enabled = !saving, placeholder = S.desktop.localTagYearPlaceholder)
                     }
                     Column(Modifier.weight(1f)) {
-                        DialogLabel("音轨号")
-                        DialogTextField(trackNumber, { trackNumber = it.take(7) }, enabled = !saving, placeholder = "如 3 或 3/12")
+                        DialogLabel(S.localMusic.tagFieldTrackNumber)
+                        DialogTextField(trackNumber, { trackNumber = it.take(7) }, enabled = !saving, placeholder = S.desktop.localTagTrackNumPlaceholder)
                     }
                 }
             }
         }
-        DialogLabel("内嵌歌词（LRC 格式）", Modifier.padding(top = 12.dp))
+        DialogLabel(S.desktop.localTagEmbeddedLyricsLabel, Modifier.padding(top = 12.dp))
         DialogTextField(
             value = lyrics,
             onValueChange = { lyrics = it },

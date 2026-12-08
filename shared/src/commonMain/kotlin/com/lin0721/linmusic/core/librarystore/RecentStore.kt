@@ -55,12 +55,12 @@ data class RecentContent(
     val albums: List<RecentAlbum> = emptyList()
 )
 
-// 按曲目/歌单/专辑 ID 增量合并，保留未变项的原对象引用
+// 按曲目/歌单/专辑 ID 增量合并，未变项保留原对象引用，时间或封面等有更新时采用新对象
 internal fun mergeRecentContent(old: RecentContent, new: RecentContent): RecentContent =
     new.copy(
-        songs = mergeOrderedByKey(old.songs, new.songs) { it.track.id },
-        playlists = mergeOrderedByKey(old.playlists, new.playlists) { it.id },
-        albums = mergeOrderedByKey(old.albums, new.albums) { it.id }
+        songs = mergeOrderedIfEqual(old.songs, new.songs) { it.track.id },
+        playlists = mergeOrderedIfEqual(old.playlists, new.playlists) { it.id },
+        albums = mergeOrderedIfEqual(old.albums, new.albums) { it.id }
     )
 
 // 最近播放单一数据源 Store（歌曲、歌单、专辑统一缓存与同步）

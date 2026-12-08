@@ -36,6 +36,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lin0721.linmusic.core.i18n.AppI18n
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.model.OutputAudioInfo
 import com.lin0721.linmusic.core.model.PlaybackQuality
 import com.lin0721.linmusic.core.model.getQualityDisplayName
@@ -96,9 +98,9 @@ internal fun formatBitrateText(bitrateBps: Int?): String =
 
 internal fun formatChannelsText(channels: Int?): String = when (channels?.takeIf { it > 0 }) {
     null -> QUALITY_MISSING_TEXT
-    1 -> "1 声道 (单声道)"
-    2 -> "2 声道 (立体声)"
-    else -> "$channels 声道"
+    1 -> AppI18n.current.desktop.channelCountMono
+    2 -> AppI18n.current.desktop.channelCountStereo
+    else -> AppI18n.current.desktop.channelCountText(channels)
 }
 
 internal fun formatOutputDeviceText(deviceName: String?): String =
@@ -117,8 +119,8 @@ internal fun formatOutputFormatText(output: OutputAudioInfo?): String {
 }
 
 internal fun formatResampledText(resampled: Boolean?): String = when (resampled) {
-    true -> "是"
-    false -> "否"
+    true -> AppI18n.current.desktop.qualityYes
+    false -> AppI18n.current.desktop.qualityNo
     null -> QUALITY_MISSING_TEXT
 }
 
@@ -201,11 +203,11 @@ private fun PlaybackQualityHoverCard(quality: PlaybackQuality) {
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
-        QualityInfoRow("编码", formatCodecText(stream?.codec))
-        QualityInfoRow("采样率", formatSampleRateText(stream?.sampleRateHz))
-        QualityInfoRow("位深", formatBitDepthText(stream?.bitDepth))
-        QualityInfoRow("码率", formatBitrateText(stream?.bitrateBps))
-        QualityInfoRow("声道", formatChannelsText(stream?.channels))
+        QualityInfoRow(S.player.audio.labelCodec, formatCodecText(stream?.codec))
+        QualityInfoRow(S.player.audio.labelSampleRate, formatSampleRateText(stream?.sampleRateHz))
+        QualityInfoRow(S.player.audio.labelBitDepth, formatBitDepthText(stream?.bitDepth))
+        QualityInfoRow(S.player.audio.labelBitrate, formatBitrateText(stream?.bitrateBps))
+        QualityInfoRow(S.player.audio.labelChannels, formatChannelsText(stream?.channels))
     }
 }
 
@@ -217,29 +219,29 @@ private fun PlaybackQualityDetailDialog(
     val stream = quality.stream
     val output = quality.output
     DesktopDialog(
-        title = "音质详情",
+        title = S.player.audio.qualityDetailTitle,
         onDismiss = onDismiss,
         width = 380.dp,
         actions = {
-            DialogButton("关闭", onClick = onDismiss, primary = true)
+            DialogButton(S.common.close, onClick = onDismiss, primary = true)
         }
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            QualitySectionTitle("音频流")
+            QualitySectionTitle(S.desktop.qualityStreamSection)
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                QualityDetailRow("编码", formatCodecText(stream?.codec))
-                QualityDetailRow("采样率", formatSampleRateText(stream?.sampleRateHz))
-                QualityDetailRow("位深", formatBitDepthText(stream?.bitDepth))
-                QualityDetailRow("码率", formatBitrateText(stream?.bitrateBps))
-                QualityDetailRow("声道", formatChannelsText(stream?.channels))
+                QualityDetailRow(S.player.audio.labelCodec, formatCodecText(stream?.codec))
+                QualityDetailRow(S.player.audio.labelSampleRate, formatSampleRateText(stream?.sampleRateHz))
+                QualityDetailRow(S.player.audio.labelBitDepth, formatBitDepthText(stream?.bitDepth))
+                QualityDetailRow(S.player.audio.labelBitrate, formatBitrateText(stream?.bitrateBps))
+                QualityDetailRow(S.player.audio.labelChannels, formatChannelsText(stream?.channels))
             }
             Box(Modifier.fillMaxWidth().padding(vertical = 2.dp).height(1.dp).background(DesktopColors.Divider))
-            QualitySectionTitle("输出与来源")
+            QualitySectionTitle(S.desktop.qualityOutputSection)
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                QualityDetailRow("输出设备", formatOutputDeviceText(output?.deviceName))
-                QualityDetailRow("输出采样率/格式", formatOutputFormatText(output))
-                QualityDetailRow("是否重采样", formatResampledText(output?.resampled))
-                QualityDetailRow("接口声明档位", formatDeclaredLevelText(quality.declaredLevel))
+                QualityDetailRow(S.desktop.audioDevicePanelTitle, formatOutputDeviceText(output?.deviceName))
+                QualityDetailRow(S.desktop.qualityOutputFormatLabel, formatOutputFormatText(output))
+                QualityDetailRow(S.desktop.qualityResampledLabel, formatResampledText(output?.resampled))
+                QualityDetailRow(S.player.audio.labelApiTier, formatDeclaredLevelText(quality.declaredLevel))
             }
         }
     }

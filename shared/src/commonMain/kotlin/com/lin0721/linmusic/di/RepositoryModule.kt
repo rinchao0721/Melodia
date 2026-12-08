@@ -144,7 +144,7 @@ val repositoryModule = module {
     }
     singleOf(::PodcastRepositoryImpl) { bind<PodcastRepository>() }
     // 播放器里的播客订阅状态，迷你条与全屏播放页共用，随进程存活
-    single { PodcastPlayerController(CoroutineScope(SupervisorJob() + Dispatchers.Main), get(), get(), get(), get()) }
+    single { PodcastPlayerController(CoroutineScope(SupervisorJob() + Dispatchers.Main), get(), get(), get(), get(), getOrNull()) }
 
     // 歌曲列表最高音质徽标的补查缓存，两端列表共用，随进程存活；启动时加载持久化缓存
     single(createdAtStart = true) {

@@ -31,6 +31,9 @@ import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lin0721.linmusic.core.i18n.AppI18n
+import com.lin0721.linmusic.core.i18n.S
+import com.lin0721.linmusic.core.i18n.strings.SettingsLyricsStrings
 import com.lin0721.linmusic.core.log.AppLogger
 import com.lin0721.linmusic.core.player.domain.LyricFilterRules
 import com.lin0721.linmusic.core.player.domain.isValidLyricFilterRegex
@@ -50,7 +53,15 @@ import com.lin0721.linmusic.core.ui.icons.Close
 private const val TAG = "LyricFilterDialog"
 private const val EXPORT_FILE_NAME = "melodia-lyric-filter.json"
 
-private enum class RuleTab(val label: String) { Keywords("关键词"), Regexes("正则表达式") }
+private enum class RuleTab {
+    Keywords,
+    Regexes;
+
+    fun localizedLabel(lyrics: SettingsLyricsStrings): String = when (this) {
+        Keywords -> lyrics.tabKeywords
+        Regexes -> lyrics.tabRegex
+    }
+}
 
 // 编辑歌词过滤规则：本地草稿，保存时才写入设置
 @OptIn(ExperimentalLayoutApi::class)
@@ -60,6 +71,9 @@ internal fun LyricFilterDialog(
     onSave: (LyricFilterRules) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val lyricsStrings = S.settingsDetail.lyrics
+    val desktopStrings = S.desktop
+    val commonStrings = S.common
     val navigator = LocalDesktopNavigator.current
     val scope = rememberCoroutineScope()
     var keywords by remember { mutableStateOf(rules.keywords) }
@@ -79,7 +93,7 @@ internal fun LyricFilterDialog(
             RuleTab.Keywords -> if (value !in keywords) keywords = keywords + value
             RuleTab.Regexes -> {
                 if (!isValidLyricFilterRegex(value)) {
-                    error = "正则表达式格式不正确"
+                    error = AppI18n.current.settingsDetail.lyrics.invalidRegexError
                     return
                 }
                 if (value !in regexes) regexes = regexes + value
@@ -98,7 +112,9 @@ internal fun LyricFilterDialog(
 
     fun importRules() {
         scope.launch {
-            val file = chooseFile("导入歌词过滤规则", "*.json") ?: return@launch
+            val cur = AppI18n.current
+            val curLyrics = cur.settingsDetail.lyrics
+            val file = chooseFile(cur.desktop.importLyricFilterTitle, "*.json") ?: return@launch
             val imported = try {
                 withContext(Dispatchers.IO) { LyricFilterRules.decodeOrNull(file.readText()) }
             } catch (e: Exception) {
@@ -106,20 +122,23 @@ internal fun LyricFilterDialog(
                 null
             }
             if (imported == null) {
-                navigator.showMessage("规则文件解析失败")
+                navigator.showMessage(curLyrics.importFailedToast)
                 return@launch
             }
             val valid = imported.withoutInvalidRegexes()
             keywords = valid.keywords
             regexes = valid.regexes
             val skipped = imported.regexes.size - valid.regexes.size
-            navigator.showMessage(if (skipped > 0) "已导入，跳过 $skipped 条无效正则，保存后生效" else "已导入，保存后生效")
+            navigator.showMessage(
+                if (skipped > 0) curLyrics.importedWithSkippedToast(skipped) else curLyrics.importedToast
+            )
         }
     }
 
     fun exportRules() {
         scope.launch {
-            val file = chooseSaveFile("导出歌词过滤规则", EXPORT_FILE_NAME, "json") ?: return@launch
+            val cur = AppI18n.current
+            val file = chooseSaveFile(cur.desktop.exportLyricFilterTitle, EXPORT_FILE_NAME, "json") ?: return@launch
             val ok = try {
                 withContext(Dispatchers.IO) { file.writeText(LyricFilterRules.encode(LyricFilterRules(keywords, regexes))) }
                 true
@@ -127,33 +146,35 @@ internal fun LyricFilterDialog(
                 AppLogger.w(TAG, "导出规则失败: ${e.message}")
                 false
             }
-            navigator.showMessage(if (ok) "已导出到 ${file.name}" else "导出失败")
+            navigator.showMessage(
+                if (ok) cur.desktop.exportedToFileToast(file.name) else cur.settingsDetail.lyrics.exportFailedToast
+            )
         }
     }
 
     DesktopDialog(
-        title = "歌词过滤规则",
+        title = lyricsStrings.rulesSheetTitle,
         onDismiss = onDismiss,
         width = 560.dp,
         actions = {
-            DialogButton("导入", onClick = ::importRules)
-            DialogButton("导出", onClick = ::exportRules)
-            DialogButton("恢复默认", onClick = {
+            DialogButton(lyricsStrings.importButton, onClick = ::importRules)
+            DialogButton(lyricsStrings.exportButton, onClick = ::exportRules)
+            DialogButton(commonStrings.resetToDefault, onClick = {
                 keywords = LyricFilterRules.DEFAULT.keywords
                 regexes = LyricFilterRules.DEFAULT.regexes
                 input = ""
                 error = null
             })
             Spacer(Modifier.weight(1f))
-            DialogButton("取消", onClick = onDismiss)
-            DialogButton("保存", primary = true, onClick = {
+            DialogButton(commonStrings.cancel, onClick = onDismiss)
+            DialogButton(commonStrings.save, primary = true, onClick = {
                 onSave(LyricFilterRules(keywords, regexes))
                 onDismiss()
             })
         }
     ) {
         Text(
-            "只处理歌词开头和结尾的信息行。关键词需紧跟冒号、括号等符号才算命中，如“作词：”；正则命中整行即删除",
+            lyricsStrings.rulesSheetHint,
             color = DesktopColors.TextGray,
             fontSize = 12.sp
         )
@@ -167,7 +188,7 @@ internal fun LyricFilterDialog(
                         input = ""
                         error = null
                     },
-                    label = { Text("${entry.label} $count", fontSize = 12.sp) },
+                    label = { Text(lyricsStrings.tabCountChip(entry.localizedLabel(lyricsStrings), count), fontSize = 12.sp) },
                     colors = FilterChipDefaults.filterChipColors(
                         containerColor = DesktopColors.Surface,
                         labelColor = DesktopColors.TextGray,
@@ -186,17 +207,17 @@ internal fun LyricFilterDialog(
                     error = null
                 },
                 modifier = Modifier.weight(1f),
-                placeholder = if (tab == RuleTab.Keywords) "输入关键词，回车添加，也可用来筛选" else "输入正则，回车添加，也可用来筛选",
+                placeholder = if (tab == RuleTab.Keywords) lyricsStrings.keywordInputPlaceholder else lyricsStrings.regexInputPlaceholder,
                 onEnter = ::add
             )
             Spacer(Modifier.size(8.dp))
-            DialogButton("添加", onClick = ::add, enabled = input.isNotBlank())
+            DialogButton(lyricsStrings.addRuleButton, onClick = ::add, enabled = input.isNotBlank())
         }
         error?.let { Text(it, color = DesktopColors.Accent, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp)) }
         Box(Modifier.fillMaxWidth().heightIn(max = 320.dp).padding(top = 10.dp).verticalScroll(rememberScrollState())) {
             if (shown.isEmpty()) {
                 Text(
-                    if (current.isEmpty()) "暂无规则" else "没有匹配的规则",
+                    if (current.isEmpty()) lyricsStrings.rulesEmpty else lyricsStrings.rulesNoMatch,
                     color = DesktopColors.TextGray,
                     fontSize = 13.sp,
                     modifier = Modifier.padding(vertical = 12.dp)
@@ -209,7 +230,7 @@ internal fun LyricFilterDialog(
                             onClick = { remove(value) },
                             label = { Text(value, fontSize = 12.sp) },
                             trailingIcon = {
-                                Icon(MelodiaIcons.Close, "删除", tint = DesktopColors.TextGray, modifier = Modifier.size(14.dp))
+                                Icon(MelodiaIcons.Close, lyricsStrings.removeRuleDesc, tint = DesktopColors.TextGray, modifier = Modifier.size(14.dp))
                             },
                             colors = InputChipDefaults.inputChipColors(
                                 containerColor = DesktopColors.Surface,
@@ -224,7 +245,7 @@ internal fun LyricFilterDialog(
         }
         Spacer(Modifier.height(4.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            DialogButton("清空当前列表", danger = true, enabled = current.isNotEmpty(), onClick = {
+            DialogButton(desktopStrings.lyricFilterClearCurrentList, danger = true, enabled = current.isNotEmpty(), onClick = {
                 when (tab) {
                     RuleTab.Keywords -> keywords = emptyList()
                     RuleTab.Regexes -> regexes = emptyList()

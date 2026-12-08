@@ -1,6 +1,8 @@
 package com.lin0721.linmusic.desktop.ui.local
 
 import androidx.compose.runtime.Composable
+import com.lin0721.linmusic.core.i18n.AppI18n
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.localmusic.domain.LocalPlaylist
 import com.lin0721.linmusic.core.model.Album
 import com.lin0721.linmusic.core.model.Artist
@@ -69,17 +71,17 @@ internal fun MenuScope.LocalTrackMenuItems(
     onRemove: (() -> Unit)? = null
 ) {
     val navigator = LocalDesktopNavigator.current
-    MenuItem("播放", icon = MelodiaIcons.Play, onClick = {
+    MenuItem(S.playlist.playDesc, icon = MelodiaIcons.Play, onClick = {
         dismiss()
         onPlay()
     })
-    MenuItem("下一首播放", icon = MelodiaIcons.Queue, onClick = {
+    MenuItem(S.common.clipboardPlayNext, icon = MelodiaIcons.Queue, onClick = {
         dismiss()
         onPlayNext()
     })
     onToggleLike?.let { toggle ->
         MenuItem(
-            if (isLiked) "取消喜欢" else "喜欢",
+            if (isLiked) S.playlist.unlikeAction else S.playlist.likeAction,
             icon = if (isLiked) MelodiaIcons.FavoriteFilled else MelodiaIcons.Favorite,
             onClick = {
                 dismiss()
@@ -89,9 +91,9 @@ internal fun MenuScope.LocalTrackMenuItems(
     }
     if (onAddToPlaylist != null) {
         val targetPlaylists = playlists.filterNot { it.isSystem }
-        SubMenuItem("加入本地歌单", icon = MelodiaIcons.PlaylistAdd) {
+        SubMenuItem(S.localMusic.optionAddToLocalPlaylist, icon = MelodiaIcons.PlaylistAdd) {
             if (targetPlaylists.isEmpty()) {
-                SimpleMenuItem("暂无本地歌单", enabled = false, onClick = { dismiss() })
+                SimpleMenuItem(S.desktop.noLocalPlaylists, enabled = false, onClick = { dismiss() })
             } else {
                 targetPlaylists.forEach { playlist ->
                     SimpleMenuItem(playlist.name, onClick = {
@@ -103,34 +105,34 @@ internal fun MenuScope.LocalTrackMenuItems(
         }
     }
     MenuDivider()
-    MenuItem("编辑歌曲信息", icon = MelodiaIcons.Edit, onClick = {
+    MenuItem(S.desktop.editSongInfo, icon = MelodiaIcons.Edit, onClick = {
         dismiss()
         onEditTags()
     })
     onMatch?.let { match ->
-        MenuItem(if (track.songId != null) "更改网易云匹配" else "匹配网易云歌曲", icon = MelodiaIcons.CloudSync, onClick = {
+        MenuItem(if (track.songId != null) S.desktop.localMatchChangeAction else S.desktop.localMatchTitle, icon = MelodiaIcons.CloudSync, onClick = {
             dismiss()
             match()
         })
     }
     onUpload?.let { upload ->
-        MenuItem("上传到云盘", icon = MelodiaIcons.Upload, onClick = {
+        MenuItem(S.cloud.uploadToCloudDesc, icon = MelodiaIcons.Upload, onClick = {
             dismiss()
             upload()
         })
     }
-    MenuItem("在文件夹中显示", icon = MelodiaIcons.FolderOpen, onClick = {
+    MenuItem(S.desktop.revealInFileManager, icon = MelodiaIcons.FolderOpen, onClick = {
         dismiss()
-        if (!revealInFileManager(File(track.path))) navigator.showMessage("文件不存在或无法打开")
+        if (!revealInFileManager(File(track.path))) navigator.showMessage(AppI18n.current.desktop.fileNotFoundOrCannotOpen)
     })
-    MenuItem("复制歌曲信息", icon = MelodiaIcons.Copy, onClick = {
+    MenuItem(S.desktop.copySongInfo, icon = MelodiaIcons.Copy, onClick = {
         dismiss()
         val ok = copyTextToClipboard(songInfoText(track.title, track.artist))
-        navigator.showMessage(if (ok) "已复制歌曲信息" else "复制失败")
+        navigator.showMessage(if (ok) AppI18n.current.desktop.copiedSongInfoToast else AppI18n.current.desktop.copyFailedToast)
     })
     onRemove?.let { remove ->
         MenuDivider()
-        MenuItem("从歌单中移除", icon = MelodiaIcons.Delete, danger = true, onClick = {
+        MenuItem(S.desktop.removeFromPlaylist, icon = MelodiaIcons.Delete, danger = true, onClick = {
             dismiss()
             remove()
         })

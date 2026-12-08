@@ -1,5 +1,6 @@
 package com.lin0721.linmusic.desktop.ui.library
 
+import com.lin0721.linmusic.core.i18n.ZhCnStrings
 import com.lin0721.linmusic.core.player.PlaybackController
 import com.lin0721.linmusic.core.player.SimilarRoamingController
 import com.lin0721.linmusic.desktop.data.LibraryShortcut
@@ -13,6 +14,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LibraryShortcutsToggleTest {
+    private val zhDesktop = ZhCnStrings.desktop
 
     @Test
     fun `全部入口在未开启与已开启状态下返回正确点击动作`() {
@@ -44,27 +46,27 @@ class LibraryShortcutsToggleTest {
 
     @Test
     fun `全部入口在不同状态下显示对应提示文案`() {
-        assertEquals("私人FM", shortcutTooltip(LibraryShortcut.PERSONAL_FM, isActive = false))
-        assertEquals("私人FM · 点击退出", shortcutTooltip(LibraryShortcut.PERSONAL_FM, isActive = true))
+        assertEquals("私人FM", shortcutTooltip(LibraryShortcut.PERSONAL_FM, isActive = false, strings = zhDesktop))
+        assertEquals("私人FM · 点击退出", shortcutTooltip(LibraryShortcut.PERSONAL_FM, isActive = true, strings = zhDesktop))
 
-        assertEquals("心动模式", shortcutTooltip(LibraryShortcut.INTELLIGENCE, isActive = false))
-        assertEquals("心动模式 · 点击退出", shortcutTooltip(LibraryShortcut.INTELLIGENCE, isActive = true))
+        assertEquals("心动模式", shortcutTooltip(LibraryShortcut.INTELLIGENCE, isActive = false, strings = zhDesktop))
+        assertEquals("心动模式 · 点击退出", shortcutTooltip(LibraryShortcut.INTELLIGENCE, isActive = true, strings = zhDesktop))
 
-        assertEquals("相似歌曲漫游", shortcutTooltip(LibraryShortcut.SIMILAR_ROAMING, isActive = false, enabled = true))
+        assertEquals("相似歌曲漫游", shortcutTooltip(LibraryShortcut.SIMILAR_ROAMING, isActive = false, strings = zhDesktop, enabled = true))
         assertEquals(
             "相似歌曲漫游（请先播放一首云端歌曲）",
-            shortcutTooltip(LibraryShortcut.SIMILAR_ROAMING, isActive = false, enabled = false)
+            shortcutTooltip(LibraryShortcut.SIMILAR_ROAMING, isActive = false, strings = zhDesktop, enabled = false)
         )
-        assertEquals("相似歌曲漫游 · 点击退出", shortcutTooltip(LibraryShortcut.SIMILAR_ROAMING, isActive = true, enabled = true))
+        assertEquals("相似歌曲漫游 · 点击退出", shortcutTooltip(LibraryShortcut.SIMILAR_ROAMING, isActive = true, strings = zhDesktop, enabled = true))
 
-        assertEquals("每日推荐", shortcutTooltip(LibraryShortcut.DAILY_RECOMMEND, isActive = false))
-        assertEquals("每日推荐 · 点击返回", shortcutTooltip(LibraryShortcut.DAILY_RECOMMEND, isActive = true))
+        assertEquals("每日推荐", shortcutTooltip(LibraryShortcut.DAILY_RECOMMEND, isActive = false, strings = zhDesktop))
+        assertEquals("每日推荐 · 点击返回", shortcutTooltip(LibraryShortcut.DAILY_RECOMMEND, isActive = true, strings = zhDesktop))
 
-        assertEquals("云盘", shortcutTooltip(LibraryShortcut.CLOUD, isActive = false))
-        assertEquals("云盘 · 点击返回", shortcutTooltip(LibraryShortcut.CLOUD, isActive = true))
+        assertEquals("云盘", shortcutTooltip(LibraryShortcut.CLOUD, isActive = false, strings = zhDesktop))
+        assertEquals("云盘 · 点击返回", shortcutTooltip(LibraryShortcut.CLOUD, isActive = true, strings = zhDesktop))
 
-        assertEquals("本地音乐", shortcutTooltip(LibraryShortcut.LOCAL_MUSIC, isActive = false))
-        assertEquals("本地音乐 · 点击返回", shortcutTooltip(LibraryShortcut.LOCAL_MUSIC, isActive = true))
+        assertEquals("本地音乐", shortcutTooltip(LibraryShortcut.LOCAL_MUSIC, isActive = false, strings = zhDesktop))
+        assertEquals("本地音乐 · 点击返回", shortcutTooltip(LibraryShortcut.LOCAL_MUSIC, isActive = true, strings = zhDesktop))
     }
 
     @Test

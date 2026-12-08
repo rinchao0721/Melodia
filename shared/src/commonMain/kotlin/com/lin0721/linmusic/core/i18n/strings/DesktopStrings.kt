@@ -541,4 +541,457 @@ interface DesktopStrings {
     fun shareSelectLyricsProgress(selected: Int, max: Int): String
     fun shareBgCoverColor(index: Int): String
     fun playlistMoreOptionsForTrack(title: String): String
+
+    // 浏览模块补充：艺人页
+    val artistTabAbout: String
+    val artistKugouDownloadUnsupportedToast: String
+    val artistPlayHotSongsDesc: String
+    fun artistFansCount(countText: String): String
+    val artistBlockAction: String
+    val artistSimilarArtistsTitle: String
+
+    // 浏览模块补充：歌单页与歌单弹窗
+    fun deletePlaylistConfirmMessage(name: String): String
+    val copyFailedToast: String
+    val playlistNameAndDetailsTitle: String
+    val playlistPickedFromSongsHint: String
+    val refreshBatchAction: String
+    val playlistRecommendedForYouLabel: String
+    val playlistPrivateLabel: String
+    val playlistPublicLabel: String
+    val shuffleOnToast: String
+    val shuffleOffToast: String
+    fun resourceCollectAction(label: String): String
+    fun resourceUncollectAction(label: String): String
+    fun resourceCommentsDesc(label: String): String
+    fun copyResourceLinkAction(label: String): String
+    val searchInPlaylistDesc: String
+    val playlistNewCoverDesc: String
+    fun playlistNameCounterLabel(length: Int, max: Int): String
+    val playlistIntroLabel: String
+    val addMusicIdleHint: String
+    val noSelfCreatedPlaylistsHint: String
+    val alreadyInPlaylistDesc: String
+    val noMatchingPlaylistsHint: String
+    val noPlaylistFoundHint: String
+    fun collectJoinedSectionLabel(count: Int): String
+    val collectOtherPlaylistsLabel: String
+    fun collectSaveChangesAction(count: Int): String
+    val collectJoinedStateDesc: String
+    val collectNotJoinedStateDesc: String
+    val collectLikedAddedMessage: String
+    val collectChangeAction: String
+    val addToLikedSongsAction: String
+    val addToMyFavoritesAction: String
+
+    // 浏览模块补充：首页与每日推荐
+    fun homePlayTitleDesc(title: String): String
+    val collectPlaylistAction: String
+    val homePrevPageDesc: String
+    val homeNextPageDesc: String
+    fun dailyLikedManyToast(count: Int): String
+    val dailyFeaturedLabel: String
+    fun dailyPickedTodayText(count: Int): String
+    val dailyPickingSongsText: String
+    val dailyLoadFailedRetryText: String
+    val dailyPrevSourceDesc: String
+    val dailyNextSourceDesc: String
+    val dailySelectStyleDialogTitle: String
+    val dailyNoMatchingStyleTags: String
+    val dailyCalendarPrevMonthDesc: String
+    val dailyCalendarNextMonthDesc: String
+    val dailyLoginRequiredNetease: String
+    val dailyHistoryEmptyRecords: String
+    fun dailyAddedPlayNextToast(count: Int): String
+    val dailyStyleSearchHint: String
+    val categoryEmptyPlaylistsHint: String
+
+    // 浏览模块补充：播客
+    val radioFetchingRangeText: String
+    val radioBatchSelectAction: String
+    val radioRangeSelectAction: String
+    fun radioConfirmSelectedCount(count: Int): String
+    val radioOldestFirstLabel: String
+    val radioNewestFirstLabel: String
+    val radioRangeStartLabel: String
+    val radioRangeEndLabel: String
+    val radioSubsEmptyHint: String
+    val radioMultiSelectEpisodesAction: String
+
+    // 浏览模块补充：音乐库、搜索与曲目菜单
+    val pinPlaylistAction: String
+    val localAllTracksName: String
+    val heartModeNoCloudInfoToast: String
+    val playCloudSongFirstToast: String
+    val searchRecentHeader: String
+    val clearRecentSearchesAction: String
+    fun searchSongEntrySubtitle(artists: String): String
+    val resolvingLinkText: String
+    fun tapToOpenTypeText(typeLabel: String): String
+    val viewArtistAction: String
+    val openArtistAction: String
+    val unfollowAction: String
+    val openRadioAction: String
+    val unsubscribeAction: String
+    val viewAlbumAction: String
+    val clearSearchDesc: String
+    fun librarySongCountQuota(total: Int, used: String, max: String): String
+    val librarySearchPlaceholder: String
+    fun noContentForQueryText(query: String): String
+    val loginToViewPlaylistsTitle: String
+    val loginToViewPlaylistsHint: String
+    fun searchAlbumRowText(name: String, artist: String, count: Int): String
+    fun searchArtistRowText(name: String, count: Int): String
+    val searchNoResultsText: String
+    fun searchNoResultsOnPlatform(platform: String): String
+
+    // 浏览模块补充：其他还原项
+    val lyricFilterClearCurrentList: String
+    val accountMenuDesc: String
+
+    // 桌面端其余模块补充
+    val signInToViewAndUpload: String
+    val failedToLoadCloudLibrary: String
+    val signInToKugouToView: String
+    val deleteFromCloud: String
+    val noSongsInYourKugouCloud: String
+    fun deleteFromYourKugouCloudThis(name: String): String
+    fun deleteTheSelectedSongsFromYour(count: Int): String
+    fun cloudQuotaUsedSuffix(used: String, max: String): String
+    val loadingAllSongs: String
+    val noSongsInYourCloudYet: String
+    val playlistNameCantBeEmpty: String
+    val deletedFromCloud: String
+    val matchFailed: String
+    fun songsUsed(count: Any, used: String, max: String): String
+    fun uploadProgressDoneText(succeeded: Any, total: Int): String
+    fun uploadFailedSuffix(failed: Any): String
+    fun cloudUploadCompleteSongs(succeeded: Any): String
+    fun cloudUploadFinishedSucceededFailed(succeeded: Any, failed: Any): String
+    val backToComments: String
+    val moreCommentActions: String
+    val unlikeLabel: String
+    val likeLabel: String
+    fun commentsTitleWithCount(total: Any): String
+    val closeComments: String
+    val listenTogetherYoureTheHost: String
+    val listenTogetherFollowing: String
+    val clickToGoBack: String
+    val clickToEnterTheRoom: String
+    val startAndCopyInvite: String
+    val listenInSyncWithAFriend: String
+    val whenOffMembersActionsAreReverted: String
+    val noSongsInThisAlbum: String
+    val noSongsByThisArtist: String
+    val noLocalAlbums: String
+    val noLocalArtists: String
+    val noSongsInThisFolder: String
+    val nameLabel: String
+    val enterASongTitleOrArtist: String
+    val addLocalPlaylist: String
+    val removeLocalPlaylist: String
+    val thisPlaylistDoesntExistOrHas: String
+    val noDownloadedSongsYet: String
+    val removeFolder: String
+    val editSongInfo: String
+    val songInfoSaved: String
+    val changeLabel: String
+    val artistsSeparateWith: String
+    val noLocalPlaylists: String
+    val removeFromPlaylist: String
+    val lyricLineSpacing: String
+    val spacingBetweenLyricsTranslationAndRomanization: String
+    val secondaryLyricText: String
+    val supportsDuetSidesAndBackgroundVocals: String
+    val linesFollowWithAStaggeredSpring: String
+    val autoHideTopBar: String
+    fun playFromLabelText(label: String): String
+    val goToSourcePage: String
+    fun yesterdayTimeText(time: String): String
+    fun text(month: Int, day: Int, time: String): String
+    fun text2(year: Int, month: Int, day: Int, time: String): String
+    val weekdayMonLabel: String
+    val weekdayTueLabel: String
+    val weekdayWedLabel: String
+    val weekdayThuLabel: String
+    val weekdayFriLabel: String
+    val weekdaySatLabel: String
+    val weekdaySunLabel: String
+    val signInToViewMessages: String
+    val directMessagesNotificationsMentionsAndComment: String
+    val seeAlertsForLikesOnYour: String
+    val seeContentWhereOtherUsersMention: String
+    val seeRepliesToYourCommentsClick: String
+    val noNotificationsYet: String
+    val commentReplies: String
+    val noConversationsYet: String
+    fun userLabel(uid: Any): String
+    val messageLabel: String
+    fun leaveTheCurrentRoomToJoin(name: String): String
+    val noMessagesYetSayHi: String
+    val viewProfile: String
+    val shareTheSongThatsPlaying: String
+    fun shareSong(name: String): String
+    fun listeningToSendAListenTogether(name: String): String
+    val chooseAFriendToSendA: String
+    val youreNotInARoom: String
+    val searchFriendsByNickname: String
+    val noMatchingFriends: String
+    val noRecentContactsOrFollowedFriends: String
+    fun fansCountCompactText(count: String): String
+    fun fmMode(mode: String): String
+    val exitHeartMode: String
+    val exitSimilarSongRoaming: String
+    val currentQuality: String
+    fun sleepTimer(remaining: String): String
+    val sleepTimer2: String
+    val showTranslationOnLyricsCard: String
+    val cancelTimer: String
+    val playFromPersonalFmText: String
+    val currentMode: String
+    val clearThePlayQueueTheCurrent: String
+    val closePlayQueue: String
+    val shufflePlayFromPrefix: String
+    val playFromPrefix: String
+    val removeFromQueue: String
+    val channelCountMono: String
+    val channelCountStereo: String
+    fun channelCountText(channels: Any): String
+    fun personalFmMode(mode: String): String
+    val thisPluginIsDisabledOrHas: String
+    val noFollowersYet: String
+    fun userListeningChartTitle(name: String): String
+    val noListeningChartYetTheyMay: String
+    fun songsPlays(count: Any, plays: String): String
+    fun clearAllRecognitionRecords(count: Int): String
+    fun recognitionRecordedWaitingText(seconds: Any): String
+    fun recognitionHitText(second: Any, original: String): String
+    val recognizeAgain: String
+    val tryTurningUpTheVolumeMoving: String
+    val recognizedSongsWillAppearHere: String
+    val multiPlatformAccounts: String
+    val aboutLabel: String
+    val lyricFilter: String
+    val simplifyInterface: String
+    val networkAccess: String
+    val theSungPartOfWordBy: String
+    val textOnlyAt0: String
+    val keepLyricsLegibleOnLightBackgrounds: String
+    val aWhiteShadowGlowsOnDark: String
+    val whenOffSearchAndPlaybackFallback: String
+    val switchTheKugouProtocolIdentityBetween: String
+    val onlinePlaybackQuality: String
+    val showTheActualSampleRateBitrate: String
+    val evenOutVolumeBasedOnEach: String
+    val songFadeInOut: String
+    val crossfadeBetweenSongsOnAutomaticTransitions: String
+    val fadeDuration: String
+    val skipSilenceAtTheStartAnd: String
+    fun leftRight(left: String, right: String): String
+    val communitySourceLxPlugins: String
+    val togglePluginListAndScriptImport: String
+    val scanAPreviousDownloadFolderSo: String
+    val chooseFolder: String
+    val writeLyricsIntoTheAudioFiles: String
+    val whenOnIfTheMediaLacks: String
+    val setGlobalTitleLyricAndNumber: String
+    val showTheNeteaseTrendingChartOn: String
+    val showPlaylistCategoriesOnTheBrowse: String
+    val showSuggestionsAndMatchingSongsArtists: String
+    val editRules: String
+    val moreDetailHelpsTroubleshootingTakesEffect: String
+    val requestsMayBeRestrictedOnOverseas: String
+    val customIp: String
+    val notSetUsingARandomMainland: String
+    val pairWithTheMobileAppOn: String
+    val noPairedMobileDevices: String
+    val currentVersion: String
+    val projectHome: String
+    val specialThanks: String
+    val ignoreShortAudio: String
+    val skipAudioThatsTooShortWhen: String
+    val rescanLocalMusic: String
+    val standardStandard: String
+    val searchSettings: String
+    fun audioSource(id: Any): String
+    fun downloadSource(id: Any): String
+    fun lyricsSource(id: Any): String
+    fun contentSourceSearch(id: Any): String
+    val contentSourcePlaylist: String
+    val contentSourceLinkResolve: String
+    fun commandLabel(id: Any): String
+    fun actionLabel(name: Any): String
+    fun dynamicBackdropError(id: Any, message: String): String
+    fun pageError(id: Any, message: String): String
+    val emptyResponseBody: String
+    val downloadedContentIsEmpty: String
+    fun incompleteFile(written: Any, total: Any): String
+    fun scriptExecutionFailed(message: String?): String
+    val scriptExecutionError: String
+    val kwMiniLabel: String
+    val kwSmallWindow: String
+    val kwWordByWord: String
+    val kwKaraokeLabel: String
+    val kwPreviousLine: String
+    val kwNextLine: String
+    val kwLockLabel: String
+    val kwClickThrough: String
+    val kwUnlockLabel: String
+    val kwColorLabel: String
+    val kwHighlightLabel: String
+    val kwTwoLines: String
+    val kwTransparentLabel: String
+    val kwShadowLabel: String
+    val kwOutlineLabel: String
+    val kwOpacityLabel: String
+    val kwBlurLabel: String
+    val kwSpreadLabel: String
+    val kwGlowLabel: String
+    val kwAccountLabel: String
+    val kwEnableLabel: String
+    val kwToggleLabel: String
+    val kwPlatformLabel: String
+    val kwLiteEdition: String
+    val kwStandardEdition: String
+    val kwClientLabel: String
+    val kwStartupLabel: String
+    val kwAutoplayLabel: String
+    val kwResumeLabel: String
+    val kwFadeIn: String
+    val kwFromStart: String
+    val kwReplayLabel: String
+    val kwBeginningLabel: String
+    val kwMasteringLabel: String
+    val kwPlayerBar: String
+    val kwTagLabel: String
+    val kwBadgeLabel: String
+    val kwVolumeLabel: String
+    val kwLoudnessLabel: String
+    val kwNormalizeLabel: String
+    val kwCrossfadeLabel: String
+    val kwSkipSong: String
+    val kwTransitionLabel: String
+    val kwFadeLabel: String
+    val kwSecondsLabel: String
+    val kwExclusiveLabel: String
+    val kwBitPerfect: String
+    val kwPlaybackControls: String
+    val kwButtonsLabel: String
+    val kwSlotsLabel: String
+    val kwHeartMode: String
+    val kwSwitchSource: String
+    val kwCopyrightLabel: String
+    val kwPreviewLabel: String
+    val kwLxMusic: String
+    val kwScriptLabel: String
+    val kwCommunitySource: String
+    val kwRemoteLabel: String
+    val kwServerLabel: String
+    val kwAddressLabel: String
+    val kwApiLabel: String
+    val kwMatchLabel: String
+    val kwSpaceLabel: String
+    val kwCapacityLabel: String
+    val kwEvictionLabel: String
+    val kwLocationLabel: String
+    val kwMigrateLabel: String
+    val kwCleanUp: String
+    val kwOfflineData: String
+    val kwScanLabel: String
+    val kwReinstallLabel: String
+    val kwExistingFiles: String
+    val kwDuplicateDownloads: String
+    val kwFallbackLabel: String
+    val kwPrivateLabel: String
+    val kwNewLabel: String
+    val kwChineseLabel: String
+    val kwMultilingualLabel: String
+    val kwThemeLabel: String
+    val kwAppearanceLabel: String
+    val kwDarkLabel: String
+    val kwLightLabel: String
+    val kwNightLabel: String
+    val kwAccentColor: String
+    val kwColorScheme: String
+    val kwSkinLabel: String
+    val kwBackgroundImage: String
+    val kwWallpaperLabel: String
+    val kwPlaceholderLabel: String
+    val kwTrendingLabel: String
+    val kwChartsLabel: String
+    val kwCategoriesLabel: String
+    val kwSuggestionsLabel: String
+    val kwSuggestLabel: String
+    val kwAutocompleteLabel: String
+    val kwDropdownLabel: String
+    val kwExtensionsLabel: String
+    val kwLayoutLabel: String
+    val kwLyricistLabel: String
+    val kwComposerLabel: String
+    val kwRegexLabel: String
+    val kwDesktopLabel: String
+    val kwFloatingLabel: String
+    val kwTitleBar: String
+    val kwTopLabel: String
+    val kwShortcutsLabel: String
+    val kwEntryLabel: String
+    val kwSidebarLabel: String
+    val kwPanelLabel: String
+    val kwCardLabel: String
+    val kwZoomLabel: String
+    val kwMagnifyLabel: String
+    val kwAnimationLabel: String
+    val kwReduceMotion: String
+    val kwSmoothLabel: String
+    val kwRenderLabel: String
+    val kwGpuLabel: String
+    val kwHardwareAcceleration: String
+    val kwBlackScreen: String
+    val kwFlickerLabel: String
+    val kwTrayLabel: String
+    val kwBootLabel: String
+    val kwAutoStart: String
+    val kwClipboardLabel: String
+    val kwRecognizeLabel: String
+    val kwLogLabel: String
+    val kwDebugLabel: String
+    val kwFolderLabel: String
+    val kwMainlandChina: String
+    val kwOverseasLabel: String
+    val kwSpoofLabel: String
+    val kwRestrictionLabel: String
+    val kwLanLabel: String
+    val kwLinkLabel: String
+    val kwSyncLabel: String
+    val kwPhoneLabel: String
+    val kwLikedLabel: String
+    val kwHandoffLabel: String
+    val kwPairingCode: String
+    val kwStatusLabel: String
+    val kwMediaKeys: String
+    val kwSystemPlayback: String
+    val kwHotkeysLabel: String
+    val kwRecordLabel: String
+    val kwVersionLabel: String
+    val kwBetaLabel: String
+    val kwPreRelease: String
+    val kwFeedbackLabel: String
+    val kwSourceCode: String
+    val kwGroupNumber: String
+    val kwJoinGroup: String
+    val kwCreditsLabel: String
+    val kwThanksLabel: String
+    val kwOpenSource: String
+    val kwProjectLabel: String
+    val kwExcludeLabel: String
+
+    // 桌面端其余模块补充
+    val kwAudioSource: String
+    val kwLyricsSource: String
+    val kwImagesLabel: String
+    fun showingCardsExpandToReorderAnd(visible: Int, total: Int): String
+    fun showingItemsExpandToReorderAnd(visible: Int, total: Int): String
+    fun versionBeta(version: String): String
+    fun updateAvailableSubtitle(current: String, version: String, beta: Boolean): String
+    fun cacheUsageSubtitle(total: String, audio: String, image: String, lyrics: String, metadata: String): String
 }

@@ -44,6 +44,9 @@ import com.lin0721.linmusic.core.ui.theme.MelodiaStyle
 import com.lin0721.linmusic.core.ui.theme.SkinBackdropHost
 import com.lin0721.linmusic.core.ui.theme.ThemeRevealHost
 import com.lin0721.linmusic.core.update.UpdateChecker
+import com.lin0721.linmusic.core.i18n.AppI18n
+import com.lin0721.linmusic.core.i18n.AppLanguage
+import com.lin0721.linmusic.core.i18n.LocalStrings
 import com.lin0721.linmusic.core.log.AppLogger
 import com.lin0721.linmusic.core.preferences.PreferencesStores
 import com.lin0721.linmusic.core.preferences.SettingsPreferences
@@ -72,8 +75,11 @@ import com.lin0721.linmusic.desktop.data.CloseAction
 import com.lin0721.linmusic.desktop.data.DesktopCacheManager
 import com.lin0721.linmusic.desktop.data.DesktopImageLoader
 import com.lin0721.linmusic.desktop.data.DesktopPreferences
+import com.lin0721.linmusic.desktop.data.DesktopStartupSnapshot
 import com.lin0721.linmusic.desktop.data.MiniLyricSettings
 import com.lin0721.linmusic.desktop.data.MiniPlayerStyle
+import com.lin0721.linmusic.desktop.data.cloud.CloudLibrary
+import com.lin0721.linmusic.desktop.data.local.LocalLibraryRepository
 import com.lin0721.linmusic.desktop.di.desktopAppDependencies
 import com.lin0721.linmusic.desktop.di.desktopPlatformModule
 import com.lin0721.linmusic.desktop.di.desktopViewModelModule
@@ -118,8 +124,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
@@ -143,8 +151,8 @@ private const val VOLUME_STEP = 5
 private const val SEEK_STEP_MS = 5_000L
 private const val EXIT_ANIMATION_MS = 250L
 private const val WINDOW_SAVE_DEBOUNCE_MS = 400L
-private const val BACKGROUND_RELEASE_DELAY_MS = 120_000L
-private const val MAIN_WINDOW_DISPOSE_DELAY_MS = 600_000L
+private const val BACKGROUND_RELEASE_DELAY_MS = 60_000L
+private const val MAIN_WINDOW_DISPOSE_DELAY_MS = 300_000L
 private const val WINDOW_DISPOSE_SETTLE_MS = 1_000L
 
 // 判断桌面歌词上次位置是否仍在屏幕内时假定的窗口高度
@@ -158,8 +166,7 @@ private data class WindowSnapshot(
     val minimized: Boolean,
     val fullscreen: Boolean,
     val size: DpSize,
-    val position: WindowPosition,
-    val awtBounds: java.awt.Rectangle
+    val position: WindowPosition
 )
 
 @OptIn(FlowPreview::class)
@@ -192,31 +199,14 @@ fun main(args: Array<String>) {
     }.koin
     val localController = koin.get<DesktopPlaybackController>(named("local"))
     val controller = koin.get<DesktopPlaybackController>()
-    // 进程内常驻记录播客收听进度（仅绑定本机真实播放器）
-    PodcastProgressTracker(localController, koin.get()).start(CoroutineScope(SupervisorJob() + Dispatchers.Default))
-    // 延迟检查更新，避开启动关键路径；进程生命周期内只自动检查这一次
-    CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {
-        delay(3000)
-        koin.get<UpdateChecker>().checkForUpdate(manual = false, showDialogOnAutoFound = true)
-    }
-    // 拉起已启用的插件
-    CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
-        koin.get<PluginRepository>().warmUp()
-    }
     val settingsPreferences = koin.get<SettingsPreferences>()
-    // 切换缓存目录后清掉旧目录；旧缓存超出当前上限时补一次淘汰
-    CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
-        koin.get<CacheRelocator>().cleanupPending()
-        try {
-            koin.get<DesktopCacheManager>().enforce(CacheLimits.normalize(settingsPreferences.audioCacheMaxSize.first()))
-        } catch (e: Exception) {
-            AppLogger.w("Main", "启动时淘汰缓存失败", e)
-        }
-    }
+    // 在弹窗与首个窗口创建前同步初始化语言环境
+    val initialLanguage = runCatching {
+        runBlocking { settingsPreferences.appLanguage.first() }
+    }.getOrDefault(AppLanguage.SYSTEM)
+    AppI18n.update(initialLanguage, java.util.Locale.getDefault().toLanguageTag())
     val playerViewModel = koin.get<PlayerViewModel>()
     val appDependencies = koin.desktopAppDependencies()
-    appDependencies.lanLink.start()
-    appDependencies.remoteCoordinator.start()
     val desktopPreferences = koin.get<DesktopPreferences>()
     val hotkeys = koin.get<GlobalHotkeyService>()
     val mediaSession = koin.get<MediaSessionService>()
@@ -225,27 +215,37 @@ fun main(args: Array<String>) {
     val searchFocusRequests = Channel<Unit>(Channel.CONFLATED)
     val settingsRequests = Channel<String>(Channel.CONFLATED)
     val loginRequests = Channel<Unit>(Channel.CONFLATED)
-    // 系统媒体卡片可用时由它接管媒体键，否则回退全局热键
-    val mediaSessionActive = mediaSession.start()
-    val savedWindow = runBlocking { desktopPreferences.loadWindow() }
+    // 系统媒体卡片在首帧后启动，可用时再接管媒体键，否则回退全局热键
+    val mediaSessionActive = MutableStateFlow(false)
+    val (desktopStartup, settingsStartup) = runBlocking {
+        val desktopDeferred = async(Dispatchers.IO) {
+            runCatching { desktopPreferences.loadStartupSnapshot() }.getOrDefault(DesktopStartupSnapshot())
+        }
+        val uiScaleDeferred = async(Dispatchers.IO) {
+            runCatching { settingsPreferences.uiScalePercent.first() }.getOrDefault(UiScale.DEFAULT_PERCENT)
+        }
+        val uiAnimationsDeferred = async(Dispatchers.IO) {
+            runCatching { settingsPreferences.uiAnimationsEnabled.first() }.getOrDefault(true)
+        }
+        val themeDeferred = async(Dispatchers.IO) {
+            runCatching { settingsPreferences.themeSettings.first() }.getOrDefault(ThemeSettings())
+        }
+        desktopDeferred.await() to Triple(
+            uiScaleDeferred.await(),
+            uiAnimationsDeferred.await(),
+            themeDeferred.await()
+        )
+    }
+    val savedWindow = desktopStartup.savedWindow
     applyRenderBackend(
         RenderSessionGuard.begin(
-            requested = runCatching { runBlocking { desktopPreferences.renderBackend.first() } }.getOrDefault(RenderBackend.AUTO),
+            requested = desktopStartup.renderBackend,
             confirmFallback = ::confirmOpenGlFallback,
             persist = { fallback -> runCatching { runBlocking { desktopPreferences.saveRenderBackend(fallback) } } }
         )
     )
-    // 首帧即按已存缩放渲染，避免先以 100% 绘制再跳变
-    val initialUiScalePercent = runCatching {
-        runBlocking { settingsPreferences.uiScalePercent.first() }
-    }.getOrDefault(UiScale.DEFAULT_PERCENT)
-    val initialUiAnimationsEnabled = runCatching {
-        runBlocking { settingsPreferences.uiAnimationsEnabled.first() }
-    }.getOrDefault(true)
-    // 首帧即按已存主题渲染；跟随系统时先同步读一次系统深浅色
-    val initialThemeSettings = runCatching {
-        runBlocking { settingsPreferences.themeSettings.first() }
-    }.getOrDefault(ThemeSettings())
+    // 首帧即按已存缩放、动画与主题渲染，避免先按默认值绘制再跳变
+    val (initialUiScalePercent, initialUiAnimationsEnabled, initialThemeSettings) = settingsStartup
     if (initialThemeSettings.mode == ThemeMode.SYSTEM) SystemDarkTheme.refreshBlocking(windowEffects)
     val skinRepository = koin.get<SkinRepository>()
     val fontRepository = koin.get<FontRepository>()
@@ -273,6 +273,11 @@ fun main(args: Array<String>) {
 
     application {
         val scope = rememberCoroutineScope()
+        val appLanguage by settingsPreferences.appLanguage.collectAsState(initial = initialLanguage)
+        LaunchedEffect(appLanguage) {
+            AppI18n.update(appLanguage, java.util.Locale.getDefault().toLanguageTag())
+        }
+        val strings by AppI18n.stringsFlow.collectAsState()
         var isMainVisible by remember { mutableStateOf(true) }
         // 迷你模式下主窗口隐藏，由迷你窗取代
         var isMiniMode by remember { mutableStateOf(false) }
@@ -401,34 +406,39 @@ fun main(args: Array<String>) {
             onDispose { hotkeys.stop() }
         }
         LaunchedEffect(Unit) {
-            combine(desktopPreferences.hotkeys, desktopPreferences.mediaKeysEnabled, ::Pair)
-                .collect { (custom, mediaKeys) ->
+            combine(desktopPreferences.hotkeys, desktopPreferences.mediaKeysEnabled, mediaSessionActive, ::Triple)
+                .collect { (custom, mediaKeys, sessionActive) ->
                     mediaSession.setEnabled(mediaKeys)
-                    hotkeys.apply(custom, mediaKeys && !mediaSessionActive)
+                    hotkeys.apply(custom, mediaKeys && !sessionActive)
                 }
         }
         LaunchedEffect(Unit) {
-            mediaSession.bind(localController, playerViewModel)
+            mediaSessionActive.collectLatest { active ->
+                if (active) mediaSession.bind(localController, playerViewModel)
+            }
         }
 
         val appIcon = remember { loadAppIcon() }
         val trackText = nowPlaying?.let { "${it.title} - ${it.artist}" }
         TrayHost(
-            tooltip = trackText?.let { "Melodia - $it" } ?: "Melodia",
-            header = trackText?.let { "正在播放：$it" },
+            tooltip = trackText?.let { strings.desktop.trayTooltipPlaying(it) } ?: strings.common.appName,
+            header = trackText?.let { strings.desktop.trayHeaderPlaying(it) },
             entries = listOfNotNull(
-                TrayMenuEntry.Action("显示主窗口", showMainWindow),
-                TrayMenuEntry.Action("迷你播放器", enterMiniPlayer),
+                TrayMenuEntry.Action(strings.desktop.trayShowMainWindow, showMainWindow),
+                TrayMenuEntry.Action(strings.desktop.trayMiniPlayer, enterMiniPlayer),
                 TrayMenuEntry.Divider,
-                TrayMenuEntry.Action(if (isPlaying) "暂停" else "播放", controller::togglePlayPause),
-                TrayMenuEntry.Action("上一首", controller::skipToPrevious),
-                TrayMenuEntry.Action("下一首", controller::playNext),
+                TrayMenuEntry.Action(
+                    if (isPlaying) strings.system.notificationPause else strings.system.notificationPlay,
+                    controller::togglePlayPause
+                ),
+                TrayMenuEntry.Action(strings.system.notificationPrevious, controller::skipToPrevious),
+                TrayMenuEntry.Action(strings.system.notificationNext, controller::playNext),
                 TrayMenuEntry.Divider,
-                TrayMenuEntry.Toggle("桌面歌词", showDesktopLyric, setDesktopLyric),
-                TrayMenuEntry.Toggle("锁定桌面歌词", isLyricLocked, setLyricLocked)
+                TrayMenuEntry.Toggle(strings.desktop.trayDesktopLyric, showDesktopLyric, setDesktopLyric),
+                TrayMenuEntry.Toggle(strings.desktop.trayLockDesktopLyric, isLyricLocked, setLyricLocked)
                     .takeIf { windowEffects.supportsClickThrough },
                 TrayMenuEntry.Divider,
-                TrayMenuEntry.Action("退出", exit)
+                TrayMenuEntry.Action(strings.desktop.trayExit, exit)
             ),
             onOpenMain = showMainWindow
         )
@@ -484,7 +494,8 @@ fun main(args: Array<String>) {
         }
         val fullscreen = rememberFullscreenState(windowState, windowEffects)
         val lyricsView = rememberLyricsViewState(fullscreen)
-        val shellSession = rememberDesktopShellSession(appDependencies, lyricsView)
+        val shellSession = rememberDesktopShellSession(appDependencies, lyricsView, desktopStartup)
+        var deferredServicesStarted by remember { mutableStateOf(false) }
         // 关到托盘久了销毁主窗口，连同 GPU 上下文与整棵界面树一起释放；页面现场留在 shellSession，重建后原样接回
         LaunchedEffect(Unit) {
             snapshotFlow { !isMainVisible && !isMiniMode }
@@ -547,26 +558,62 @@ fun main(args: Array<String>) {
                 val (minWidth, minHeight) = scaledMinWindowSize(uiScaleFactor, screen?.width ?: 0, screen?.height ?: 0)
                 window.minimumSize = Dimension(minWidth, minHeight)
             }
+            // 等待主窗口首帧完成绘制后再分批拉起后台服务，避免拖慢冷启动首帧
+            LaunchedEffect(Unit) {
+                if (deferredServicesStarted) return@LaunchedEffect
+                withFrameNanos { }
+                deferredServicesStarted = true
+                scope.launch(Dispatchers.IO) {
+                    mediaSessionActive.value = mediaSession.start()
+                }
+                scope.launch(Dispatchers.Default) {
+                    appDependencies.lanLink.start()
+                    appDependencies.remoteCoordinator.start()
+                    PodcastProgressTracker(localController, koin.get())
+                        .start(CoroutineScope(SupervisorJob() + Dispatchers.Default))
+                }
+                scope.launch(Dispatchers.IO) {
+                    koin.get<LocalLibraryRepository>()
+                    koin.get<CloudLibrary>()
+                }
+                scope.launch(Dispatchers.IO) {
+                    delay(1_000L)
+                    pluginRepository.warmUp()
+                }
+                scope.launch(Dispatchers.IO) {
+                    delay(1_000L)
+                    koin.get<CacheRelocator>().cleanupPending()
+                    try {
+                        koin.get<DesktopCacheManager>().enforce(CacheLimits.normalize(settingsPreferences.audioCacheMaxSize.first()))
+                    } catch (e: Exception) {
+                        AppLogger.w("Main", "启动时淘汰缓存失败", e)
+                    }
+                }
+                scope.launch(Dispatchers.Default) {
+                    delay(3_000L)
+                    koin.get<UpdateChecker>().checkForUpdate(manual = false, showDialogOnAutoFound = true)
+                }
+            }
             // 全屏不记；最小化时系统会把窗口挪到屏外，同样不记
             LaunchedEffect(windowState, fullscreen) {
-                // 读 size/position 只为订阅它们的变化，实际取值用 AWT 窗口
+                // 读 size/position 只为订阅它们的变化，防抖稳定后再取 AWT 窗口矩形，避免拖拽期间每帧创建 Rectangle
                 snapshotFlow {
                     WindowSnapshot(
                         windowState.placement,
                         windowState.isMinimized,
                         fullscreen.isFullscreen,
                         windowState.size,
-                        windowState.position,
-                        window.bounds
+                        windowState.position
                     )
                 }
                     .debounce(WINDOW_SAVE_DEBOUNCE_MS)
                     .collect { snapshot ->
                         if (snapshot.minimized || snapshot.fullscreen) return@collect
-                        val bounds = snapshot.awtBounds
                         when (snapshot.placement) {
-                            WindowPlacement.Floating ->
+                            WindowPlacement.Floating -> {
+                                val bounds = window.bounds
                                 desktopPreferences.saveWindow(WindowBounds(bounds.x, bounds.y, bounds.width, bounds.height), false)
+                            }
                             WindowPlacement.Maximized -> desktopPreferences.saveWindow(null, true)
                             WindowPlacement.Fullscreen -> Unit
                         }
@@ -595,7 +642,11 @@ fun main(args: Array<String>) {
                     moving = uiAnimationsEnabled
                 )
             }
-            CompositionLocalProvider(LocalUiMotion provides uiMotion, LocalWindowEffects provides windowEffects) {
+            CompositionLocalProvider(
+                LocalStrings provides strings,
+                LocalUiMotion provides uiMotion,
+                LocalWindowEffects provides windowEffects
+            ) {
                 MelodiaDesktopTheme(
                     uiScale = uiScaleFactor,
                     palette = palette,

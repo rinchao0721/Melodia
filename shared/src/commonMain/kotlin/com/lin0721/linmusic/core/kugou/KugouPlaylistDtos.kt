@@ -197,5 +197,6 @@ data class KugouCoverUploadResult(
 // 歌曲所属专辑与歌手（/kmr/v2/audio）
 data class KugouAudioMetaDto(
     val albumId: String = "",
-    val authors: List<KugouTrackArtistDto> = emptyList()
+    val authors: List<KugouTrackArtistDto> = emptyList(),
+    val albumName: String = ""
 )

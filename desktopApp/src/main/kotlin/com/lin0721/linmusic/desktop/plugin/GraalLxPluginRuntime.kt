@@ -1,5 +1,6 @@
 package com.lin0721.linmusic.desktop.plugin
 
+import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.log.AppLogger
 import com.lin0721.linmusic.core.plugin.ScriptSandbox
 import com.lin0721.linmusic.core.plugin.ScriptSandboxFactory
@@ -41,7 +42,7 @@ class GraalLxPluginRuntime(
     override suspend fun downloadScript(url: String): Result<String> = withContext(Dispatchers.IO) {
         try {
             val script = SourceHttpClient.get(url)
-            if (script.isNotBlank()) Result.success(script) else Result.failure(Exception("脚本内容为空"))
+            if (script.isNotBlank()) Result.success(script) else Result.failure(Exception(AppI18n.current.source.scriptContentEmpty))
         } catch (e: Exception) {
             AppLogger.e(TAG, "下载远程脚本失败: $url", e)
             Result.failure(e)
@@ -54,7 +55,7 @@ class GraalLxPluginRuntime(
             createSandbox("temp_${System.nanoTime()}")
         } catch (e: Exception) {
             AppLogger.e(TAG, "创建校验沙盒失败", e)
-            return Result.failure(Exception("脚本执行失败：${e.message}", e))
+            return Result.failure(Exception(AppI18n.current.desktop.scriptExecutionFailed(e.message), e))
         }
         return try {
             sandbox.runScript(headerInfo.name, headerInfo.description, headerInfo.version, headerInfo.author, scriptText).getOrThrow()
@@ -63,7 +64,7 @@ class GraalLxPluginRuntime(
             Result.success(headerInfo.copy(sources = sources, rawScript = scriptText))
         } catch (e: Exception) {
             AppLogger.e(TAG, "脚本校验失败", e)
-            Result.failure(Exception("脚本执行失败：${e.message}", e))
+            Result.failure(Exception(AppI18n.current.desktop.scriptExecutionFailed(e.message), e))
         } finally {
             sandbox.close()
         }

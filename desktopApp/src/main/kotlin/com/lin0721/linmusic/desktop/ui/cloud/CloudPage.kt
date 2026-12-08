@@ -1,6 +1,8 @@
 package com.lin0721.linmusic.desktop.ui.cloud
 
 import androidx.compose.animation.AnimatedVisibility
+import com.lin0721.linmusic.core.i18n.AppI18n
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.ui.icons.Edit
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.fadeIn
@@ -172,15 +174,15 @@ private fun NeteaseCloudPage(
         if (navigator.isLoggedIn) library.ensureLoaded()
     }
     if (!navigator.isLoggedIn) {
-        CenteredMessage("登录后即可查看和上传云盘歌曲", modifier) {
-            TextButton(onClick = navigator.openLogin) { Text("登录", color = DesktopColors.TextPrimary) }
+        CenteredMessage(S.desktop.signInToViewAndUpload, modifier) {
+            TextButton(onClick = navigator.openLogin) { Text(S.auth.loginTitle, color = DesktopColors.TextPrimary) }
         }
         return
     }
     if (!state.loaded) {
         if (state.failed) {
-            CenteredMessage("云盘加载失败", modifier) {
-                TextButton(onClick = library::refresh) { Text("重试", color = DesktopColors.TextPrimary) }
+            CenteredMessage(S.desktop.failedToLoadCloudLibrary, modifier) {
+                TextButton(onClick = library::refresh) { Text(S.common.retry, color = DesktopColors.TextPrimary) }
             }
         } else {
             Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -203,12 +205,12 @@ private fun KugouCloudPage(
     val navigator = LocalDesktopNavigator.current
     val holder = actions.kugouCloudHolder
     if (holder == null) {
-        CenteredMessage("酷狗云盘服务不可用", modifier) {}
+        CenteredMessage(S.cloud.kugouServiceUnavailable, modifier) {}
         return
     }
     if (!navigator.isKugouLoggedIn) {
-        CenteredMessage("登录酷狗账号后即可查看酷狗云盘歌曲", modifier) {
-            TextButton(onClick = navigator.openKugouLogin) { Text("登录酷狗", color = DesktopColors.TextPrimary) }
+        CenteredMessage(S.desktop.signInToKugouToView, modifier) {
+            TextButton(onClick = navigator.openKugouLogin) { Text(S.auth.kugouLoginButton, color = DesktopColors.TextPrimary) }
         }
         return
     }
@@ -230,7 +232,7 @@ private fun KugouCloudPage(
         }
         is PlatformCloudUiState.Error -> {
             CenteredMessage(s.message, modifier) {
-                TextButton(onClick = { holder.load(refresh = true) }) { Text("重试", color = DesktopColors.TextPrimary) }
+                TextButton(onClick = { holder.load(refresh = true) }) { Text(S.common.retry, color = DesktopColors.TextPrimary) }
             }
         }
         is PlatformCloudUiState.Success -> {
@@ -294,7 +296,7 @@ private fun KugouCloudSongList(
     val onPlayClick: () -> Unit = {
         when {
             isThisContext -> controller.togglePlayPause()
-            shown.isEmpty() -> navigator.showMessage("云盘里还没有歌曲")
+            shown.isEmpty() -> navigator.showMessage(AppI18n.current.desktop.cloudEmptyToast)
             else -> {
                 val list = shown.map { it.cloudTrack.track }
                 actions.playUnifiedTracks(if (isShuffleActive) list.shuffled() else list, 0)
@@ -310,13 +312,13 @@ private fun KugouCloudSongList(
         onToggleLike = { songId, like ->
             scope.launch {
                 songActions.likes.likeSong(songId, like).collect { result ->
-                    result.onFailure { navigator.showMessage("操作失败") }
+                    result.onFailure { navigator.showMessage(AppI18n.current.home.dailyActionFailed) }
                 }
             }
         },
         onPlayNext = { track ->
             itemsByTrack[track]?.let { actions.addUnifiedToPlayNext(listOf(it.cloudTrack.track)) }
-            navigator.showMessage("已添加至下一首播放")
+            navigator.showMessage(AppI18n.current.playlist.toastAddedToPlayNext)
         },
         onPrepareCollect = { songId ->
             scope.launch {
@@ -343,11 +345,11 @@ private fun KugouCloudSongList(
             val row = itemsByTrack[track]
             if (row != null) {
                 MenuDivider()
-                MenuItem("多选", icon = MelodiaIcons.Checklist, onClick = {
+                MenuItem(S.podcast.multiSelect, icon = MelodiaIcons.Checklist, onClick = {
                     dismiss()
                     selection = selection.enter(row.display.id)
                 })
-                MenuItem("从云盘删除", icon = MelodiaIcons.Delete, danger = true, onClick = {
+                MenuItem(S.desktop.deleteFromCloud, icon = MelodiaIcons.Delete, danger = true, onClick = {
                     dismiss()
                     deleting = row.cloudTrack
                 })
@@ -390,18 +392,18 @@ private fun KugouCloudSongList(
                         PlayCircleButton(PlayButtonSize, 24.dp, isThisContext && playWhenReady, onPlayClick)
                         ActionIcon(
                             MelodiaIcons.Shuffle,
-                            if (isShuffleActive) "随机播放已开启" else "随机播放已关闭",
+                            if (isShuffleActive) S.desktop.shuffleOnToast else S.desktop.shuffleOffToast,
                             tint = if (isShuffleActive) DesktopColors.Accent else DesktopColors.TextGray,
                             onClick = controller::toggleShuffle
                         )
                         CloudMoreMenu(
                             onPlayNextAll = {
                                 actions.addUnifiedToPlayNext(shown.map { it.cloudTrack.track })
-                                navigator.showMessage(if (shown.isEmpty()) "云盘里还没有歌曲" else "已添加至下一首播放")
+                                navigator.showMessage(if (shown.isEmpty()) AppI18n.current.desktop.cloudEmptyToast else AppI18n.current.playlist.toastAddedToPlayNext)
                             },
                             onRefresh = { holder.load(refresh = true) }
                         )
-                        ActionIcon(MelodiaIcons.Checklist, "多选", iconSize = 20.dp) {
+                        ActionIcon(MelodiaIcons.Checklist, S.podcast.multiSelect, iconSize = 20.dp) {
                             selection = selection.enter()
                         }
                         Spacer(Modifier.weight(1f))
@@ -428,7 +430,7 @@ private fun KugouCloudSongList(
                             onPlayNext = {
                                 if (selectedRows.isNotEmpty()) {
                                     actions.addUnifiedToPlayNext(selectedRows.map { it.cloudTrack.track })
-                                    navigator.showMessage("已添加 ${selectedRows.size} 首歌曲至下一首播放")
+                                    navigator.showMessage(AppI18n.current.cloud.toastAddedPlayNext(selectedRows.size))
                                     selection = TrackSelection()
                                 }
                             },
@@ -484,7 +486,7 @@ private fun KugouCloudSongList(
                 item(key = "empty") {
                     Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
                         Text(
-                            if (query.isNotBlank()) "未找到匹配的歌曲" else "酷狗云盘里还没有歌曲",
+                            if (query.isNotBlank()) S.desktop.localMatchStateNotFound else S.desktop.noSongsInYourKugouCloud,
                             color = DesktopColors.TextGray,
                             fontSize = 14.sp
                         )
@@ -496,13 +498,13 @@ private fun KugouCloudSongList(
 
     deleting?.let { target ->
         DesktopDialog(
-            title = "从云盘删除",
+            title = S.desktop.deleteFromCloud,
             onDismiss = { if (!state.isDeleting) deleting = null },
             width = 360.dp,
             actions = {
-                DialogButton("取消", onClick = { deleting = null }, enabled = !state.isDeleting)
+                DialogButton(S.common.cancel, onClick = { deleting = null }, enabled = !state.isDeleting)
                 DialogButton(
-                    "删除",
+                    S.common.delete,
                     onClick = { holder.delete(listOf(target)) { deleting = null } },
                     enabled = !state.isDeleting,
                     danger = true,
@@ -510,19 +512,19 @@ private fun KugouCloudSongList(
                 )
             }
         ) {
-            Text("确定从酷狗云盘删除《${target.track.name}》吗？删除后无法恢复。", color = DesktopColors.TextGray, fontSize = 14.sp)
+            Text(S.desktop.deleteFromYourKugouCloudThis(target.track.name), color = DesktopColors.TextGray, fontSize = 14.sp)
         }
     }
     if (batchDeleting) {
         val selectedTracks = rows.filter { it.display.id in selection.selectedIds }.map { it.cloudTrack }
         DesktopDialog(
-            title = "从云盘删除",
+            title = S.desktop.deleteFromCloud,
             onDismiss = { if (!state.isDeleting) batchDeleting = false },
             width = 360.dp,
             actions = {
-                DialogButton("取消", onClick = { batchDeleting = false }, enabled = !state.isDeleting)
+                DialogButton(S.common.cancel, onClick = { batchDeleting = false }, enabled = !state.isDeleting)
                 DialogButton(
-                    "删除",
+                    S.common.delete,
                     onClick = {
                         holder.delete(selectedTracks) { ok ->
                             batchDeleting = false
@@ -535,7 +537,7 @@ private fun KugouCloudSongList(
                 )
             }
         ) {
-            Text("确定从酷狗云盘删除选中的 ${selectedTracks.size} 首歌曲吗？删除后无法恢复。", color = DesktopColors.TextGray, fontSize = 14.sp)
+            Text(S.desktop.deleteTheSelectedSongsFromYour(selectedTracks.size), color = DesktopColors.TextGray, fontSize = 14.sp)
         }
     }
 }
@@ -547,9 +549,9 @@ private fun KugouCloudHero(quota: UnifiedCloudQuota, fallbackCount: Int, cover: 
     Row(Modifier.fillMaxWidth().padding(HeaderPadding), verticalAlignment = Alignment.Bottom) {
         Cover(cover, 200.dp, shape = RoundedCornerShape(6.dp))
         Column(Modifier.weight(1f).padding(start = HeaderPadding)) {
-            Text("酷狗云盘", color = DesktopColors.TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            Text(S.cloud.playContextKugou, color = DesktopColors.TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
             Text(
-                "酷狗音乐云盘",
+                S.cloud.kugouCloudTitle,
                 color = DesktopColors.TextPrimary,
                 fontSize = 48.sp,
                 lineHeight = 56.sp,
@@ -558,9 +560,9 @@ private fun KugouCloudHero(quota: UnifiedCloudQuota, fallbackCount: Int, cover: 
             )
             Text(
                 buildString {
-                    append("$totalCount 首歌曲")
+                    append(S.explore.newWorks.trackCountPrefix(totalCount))
                     if (quota.maxBytes > 0L) {
-                        append("，已用 ${formatFileSize(quota.usedBytes)} / ${formatFileSize(quota.maxBytes)}")
+                        append(S.desktop.cloudQuotaUsedSuffix(formatFileSize(quota.usedBytes), formatFileSize(quota.maxBytes)))
                     }
                 },
                 color = DesktopColors.TextGray,
@@ -638,7 +640,7 @@ private fun CloudSongList(
     val onPlayClick: () -> Unit = {
         when {
             isThisContext -> controller.togglePlayPause()
-            shown.isEmpty() -> navigator.showMessage("云盘里还没有歌曲")
+            shown.isEmpty() -> navigator.showMessage(AppI18n.current.desktop.cloudEmptyToast)
             else -> {
                 val list = shown.map { it.song }
                 actions.play(if (isShuffleActive) list.shuffled() else list, 0)
@@ -656,13 +658,13 @@ private fun CloudSongList(
         onToggleLike = { songId, like ->
             scope.launch {
                 songActions.likes.likeSong(songId, like).collect { result ->
-                    result.onFailure { navigator.showMessage("操作失败") }
+                    result.onFailure { navigator.showMessage(AppI18n.current.home.dailyActionFailed) }
                 }
             }
         },
         onPlayNext = { track ->
             songsByTrack[track]?.let { actions.addToPlayNext(listOf(it)) }
-            navigator.showMessage("已添加至下一首播放")
+            navigator.showMessage(AppI18n.current.playlist.toastAddedToPlayNext)
         },
         onPrepareCollect = { songId ->
             scope.launch {
@@ -689,15 +691,15 @@ private fun CloudSongList(
             val song = songsByTrack[track]
             if (song != null) {
                 MenuDivider()
-                MenuItem("多选", icon = MelodiaIcons.Checklist, onClick = {
+                MenuItem(S.podcast.multiSelect, icon = MelodiaIcons.Checklist, onClick = {
                     dismiss()
                     selection = selection.enter(song.songId)
                 })
-                MenuItem(if (song.isUnmatched) "匹配网易云歌曲" else "纠正匹配", icon = MelodiaIcons.CloudSync, onClick = {
+                MenuItem(if (song.isUnmatched) S.desktop.localMatchTitle else S.desktop.localMatchFixAction, icon = MelodiaIcons.CloudSync, onClick = {
                     dismiss()
                     matching = song
                 })
-                MenuItem("从云盘删除", icon = MelodiaIcons.Delete, danger = true, onClick = {
+                MenuItem(S.desktop.deleteFromCloud, icon = MelodiaIcons.Delete, danger = true, onClick = {
                     dismiss()
                     deleting = song
                 })
@@ -744,18 +746,18 @@ private fun CloudSongList(
                         PlayCircleButton(PlayButtonSize, 24.dp, isThisContext && playWhenReady, onPlayClick)
                         ActionIcon(
                             MelodiaIcons.Shuffle,
-                            if (isShuffleActive) "随机播放已开启" else "随机播放已关闭",
+                            if (isShuffleActive) S.desktop.shuffleOnToast else S.desktop.shuffleOffToast,
                             tint = if (isShuffleActive) DesktopColors.Accent else DesktopColors.TextGray,
                             onClick = controller::toggleShuffle
                         )
                         CloudMoreMenu(
                             onPlayNextAll = {
                                 actions.addToPlayNext(shown.map { it.song })
-                                navigator.showMessage(if (shown.isEmpty()) "云盘里还没有歌曲" else "已添加至下一首播放")
+                                navigator.showMessage(if (shown.isEmpty()) AppI18n.current.desktop.cloudEmptyToast else AppI18n.current.playlist.toastAddedToPlayNext)
                             },
                             onRefresh = library::refresh
                         )
-                        ActionIcon(MelodiaIcons.Checklist, "多选", iconSize = 20.dp) {
+                        ActionIcon(MelodiaIcons.Checklist, S.podcast.multiSelect, iconSize = 20.dp) {
                             selection = selection.enter()
                         }
                         Spacer(Modifier.weight(1f))
@@ -769,12 +771,12 @@ private fun CloudSongList(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        PlaylistPill(MelodiaIcons.Upload, "上传歌曲") { uploadFilesFromPicker(scope, actions, navigator) }
-                        PlaylistPill(MelodiaIcons.Upload, "上传文件夹") { uploadFolderFromPicker(scope, actions, navigator) }
+                        PlaylistPill(MelodiaIcons.Upload, S.desktop.cloudUploadSongButton) { uploadFilesFromPicker(scope, actions, navigator) }
+                        PlaylistPill(MelodiaIcons.Upload, S.desktop.cloudUploadFolderButton) { uploadFolderFromPicker(scope, actions, navigator) }
                         if (state.loading) {
                             Spacer(Modifier.width(4.dp))
                             CircularProgressIndicator(Modifier.size(14.dp), color = DesktopColors.TextGray, strokeWidth = 2.dp)
-                            Text("正在加载全部歌曲", color = DesktopColors.TextGray, fontSize = 12.sp)
+                            Text(S.desktop.loadingAllSongs, color = DesktopColors.TextGray, fontSize = 12.sp)
                         }
                     }
                 }
@@ -801,7 +803,7 @@ private fun CloudSongList(
                                 onPlayNext = {
                                     if (selectedRows.isNotEmpty()) {
                                         actions.addToPlayNext(selectedRows.map { it.song })
-                                        navigator.showMessage("已添加 ${selectedRows.size} 首歌曲至下一首播放")
+                                        navigator.showMessage(AppI18n.current.cloud.toastAddedPlayNext(selectedRows.size))
                                         selection = TrackSelection()
                                     }
                                 },
@@ -873,7 +875,7 @@ private fun CloudSongList(
                 item(key = "empty") {
                     Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
                         Text(
-                            if (query.isNotBlank()) "未找到匹配的歌曲" else "云盘里还没有歌曲，上传本地音乐即可随处收听",
+                            if (query.isNotBlank()) S.desktop.localMatchStateNotFound else S.desktop.noSongsInYourCloudYet,
                             color = DesktopColors.TextGray,
                             fontSize = 14.sp
                         )
@@ -906,19 +908,19 @@ private fun CloudSongList(
                     }
                 }
             },
-            onEmptyName = { navigator.showMessage("歌单名不能为空") }
+            onEmptyName = { navigator.showMessage(AppI18n.current.desktop.playlistNameCantBeEmpty) }
         )
     }
     if (batchDeleting) {
         val selectedSongs = rows.filter { it.song.songId in selection.selectedIds }.map { it.song }
         var busy by remember { mutableStateOf(false) }
         DesktopDialog(
-            title = "从云盘删除",
+            title = S.desktop.deleteFromCloud,
             onDismiss = { if (!busy) batchDeleting = false },
             width = 360.dp,
             actions = {
-                DialogButton("取消", { batchDeleting = false }, enabled = !busy)
-                DialogButton("删除", {
+                DialogButton(S.common.cancel, { batchDeleting = false }, enabled = !busy)
+                DialogButton(S.common.delete, {
                     busy = true
                     scope.launch {
                         var succeeded = 0
@@ -928,9 +930,9 @@ private fun CloudSongList(
                         val failed = selectedSongs.size - succeeded
                         navigator.showMessage(
                             when {
-                                failed == 0 -> "已从云盘移除 $succeeded 首歌曲"
-                                succeeded == 0 -> "删除失败"
-                                else -> "已从云盘移除 $succeeded 首歌曲，$failed 首失败"
+                                failed == 0 -> AppI18n.current.cloud.toastRemovedTracks(succeeded)
+                                succeeded == 0 -> AppI18n.current.localMusic.toastDeleteFailed
+                                else -> AppI18n.current.cloud.toastRemovedTracksPartial(succeeded, failed)
                             }
                         )
                         busy = false
@@ -940,35 +942,35 @@ private fun CloudSongList(
                 }, danger = true, loading = busy)
             }
         ) {
-            Text("确定要删除选中的 ${selectedSongs.size} 首云盘歌曲吗？删除后无法恢复。", color = DesktopColors.TextGray, fontSize = 13.sp)
+            Text(S.cloud.deleteBatchMessage(selectedSongs.size), color = DesktopColors.TextGray, fontSize = 13.sp)
         }
     }
     deleting?.let { song ->
         var busy by remember(song.songId) { mutableStateOf(false) }
         DesktopDialog(
-            title = "从云盘删除",
+            title = S.desktop.deleteFromCloud,
             onDismiss = { if (!busy) deleting = null },
             width = 360.dp,
             actions = {
-                DialogButton("取消", { deleting = null }, enabled = !busy)
-                DialogButton("删除", {
+                DialogButton(S.common.cancel, { deleting = null }, enabled = !busy)
+                DialogButton(S.common.delete, {
                     busy = true
                     scope.launch {
                         val result = library.delete(song)
-                        navigator.showMessage(if (result.isSuccess) "已从云盘删除" else "删除失败")
+                        navigator.showMessage(if (result.isSuccess) AppI18n.current.desktop.deletedFromCloud else AppI18n.current.localMusic.toastDeleteFailed)
                         deleting = null
                     }
                 }, danger = true, loading = busy)
             }
         ) {
-            Text("确定要删除「${song.name}」吗？删除后无法恢复。", color = DesktopColors.TextGray, fontSize = 13.sp)
+            Text(S.cloud.deleteSingleMessage(song.name), color = DesktopColors.TextGray, fontSize = 13.sp)
         }
     }
     matching?.let { song ->
         var busy by remember(song.songId) { mutableStateOf(false) }
         SongMatchDialog(
             key = song.songId,
-            title = if (song.isUnmatched) "匹配网易云歌曲" else "纠正匹配",
+            title = if (song.isUnmatched) S.desktop.localMatchTitle else S.desktop.localMatchFixAction,
             subtitle = "${song.name} · ${song.artist}",
             initialKeyword = "${song.name} ${song.artist}".trim(),
             currentSongId = song.playSongId.takeUnless { song.isUnmatched },
@@ -978,7 +980,7 @@ private fun CloudSongList(
                     busy = true
                     scope.launch {
                         val result = library.match(song, target)
-                        navigator.showMessage(if (result.isSuccess) "匹配成功" else "匹配失败")
+                        navigator.showMessage(if (result.isSuccess) AppI18n.current.cloud.toastMatchSuccess else AppI18n.current.desktop.matchFailed)
                         matching = null
                     }
                 }
@@ -996,7 +998,7 @@ private fun CloudHero(state: CloudLibraryState, cover: String?) {
     Row(Modifier.fillMaxWidth().padding(HeaderPadding), verticalAlignment = Alignment.Bottom) {
         Cover(cover, 200.dp, shape = RoundedCornerShape(6.dp))
         Column(Modifier.weight(1f).padding(start = HeaderPadding)) {
-            Text("云盘", color = DesktopColors.TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            Text(S.desktop.shortcutCloud, color = DesktopColors.TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
             Text(
                 CLOUD_TITLE,
                 color = DesktopColors.TextPrimary,
@@ -1007,7 +1009,7 @@ private fun CloudHero(state: CloudLibraryState, cover: String?) {
             )
             if (quota != null) {
                 Text(
-                    "${quota.totalCount} 首歌曲，已用 ${formatFileSize(quota.usedBytes)} / ${formatFileSize(quota.maxBytes)}",
+                    S.desktop.songsUsed(quota.totalCount, formatFileSize(quota.usedBytes), formatFileSize(quota.maxBytes)),
                     color = DesktopColors.TextGray,
                     fontSize = 14.sp
                 )
@@ -1026,13 +1028,13 @@ private fun CloudHero(state: CloudLibraryState, cover: String?) {
 private fun CloudMoreMenu(onPlayNextAll: () -> Unit, onRefresh: () -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     Box {
-        ActionIcon(MelodiaIcons.MoreHoriz, "更多") { expanded = true }
+        ActionIcon(MelodiaIcons.MoreHoriz, S.playlist.moreDesc) { expanded = true }
         DesktopMenu(expanded = expanded, onDismiss = { expanded = false }) {
-            MenuItem("全部加入下一首播放", icon = MelodiaIcons.Queue, onClick = {
+            MenuItem(S.desktop.playAllNextAction, icon = MelodiaIcons.Queue, onClick = {
                 expanded = false
                 onPlayNextAll()
             })
-            MenuItem("刷新", icon = MelodiaIcons.Refresh, onClick = {
+            MenuItem(S.playlist.refreshAction, icon = MelodiaIcons.Refresh, onClick = {
                 expanded = false
                 onRefresh()
             })

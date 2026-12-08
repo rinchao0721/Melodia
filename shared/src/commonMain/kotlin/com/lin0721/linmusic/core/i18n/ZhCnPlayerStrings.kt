@@ -450,6 +450,9 @@ internal val ZhCnPlayerStrings: PlayerStrings = object : PlayerStrings {
 
         override val kindSong = "歌曲"
         override val kindLyric = "歌词"
+        override val kindPlaylist = "歌单"
+        override val kindAlbum = "专辑"
+        override val kindArtist = "歌手"
         override val styleCover = "封面"
         override val styleVinyl = "黑胶"
         override val styleClassic = "经典"
@@ -457,6 +460,9 @@ internal val ZhCnPlayerStrings: PlayerStrings = object : PlayerStrings {
         override val stylePoster = "巨字海报"
         override val styleSnapshot = "播放快照"
         override val styleScroll = "竖排书笺"
+        override val styleList = "清单"
+        override val styleStack = "叠放"
+        override val styleArtistPoster = "海报"
         override val colorBlack = "黑色"
         override val colorNeteaseRed = "网易红"
         override val colorNavyBlue = "深蓝"
@@ -471,6 +477,9 @@ internal val ZhCnPlayerStrings: PlayerStrings = object : PlayerStrings {
         override fun shareCardKindLabel(kind: ShareCardKind) = when (kind) {
             ShareCardKind.SONG -> kindSong
             ShareCardKind.LYRIC -> kindLyric
+            ShareCardKind.PLAYLIST -> kindPlaylist
+            ShareCardKind.ALBUM -> kindAlbum
+            ShareCardKind.ARTIST -> kindArtist
         }
 
         override fun shareCardStyleLabel(style: ShareCardStyle) = when (style) {
@@ -481,6 +490,11 @@ internal val ZhCnPlayerStrings: PlayerStrings = object : PlayerStrings {
             ShareCardStyle.POSTER -> stylePoster
             ShareCardStyle.SNAPSHOT -> styleSnapshot
             ShareCardStyle.SCROLL -> styleScroll
+            ShareCardStyle.PLAYLIST_COVER, ShareCardStyle.ALBUM_COVER, ShareCardStyle.ARTIST_COVER -> styleCover
+            ShareCardStyle.PLAYLIST_LIST, ShareCardStyle.ALBUM_LIST, ShareCardStyle.ARTIST_LIST -> styleList
+            ShareCardStyle.PLAYLIST_STACK -> styleStack
+            ShareCardStyle.ALBUM_VINYL -> styleVinyl
+            ShareCardStyle.ARTIST_POSTER -> styleArtistPoster
         }
     }
 }

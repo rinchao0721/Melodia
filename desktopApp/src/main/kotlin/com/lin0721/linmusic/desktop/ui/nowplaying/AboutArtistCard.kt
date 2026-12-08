@@ -44,7 +44,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil3.compose.SubcomposeAsyncImage
+import coil3.compose.AsyncImage
+import coil3.compose.LocalPlatformContext
+import coil3.request.ImageRequest
+import com.lin0721.linmusic.core.i18n.AppI18n
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.format.formatCompactCount
 import com.lin0721.linmusic.core.platform.ArtistId
 import com.lin0721.linmusic.desktop.ui.components.LocalUiMotion
@@ -103,13 +107,13 @@ fun AboutArtistCard(
             ScrollArrow(
                 revealed = hovered && pagerState.currentPage > 0,
                 left = true,
-                description = "上一位歌手",
+                description = S.desktop.prevArtistDesc,
                 modifier = Modifier.align(Alignment.TopStart).padding(start = 8.dp, top = ArrowTop)
             ) { scope.launch { turnPage(pagerState.currentPage - 1) } }
             ScrollArrow(
                 revealed = hovered && pagerState.currentPage < valid.lastIndex,
                 left = false,
-                description = "下一位歌手",
+                description = S.desktop.nextArtistDesc,
                 modifier = Modifier.align(Alignment.TopEnd).padding(end = 8.dp, top = ArrowTop)
             ) { scope.launch { turnPage(pagerState.currentPage + 1) } }
         }
@@ -145,19 +149,29 @@ private fun ArtistPage(item: ArtistCardItem, onToggleFollow: (Long) -> Unit, kug
             }
     ) {
         Box(Modifier.fillMaxWidth().height(HeroHeight).background(DesktopColors.CoverPlaceholder)) {
-            SubcomposeAsyncImage(
-                model = sizedCoverUrl(heroUrl, HERO_REQUEST_PX),
-                contentDescription = detail.name,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
-            )
+            val heroModel = sizedCoverUrl(heroUrl, HERO_REQUEST_PX)
+            if (heroModel != null) {
+                val context = LocalPlatformContext.current
+                val heroRequest = remember(heroModel, context) {
+                    ImageRequest.Builder(context)
+                        .data(heroModel)
+                        .size(HERO_REQUEST_PX, HERO_REQUEST_PX)
+                        .build()
+                }
+                AsyncImage(
+                    model = heroRequest,
+                    contentDescription = detail.name,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
             // 顶部压一层渐变，保证标题在亮图上也可读
             Box(
                 Modifier.fillMaxWidth().height(60.dp)
                     .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.4f), Color.Transparent)))
             )
             Text(
-                "关于艺人",
+                S.artist.tabAbout,
                 color = Color.White,
                 fontWeight = FontWeight.Bold,
                 fontSize = 15.sp,
@@ -176,7 +190,7 @@ private fun ArtistPage(item: ArtistCardItem, onToggleFollow: (Long) -> Unit, kug
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        item.fansCount?.let { "${formatCompactCount(it)}粉丝" } ?: "--粉丝",
+                        item.fansCount?.let { S.desktop.fansCountCompactText(formatCompactCount(it)) } ?: S.player.core.artistFansFallback,
                         color = DesktopColors.TextGray,
                         fontSize = 13.sp,
                         modifier = Modifier.padding(top = 2.dp)
@@ -193,7 +207,7 @@ private fun ArtistPage(item: ArtistCardItem, onToggleFollow: (Long) -> Unit, kug
                             append(preview.text)
                             if (preview.canToggle) {
                                 append(" ")
-                                withStyle(emphasis) { append(if (expanded) "收起" else "查看更多") }
+                                withStyle(emphasis) { append(if (expanded) AppI18n.current.common.collapse else AppI18n.current.player.core.viewMoreAction) }
                             }
                         }
                     },
@@ -215,6 +229,6 @@ private fun FollowButton(followed: Boolean, onClick: () -> Unit) {
         onClick = onClick,
         colors = ButtonDefaults.outlinedButtonColors(contentColor = DesktopColors.TextPrimary)
     ) {
-        Text(if (followed) "已关注" else "关注", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        Text(if (followed) S.search.toastFollowed else S.artist.followButton, fontSize = 13.sp, fontWeight = FontWeight.Bold)
     }
 }

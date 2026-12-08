@@ -363,6 +363,7 @@ internal val ZhCnSearchStrings: SearchStrings = object : SearchStrings {
         KugouSearchType.PLAYLIST -> typePlaylist
         KugouSearchType.ALBUM -> typeAlbum
         KugouSearchType.ARTIST -> typeArtist
+        KugouSearchType.LYRIC -> typeLyric
     }
 
     override fun platformDisplayName(platform: MusicPlatform) = when (platform) {

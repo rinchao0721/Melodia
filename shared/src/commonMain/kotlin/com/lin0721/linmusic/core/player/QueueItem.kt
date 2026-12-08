@@ -1,8 +1,10 @@
 package com.lin0721.linmusic.core.player
 
+import com.lin0721.linmusic.core.platform.AlbumId
 import com.lin0721.linmusic.core.platform.ArtistId
 import com.lin0721.linmusic.core.platform.KugouTrackMeta
 import com.lin0721.linmusic.core.platform.TrackId
+import com.lin0721.linmusic.core.platform.UnifiedAlbum
 import com.lin0721.linmusic.core.platform.UnifiedArtist
 import com.lin0721.linmusic.core.platform.UnifiedTrack
 import com.lin0721.linmusic.core.platform.toLegacyExternalTrackOrNull
@@ -36,7 +38,8 @@ data class QueueItem(
     // 酷狗全部歌手（含 id），旧队列 JSON 缺失时为空
     val kugouArtists: List<KugouQueueArtist> = emptyList(),
     // 曲目期望时长（毫秒），用于区分云盘短片段与试听；旧队列 JSON 缺失时为 0
-    val durationMs: Long = 0L
+    val durationMs: Long = 0L,
+    val albumName: String = ""
 ) {
     // 统一实体标识解析：显式 trackId -> 本地路径 -> 外部平台 -> 网易云兜底
     val effectiveTrackId: TrackId
@@ -59,17 +62,41 @@ data class QueueItem(
     val effectivePlatform: MusicPlatform
         get() = effectiveTrackId.platform
 
-    // 队列项不带专辑信息，反向转换只保留展示字段
-    fun toUnifiedTrack(): UnifiedTrack = external?.toUnified() ?: UnifiedTrack(
-        id = effectiveTrackId,
-        name = title,
-        artists = kugouArtists.map { UnifiedArtist(id = ArtistId.kugou(it.id), name = it.name) },
-        artistNames = artist,
-        durationMs = durationMs,
-        coverUrl = coverUrl,
-        kugouMeta = kugouMeta,
-        localUri = localUri
-    )
+    fun toUnifiedTrack(): UnifiedTrack {
+        if (trackId == null && kugouMeta == null && kugouArtists.isEmpty() && albumName.isBlank() && external != null) {
+            return external.toUnified()
+        }
+        val resolvedAlbumName = albumName.ifBlank { external?.albumName.orEmpty() }
+        val resolvedAlbumId = (kugouMeta?.albumId ?: external?.albumId)
+            ?.takeIf { it.isNotBlank() && it != "0" }
+            ?.let { AlbumId.of(effectivePlatform, it) }
+        val resolvedAlbum = if (resolvedAlbumName.isNotBlank() || resolvedAlbumId != null) {
+            UnifiedAlbum(
+                id = resolvedAlbumId,
+                name = resolvedAlbumName,
+                coverUrl = coverUrl
+            )
+        } else {
+            null
+        }
+        val resolvedArtists = when {
+            kugouArtists.isNotEmpty() -> kugouArtists.map { UnifiedArtist(id = ArtistId.kugou(it.id), name = it.name) }
+            external != null -> external.toUnified().artists
+            else -> emptyList()
+        }
+        return UnifiedTrack(
+            id = effectiveTrackId,
+            name = title,
+            artists = resolvedArtists,
+            artistNames = artist.ifBlank { resolvedArtists.joinToString(" / ") { it.name } },
+            album = resolvedAlbum,
+            durationMs = durationMs,
+            coverUrl = coverUrl,
+            kugouMeta = kugouMeta ?: external?.toUnified()?.kugouMeta,
+            qqSongId = external?.qqSongId,
+            localUri = localUri
+        )
+    }
 
     companion object {
         fun fromUnified(track: UnifiedTrack): QueueItem {
@@ -84,6 +111,14 @@ data class QueueItem(
             val resolvedCover = track.coverUrl.ifBlank {
                 track.album?.coverUrl.orEmpty()
             }
+            val resolvedAlbumName = track.album?.name.orEmpty()
+            val resolvedKugouMeta = track.kugouMeta?.let { meta ->
+                if (meta.albumName.isNullOrBlank() && resolvedAlbumName.isNotBlank()) {
+                    meta.copy(albumName = resolvedAlbumName)
+                } else {
+                    meta
+                }
+            }
             return QueueItem(
                 songId = legacySongId,
                 title = track.name,
@@ -92,13 +127,14 @@ data class QueueItem(
                 localUri = track.localUri,
                 external = track.toLegacyExternalTrackOrNull(),
                 trackId = track.id,
-                kugouMeta = track.kugouMeta,
+                kugouMeta = resolvedKugouMeta,
                 kugouSingerId = track.artists.firstOrNull { it.id?.platform == MusicPlatform.KUGOU }?.id?.rawId,
                 kugouArtists = track.artists.mapNotNull { artist ->
                     artist.id?.takeIf { it.platform == MusicPlatform.KUGOU }
                         ?.let { KugouQueueArtist(id = it.rawId, name = artist.name) }
                 },
-                durationMs = track.durationMs
+                durationMs = track.durationMs,
+                albumName = resolvedAlbumName
             )
         }
     }

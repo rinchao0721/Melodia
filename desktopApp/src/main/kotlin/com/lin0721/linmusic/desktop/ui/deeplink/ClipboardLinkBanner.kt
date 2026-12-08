@@ -45,6 +45,7 @@ import com.lin0721.linmusic.core.deeplink.LinkPreviewState
 import com.lin0721.linmusic.core.deeplink.SongLinkTarget
 import com.lin0721.linmusic.core.deeplink.isSongTarget
 import com.lin0721.linmusic.core.deeplink.typeLabel
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.ui.theme.floatingOutline
 import com.lin0721.linmusic.core.ui.theme.themedShadow
 import com.lin0721.linmusic.desktop.ui.components.Cover
@@ -83,6 +84,7 @@ internal fun ClipboardLinkBanner(
                     onDismiss()
                 }
             }
+            val c = S.common
             val preview = (previewState as? LinkPreviewState.Ready)?.preview
             val target = link.target
             val isSong = target.isSongTarget
@@ -92,7 +94,7 @@ internal fun ClipboardLinkBanner(
             val titleText = when {
                 preview != null -> preview.title
                 previewState is LinkPreviewState.Loading ->
-                    externalTarget?.title?.takeIf { it.isNotBlank() } ?: "正在读取${target.typeLabel}信息…"
+                    externalTarget?.title?.takeIf { it.isNotBlank() } ?: c.clipboardLoadingTitle(target.typeLabel)
                 externalTarget != null ->
                     externalTarget.title?.takeIf { it.isNotBlank() } ?: platformScopedLabel(externalTarget.platform, target.typeLabel)
                 else -> platformScopedLabel(MusicPlatform.NETEASE, target.typeLabel)
@@ -100,9 +102,9 @@ internal fun ClipboardLinkBanner(
             val subtitleText = when {
                 preview != null && preview.subtitle.isNotBlank() -> preview.subtitle
                 previewState is LinkPreviewState.Loading ->
-                    externalTarget?.artist?.takeIf { it.isNotBlank() } ?: "正在解析…"
+                    externalTarget?.artist?.takeIf { it.isNotBlank() } ?: c.clipboardResolvingSubtitle
                 externalTarget != null && !externalTarget.artist.isNullOrBlank() -> externalTarget.artist!!
-                else -> "点击${if (isSong) "插播" else "打开"}"
+                else -> if (isSong) c.clipboardTapToPlay else c.clipboardTapToOpen
             }
 
             Row(
@@ -151,7 +153,7 @@ internal fun ClipboardLinkBanner(
                     ) {
                         Icon(
                             imageVector = MelodiaIcons.PlaylistAdd,
-                            contentDescription = "下一首播放",
+                            contentDescription = c.clipboardPlayNext,
                             tint = DesktopColors.TextPrimary,
                             modifier = Modifier.size(18.dp)
                         )
@@ -171,7 +173,7 @@ internal fun ClipboardLinkBanner(
                         .height(30.dp)
                 ) {
                     Text(
-                        text = if (isSong) "插播" else "打开",
+                        text = if (isSong) c.clipboardPlayNow else c.open,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold
                     )
@@ -183,7 +185,7 @@ internal fun ClipboardLinkBanner(
                 ) {
                     Icon(
                         imageVector = MelodiaIcons.Close,
-                        contentDescription = "关闭",
+                        contentDescription = c.close,
                         tint = DesktopColors.TextGray,
                         modifier = Modifier.size(16.dp)
                     )

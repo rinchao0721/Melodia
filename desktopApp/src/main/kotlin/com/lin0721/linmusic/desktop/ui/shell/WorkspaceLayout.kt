@@ -1,10 +1,12 @@
 package com.lin0721.linmusic.desktop.ui.shell
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.VectorConverter
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
@@ -14,8 +16,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.lin0721.linmusic.desktop.data.LibraryMode
-import com.lin0721.linmusic.desktop.ui.components.uiSpring
-import com.lin0721.linmusic.desktop.ui.components.uiTween
+import com.lin0721.linmusic.desktop.ui.components.LocalUiMotion
 import com.lin0721.linmusic.desktop.ui.nowplaying.NowPlayingDockState
 import com.lin0721.linmusic.desktop.ui.theme.DesktopDimens
 import kotlinx.coroutines.flow.first
@@ -23,17 +24,21 @@ import kotlinx.coroutines.flow.first
 // 略欠阻尼，松手回弹带一点过冲
 private const val DRAG_SPRING_DAMPING = 0.8f
 
+private class RefState<T>(var value: T)
+
 // 三栏（音乐库 / 中间内容 / 正在播放）的宽度分配：音乐库展开时吃掉中间区域，中间区域宽度收到 0
 @Stable
 class WorkspaceLayout internal constructor(
-    private val defaultWidth: Dp,
-    private val libraryTarget: Dp,
-    private val libraryFrom: Dp,
-    val expandedWidth: Dp,
     private val libraryWidthState: State<Dp>,
-    private val centerGapState: State<Dp>,
-    private val dock: NowPlayingDockState
+    private val centerGapState: State<Dp>
 ) {
+    internal var defaultWidth: Dp = 0.dp
+    internal var libraryTarget: Dp = 0.dp
+    internal var libraryFrom: Dp = 0.dp
+    var expandedWidth: Dp = 0.dp
+        internal set
+    internal lateinit var dock: NowPlayingDockState
+
     val libraryWidth: Dp get() = libraryWidthState.value
 
     // 音乐库与中间区域之间的间距，展开时收到 0
@@ -61,33 +66,77 @@ fun rememberWorkspaceLayout(
     dragging: Boolean,
     onSpringSettled: () -> Unit
 ): WorkspaceLayout {
+    val motion = LocalUiMotion.current
     val expandedWidth = (availableWidth - dock.settledOccupied).coerceAtLeast(0.dp)
     val target = when (mode) {
         LibraryMode.RAIL -> DesktopDimens.LibraryRailWidth + stretch
         LibraryMode.DEFAULT -> defaultWidth + stretch
         LibraryMode.EXPANDED -> expandedWidth
     }
-    // 拖动及松手回弹走弹簧，目标逐帧变化时保留速度，不会像 tween 那样每次重新起步
-    val spec = if (spring) {
-        uiSpring<Dp>(dampingRatio = DRAG_SPRING_DAMPING, stiffness = Spring.StiffnessMedium)
-    } else {
-        uiTween<Dp>(PANE_ANIMATION_MS, easing = FastOutSlowInEasing)
+    val centerGapTarget = if (mode == LibraryMode.EXPANDED) 0.dp else DesktopDimens.PaneGap
+    val libraryWidth = remember { Animatable(target, Dp.VectorConverter) }
+    val centerGap = remember { Animatable(centerGapTarget, Dp.VectorConverter) }
+    val lastMode = remember { RefState(mode) }
+    val lastAvailableWidth = remember { RefState(availableWidth) }
+    val currentOnSpringSettled by rememberUpdatedState(onSpringSettled)
+
+    val modeChanged = lastMode.value != mode
+    val windowResized = lastAvailableWidth.value != availableWidth
+    // 目标切换那一帧动画尚未推进，此刻的宽度即本次过渡的起点
+    val libraryFrom = remember(target) { libraryWidth.value }
+
+    SideEffect {
+        lastMode.value = mode
+        lastAvailableWidth.value = availableWidth
     }
-    val libraryWidth = animateDpAsState(target, spec, label = "libraryWidth")
-    // 松手回弹到位后退出弹簧，窗口缩放等非拖动引起的宽度变化仍走常规过渡
+
+    LaunchedEffect(target, spring, motion.enabled) {
+        if (!motion.enabled) {
+            libraryWidth.snapTo(target)
+            return@LaunchedEffect
+        }
+        when {
+            spring -> libraryWidth.animateTo(
+                target,
+                motion.spring(dampingRatio = DRAG_SPRING_DAMPING, stiffness = Spring.StiffnessMedium)
+            )
+            // 仅窗口缩放导致的宽度自适应直接跟随目标值，避免每帧重启 260ms 动画产生滞后
+            windowResized && !modeChanged -> libraryWidth.snapTo(target)
+            else -> libraryWidth.animateTo(
+                target,
+                motion.tween(PANE_ANIMATION_MS, easing = FastOutSlowInEasing)
+            )
+        }
+    }
+
+    // 松手回弹到位后退出弹簧
     if (spring && !dragging) {
-        val currentOnSpringSettled by rememberUpdatedState(onSpringSettled)
         LaunchedEffect(target) {
             snapshotFlow { libraryWidth.value == target }.first { it }
             currentOnSpringSettled()
         }
     }
-    // 目标切换那一帧动画尚未推进，此刻的宽度即本次过渡的起点
-    val libraryFrom = remember(target) { libraryWidth.value }
-    val centerGap = animateDpAsState(
-        if (mode == LibraryMode.EXPANDED) 0.dp else DesktopDimens.PaneGap,
-        spec,
-        label = "centerGap"
-    )
-    return WorkspaceLayout(defaultWidth, target, libraryFrom, expandedWidth, libraryWidth, centerGap, dock)
+
+    LaunchedEffect(centerGapTarget, spring, motion.enabled) {
+        if (!motion.enabled) {
+            centerGap.snapTo(centerGapTarget)
+            return@LaunchedEffect
+        }
+        val spec = if (spring) {
+            motion.spring<Dp>(dampingRatio = DRAG_SPRING_DAMPING, stiffness = Spring.StiffnessMedium)
+        } else {
+            motion.tween<Dp>(PANE_ANIMATION_MS, easing = FastOutSlowInEasing)
+        }
+        centerGap.animateTo(centerGapTarget, spec)
+    }
+
+    val layout = remember(libraryWidth, centerGap) {
+        WorkspaceLayout(libraryWidth.asState(), centerGap.asState())
+    }
+    layout.defaultWidth = defaultWidth
+    layout.libraryTarget = target
+    layout.libraryFrom = libraryFrom
+    layout.expandedWidth = expandedWidth
+    layout.dock = dock
+    return layout
 }

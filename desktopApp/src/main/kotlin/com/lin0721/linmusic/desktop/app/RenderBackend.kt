@@ -1,6 +1,7 @@
 package com.lin0721.linmusic.desktop.app
 
 import com.lin0721.linmusic.core.AppEnvironment
+import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.log.AppLogger
 import java.awt.GraphicsEnvironment
 import java.io.File
@@ -134,12 +135,15 @@ fun confirmOpenGlFallback(): Boolean {
     var accepted = false
     SwingUtilities.invokeAndWait {
         runCatching { UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName()) }
-        val options = arrayOf("改用 OpenGL", "继续使用当前方式")
+        val strings = AppI18n.current
+        val options = arrayOf(
+            strings.desktop.renderFallbackOptionOpenGl,
+            strings.desktop.renderFallbackOptionContinue
+        )
         val choice = JOptionPane.showOptionDialog(
             null,
-            "Melodia 上次运行时意外退出，可能是 DirectX 渲染出现问题。\n" +
-                "是否改用 OpenGL 渲染？之后可在 设置 › 界面与歌词 › 渲染方式 中修改。",
-            "Melodia",
+            strings.desktop.renderFallbackDialogMessage,
+            strings.common.appName,
             JOptionPane.YES_NO_OPTION,
             JOptionPane.WARNING_MESSAGE,
             null,

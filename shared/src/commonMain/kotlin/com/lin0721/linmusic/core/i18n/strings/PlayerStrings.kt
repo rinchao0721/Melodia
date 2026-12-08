@@ -426,6 +426,9 @@ interface PlayerShareStrings {
 
     val kindSong: String
     val kindLyric: String
+    val kindPlaylist: String
+    val kindAlbum: String
+    val kindArtist: String
     val styleCover: String
     val styleVinyl: String
     val styleClassic: String
@@ -433,6 +436,9 @@ interface PlayerShareStrings {
     val stylePoster: String
     val styleSnapshot: String
     val styleScroll: String
+    val styleList: String
+    val styleStack: String
+    val styleArtistPoster: String
     val colorBlack: String
     val colorNeteaseRed: String
     val colorNavyBlue: String

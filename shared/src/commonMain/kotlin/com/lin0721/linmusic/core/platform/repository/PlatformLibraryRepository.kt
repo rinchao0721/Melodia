@@ -71,6 +71,12 @@ data class UnifiedUserRecordTrack(
     val playCount: Int
 )
 
+data class UnifiedUserRecordPage(
+    val tracks: List<UnifiedUserRecordTrack>,
+    val nextCursor: String? = null,
+    val hasMore: Boolean = false
+)
+
 @Serializable
 data class UnifiedUserSubcount(
     val artistCount: Int = 0,
@@ -86,6 +92,13 @@ interface PlatformLibraryRepository {
     fun getFavoriteArtists(platform: MusicPlatform): Flow<Result<List<UnifiedArtist>>>
     fun getCollectedAlbums(platform: MusicPlatform, limit: Int = 1000): Flow<Result<List<UnifiedCollectedAlbum>>>
     fun getUserRecord(accountId: AccountId, type: Int = 0): Flow<Result<List<UnifiedUserRecordTrack>>>
+    fun getUserRecordPage(
+        accountId: AccountId,
+        type: Int = 0,
+        cursor: String? = null
+    ): Flow<Result<UnifiedUserRecordPage>> = getUserRecord(accountId, type).map { res ->
+        res.map { list -> UnifiedUserRecordPage(tracks = list, nextCursor = null, hasMore = false) }
+    }
     fun getUserSubcount(platform: MusicPlatform): Flow<Result<UnifiedUserSubcount>>
     fun updatePlaylistOrder(platform: MusicPlatform, playlistIds: List<PlaylistId>): Flow<Result<Unit>>
     fun setPlaylistTop(playlistId: PlaylistId, top: Boolean): Flow<Result<Unit>>
@@ -282,49 +295,100 @@ class KugouPlatformLibraryRepository(
     override fun getCollectedAlbums(platform: MusicPlatform, limit: Int): Flow<Result<List<UnifiedCollectedAlbum>>> =
         flowOf(Result.success(emptyList()))
 
+    override fun getUserRecordPage(
+        accountId: AccountId,
+        type: Int,
+        cursor: String?
+    ): Flow<Result<UnifiedUserRecordPage>> = flow {
+        if (!isEnabled()) {
+            emit(Result.failure(IllegalStateException("酷狗音乐平台已关闭")))
+            return@flow
+        }
+        val res = playbackService.getUserPlayHistory(bp = cursor).map { page ->
+            val mapped = mapHistoryItems(page.items)
+            val nextBp = page.bp?.trim()?.takeIf { it.isNotEmpty() }
+            UnifiedUserRecordPage(
+                tracks = mapped,
+                nextCursor = nextBp,
+                hasMore = page.hasMore && nextBp != null
+            )
+        }
+        emit(res)
+    }
+
     override fun getUserRecord(accountId: AccountId, type: Int): Flow<Result<List<UnifiedUserRecordTrack>>> = flow {
         if (!isEnabled()) {
             emit(Result.failure(IllegalStateException("酷狗音乐平台已关闭")))
             return@flow
         }
-        val res = playbackService.getUserPlayHistory().map { page ->
-            enrichPlayHistory(page.items).mapNotNull { item ->
-                val cleanHash = item.hash.trim().lowercase()
-                if (cleanHash.isEmpty()) return@mapNotNull null
-                val artists = item.singerName
-                    .split("、", "/", ",")
-                    .map { it.trim() }
-                    .filter { it.isNotEmpty() }
-                    .map { UnifiedArtist(name = it) }
-                UnifiedUserRecordTrack(
-                    track = UnifiedTrack(
-                        id = TrackId.kugou(cleanHash),
-                        name = item.songName.ifBlank { cleanHash },
-                        artists = artists,
-                        artistNames = item.singerName,
-                        album = if (item.albumName.isNotBlank() || item.albumId.isNotBlank()) {
-                            UnifiedAlbum(
-                                id = item.albumId.takeIf { it.isNotBlank() && it != "0" }?.let { AlbumId.kugou(it) },
-                                name = item.albumName,
-                                coverUrl = item.coverUrl
-                            )
-                        } else {
-                            null
-                        },
-                        durationMs = item.durationMs,
-                        coverUrl = item.coverUrl,
-                        kugouMeta = KugouTrackMeta(
-                            hash = cleanHash,
-                            mixSongId = item.mixSongId.takeIf { it > 0L },
-                            albumAudioId = item.albumAudioId.takeIf { it > 0L },
-                            albumId = item.albumId.takeIf { it.isNotBlank() && it != "0" }
-                        )
-                    ),
-                    playCount = item.playCount
-                )
+        val collected = ArrayList<UnifiedUserRecordTrack>()
+        val seenTrackIds = HashSet<String>()
+        val seenCursors = HashSet<String>()
+        var cursor: String? = null
+        var pageIndex = 0
+        while (pageIndex < MAX_PLAY_HISTORY_PAGES) {
+            val pageRes = playbackService.getUserPlayHistory(bp = cursor)
+            val page = pageRes.getOrElse { err ->
+                if (collected.isEmpty()) {
+                    emit(Result.failure(err))
+                } else {
+                    emit(Result.success(collected))
+                }
+                return@flow
             }
+            val mapped = mapHistoryItems(page.items)
+            for (record in mapped) {
+                if (seenTrackIds.add(record.track.id.canonical)) {
+                    collected.add(record)
+                }
+            }
+            val nextBp = page.bp?.trim()?.takeIf { it.isNotEmpty() }
+            if (!page.hasMore || nextBp == null || page.items.isEmpty() || !seenCursors.add(nextBp)) {
+                break
+            }
+            cursor = nextBp
+            pageIndex++
         }
-        emit(res)
+        emit(Result.success(collected))
+    }
+
+    private suspend fun mapHistoryItems(items: List<KugouPlayHistoryItem>): List<UnifiedUserRecordTrack> {
+        return enrichPlayHistory(items).mapNotNull { item ->
+            val cleanHash = item.hash.trim().lowercase()
+            if (cleanHash.isEmpty()) return@mapNotNull null
+            val artists = item.singerName
+                .split("、", "/", ",")
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .map { UnifiedArtist(name = it) }
+            UnifiedUserRecordTrack(
+                track = UnifiedTrack(
+                    id = TrackId.kugou(cleanHash),
+                    name = item.songName.ifBlank { cleanHash },
+                    artists = artists,
+                    artistNames = item.singerName,
+                    album = if (item.albumName.isNotBlank() || item.albumId.isNotBlank()) {
+                        UnifiedAlbum(
+                            id = item.albumId.takeIf { it.isNotBlank() && it != "0" }?.let { AlbumId.kugou(it) },
+                            name = item.albumName,
+                            coverUrl = item.coverUrl
+                        )
+                    } else {
+                        null
+                    },
+                    durationMs = item.durationMs,
+                    coverUrl = item.coverUrl,
+                    kugouMeta = KugouTrackMeta(
+                        hash = cleanHash,
+                        mixSongId = item.mixSongId.takeIf { it > 0L },
+                        albumAudioId = item.albumAudioId.takeIf { it > 0L },
+                        albumId = item.albumId.takeIf { it.isNotBlank() && it != "0" },
+                        albumName = item.albumName.takeIf { it.isNotBlank() }
+                    )
+                ),
+                playCount = item.playCount
+            )
+        }
     }
 
     // 听歌历史条目常缺歌名、封面与时长（实测只剩 hash），按 hash 批量用 privilege/lite 补齐；失败保持原样
@@ -444,6 +508,7 @@ class KugouPlatformLibraryRepository(
     private companion object {
         private const val USER_PLAYLIST_PAGE_SIZE = 100
         private const val MAX_USER_PLAYLIST_PAGES = 20
+        private const val MAX_PLAY_HISTORY_PAGES = 5
     }
 }
 
@@ -464,6 +529,13 @@ class PlatformLibraryRouter(
 
     override fun getUserRecord(accountId: AccountId, type: Int): Flow<Result<List<UnifiedUserRecordTrack>>> =
         route(accountId.platform) { it.getUserRecord(accountId, type) }
+
+    override fun getUserRecordPage(
+        accountId: AccountId,
+        type: Int,
+        cursor: String?
+    ): Flow<Result<UnifiedUserRecordPage>> =
+        route(accountId.platform) { it.getUserRecordPage(accountId, type, cursor) }
 
     override fun getUserSubcount(platform: MusicPlatform): Flow<Result<UnifiedUserSubcount>> =
         route(platform) { it.getUserSubcount(platform) }

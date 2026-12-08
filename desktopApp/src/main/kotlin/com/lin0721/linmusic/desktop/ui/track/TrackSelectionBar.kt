@@ -24,6 +24,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lin0721.linmusic.core.i18n.AppI18n
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.platform.repository.UnifiedUserPlaylist
 import com.lin0721.linmusic.core.userplaylist.UserPlaylist
 import com.lin0721.linmusic.desktop.ui.components.DesktopMenu
@@ -73,20 +75,20 @@ fun TrackSelectionBar(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        Text("已选 $count 首", color = DesktopColors.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        Text(S.coreUi.selectedSongCount(count), color = DesktopColors.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
         TextButton(onClick = onToggleAll) {
-            Text(if (allSelected) "取消全选" else "全选", color = DesktopColors.TextGray, fontSize = 13.sp)
+            Text(if (allSelected) S.coreUi.deselectAll else S.coreUi.selectAll, color = DesktopColors.TextGray, fontSize = 13.sp)
         }
         Box(Modifier.weight(1f))
-        SelectionActionButton(MelodiaIcons.Queue, "下一首播放", hasSelection, onClick = onPlayNext)
+        SelectionActionButton(MelodiaIcons.Queue, S.playlist.playNext, hasSelection, onClick = onPlayNext)
         if (canCollect) {
             Box {
-                SelectionActionButton(MelodiaIcons.PlaylistAdd, "添加到歌单", hasSelection) {
+                SelectionActionButton(MelodiaIcons.PlaylistAdd, S.playlist.addToPlaylistTitle, hasSelection) {
                     if (navigator.hasCloudAccount) {
                         onPrepareImport()
                         importMenuOpen = true
                     } else {
-                        navigator.showMessage("请先登录账号")
+                        navigator.showMessage(AppI18n.current.playlist.toastLoginRequired)
                     }
                 }
                 DesktopMenu(expanded = importMenuOpen, onDismiss = { importMenuOpen = false }) {
@@ -111,12 +113,12 @@ fun TrackSelectionBar(
             }
         }
         if (canLike) {
-            SelectionActionButton(MelodiaIcons.Favorite, "喜欢", hasSelection) {
-                if (navigator.hasCloudAccount) onLike() else navigator.showMessage("请先登录账号")
+            SelectionActionButton(MelodiaIcons.Favorite, S.playlist.likeAction, hasSelection) {
+                if (navigator.hasCloudAccount) onLike() else navigator.showMessage(AppI18n.current.playlist.toastLoginRequired)
             }
         }
         Box {
-            SelectionActionButton(MelodiaIcons.Download, "下载", hasSelection) {
+            SelectionActionButton(MelodiaIcons.Download, S.desktop.titleBarDownloads, hasSelection) {
                 downloadMenuOpen = true
             }
             DownloadQualityDropdown(
@@ -126,11 +128,11 @@ fun TrackSelectionBar(
             )
         }
         if (canRemove) {
-            SelectionActionButton(MelodiaIcons.Delete, "删除", hasSelection, onClick = onRemove, tint = DangerColor)
+            SelectionActionButton(MelodiaIcons.Delete, S.common.delete, hasSelection, onClick = onRemove, tint = DangerColor)
         }
-        DesktopTooltip("退出多选") {
+        DesktopTooltip(S.coreUi.exitSelectionDesc) {
             TextButton(onClick = onExit) {
-                Icon(MelodiaIcons.Close, "退出多选", tint = DesktopColors.TextGray, modifier = Modifier.size(18.dp))
+                Icon(MelodiaIcons.Close, S.coreUi.exitSelectionDesc, tint = DesktopColors.TextGray, modifier = Modifier.size(18.dp))
             }
         }
     }

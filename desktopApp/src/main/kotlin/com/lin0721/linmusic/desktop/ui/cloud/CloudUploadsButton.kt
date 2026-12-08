@@ -43,6 +43,8 @@ import com.lin0721.linmusic.desktop.ui.theme.DesktopColors
 import com.lin0721.linmusic.feature.cloud.upload.UploadStatus
 import com.lin0721.linmusic.feature.cloud.upload.UploadTask
 import kotlin.math.roundToInt
+import com.lin0721.linmusic.core.i18n.AppI18n
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
 import com.lin0721.linmusic.core.ui.icons.CheckCircle
 import com.lin0721.linmusic.core.ui.icons.Refresh
@@ -74,7 +76,7 @@ internal fun CloudUploadsButton(cloud: CloudMusicActions) {
     val hoverSource = remember { MutableInteractionSource() }
     val hovered by hoverSource.collectIsHoveredAsState()
     val tint = if (hovered || open) DesktopColors.TextPrimary else DesktopColors.TextGray
-    val tooltip = progress?.let { "云盘上传中 ${(it * 100).roundToInt()}%" } ?: "云盘上传"
+    val tooltip = progress?.let { S.desktop.cloudUploadProgressTooltip((it * 100).roundToInt()) } ?: S.desktop.cloudUploadTooltip
     Box(Modifier.padding(end = 4.dp)) {
         DesktopTooltip(tooltip, side = TooltipSide.Bottom) {
             Box(contentAlignment = Alignment.Center) {
@@ -89,7 +91,7 @@ internal fun CloudUploadsButton(cloud: CloudMusicActions) {
                                 strokeWidth = 2.dp
                             )
                         }
-                        Icon(MelodiaIcons.Upload, "云盘上传", tint = tint, modifier = Modifier.size(if (progress != null) 15.dp else 20.dp))
+                        Icon(MelodiaIcons.Upload, S.desktop.cloudUploadTooltip, tint = tint, modifier = Modifier.size(if (progress != null) 15.dp else 20.dp))
                     }
                 }
                 if (hasFailed) {
@@ -121,18 +123,18 @@ private fun UploadsPanel(tasks: List<UploadTask>, onRetry: (String) -> Unit, onC
     Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("云盘上传", color = DesktopColors.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                Text(S.desktop.cloudUploadTooltip, color = DesktopColors.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                 Text(
                     buildString {
-                        append("$succeeded/${tasks.size} 首完成")
-                        if (failed > 0) append("，$failed 首失败")
+                        append(S.desktop.uploadProgressDoneText(succeeded, tasks.size))
+                        if (failed > 0) append(S.desktop.uploadFailedSuffix(failed))
                     },
                     color = DesktopColors.TextGray,
                     fontSize = 12.sp
                 )
             }
             if (succeeded > 0) {
-                TextButton(onClick = onClearFinished) { Text("清除已完成", color = DesktopColors.TextGray, fontSize = 12.sp) }
+                TextButton(onClick = onClearFinished) { Text(S.download.clearSucceededAction, color = DesktopColors.TextGray, fontSize = 12.sp) }
             }
         }
         LazyColumn(Modifier.fillMaxWidth().heightIn(max = ListMaxHeight).padding(top = 6.dp)) {
@@ -171,9 +173,9 @@ private fun UploadTaskRow(task: UploadTask, onRetry: () -> Unit) {
             }
         }
         if (task.status == UploadStatus.FAILED) {
-            DesktopTooltip("重试") {
+            DesktopTooltip(S.common.retry) {
                 IconButton(onClick = onRetry, modifier = Modifier.size(28.dp)) {
-                    Icon(MelodiaIcons.Refresh, "重试", tint = DesktopColors.TextGray, modifier = Modifier.size(18.dp))
+                    Icon(MelodiaIcons.Refresh, S.common.retry, tint = DesktopColors.TextGray, modifier = Modifier.size(18.dp))
                 }
             }
         }
@@ -181,14 +183,14 @@ private fun UploadTaskRow(task: UploadTask, onRetry: () -> Unit) {
 }
 
 private fun uploadStatusText(task: UploadTask): String = when (task.status) {
-    UploadStatus.QUEUED -> "等待上传"
-    UploadStatus.CHECKING -> "正在校验文件"
-    UploadStatus.ALLOCATING_TOKEN -> "正在准备上传"
-    UploadStatus.UPLOADING -> "上传中 ${(task.progress * 100).roundToInt()}%"
-    UploadStatus.REGISTERING, UploadStatus.PUBLISHING -> "正在发布到云盘"
-    UploadStatus.SUCCESS -> "已上传"
-    UploadStatus.FAILED -> task.errorMessage ?: "上传失败"
+    UploadStatus.QUEUED -> AppI18n.current.desktop.cloudUploadStatusQueued
+    UploadStatus.CHECKING -> AppI18n.current.desktop.cloudUploadStatusChecking
+    UploadStatus.ALLOCATING_TOKEN -> AppI18n.current.desktop.cloudUploadStatusPreparing
+    UploadStatus.UPLOADING -> AppI18n.current.desktop.cloudUploadStatusUploading((task.progress * 100).roundToInt())
+    UploadStatus.REGISTERING, UploadStatus.PUBLISHING -> AppI18n.current.desktop.cloudUploadStatusPublishing
+    UploadStatus.SUCCESS -> AppI18n.current.desktop.cloudUploadStatusSucceeded
+    UploadStatus.FAILED -> task.errorMessage ?: AppI18n.current.desktop.cloudUploadStatusFailed
 }
 
 internal fun uploadBatchMessage(succeeded: Int, failed: Int): String =
-    if (failed == 0) "云盘上传完成，共 $succeeded 首" else "云盘上传结束，$succeeded 首成功，$failed 首失败"
+    if (failed == 0) AppI18n.current.desktop.cloudUploadCompleteSongs(succeeded) else AppI18n.current.desktop.cloudUploadFinishedSucceededFailed(succeeded, failed)

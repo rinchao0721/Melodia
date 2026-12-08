@@ -35,6 +35,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.comment.domain.CommentComposerState
 import com.lin0721.linmusic.core.model.CommentItem
 import com.lin0721.linmusic.core.ui.theme.paneBackdrop
@@ -65,7 +66,7 @@ fun CommentInputBar(
     onClearReplyTarget: () -> Unit,
     onSubmit: (String) -> Unit,
     modifier: Modifier = Modifier,
-    placeholder: String = "说点什么..."
+    placeholder: String = S.social.comment.inputPlaceholder
 ) {
     var draft by remember { mutableStateOf(CommentDraft()) }
     val isSubmitting = composerState is CommentComposerState.Submitting
@@ -87,14 +88,14 @@ fun CommentInputBar(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    "回复 @${replyTarget.user.nickname}:",
+                    S.social.comment.replyTargetLabel(replyTarget.user.nickname),
                     color = DesktopColors.AccentText,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Medium,
                     modifier = Modifier.weight(1f)
                 )
                 IconButton(onClick = onClearReplyTarget, modifier = Modifier.size(28.dp)) {
-                    Icon(MelodiaIcons.Close, "取消回复", tint = DesktopColors.TextGray, modifier = Modifier.size(16.dp))
+                    Icon(MelodiaIcons.Close, S.social.comment.cancelReplyDesc, tint = DesktopColors.TextGray, modifier = Modifier.size(16.dp))
                 }
             }
         }
@@ -106,7 +107,7 @@ fun CommentInputBar(
             OutlinedTextField(
                 value = draft.text,
                 onValueChange = { draft = draft.copy(text = it) },
-                placeholder = { Text(if (replyTarget != null) "回复 @${replyTarget.user.nickname}..." else placeholder, fontSize = 13.sp) },
+                placeholder = { Text(if (replyTarget != null) S.social.comment.replyToPlaceholder(replyTarget.user.nickname) else placeholder, fontSize = 13.sp) },
                 maxLines = INPUT_MAX_LINES,
                 shape = RoundedCornerShape(20.dp),
                 textStyle = androidx.compose.ui.text.TextStyle(fontSize = 13.sp),
@@ -135,7 +136,7 @@ fun CommentInputBar(
                 if (isSubmitting) {
                     CircularProgressIndicator(color = DesktopColors.OnAccent, modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                 } else {
-                    Text("发送", color = DesktopColors.OnAccent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    Text(S.social.message.sendAction, color = DesktopColors.OnAccent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }

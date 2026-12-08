@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.WindowScope
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.log.AppLogger
 import com.lin0721.linmusic.core.player.floatinglyric.FloatingLyricAlign
 import com.lin0721.linmusic.core.player.floatinglyric.FloatingLyricFrame
@@ -244,7 +245,7 @@ private fun CornerHandle(resize: DesktopLyricResizeCallbacks, modifier: Modifier
     ) {
         Icon(
             MelodiaIcons.OpenInFull,
-            contentDescription = "缩放歌词",
+            contentDescription = S.desktop.desktopLyricScaleDesc,
             tint = Color.White.copy(alpha = 0.7f),
             modifier = Modifier.size(12.dp).rotate(90f)
         )
@@ -280,15 +281,15 @@ private fun ControlBar(isPlaying: Boolean, actions: DesktopLyricActions) {
         horizontalArrangement = Arrangement.spacedBy(2.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        BarButton(MelodiaIcons.SkipPrevious, "上一首", actions.onPrevious)
-        BarButton("播放/暂停", actions.onTogglePlay) { tint ->
+        BarButton(MelodiaIcons.SkipPrevious, S.desktop.hotkeyPrevious, actions.onPrevious)
+        BarButton(S.desktop.hotkeyPlayPause, actions.onTogglePlay) { tint ->
             PlayPauseIcon(isPlaying, tint, size = 20.dp)
         }
-        BarButton(MelodiaIcons.SkipNext, "下一首", actions.onNext)
+        BarButton(MelodiaIcons.SkipNext, S.desktop.hotkeyNext, actions.onNext)
         Box(Modifier.padding(horizontal = 6.dp).width(1.dp).height(16.dp).background(Color.White.copy(alpha = 0.25f)))
-        BarButton(MelodiaIcons.Lock, "锁定歌词", actions.onToggleLock)
-        BarButton(MelodiaIcons.Settings, "歌词设置", actions.onOpenSettings)
-        BarButton(MelodiaIcons.Close, "关闭桌面歌词", actions.onClose)
+        BarButton(MelodiaIcons.Lock, S.desktop.desktopLyricLockActionDesc, actions.onToggleLock)
+        BarButton(MelodiaIcons.Settings, S.player.lyrics.lyricSettingsDesc, actions.onOpenSettings)
+        BarButton(MelodiaIcons.Close, S.desktop.desktopLyricCloseDesc, actions.onClose)
     }
 }
 

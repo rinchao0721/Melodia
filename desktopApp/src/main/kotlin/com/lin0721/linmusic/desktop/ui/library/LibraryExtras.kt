@@ -1,5 +1,7 @@
 package com.lin0721.linmusic.desktop.ui.library
 
+import com.lin0721.linmusic.core.i18n.AppI18n
+import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.ui.icons.Edit
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
@@ -26,20 +28,32 @@ import com.lin0721.linmusic.core.ui.icons.Upload
 // 桌面端独有的音乐库胶囊，选中时共享筛选为空
 enum class LibraryExtraFilter { LOCAL, CLOUD }
 
-internal const val CLOUD_FILTER_LABEL = "云盘"
+internal val CLOUD_FILTER_LABEL: String get() = AppI18n.current.desktop.shortcutCloud
 internal const val CLOUD_ITEM_ID = "cloud:"
-internal const val CLOUD_TITLE = "我的云盘"
+internal val CLOUD_TITLE: String get() = AppI18n.current.nav.tabCloud
 
-// 音乐库侧栏里的本地歌单与云盘入口：胶囊选中态、打开与播放
+// 音乐库侧栏里的本地歌单与云盘入口：胶囊选中态、打开与播放；按需懒取动作对象以避免首帧主线程初始化
 @Stable
 class LibraryExtrasEntry(
-    val local: LocalMusicActions,
-    val cloud: CloudMusicActions,
+    private val localProvider: () -> LocalMusicActions,
+    private val cloudProvider: () -> CloudMusicActions,
     val selected: LibraryExtraFilter?,
     val onToggle: (LibraryExtraFilter) -> Unit,
     val onOpenLocal: (id: Long, name: String) -> Unit,
     val onOpenCloud: () -> Unit
-)
+) {
+    constructor(
+        local: LocalMusicActions,
+        cloud: CloudMusicActions,
+        selected: LibraryExtraFilter?,
+        onToggle: (LibraryExtraFilter) -> Unit,
+        onOpenLocal: (id: Long, name: String) -> Unit,
+        onOpenCloud: () -> Unit
+    ) : this({ local }, { cloud }, selected, onToggle, onOpenLocal, onOpenCloud)
+
+    val local: LocalMusicActions get() = localProvider()
+    val cloud: CloudMusicActions get() = cloudProvider()
+}
 
 internal val LibraryItem.isCloud: Boolean get() = id == CLOUD_ITEM_ID
 
@@ -54,8 +68,8 @@ internal fun LibraryExtrasEntry.open(item: LibraryItem, fallback: (LibraryItem) 
 }
 
 internal fun cloudSummaryText(state: CloudLibraryState): String {
-    val quota = state.quota ?: return if (state.failed) "加载失败" else "云盘"
-    return "${quota.totalCount} 首 · ${formatFileSize(quota.usedBytes)} / ${formatFileSize(quota.maxBytes)}"
+    val quota = state.quota ?: return if (state.failed) AppI18n.current.desktop.pluginNativeLoadFailed else AppI18n.current.desktop.shortcutCloud
+    return AppI18n.current.desktop.librarySongCountQuota(quota.totalCount, formatFileSize(quota.usedBytes), formatFileSize(quota.maxBytes))
 }
 
 internal fun cloudLibraryItem(state: CloudLibraryState): LibraryItem = LibraryItem(
@@ -79,25 +93,25 @@ internal fun CloudLibraryItemMenu(
     val navigator = LocalDesktopNavigator.current
     val scope = rememberCoroutineScope()
     DesktopMenu(expanded = expanded, onDismiss = onDismiss, offset = offset) {
-        MenuItem("播放", icon = MelodiaIcons.Play, onClick = {
+        MenuItem(S.playlist.playDesc, icon = MelodiaIcons.Play, onClick = {
             onDismiss()
-            if (state.songs.isEmpty()) navigator.showMessage("云盘里还没有歌曲") else cloud.play(state.songs, 0)
+            if (state.songs.isEmpty()) navigator.showMessage(AppI18n.current.desktop.cloudEmptyToast) else cloud.play(state.songs, 0)
         })
-        MenuItem("全部加入下一首播放", icon = MelodiaIcons.Queue, onClick = {
+        MenuItem(S.desktop.playAllNextAction, icon = MelodiaIcons.Queue, onClick = {
             onDismiss()
             cloud.addToPlayNext(state.songs)
-            navigator.showMessage(if (state.songs.isEmpty()) "云盘里还没有歌曲" else "已添加至下一首播放")
+            navigator.showMessage(if (state.songs.isEmpty()) AppI18n.current.desktop.cloudEmptyToast else AppI18n.current.playlist.toastAddedToPlayNext)
         })
         MenuDivider()
-        MenuItem("上传歌曲", icon = MelodiaIcons.Upload, onClick = {
+        MenuItem(S.desktop.cloudUploadSongButton, icon = MelodiaIcons.Upload, onClick = {
             onDismiss()
             uploadFilesFromPicker(scope, cloud, navigator)
         })
-        MenuItem("上传文件夹", icon = MelodiaIcons.Upload, onClick = {
+        MenuItem(S.desktop.cloudUploadFolderButton, icon = MelodiaIcons.Upload, onClick = {
             onDismiss()
             uploadFolderFromPicker(scope, cloud, navigator)
         })
-        MenuItem("刷新", icon = MelodiaIcons.Refresh, onClick = {
+        MenuItem(S.playlist.refreshAction, icon = MelodiaIcons.Refresh, onClick = {
             onDismiss()
             cloud.library.refresh()
         })
