@@ -374,6 +374,7 @@ class KugouParityPhase2SharedTest {
             override fun getSongDetails(songIds: List<Long>) = flowOf(Result.success(emptyList<Track>()))
             override fun getSongWiki(songId: Long) = flowOf(Result.failure<SongWikiData>(IllegalStateException()))
             override fun getChorusStartTime(songId: Long) = flowOf(Result.success(null))
+            override fun getDynamicCover(songId: Long) = flowOf(Result.success<String?>(null))
         }
         val artistRepo = object : ArtistRepository {
             override fun getArtistDetail(artistId: Long) = flowOf(Result.failure<ArtistDetailInfo>(IllegalStateException()))
