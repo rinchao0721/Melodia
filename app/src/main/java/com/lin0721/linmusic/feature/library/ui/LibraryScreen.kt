@@ -288,7 +288,7 @@ fun LibraryScreen(
                     ) {
                         // 用户头像
                         val avatarUrl = when (currentPlatform) {
-                            MusicPlatform.NETEASE -> userProfile?.avatarUrl?.let { "$it?param=100y100" }
+                            MusicPlatform.NETEASE -> userProfile?.avatarUrl?.takeIf { it.isNotBlank() }?.let { "$it?param=100y100" }
                             MusicPlatform.KUGOU -> kugouAccount?.avatarUrl?.takeIf { effectiveKugouLoggedIn && it.isNotBlank() }
                             else -> null
                         }
