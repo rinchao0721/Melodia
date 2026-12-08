@@ -53,6 +53,15 @@ class PlayerRepositoryImpl(
         }
     )
 
+    override fun getDynamicCover(songId: Long): Flow<Result<String?>> = apiFlow(
+        request = { apiService.getSongDynamicCover(SongDynamicCoverRequest(songId = songId)) },
+        isSuccess = { it.isSuccess },
+        code = { it.code },
+        transform = { response ->
+            response.data?.videoPlayUrl?.trim()?.takeIf { it.isNotEmpty() }
+        }
+    )
+
     // 获取合并后的歌曲详情与百科信息
     override fun getSongWiki(songId: Long): Flow<Result<SongWikiData>> = flow {
         coroutineScope {

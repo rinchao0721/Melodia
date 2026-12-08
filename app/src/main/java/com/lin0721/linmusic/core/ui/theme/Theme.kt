@@ -82,19 +82,30 @@ fun MelodiaTheme(
 // 沉浸区内按皮肤深色配色取色；base 为封面原色，透出背景图时传 null
 @Composable
 fun ImmersiveTheme(base: Color?, content: @Composable () -> Unit) {
+    ImmersiveTheme(base = base, fraction = 1f, content = content)
+}
+
+@Composable
+fun ImmersiveTheme(base: Color?, fraction: Float, content: @Composable () -> Unit) {
     val midTone = LocalImmersiveMidTone.current || !LocalMelodiaPalette.current.isDark
     val text = LocalImmersiveBasePalette.current.textPrimary
     // 不计光斑，否则强调色会被推成纯白
     val backgrounds = remember(base, midTone, text) {
         base?.let { listOf(immersiveColors(it, midTone, text).fill) }.orEmpty()
     }
-    ImmersiveTheme(backgrounds, content)
+    ImmersiveTheme(backgrounds = backgrounds, fraction = fraction, content = content)
 }
 
 // backgrounds 为实际铺底色，主色与次要、辅助文字按其调到对比度达标；
 // 带上背景图参数，内部 playerBackdrop 才能画出背景
 @Composable
 fun ImmersiveTheme(backgrounds: List<Color>, content: @Composable () -> Unit) {
+    ImmersiveTheme(backgrounds = backgrounds, fraction = 1f, content = content)
+}
+
+@Composable
+fun ImmersiveTheme(backgrounds: List<Color>, fraction: Float, content: @Composable () -> Unit) {
+    val t = fraction.coerceIn(0f, 1f)
     val current = LocalMelodiaPalette.current
     val immersiveBase = LocalImmersiveBasePalette.current
     val playerBackdrop = LocalCoverPolicy.current.isBackdrop(CoverGroup.PLAYER)
@@ -103,7 +114,7 @@ fun ImmersiveTheme(backgrounds: List<Color>, content: @Composable () -> Unit) {
         if (current.isDark) current else immersiveBase.copy(backdrop = if (playerBackdrop) current.backdrop else null)
     }
     val onCover = rememberOnCoverColors(backgrounds, source, current.accent)
-    val palette = remember(current, source, onCover) {
+    val targetPalette = remember(current, source, onCover) {
         // 深色且无需调整时原样沿用，保留皮肤写的主色衍生项
         if (current.isDark && onCover.accent == current.accent &&
             onCover.textSecondary == current.textSecondary && onCover.textTertiary == current.textTertiary
@@ -114,12 +125,32 @@ fun ImmersiveTheme(backgrounds: List<Color>, content: @Composable () -> Unit) {
             accented.copy(textSecondary = onCover.textSecondary, textTertiary = onCover.textTertiary)
         }
     }
+    val palette = remember(current, targetPalette, t) { lerp(current, targetPalette, t) }
+    val outerOnCover = LocalOnCoverColors.current
+    val fallbackContent = MelodiaColors.OnPlayer
+    val effectiveOnCover = remember(t, onCover, outerOnCover, current, fallbackContent) {
+        when {
+            t >= 1f -> onCover
+            t <= 0f -> outerOnCover
+            else -> {
+                val start = outerOnCover ?: OnCoverColors(
+                    content = fallbackContent,
+                    contentSecondary = fallbackContent.copy(alpha = 0.75f),
+                    accent = current.accent,
+                    textSecondary = current.textSecondary,
+                    textTertiary = current.textTertiary
+                )
+                lerp(start, onCover, t)
+            }
+        }
+    }
+    val effectiveMidTone = if (t <= 0f) LocalImmersiveMidTone.current else midTone
     val colorScheme = remember(palette) { melodiaColorScheme(palette) }
     MaterialTheme(colorScheme = colorScheme, typography = MaterialTheme.typography, shapes = MelodiaShapes) {
         CompositionLocalProvider(
             LocalMelodiaPalette provides palette,
-            LocalImmersiveMidTone provides midTone,
-            LocalOnCoverColors provides onCover,
+            LocalImmersiveMidTone provides effectiveMidTone,
+            LocalOnCoverColors provides effectiveOnCover,
             content = content
         )
     }

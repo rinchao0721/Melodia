@@ -7,13 +7,18 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 import com.lin0721.linmusic.core.ui.components.CoverPreviewBounds
 import com.lin0721.linmusic.core.ui.components.SwipeQueueTarget
 import com.lin0721.linmusic.core.ui.theme.uiTween
@@ -104,12 +109,35 @@ fun LazyListScope.fullPlayerPlaybackSection(
     onSleepTimerClick: () -> Unit = {},
     onCommentsClick: () -> Unit = {},
     onLyricsClick: () -> Unit = {},
-    onDislikeNotSupported: () -> Unit = {}
+    onDislikeNotSupported: () -> Unit = {},
+    dynamicCoverProgressProvider: () -> Float = { 0f },
+    dynamicCoverSlotHeightPxProvider: () -> Int = { -1 },
+    viewportCoordinatesProvider: () -> LayoutCoordinates? = { null },
+    staticCoverInteractive: Boolean = true,
+    onSourceBarHeightChanged: (Int) -> Unit = {},
+    onSongInfoHeightChanged: (Int) -> Unit = {},
+    onMiniLyricHeightChanged: (Int) -> Unit = {},
+    onProgressHeightChanged: (Int) -> Unit = {},
+    onControlsHeightChanged: (Int) -> Unit = {},
+    onActionsHeightChanged: (Int) -> Unit = {}
 ) {
     fun fillGapItem(index: Int) {
-        val gapHeight = fillGap ?: (if (itemGap > 0.dp) itemGap else null) ?: return
+        if (fillGap == null && itemGap <= 0.dp) return
         item(key = "$FullPlayerFillGapKeyPrefix$index") {
-            Spacer(modifier = Modifier.height(gapHeight))
+            Spacer(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .layout { measurable, constraints ->
+                        val p = dynamicCoverProgressProvider().coerceIn(0f, 1f)
+                        val staticPx = (fillGap ?: itemGap).roundToPx()
+                        val dynamicPx = itemGap.roundToPx()
+                        val heightPx = (staticPx + (dynamicPx - staticPx) * p).roundToInt().coerceAtLeast(0)
+                        val placeable = measurable.measure(constraints.copy(minHeight = heightPx, maxHeight = heightPx))
+                        layout(placeable.width, heightPx) {
+                            placeable.placeRelative(0, 0)
+                        }
+                    }
+            )
         }
     }
 
@@ -135,7 +163,12 @@ fun LazyListScope.fullPlayerPlaybackSection(
                 isSidebarFullscreen = isSidebarFullscreen,
                 onPlaylistClick = onPlaylistClick,
                 onCancelSwipe = onCancelSwipe,
-                onCoverLongClick = onCoverLongClick
+                onCoverLongClick = onCoverLongClick,
+                dynamicCoverProgressProvider = dynamicCoverProgressProvider,
+                dynamicCoverSlotHeightPxProvider = dynamicCoverSlotHeightPxProvider,
+                viewportCoordinatesProvider = viewportCoordinatesProvider,
+                staticCoverInteractive = staticCoverInteractive,
+                onSourceBarHeightChanged = onSourceBarHeightChanged
             )
         }
     }
@@ -143,43 +176,47 @@ fun LazyListScope.fullPlayerPlaybackSection(
     fillGapItem(1)
 
     item(key = "song_info") {
-        SongInfo(
-            title = title,
-            artist = artist,
-            isLiked = songState.isLiked,
-            onToggleLike = onToggleLike,
-            onArtistClick = onArtistClick,
-            onAlbumClick = onAlbumClick,
-            podcast = podcast,
-            onToggleSubscribe = onToggleSubscribe,
-            isPersonalFm = playContext == PlaybackController.CONTEXT_PERSONAL_FM,
-            personalFmMode = personalFmMode,
-            onPersonalFmModeClick = onPersonalFmModeClick
-        )
+        Box(modifier = Modifier.fillMaxWidth().onSizeChanged { onSongInfoHeightChanged(it.height) }) {
+            SongInfo(
+                title = title,
+                artist = artist,
+                isLiked = songState.isLiked,
+                onToggleLike = onToggleLike,
+                onArtistClick = onArtistClick,
+                onAlbumClick = onAlbumClick,
+                podcast = podcast,
+                onToggleSubscribe = onToggleSubscribe,
+                isPersonalFm = playContext == PlaybackController.CONTEXT_PERSONAL_FM,
+                personalFmMode = personalFmMode,
+                onPersonalFmModeClick = onPersonalFmModeClick
+            )
+        }
     }
 
     item(key = "mini_lyric") {
-        AnimatedVisibility(
-            visible = showMiniLyric,
-            enter = expandVertically(
-                animationSpec = uiTween(300, easing = FastOutSlowInEasing)
-            ) + fadeIn(
-                animationSpec = uiTween(200)
-            ),
-            exit = shrinkVertically(
-                animationSpec = uiTween(300, easing = FastOutSlowInEasing)
-            ) + fadeOut(
-                animationSpec = uiTween(200)
-            )
-        ) {
-            MiniLyricLine(
-                lyrics = songState.miniLyricLines,
-                currentLyricIndex = currentLyricIndex,
-                isPlaying = isPlaying,
-                isLoading = songState.isMiniLyricLoading,
-                onClick = onMiniLyricClick,
-                marquee = true
-            )
+        Box(modifier = Modifier.fillMaxWidth().onSizeChanged { onMiniLyricHeightChanged(it.height) }) {
+            AnimatedVisibility(
+                visible = showMiniLyric,
+                enter = expandVertically(
+                    animationSpec = uiTween(300, easing = FastOutSlowInEasing)
+                ) + fadeIn(
+                    animationSpec = uiTween(200)
+                ),
+                exit = shrinkVertically(
+                    animationSpec = uiTween(300, easing = FastOutSlowInEasing)
+                ) + fadeOut(
+                    animationSpec = uiTween(200)
+                )
+            ) {
+                MiniLyricLine(
+                    lyrics = songState.miniLyricLines,
+                    currentLyricIndex = currentLyricIndex,
+                    isPlaying = isPlaying,
+                    isLoading = songState.isMiniLyricLoading,
+                    onClick = onMiniLyricClick,
+                    marquee = true
+                )
+            }
         }
     }
 
@@ -188,73 +225,91 @@ fun LazyListScope.fullPlayerPlaybackSection(
     item(key = "progress") {
         // 播放器尚未拿到时长时退回歌曲详情里的时长
         val displayDuration = if (duration > 0L) duration else (songState.songDetail?.dt ?: 0L)
-        ProgressSection(
-            currentPositionProvider = currentPositionProvider,
-            duration = displayDuration,
-            onSeek = onSeek,
-            chorusStartMs = songState.chorusStartMs
-        )
+        Box(modifier = Modifier.fillMaxWidth().onSizeChanged { onProgressHeightChanged(it.height) }) {
+            ProgressSection(
+                currentPositionProvider = currentPositionProvider,
+                duration = displayDuration,
+                onSeek = onSeek,
+                chorusStartMs = songState.chorusStartMs
+            )
+        }
     }
 
     fillGapItem(3)
 
     item(key = "controls") {
         val displayDuration = if (duration > 0L) duration else (songState.songDetail?.dt ?: 0L)
-        PlaybackControls(
-            isPlaying = playWhenReady,
-            onTogglePlay = onTogglePlay,
-            onPlayNext = onPlayNext,
-            onPlayPrevious = onPlayPrevious,
-            onToggleShuffle = onToggleShuffle,
-            onToggleRepeat = onToggleRepeat,
-            playMode = playMode,
-            isRoaming = playContext == "similar_roaming",
-            onDisableRoaming = onDisableRoaming,
-            isIntelligence = playContext == "intelligence",
-            onDisableIntelligence = onDisableIntelligence,
-            isPersonalFm = playContext == PlaybackController.CONTEXT_PERSONAL_FM,
-            onTrashFm = onTrashFm,
-            showModeButtons = !podcast.isPodcast,
-            playerButtonLayout = playerButtonLayout,
-            isLiked = songState.isLiked,
-            onToggleLike = onToggleLike,
-            isIntelligencePreferred = isIntelligencePreferred,
-            isHeartModeAvailable = isHeartModeAvailable,
-            onToggleIntelligence = onToggleIntelligence,
-            onSeekBack = { onSeek(PodcastSeekPolicy.seekBackTarget(currentPositionProvider())) },
-            onSeekForward = { onSeek(PodcastSeekPolicy.seekForwardTarget(currentPositionProvider(), displayDuration)) },
-            sleepTimerActive = sleepTimerActive,
-            onSleepTimerClick = onSleepTimerClick,
-            onDislikeNotSupported = onDislikeNotSupported
-        )
+        Box(modifier = Modifier.fillMaxWidth().onSizeChanged { onControlsHeightChanged(it.height) }) {
+            PlaybackControls(
+                isPlaying = playWhenReady,
+                onTogglePlay = onTogglePlay,
+                onPlayNext = onPlayNext,
+                onPlayPrevious = onPlayPrevious,
+                onToggleShuffle = onToggleShuffle,
+                onToggleRepeat = onToggleRepeat,
+                playMode = playMode,
+                isRoaming = playContext == "similar_roaming",
+                onDisableRoaming = onDisableRoaming,
+                isIntelligence = playContext == "intelligence",
+                onDisableIntelligence = onDisableIntelligence,
+                isPersonalFm = playContext == PlaybackController.CONTEXT_PERSONAL_FM,
+                onTrashFm = onTrashFm,
+                showModeButtons = !podcast.isPodcast,
+                playerButtonLayout = playerButtonLayout,
+                isLiked = songState.isLiked,
+                onToggleLike = onToggleLike,
+                isIntelligencePreferred = isIntelligencePreferred,
+                isHeartModeAvailable = isHeartModeAvailable,
+                onToggleIntelligence = onToggleIntelligence,
+                onSeekBack = { onSeek(PodcastSeekPolicy.seekBackTarget(currentPositionProvider())) },
+                onSeekForward = { onSeek(PodcastSeekPolicy.seekForwardTarget(currentPositionProvider(), displayDuration)) },
+                sleepTimerActive = sleepTimerActive,
+                onSleepTimerClick = onSleepTimerClick,
+                onDislikeNotSupported = onDislikeNotSupported
+            )
+        }
     }
 
     fillGapItem(4)
 
     item(key = "actions") {
-        ActionButtons(
-            onOutputDeviceClick = onOutputDeviceClick,
-            onQueueClick = onQueueClick,
-            onShareClick = onShareClick,
-            connectedDevice = connectedDevice,
-            remoteDeviceName = remoteDeviceName,
-            qualityLabel = qualityLabel,
-            onQualityClick = onQualityClick,
-            playerButtonLayout = playerButtonLayout,
-            onMoreClick = onMoreClick,
-            onSleepTimerClick = onSleepTimerClick,
-            sleepTimerActive = sleepTimerActive,
-            onCommentsClick = onCommentsClick,
-            onLyricsClick = onLyricsClick,
-            isPodcast = podcast.isPodcast,
-            playbackSpeed = playbackSpeed,
-            onSpeedClick = onSpeedClick
-        )
+        Box(modifier = Modifier.fillMaxWidth().onSizeChanged { onActionsHeightChanged(it.height) }) {
+            ActionButtons(
+                onOutputDeviceClick = onOutputDeviceClick,
+                onQueueClick = onQueueClick,
+                onShareClick = onShareClick,
+                connectedDevice = connectedDevice,
+                remoteDeviceName = remoteDeviceName,
+                qualityLabel = qualityLabel,
+                onQualityClick = onQualityClick,
+                playerButtonLayout = playerButtonLayout,
+                onMoreClick = onMoreClick,
+                onSleepTimerClick = onSleepTimerClick,
+                sleepTimerActive = sleepTimerActive,
+                onCommentsClick = onCommentsClick,
+                onLyricsClick = onLyricsClick,
+                isPodcast = podcast.isPodcast,
+                playbackSpeed = playbackSpeed,
+                onSpeedClick = onSpeedClick
+            )
+        }
     }
 
     if (fillGap != null) {
         item(key = "${FullPlayerFillGapKeyPrefix}tail") {
-            Spacer(modifier = Modifier.height(fillTail))
+            Spacer(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .layout { measurable, constraints ->
+                        val p = dynamicCoverProgressProvider().coerceIn(0f, 1f)
+                        val tailPx = fillTail.roundToPx()
+                        val heightPx = (tailPx * (1f - p)).roundToInt().coerceAtLeast(0)
+                        val placeable = measurable.measure(constraints.copy(minHeight = heightPx, maxHeight = heightPx))
+                        layout(placeable.width, heightPx) {
+                            placeable.placeRelative(0, 0)
+                        }
+                    }
+            )
         }
     }
 }

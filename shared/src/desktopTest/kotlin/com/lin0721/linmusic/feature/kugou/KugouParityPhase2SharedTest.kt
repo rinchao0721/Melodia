@@ -374,6 +374,7 @@ class KugouParityPhase2SharedTest {
             override fun getSongDetails(songIds: List<Long>) = flowOf(Result.success(emptyList<Track>()))
             override fun getSongWiki(songId: Long) = flowOf(Result.failure<SongWikiData>(IllegalStateException()))
             override fun getChorusStartTime(songId: Long) = flowOf(Result.success(null))
+            override fun getDynamicCover(songId: Long) = flowOf(Result.success<String?>(null))
         }
         val artistRepo = object : ArtistRepository {
             override fun getArtistDetail(artistId: Long) = flowOf(Result.failure<ArtistDetailInfo>(IllegalStateException()))
@@ -468,7 +469,8 @@ class KugouParityPhase2SharedTest {
         queueFlow.value = listOf(kugouItem)
         queueItemFlow.value = kugouItem
         nowPlayingFlow.value = NowPlaying(kugouItem.songId.toString(), kugouItem.title, kugouItem.artist, kugouItem.coverUrl)
-        advanceUntilIdle()
+        // 专辑经 MockWebServer 真实网络返回，需等待而非仅推进调度器
+        awaitState { vm.songDetailState.value.artistAlbums.isNotEmpty() }
 
         val state = vm.songDetailState.value
         assertTrue(state.isKugou)

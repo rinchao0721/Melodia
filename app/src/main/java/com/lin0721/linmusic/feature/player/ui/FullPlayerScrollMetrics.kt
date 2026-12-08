@@ -49,15 +49,19 @@ fun rememberFullPlayerFillGap(
     enabled: Boolean,
     gapCount: Int,
     contentKeys: List<String>,
-    bottomReserve: Dp
+    bottomReserve: Dp,
+    paused: Boolean = false
 ): Dp {
     val density = LocalDensity.current
     val bottomReservePx = with(density) { bottomReserve.roundToPx() }
     // 滚动中项可能移出视野失去实测尺寸，沿用最后一次记录的高度，避免留白随滚动跳变
     val cachedSizes = remember(listState) { HashMap<String, Int>() }
-    val gapPx by remember(listState, enabled, gapCount, contentKeys, bottomReservePx) {
+    // 非快照容器：derivedStateOf 计算块内不能写 Compose 状态
+    val lastSettledGapPx = remember(listState) { IntArray(1) }
+    val gapPx by remember(listState, enabled, gapCount, contentKeys, bottomReservePx, paused) {
         derivedStateOf {
             if (!enabled || gapCount <= 0) return@derivedStateOf 0
+            if (paused) return@derivedStateOf lastSettledGapPx[0]
             val info = listState.layoutInfo
             info.visibleItemsInfo.forEach { item ->
                 val key = item.key as? String ?: return@forEach
@@ -67,7 +71,9 @@ fun rememberFullPlayerFillGap(
             if (contentKeys.any { it !in cachedSizes }) return@derivedStateOf 0
             val available = info.viewportSize.height - info.beforeContentPadding - bottomReservePx
             val remaining = available - contentKeys.sumOf { cachedSizes.getValue(it) }
-            (remaining / gapCount).coerceAtLeast(0)
+            val next = (remaining / gapCount).coerceAtLeast(0)
+            lastSettledGapPx[0] = next
+            next
         }
     }
     return with(density) { gapPx.toDp() }

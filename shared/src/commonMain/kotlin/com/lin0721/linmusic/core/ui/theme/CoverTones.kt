@@ -3,6 +3,7 @@ package com.lin0721.linmusic.core.ui.theme
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import com.lin0721.linmusic.core.ui.skin.SkinContrast
 import kotlin.math.ceil
@@ -107,6 +108,19 @@ data class OnCoverColors(
     val textSecondary: Color,
     val textTertiary: Color
 )
+
+fun lerp(start: OnCoverColors, stop: OnCoverColors, fraction: Float): OnCoverColors {
+    val t = fraction.coerceIn(0f, 1f)
+    if (t <= 0f) return start
+    if (t >= 1f) return stop
+    return OnCoverColors(
+        content = lerp(start.content, stop.content, t),
+        contentSecondary = lerp(start.contentSecondary, stop.contentSecondary, t),
+        accent = lerp(start.accent, stop.accent, t),
+        textSecondary = lerp(start.textSecondary, stop.textSecondary, t),
+        textTertiary = lerp(start.textTertiary, stop.textTertiary, t)
+    )
+}
 
 // 前景需对 backgrounds 中每个不透明铺底都达标；为空时不调整
 fun onCoverColors(

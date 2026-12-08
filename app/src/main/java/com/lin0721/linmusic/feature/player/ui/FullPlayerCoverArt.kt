@@ -16,13 +16,21 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
+import kotlin.math.roundToInt
 import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.player.playSourceText
 import com.lin0721.linmusic.core.ui.components.CoverPreviewBounds
@@ -71,7 +79,12 @@ fun FullPlayerCoverArt(
     onPlaylistClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     onCancelSwipe: () -> Boolean = { false },
-    onCoverLongClick: ((CoverPreviewBounds?) -> Unit)? = null
+    onCoverLongClick: ((CoverPreviewBounds?) -> Unit)? = null,
+    dynamicCoverProgressProvider: () -> Float = { 0f },
+    dynamicCoverSlotHeightPxProvider: () -> Int = { -1 },
+    viewportCoordinatesProvider: () -> LayoutCoordinates? = { null },
+    staticCoverInteractive: Boolean = true,
+    onSourceBarHeightChanged: (Int) -> Unit = {}
 ) {
     Column(
         modifier = modifier
@@ -89,28 +102,106 @@ fun FullPlayerCoverArt(
             onPlaylistClick = onPlaylistClick,
             modifier = Modifier
                 .fillMaxWidth()
+                .zIndex(1f)
+                .onSizeChanged { onSourceBarHeightChanged(it.height) }
                 .padding(horizontal = MelodiaSpacing.lg)
-                .padding(bottom = 44.dp)
         )
 
-        SwipeToSkipCover(
-            coverUrl = coverUrl,
-            previousCoverUrl = previousCoverUrl,
-            nextCoverUrl = nextCoverUrl,
-            onConfirmPrevious = onSwipeToPrevious,
-            onConfirmNext = onSwipeToNext,
-            currentKey = currentKey,
-            previousKey = previousKey,
-            nextKey = nextKey,
-            contentPadding = baseCoverPadding + coverExtraInset,
-            contentScale = ContentScale.Crop,
-            shape = RoundedCornerShape(RadiusCompact),
-            elevation = 6.dp,
-            modifier = Modifier.fillMaxWidth(),
-            onCancelPending = onCancelSwipe,
-            queueTarget = queueTarget,
-            onLongClick = onCoverLongClick
-        )
+        var coverContainerCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+
+        // 槽位节点常驻，仅在布局/图层阶段读取过渡进度，避免每帧整页重组或节点重建
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .layout { measurable, constraints ->
+                    val p = dynamicCoverProgressProvider().coerceIn(0f, 1f)
+                    val childConstraints = constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity)
+                    val placeable = measurable.measure(childConstraints)
+                    val staticHeightPx = placeable.height
+                    val dynamicHeightPx = dynamicCoverSlotHeightPxProvider()
+                    val targetHeightPx = if (dynamicHeightPx >= 0) dynamicHeightPx else staticHeightPx
+                    val slotHeightPx = if (p <= 0f) {
+                        staticHeightPx
+                    } else {
+                        (staticHeightPx + (targetHeightPx - staticHeightPx) * p)
+                            .roundToInt()
+                            .coerceAtLeast(0)
+                    }
+                    layout(constraints.maxWidth, slotHeightPx) {
+                        placeable.placeRelative(0, 0)
+                    }
+                },
+            contentAlignment = Alignment.TopCenter
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Spacer(modifier = Modifier.height(44.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .onGloballyPositioned { coverContainerCoords = it }
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .graphicsLayer {
+                                val p = dynamicCoverProgressProvider().coerceIn(0f, 1f)
+                                if (p <= 0f) {
+                                    alpha = 1f
+                                    scaleX = 1f
+                                    scaleY = 1f
+                                    translationX = 0f
+                                    translationY = 0f
+                                    return@graphicsLayer
+                                }
+                                val vpCoords = viewportCoordinatesProvider()?.takeIf { it.isAttached }
+                                val cvCoords = coverContainerCoords?.takeIf { it.isAttached }
+                                if (vpCoords != null && cvCoords != null &&
+                                    cvCoords.size.height > 0 && vpCoords.size.width > 0 && vpCoords.size.height > 0
+                                ) {
+                                    val vpWidth = vpCoords.size.width.toFloat()
+                                    val vpHeight = vpCoords.size.height.toFloat()
+                                    // SwipeToSkipCover 内含左右边距与 1:1 比例，高度即方形封面边长
+                                    val coverEdge = cvCoords.size.height.toFloat()
+                                    val topLeft = vpCoords.localPositionOf(cvCoords, Offset.Zero)
+                                    val coverCenterX = topLeft.x + cvCoords.size.width / 2f
+                                    val coverCenterY = topLeft.y + coverEdge / 2f
+                                    val targetScale = maxOf(vpWidth / coverEdge, vpHeight / coverEdge).coerceAtLeast(1f)
+                                    val scale = 1f + (targetScale - 1f) * p
+                                    scaleX = scale
+                                    scaleY = scale
+                                    translationX = (vpWidth / 2f - coverCenterX) * p
+                                    translationY = (vpHeight / 2f - coverCenterY) * p
+                                }
+                                // 进度后半段淡出露出下方动态封面视频
+                                alpha = (1f - ((p - 0.5f) / 0.5f)).coerceIn(0f, 1f)
+                            }
+                    ) {
+                        SwipeToSkipCover(
+                            coverUrl = coverUrl,
+                            previousCoverUrl = previousCoverUrl,
+                            nextCoverUrl = nextCoverUrl,
+                            onConfirmPrevious = onSwipeToPrevious,
+                            onConfirmNext = onSwipeToNext,
+                            currentKey = currentKey,
+                            previousKey = previousKey,
+                            nextKey = nextKey,
+                            contentPadding = baseCoverPadding + coverExtraInset,
+                            contentScale = ContentScale.Crop,
+                            shape = RoundedCornerShape(RadiusCompact),
+                            elevation = 6.dp,
+                            modifier = Modifier.fillMaxWidth(),
+                            onCancelPending = onCancelSwipe,
+                            queueTarget = queueTarget,
+                            onLongClick = onCoverLongClick,
+                            gesturesEnabled = staticCoverInteractive
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 

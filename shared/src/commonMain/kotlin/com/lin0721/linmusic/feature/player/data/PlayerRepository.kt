@@ -17,4 +17,7 @@ interface PlayerRepository {
 
     // 第一段副歌的起始时间（毫秒），没有副歌数据时为 null
     fun getChorusStartTime(songId: Long): Flow<Result<Long?>>
+
+    // 获取歌曲动态封面视频地址，无动态封面时为 null
+    fun getDynamicCover(songId: Long): Flow<Result<String?>>
 }

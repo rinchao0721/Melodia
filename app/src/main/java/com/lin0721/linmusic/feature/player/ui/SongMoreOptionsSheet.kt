@@ -67,6 +67,7 @@ import com.lin0721.linmusic.core.ui.icons.Clock
 import com.lin0721.linmusic.core.ui.icons.Group
 import com.lin0721.linmusic.core.ui.icons.Sparkle
 import com.lin0721.linmusic.core.ui.icons.Tune
+import com.lin0721.linmusic.core.ui.icons.Video
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -89,6 +90,8 @@ fun SongMoreOptionsSheet(
     askDownloadQuality: Boolean = true,
     showMiniLyric: Boolean = true,
     onToggleMiniLyric: (Boolean) -> Unit,
+    dynamicCoverEnabled: Boolean = false,
+    onToggleDynamicCover: (Boolean) -> Unit = {},
     onToggleLike: () -> Unit,
     onAlbumClick: () -> Unit,
     onArtistClick: () -> Unit,
@@ -579,6 +582,35 @@ fun SongMoreOptionsSheet(
                     MelodiaSwitch(
                         checked = showMiniLyric,
                         onCheckedChange = onToggleMiniLyric
+                    )
+                }
+
+                // 11. 动态封面开关
+                if (!isPodcast) Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onToggleDynamicCover(!dynamicCoverEnabled) }
+                        .padding(horizontal = 20.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = MelodiaIcons.Video,
+                        contentDescription = null,
+                        tint = MelodiaColors.TextPrimary.copy(alpha = 0.7f),
+                        modifier = Modifier.size(24.dp)
+                    )
+                    Spacer(modifier = Modifier.width(16.dp))
+                    Text(
+                        text = coreStrings.dynamicCoverToggle,
+                        color = MelodiaColors.TextPrimary,
+                        fontSize = 15.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    MelodiaSwitch(
+                        checked = dynamicCoverEnabled,
+                        onCheckedChange = onToggleDynamicCover
                     )
                 }
         }

@@ -30,10 +30,12 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.lin0721.linmusic.core.ui.skin.CoverGroup
 import com.lin0721.linmusic.core.ui.skin.isCoverBackdrop
+import com.lin0721.linmusic.core.ui.theme.coverHeaderTint
 import com.lin0721.linmusic.core.ui.theme.darken
 import com.lin0721.linmusic.core.ui.theme.playerBackdrop
 import com.lin0721.linmusic.core.ui.theme.rememberImmersiveColors
@@ -140,6 +142,8 @@ fun PlayerBackdrop(
     // 仅 Immersive 生效：为假时光斑定格
     animateMesh: Boolean = false,
     translationYProvider: () -> Float = { 0f },
+    // 浅色主题渐变沉浸时由外部进度驱动铺底色从浅调过渡到原色，避免切色跳变
+    lightToDarkFractionProvider: (() -> Float)? = null,
     content: @Composable BoxScope.() -> Unit = {}
 ) {
     val backgroundLayout = LocalPlayerLayouts.current[PlayerLayoutArea.ANDROID_LYRICS]
@@ -173,7 +177,16 @@ fun PlayerBackdrop(
             val gradientEndY = with(density) { COLLAPSED_GRADIENT_END_DP.dp.toPx() }
 
             // base 本身已偏深且明度有上限，深色下直接铺底；浅色下取同色相浅调，两者都渐隐到页面底
-            val fillColor = themedCoverBase(base)
+            val fillColor = if (lightToDarkFractionProvider == null) {
+                themedCoverBase(base)
+            } else {
+                val t = lightToDarkFractionProvider().coerceIn(0f, 1f)
+                when {
+                    t <= 0f -> coverHeaderTint(base)
+                    t >= 1f -> base
+                    else -> lerp(coverHeaderTint(base), base, t)
+                }
+            }
             val endColor = Color.Transparent
             val gradientBrush = remember(fillColor, endColor, gradientEndY) {
                 Brush.smoothVerticalGradient(

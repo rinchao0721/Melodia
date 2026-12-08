@@ -246,6 +246,8 @@ class SettingsPreferences(
         private val KEY_FLYME_STATUS_BAR_LYRIC_ENABLED = booleanPreferencesKey("flyme_status_bar_lyric_enabled")
         // 播放页小歌词显隐，默认 true
         private val KEY_SHOW_MINI_LYRIC = booleanPreferencesKey("show_mini_lyric")
+        // 播放页动态封面开关，默认 false
+        private val KEY_DYNAMIC_COVER_ENABLED = booleanPreferencesKey("dynamic_cover_enabled")
         // 播放页显示实际音质，默认 false
         private val KEY_SHOW_PLAYBACK_QUALITY = booleanPreferencesKey("show_playback_quality")
         private val KEY_SHOW_PLAYBACK_SOURCE = booleanPreferencesKey("show_playback_source")
@@ -1321,6 +1323,17 @@ class SettingsPreferences(
     suspend fun saveShowMiniLyric(show: Boolean) {
         dataStore.edit { prefs ->
             prefs[KEY_SHOW_MINI_LYRIC] = show
+        }
+    }
+
+    // 播放页动态封面开关 Flow，默认关闭
+    val dynamicCoverEnabled: Flow<Boolean> = dataStore.data.map { prefs ->
+        prefs[KEY_DYNAMIC_COVER_ENABLED] ?: false
+    }.distinctUntilChanged()
+
+    suspend fun saveDynamicCoverEnabled(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[KEY_DYNAMIC_COVER_ENABLED] = enabled
         }
     }
 

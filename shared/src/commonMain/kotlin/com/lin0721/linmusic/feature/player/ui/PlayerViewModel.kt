@@ -52,6 +52,7 @@ import com.lin0721.linmusic.core.player.QueueItem
 import com.lin0721.linmusic.feature.player.domain.SongWikiData
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -294,6 +295,34 @@ class PlayerViewModel(
         }
     }
 
+    // 播放页动态封面开关与当前动态封面视频地址
+    val dynamicCoverEnabled: StateFlow<Boolean> = settingsPreferences.dynamicCoverEnabled.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = false
+    )
+
+    fun toggleDynamicCover(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsPreferences.saveDynamicCoverEnabled(enabled)
+        }
+    }
+
+    private val _dynamicCoverUrl = MutableStateFlow<String?>(null)
+    val dynamicCoverUrl: StateFlow<String?> = _dynamicCoverUrl.asStateFlow()
+
+    // 内存缓存：songId -> 动态封面视频地址（null 表示该歌曲无动态封面），切账号时清空
+    private var dynamicCoverCachedUid: Long? = null
+    private val dynamicCoverCache = object : LinkedHashMap<Long, String?>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, String?>): Boolean = size > 200
+    }
+
+    // 视频地址带签名会过期，播放失败时淘汰对应缓存，下次切回重新请求
+    fun onDynamicCoverPlaybackFailed(videoUrl: String) {
+        dynamicCoverCache.entries.removeAll { it.value == videoUrl }
+        if (_dynamicCoverUrl.value == videoUrl) _dynamicCoverUrl.value = null
+    }
+
     // 歌词小卡片是否显示翻译
     val lyricsCardShowTranslation: StateFlow<Boolean> = settingsPreferences.lyricsCardShowTranslation.stateIn(
         scope = viewModelScope,
@@ -391,7 +420,63 @@ class PlayerViewModel(
         loadLikedSongIds()
         observeLikedState()
         observeTrackChanges()
+        observeDynamicCover()
         observePosition()
+    }
+
+    private fun observeDynamicCover() {
+        viewModelScope.launch {
+            combine(
+                settingsPreferences.dynamicCoverEnabled.distinctUntilChanged(),
+                playerManager.nowPlaying.map { it?.songId ?: -1L }.distinctUntilChanged(),
+                userPreferences.userProfile.map { it?.uid }.distinctUntilChanged()
+            ) { enabled, songId, uid -> Triple(enabled, songId, uid) }
+                .collectLatest { (enabled, songId, uid) ->
+                    if (uid != dynamicCoverCachedUid) {
+                        dynamicCoverCache.clear()
+                        dynamicCoverCachedUid = uid
+                        _dynamicCoverUrl.value = null
+                    }
+                    if (!enabled || songId <= 0L) {
+                        _dynamicCoverUrl.value = null
+                        return@collectLatest
+                    }
+                    val currentItem = playerManager.currentQueueItem.value?.takeIf { it.songId == songId }
+                        ?: playerManager.queue.value.firstOrNull { it.songId == songId }
+                    if (!isNeteaseDynamicCoverCandidate(songId, currentItem, playerManager.playContext.value)) {
+                        _dynamicCoverUrl.value = null
+                        return@collectLatest
+                    }
+                    if (dynamicCoverCache.containsKey(songId)) {
+                        _dynamicCoverUrl.value = dynamicCoverCache[songId]
+                        return@collectLatest
+                    }
+                    // 切歌请求未命中缓存时先保留上一首视频，超时未返回再置空以免旧视频长时间滞留
+                    coroutineScope {
+                        val timeoutJob = if (_dynamicCoverUrl.value != null) {
+                            launch {
+                                delay(DYNAMIC_COVER_TIMEOUT_MS)
+                                _dynamicCoverUrl.value = null
+                            }
+                        } else {
+                            null
+                        }
+                        try {
+                            playerRepository.getDynamicCover(songId).collect { result ->
+                                timeoutJob?.cancel()
+                                result.onSuccess { url ->
+                                    dynamicCoverCache[songId] = url
+                                    _dynamicCoverUrl.value = url
+                                }.onFailure {
+                                    _dynamicCoverUrl.value = null
+                                }
+                            }
+                        } finally {
+                            timeoutJob?.cancel()
+                        }
+                    }
+                }
+        }
     }
 
     private fun observeLikedState() {
@@ -1281,4 +1366,21 @@ class PlayerViewModel(
     fun disablePersonalFm() {
         playerManager.disablePersonalFm()
     }
+}
+
+internal const val DYNAMIC_COVER_TIMEOUT_MS = 1500L
+
+// 仅网易云在线歌曲允许请求动态封面，排除播客、本地及外部平台曲目
+internal fun isNeteaseDynamicCoverCandidate(
+    songId: Long,
+    queueItem: QueueItem?,
+    playContext: String?
+): Boolean {
+    if (songId <= 0L) return false
+    if (playContext == PlaybackController.CONTEXT_PODCAST) return false
+    if (queueItem == null) return true
+    if (queueItem.radioId > 0L) return false
+    if (!queueItem.localUri.isNullOrBlank()) return false
+    if (queueItem.external != null) return false
+    return queueItem.effectivePlatform == MusicPlatform.NETEASE
 }
