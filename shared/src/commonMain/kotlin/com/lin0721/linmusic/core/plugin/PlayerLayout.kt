@@ -269,7 +269,9 @@ enum class PlayerLayoutArea(
     val hostActions: Set<HostAction> = HostAction.COMMON,
     // 以下仅对 apiVersion ≥ 1.12 的插件开放
     val extendedFrameFields: Set<String> = emptySet(),
-    val extendedComponents: Set<LayoutNodeType> = emptySet()
+    val extendedComponents: Set<LayoutNodeType> = emptySet(),
+    // 以下仅对 apiVersion ≥ 1.13 的插件开放（桌面扩展）
+    val desktopExtendedFrameFields: Set<String> = emptySet()
 ) {
     ANDROID_FULL_PLAYER(
         "android.fullPlayer", "Android 全屏播放页",
@@ -357,20 +359,26 @@ enum class PlayerLayoutArea(
             LayoutNodeType.SPACER, LayoutNodeType.TEXT, LayoutNodeType.PAGER, LayoutNodeType.COLLAPSE_BUTTON,
             LayoutNodeType.TIME, LayoutNodeType.LYRICS_VIEW
         ),
-        listOf(LYRICS_SETTINGS, "fullscreen", "share"),
+        listOf(LYRICS_SETTINGS, "fullscreen", "share", "volume"),
         ALL_CONTROLS,
-        hostActions = HostAction.DESKTOP_LYRICS
+        hostActions = HostAction.DESKTOP_LYRICS,
+        desktopExtendedFrameFields = setOf("backdrop", "lyricsStyle")
     );
 
     // 没写 buttons 时用的按钮；后来新增的按钮需要显式写出，避免改变已发布插件的样子
     val defaultControlButtons: List<String> get() = controlButtons - OPT_IN_BUTTONS
-    val defaultActionButtons: List<String> get() = actionButtons - OPT_IN_BUTTONS
+    val defaultActionButtons: List<String>
+        get() = actionButtons - OPT_IN_BUTTONS - if (this == DESKTOP_LYRICS_VIEW) setOf("volume") else emptySet()
 
     fun componentsFor(apiMinor: Int): Set<LayoutNodeType> =
         if (apiMinor >= EXTENDED_API_MINOR) components + extendedComponents else components
 
-    // 封面 glow 可用的区域
-    val supportsGlow: Boolean get() = this == ANDROID_FULL_PLAYER || this == ANDROID_FULL_PLAYER_WIDE || this == ANDROID_LYRICS
+    // 封面 glow 可用的区域与版本门槛
+    fun supportsGlow(apiMinor: Int): Boolean = when (this) {
+        ANDROID_FULL_PLAYER, ANDROID_FULL_PLAYER_WIDE, ANDROID_LYRICS -> apiMinor >= EXTENDED_API_MINOR
+        DESKTOP_LYRICS_VIEW -> apiMinor >= DESKTOP_EXTENDED_API_MINOR
+        else -> false
+    }
 
     // 缺少必需组件时返回原因
     fun missingRequired(root: PlayerLayoutNode): String? = when (this) {
@@ -389,6 +397,8 @@ enum class PlayerLayoutArea(
     companion object {
         // 播放页扩展接口（背景、调色板、歌词样式、封面投影等）起始的 API 次版本
         const val EXTENDED_API_MINOR = 12
+        // 桌面歌词页扩展接口起始的 API 次版本
+        const val DESKTOP_EXTENDED_API_MINOR = 13
 
         fun fromKey(key: String): PlayerLayoutArea? = entries.firstOrNull { it.key == key }
     }
@@ -487,7 +497,7 @@ object PlayerLayoutParser {
         val node = parseTree(
             root, area.componentsFor(apiMinor), area.label, area.controlButtons, area.actionButtons,
             area.defaultControlButtons, area.defaultActionButtons, playerBindings = true, styles = styles,
-            hostActions = area.hostActions, extended = apiMinor >= PlayerLayoutArea.EXTENDED_API_MINOR, glowArea = area.supportsGlow
+            hostActions = area.hostActions, extended = apiMinor >= PlayerLayoutArea.EXTENDED_API_MINOR, glowArea = area.supportsGlow(apiMinor)
         )
         if (node !is PlayerLayoutParseResult.Success) return node
         area.missingRequired(node.root)?.let { return PlayerLayoutParseResult.Failure(it) }
@@ -672,7 +682,7 @@ object PlayerLayoutParser {
                 bind = bind,
                 action = action,
                 visible = obj.string("visible")?.trim()?.takeIf { value ->
-                    val ok = if (playerBindings) PlayerBinding.isBinding(value) else PluginBinding.isBinding(value)
+                    val ok = if (playerBindings) PlayerBinding.isVisibleBinding(value) else PluginBinding.isBinding(value)
                     ok.also { if (!it) warnings += "visible 取值 $value 不是有效的绑定，已忽略" }
                 },
                 options = options,

@@ -20,7 +20,10 @@ class LyricsViewState internal constructor(private val fullscreen: FullscreenSta
     // 鼠标是否在窗口内，由窗口根节点的进出事件维护
     var pointerInWindow by mutableStateOf(true)
 
-    val isImmersive: Boolean get() = isOpen && controlsHidden
+    // 插件歌词页自带整窗背景时，标题栏与播放栏常驻收起
+    var fullBleed by mutableStateOf(false)
+
+    val isImmersive: Boolean get() = isOpen && (controlsHidden || fullBleed)
 
     private var enteredFullscreenWithView = false
 
@@ -42,6 +45,7 @@ class LyricsViewState internal constructor(private val fullscreen: FullscreenSta
         if (!isOpen) return
         isOpen = false
         controlsHidden = false
+        fullBleed = false
         if (enteredFullscreenWithView) fullscreen.exit()
         enteredFullscreenWithView = false
     }

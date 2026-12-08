@@ -157,7 +157,12 @@ internal object PlayerLayoutFrameParser {
         val obj = value as? JsonObject ?: return PlayerLayoutFrame.Default.also { warnings += "frame 不是对象，已忽略" }
         var frame = PlayerLayoutFrame.Default
         val extended = apiMinor >= PlayerLayoutArea.EXTENDED_API_MINOR
-        val fields = if (extended) area.frameFields + area.extendedFrameFields else area.frameFields
+        val desktopExtended = apiMinor >= PlayerLayoutArea.DESKTOP_EXTENDED_API_MINOR
+        val fields = buildSet {
+            addAll(area.frameFields)
+            if (extended) addAll(area.extendedFrameFields)
+            if (desktopExtended) addAll(area.desktopExtendedFrameFields)
+        }
         obj.forEach { (key, item) ->
             if (key !in fields) {
                 warnings += "${area.label}不支持 frame.$key，已忽略"

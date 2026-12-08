@@ -6,6 +6,7 @@ import androidx.compose.foundation.gestures.awaitTouchSlopOrCancellation
 import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.isPrimaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
@@ -13,6 +14,13 @@ import androidx.compose.ui.window.WindowScope
 import com.lin0721.linmusic.desktop.ui.components.LocalWindowEffects
 import com.lin0721.linmusic.desktop.ui.components.PointerTravel
 import kotlin.math.roundToInt
+
+// 供不在 WindowScope 内的界面（如全屏歌词）放置窗口拖动区
+val LocalWindowDragArea = staticCompositionLocalOf<@Composable (Modifier) -> Unit> { {} }
+
+fun windowDragAreaOf(scope: WindowScope): @Composable (Modifier) -> Unit = { modifier ->
+    with(scope) { WindowDragArea(modifier) }
+}
 
 // 代替 Compose 的 WindowDraggableArea：它按逻辑坐标挪窗口，跨缩放比例不同的显示器时会跳变。
 // 越过拖动阈值才交给系统移动，单击、双击仍照常传给内容

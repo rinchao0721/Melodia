@@ -52,7 +52,7 @@
 | `kind` | format 2；`sandbox`（默认）或 `native`（桌面端原生插件，见「原生插件」一节） |
 | `main` | format 2；原生插件必需，入口类的完整类名 |
 | `platforms` | format 2；可选，`desktop`、`android`，不写表示所有平台。不包含当前平台时拒绝导入，未知平台会被忽略并提示 |
-| `apiVersion` | format 2；写成 `1.0`，沙盒插件可选，原生插件必需。主版本必须与应用一致，次版本不能高于应用，否则拒绝导入。当前应用提供 `1.12` |
+| `apiVersion` | format 2；写成 `1.0`，沙盒插件可选，原生插件必需。主版本必须与应用一致，次版本不能高于应用，否则拒绝导入。当前应用提供 `1.13` |
 
 format 1 的插件继续有效，其中的 `kind`、`platforms`、`apiVersion` 会被忽略。
 
@@ -373,7 +373,7 @@ API 1.5 起，区域的值也可以写成带 `layout` 字段的对象，用来�
 | `android.lyrics` | Android 全屏歌词页（API 1.9） | `lyricsView` | `lyricsCard`、`sourceLabel` |
 | `desktop.lyricsView` | 桌面歌词页，全屏时即沉浸播放页（API 1.9） | `lyricsView` | `miniLyric`、`lyricsCard`、`moreButton`、`sourceLabel` |
 
-两个歌词页区域替换整页内容，下拉收起、返回键、页面背景与留边不变；布局里没有一定看得见的 `collapseButton` 时，宿主同样在左上角补一个。这里的 `lyricsView` 就是歌词页原有的歌词列表，`collapseButton` 关闭歌词页。`android.lyrics` 的 `actions` 另有 `lyricsSettings`（打开歌词设置，需写明）；`desktop.lyricsView` 的 `actions` 为 `lyricsSettings`、`fullscreen`、`share`，没写 `buttons` 时为后两个。
+两个歌词页区域替换整页内容，下拉收起、返回键、页面背景与留边不变；布局里没有一定看得见的 `collapseButton` 时，宿主同样在左上角补一个。这里的 `lyricsView` 就是歌词页原有的歌词列表，`collapseButton` 关闭歌词页。`android.lyrics` 的 `actions` 另有 `lyricsSettings`（打开歌词设置，需写明）；`desktop.lyricsView` 的 `actions` 为 `lyricsSettings`、`fullscreen`、`share`、`volume`（API 1.13，内嵌小喇叭 + 撑满宽度的滑条），没写 `buttons` 时仍为 `fullscreen`、`share`。
 
 桌面区域不支持 `collapseButton`、`moreButton`、`sourceLabel`、`lyricsView`；`time` 与 `playMode` 按钮 API 1.7 起可用；`desktop.nowPlaying` 的 `pager` 放在可滚动的面板里，高度按页面内容取。
 
@@ -438,7 +438,7 @@ API 1.6 起，播放器区域里 `text` 的文字和任意节点的 `visible` �
 | `title` / `artist` / `album` | 字符串 |
 | `source` | 播放来源名称，如「每日推荐」、歌单名 |
 | `quality` | 音质标签，如「无损」；用户关掉音质显示或播客时为空 |
-| `playing` / `liked` / `isPodcast` / `hasLyrics` | 布尔值 |
+| `playing` / `liked` / `isPodcast` / `hasLyrics` | 布尔值；桌面端 `hasLyrics` 在歌词加载中也为 `true` |
 | `playMode` | `listLoop`、`singleLoop`、`shuffle` |
 
 ```json
@@ -837,3 +837,14 @@ Android 9 及以上用 `spotColor` / `ambientColor` 着色，Android 9 以下退
 | `lyricsPadding` | `[左, 右]`，各 0–120 dp | 右栏歌词的左右留白 |
 | `lyricsMaxWidth` | 320–1000 dp | 歌词最大宽度，超出时在右栏内居中；省略时为 760 |
 | `cards` | 布尔 | 对 1.12 起的插件，`false` 时右栏只显示歌词，隐藏下方信息卡片 |
+
+## 桌面歌词页扩展接口（API 1.13）
+
+以下能力仅对 `apiVersion` 声明为 `1.13` 及以上的插件生效。低于 `1.13` 的插件在 `desktop.lyricsView` 写了这些扩展字段仍会得到“不支持 frame.xxx”或“不支持 glow”的提示并被忽略，其余解析结果与行为不变。
+
+- `desktop.lyricsView` 的 `frame` 开放 `backdrop`（原生模糊封面背景）与 `lyricsStyle`（歌词样式），字段格式与上节 API 1.12 一致；有 `frame.backdrop` 时替换宿主默认沉浸背景，没有时保持原样。
+- `desktop.lyricsView` 内的 `cover` 节点开放 `glow`（彩色投影），字段格式与上节一致。
+- `desktop.lyricsView` 的 `actions` 新增 `volume` 按钮（需在 `buttons` 中显式写出，未写 `buttons` 时默认仍为 `fullscreen`、`share`），在歌词页内渲染为「小喇叭图标 + 撑满宽度的横向滑条」。
+- `visible` 支持在绑定前加 `!` 取反（如 `"!$player.hasLyrics"`），仅对 `visible` 生效，不影响文字绑定；带取反 `visible` 的节点同样视为「不一定看得见」。
+- 声明了 `frame.backdrop` 的歌词页铺满整个窗口：标题栏与播放栏常驻收起，不留边、不裁圆角，顶部保留一条标题栏高度的拖动窗口区域，窗口按钮需收起歌词页后再用。
+- `controls` 支持 `arrange`（含 `spaceBetween` 等），配合 `width` 可让按钮按容器宽度铺开；所有区域通用。

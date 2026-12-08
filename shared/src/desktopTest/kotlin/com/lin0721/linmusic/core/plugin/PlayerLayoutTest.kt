@@ -1127,4 +1127,100 @@ class PlayerLayoutTest {
         assertTrue(PlayerLayoutSpec(root, canvasScript = "x").hasCustomBackdrop)
         assertTrue(PlayerLayoutSpec(root, PlayerLayoutFrame(backdrop = LayoutBackdrop())).hasCustomBackdrop)
     }
+
+    @Test
+    fun `桌面歌词页 1_13 放行 backdrop 与 lyricsStyle，1_12 忽略并提示`() {
+        val raw = """{"layout":{"type":"lyricsView"},"frame":{"backdrop":{"type":"coverBlur","blur":80,"scale":1.4},"lyricsStyle":{"fontScale":1.15,"align":"start","activeScale":1.06,"inactiveBlur":2,"lineSpacing":1.2}}}"""
+        val modern = parseApi(PlayerLayoutArea.DESKTOP_LYRICS_VIEW, raw, 13)
+        assertTrue(modern.warnings.isEmpty())
+        assertEquals(80f, modern.frame.backdrop!!.blur, 0f)
+        assertEquals(1.4f, modern.frame.backdrop!!.scale, 0f)
+        assertEquals(1.15f, modern.frame.lyricsStyle!!.fontScale, 0f)
+        assertEquals(LayoutAlign.START, modern.frame.lyricsStyle!!.align)
+        assertEquals(1.06f, modern.frame.lyricsStyle!!.activeScale!!, 0f)
+        assertEquals(2f, modern.frame.lyricsStyle!!.inactiveBlur, 0f)
+        assertEquals(1.2f, modern.frame.lyricsStyle!!.lineSpacing, 0f)
+
+        val legacy = parseApi(PlayerLayoutArea.DESKTOP_LYRICS_VIEW, raw, 12)
+        assertNull(legacy.frame.backdrop)
+        assertNull(legacy.frame.lyricsStyle)
+        assertTrue(legacy.warnings.any { it.contains("不支持 frame.backdrop") })
+        assertTrue(legacy.warnings.any { it.contains("不支持 frame.lyricsStyle") })
+    }
+
+    @Test
+    fun `桌面歌词页 backdrop 与 lyricsStyle 非法值忽略并提示`() {
+        val result = parseApi(
+            PlayerLayoutArea.DESKTOP_LYRICS_VIEW,
+            """{"layout":{"type":"lyricsView"},"frame":{"backdrop":{"type":"unknown"},"lyricsStyle":{"align":"end","fontScale":"big"}}}""",
+            13
+        )
+        assertNull(result.frame.backdrop)
+        assertTrue(result.warnings.any { it.contains("frame.backdrop") })
+        assertTrue(result.warnings.any { it.contains("lyricsStyle.align") })
+        assertTrue(result.warnings.any { it.contains("lyricsStyle.fontScale") })
+    }
+
+    @Test
+    fun `桌面歌词页 glow 对 1_13 有效，1_12 忽略并提示`() {
+        val raw = """{"type":"column","children":[{"type":"cover","glow":{"color":"cover.base","radius":24,"opacity":0.5,"offset":[0,8]}},{"type":"lyricsView"}]}"""
+        val modern = parseApi(PlayerLayoutArea.DESKTOP_LYRICS_VIEW, raw, 13)
+        assertTrue(modern.warnings.isEmpty())
+        assertEquals(LayoutGlow(LayoutColor.Cover(false), 24f, 0.5f, 0f, 8f), modern.root.children[0].glow)
+
+        val legacy = parseApi(PlayerLayoutArea.DESKTOP_LYRICS_VIEW, raw, 12)
+        assertNull(legacy.root.children[0].glow)
+        assertTrue(legacy.warnings.any { it.contains("不支持 glow") })
+    }
+
+    @Test
+    fun `visible 支持感叹号取反且非法写法被忽略`() {
+        val parsed = parseApi(
+            PlayerLayoutArea.DESKTOP_LYRICS_VIEW,
+            """{"type":"column","children":[{"type":"cover","visible":"!${'$'}player.hasLyrics"},{"type":"lyricsView"}]}""",
+            13
+        )
+        assertTrue(parsed.warnings.isEmpty())
+        val coverNode = parsed.root.children[0]
+        assertEquals("!${'$'}player.hasLyrics", coverNode.visible)
+        assertEquals(false, parsed.root.reliablyShows { it.type == LayoutNodeType.COVER })
+        assertTrue(PlayerBindingState(hasLyrics = false).prepare(coverNode) != null)
+        assertNull(PlayerBindingState(hasLyrics = true).prepare(coverNode))
+
+        for (bad in listOf("!${'$'}player.unknown", "!!${'$'}player.hasLyrics", "! ${'$'}player.hasLyrics", "!")) {
+            val badResult = parseApi(
+                PlayerLayoutArea.DESKTOP_LYRICS_VIEW,
+                """{"type":"column","children":[{"type":"cover","visible":"$bad"},{"type":"lyricsView"}]}""",
+                13
+            )
+            assertNull(bad, badResult.root.children[0].visible)
+            assertEquals(bad, 1, badResult.warnings.size)
+        }
+
+        val textResult = parseApi(
+            PlayerLayoutArea.DESKTOP_LYRICS_VIEW,
+            """{"type":"column","children":[{"type":"text","text":"!${'$'}player.title"},{"type":"lyricsView"}]}""",
+            13
+        )
+        assertEquals("!${'$'}player.title", PlayerBindingState(title = "Song").prepare(textResult.root.children[0])?.text)
+    }
+
+    @Test
+    fun `桌面歌词页 actions 支持显式写出 volume，默认不含 volume`() {
+        val explicit = parseApi(
+            PlayerLayoutArea.DESKTOP_LYRICS_VIEW,
+            """{"type":"column","children":[{"type":"actions","buttons":["volume","fullscreen"]},{"type":"lyricsView"}]}""",
+            13
+        )
+        assertTrue(explicit.warnings.isEmpty())
+        assertEquals(listOf("volume", "fullscreen"), explicit.root.children[0].buttons)
+
+        val defaults = parseApi(
+            PlayerLayoutArea.DESKTOP_LYRICS_VIEW,
+            """{"type":"column","children":[{"type":"actions"},{"type":"lyricsView"}]}""",
+            13
+        )
+        assertTrue(defaults.warnings.isEmpty())
+        assertEquals(listOf("fullscreen", "share"), defaults.root.children[0].buttons)
+    }
 }
