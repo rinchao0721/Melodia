@@ -198,7 +198,7 @@ class KugouPlatformPlaylistRepository(
             }
             is KugouPlaylistTarget.CloudList -> {
                 val meta = findUserPlaylistResultByListId(target.listId).getOrNull()
-                emit(loadCloudPlaylistDetail(playlistId, target.listId, meta))
+                emit(loadUserPlaylistDetail(playlistId, target.listId, meta))
             }
             is KugouPlaylistTarget.BareNumeric -> {
                 val metaRes = findUserPlaylistResultByListId(target.numericId)
@@ -214,38 +214,58 @@ class KugouPlatformPlaylistRepository(
                     )
                     return@flow
                 }
-                emit(loadCloudPlaylistDetail(playlistId, target.numericId, meta))
+                emit(loadUserPlaylistDetail(playlistId, target.numericId, meta))
             }
             is KugouPlaylistTarget.PublicCollection -> {
-                val gid = target.globalCollectionId
-                val detail = playlistService.getPublicPlaylistDetail(gid).getOrElse {
-                    emit(Result.failure(it))
-                    return@flow
-                }
-                val tracksPage = playlistService.getPublicPlaylistTracks(gid, page = 1, pageSize = PUBLIC_TRACK_PAGE_SIZE)
-                    .getOrElse {
-                        emit(Result.failure(it))
-                        return@flow
-                    }
-                val unifiedTracks = tracksPage.tracks.map { it.toUnifiedTrack() }
-                val baseDetail = detail.toUnifiedPlaylist(unifiedTracks)
-                val resolvedId = if (playlistId.rawId.trim().startsWith("collection:", ignoreCase = true)) {
-                    playlistId
-                } else {
-                    baseDetail.id
-                }
-                emit(
-                    Result.success(
-                        baseDetail.copy(
-                            id = resolvedId,
-                            coverUrl = baseDetail.coverUrl.ifBlank { unifiedTracks.firstOrNull()?.coverUrl.orEmpty() },
-                            listVer = maxOf(detail.listVer, tracksPage.listVer),
-                            hasCustomCover = baseDetail.coverUrl.isNotBlank()
-                        )
+                emit(loadPublicPlaylistDetail(playlistId, target.globalCollectionId))
+            }
+        }
+    }
+
+    // 收藏的他人歌单在云歌单接口下曲目为空，改走公开接口；公开接口无曲目时退回云歌单
+    private suspend fun loadUserPlaylistDetail(
+        requestedId: PlaylistId,
+        listId: Long,
+        meta: KugouUserPlaylistDto?
+    ): Result<UnifiedPlaylist> {
+        val gid = meta?.collectedPublicGid()
+        if (gid != null) {
+            val detail = loadPublicPlaylistDetail(requestedId, gid).getOrNull()
+            if (detail != null && detail.tracks.isNotEmpty()) {
+                return Result.success(
+                    detail.copy(
+                        id = requestedId,
+                        name = detail.name.ifBlank { meta.name },
+                        subscribed = true
                     )
                 )
             }
         }
+        return loadCloudPlaylistDetail(requestedId, listId, meta)
+    }
+
+    private suspend fun loadPublicPlaylistDetail(
+        requestedId: PlaylistId,
+        gid: String
+    ): Result<UnifiedPlaylist> {
+        val detail = playlistService.getPublicPlaylistDetail(gid).getOrElse { return Result.failure(it) }
+        val tracksPage = playlistService.getPublicPlaylistTracks(gid, page = 1, pageSize = PUBLIC_TRACK_PAGE_SIZE)
+            .getOrElse { return Result.failure(it) }
+        val unifiedTracks = tracksPage.tracks.map { it.toUnifiedTrack() }
+        val baseDetail = detail.toUnifiedPlaylist(unifiedTracks)
+        val resolvedId = if (requestedId.rawId.trim().startsWith("collection:", ignoreCase = true)) {
+            requestedId
+        } else {
+            baseDetail.id
+        }
+        return Result.success(
+            baseDetail.copy(
+                id = resolvedId,
+                coverUrl = baseDetail.coverUrl.ifBlank { unifiedTracks.firstOrNull()?.coverUrl.orEmpty() },
+                listVer = maxOf(detail.listVer, tracksPage.listVer),
+                hasCustomCover = baseDetail.coverUrl.isNotBlank()
+            )
+        )
     }
 
     private suspend fun loadCloudPlaylistDetail(
@@ -315,10 +335,11 @@ class KugouPlatformPlaylistRepository(
                 return@flow
             }
             is KugouPlaylistTarget.CloudList -> {
-                isCloudPath = true
+                val meta = findUserPlaylistResultByListId(target.listId).getOrNull()
+                publicGid = meta?.collectedPublicGid().orEmpty()
+                isCloudPath = publicGid.isEmpty()
                 cloudListId = target.listId
-                publicGid = ""
-                cloudMeta = findUserPlaylistResultByListId(target.listId).getOrNull()
+                cloudMeta = meta
             }
             is KugouPlaylistTarget.BareNumeric -> {
                 val meta = findUserPlaylistResultByListId(target.numericId).getOrElse {
@@ -333,9 +354,9 @@ class KugouPlatformPlaylistRepository(
                     )
                     return@flow
                 }
-                isCloudPath = true
+                publicGid = meta.collectedPublicGid().orEmpty()
+                isCloudPath = publicGid.isEmpty()
                 cloudListId = target.numericId
-                publicGid = ""
                 cloudMeta = meta
             }
             is KugouPlaylistTarget.PublicCollection -> {
@@ -345,28 +366,42 @@ class KugouPlatformPlaylistRepository(
                 cloudMeta = null
             }
         }
+        val cloudType = cloudMeta?.type ?: 0
+        val first = collectAllTracks(isCloudPath, cloudListId, cloudType, publicGid)
+        // 收藏歌单公开接口无曲目时退回云歌单
+        val result = if (!isCloudPath && cloudListId > 0L && first.getOrNull().isNullOrEmpty()) {
+            collectAllTracks(true, cloudListId, cloudType, publicGid).takeIf { it.isSuccess } ?: first
+        } else {
+            first
+        }
+        emit(result)
+    }
+
+    private suspend fun collectAllTracks(
+        isCloudPath: Boolean,
+        cloudListId: Long,
+        cloudType: Int,
+        publicGid: String
+    ): Result<List<UnifiedTrack>> {
         val all = ArrayList<UnifiedTrack>()
         var page = 1
         while (page <= MAX_TRACK_PAGES) {
             val res = if (isCloudPath) {
                 playlistService.getCloudPlaylistTracks(
                     listId = cloudListId,
-                    type = cloudMeta?.type ?: 0,
+                    type = cloudType,
                     page = page,
                     pageSize = CLOUD_TRACK_PAGE_SIZE
                 )
             } else {
                 playlistService.getPublicPlaylistTracks(publicGid, page = page, pageSize = PUBLIC_TRACK_PAGE_SIZE)
             }
-            val pageData = res.getOrElse {
-                if (all.isEmpty()) emit(Result.failure(it)) else emit(Result.success(all))
-                return@flow
-            }
+            val pageData = res.getOrElse { return if (all.isEmpty()) Result.failure(it) else Result.success(all) }
             all.addAll(pageData.tracks.map { it.toUnifiedTrack() })
             if (!pageData.hasMore || pageData.tracks.isEmpty()) break
             page++
         }
-        emit(Result.success(all))
+        return Result.success(all)
     }
 
     override fun createPlaylist(

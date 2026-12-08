@@ -108,6 +108,10 @@ data class KugouUserPlaylistDto(
 
     fun preferredPlaylistId(): PlaylistId =
         PlaylistId.kugou(listId.toString())
+
+    // 收藏歌单的原歌单 gid 在 list_create_gid，缺失时才用条目自身的 gid
+    fun collectedPublicGid(): String? =
+        if (isCollected) createGid.trim().ifBlank { globalCollectionId.trim() }.takeIf { it.isNotEmpty() } else null
 }
 
 @Serializable
