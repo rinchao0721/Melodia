@@ -19,6 +19,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.layout.ContentScale
@@ -26,7 +27,6 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
-import coil3.compose.AsyncImagePainter
 import coil3.compose.LocalPlatformContext
 import coil3.request.ImageRequest
 import com.lin0721.linmusic.core.ui.components.CoverPreviewBounds
@@ -61,7 +61,9 @@ fun Cover(
     // 显示尺寸随拖动连续变化时传固定的请求尺寸，否则每帧换一个缩略图地址会不停重新加载
     requestSize: Dp = size,
     onClick: ((CoverPreviewBounds?) -> Unit)? = null,
-    overlayLikedHeart: Boolean = false
+    overlayLikedHeart: Boolean = false,
+    // 换图加载期间继续显示上一张，避免切歌时闪出占位底色
+    holdPrevious: Boolean = false
 ) {
     // 皮肤指定封面圆角时覆盖圆角矩形，圆形与直角保持原样
     val coverRadius = LocalMelodiaStyle.current.coverRadius
@@ -103,6 +105,7 @@ fun Cover(
                     .build()
             }
             var isError by remember(request) { mutableStateOf(false) }
+            var lastPainter by remember { mutableStateOf<Painter?>(null) }
             if (isError) {
                 CoverFallback(size)
             } else {
@@ -110,7 +113,9 @@ fun Cover(
                     model = request,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
-                    onState = { state -> isError = state is AsyncImagePainter.State.Error },
+                    placeholder = if (holdPrevious) lastPainter else null,
+                    onSuccess = { state -> if (holdPrevious) lastPainter = state.painter },
+                    onError = { isError = true },
                     modifier = Modifier.fillMaxSize()
                 )
             }

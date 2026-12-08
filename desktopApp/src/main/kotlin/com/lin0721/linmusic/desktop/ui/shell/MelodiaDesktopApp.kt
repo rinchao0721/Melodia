@@ -276,7 +276,9 @@ fun WindowScope.MelodiaDesktopApp(
     val alwaysShowLikedBadge by deps.settingsPreferences.alwaysShowLikedBadge.collectAsState(initial = true)
     val pluginCards = remember(deps) { PluginCardContext(deps.playerCards, deps.pluginPages, DesktopPluginPageUi) }
     val currentAccountPlatform by deps.userPreferences.currentPlatform.collectAsState(MusicPlatform.NETEASE)
+    val windowDragArea = remember(this) { windowDragAreaOf(this) }
     CompositionLocalProvider(
+        LocalWindowDragArea provides windowDragArea,
         LocalCurrentAccountPlatform provides currentAccountPlatform,
         LocalDesktopNavigator provides navigator,
         LocalPlayerLayouts provides pluginLayouts.specs,

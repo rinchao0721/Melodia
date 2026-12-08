@@ -323,7 +323,7 @@ fun PlayerLayoutNode.layoutShape(): Shape = when (shape) {
 fun LayoutCorners.toShape(): Shape =
     RoundedCornerShape(topStart = topStart.dp, topEnd = topEnd.dp, bottomEnd = bottomEnd.dp, bottomStart = bottomStart.dp)
 
-private fun PlayerLayoutNode.horizontalArrangement(): Arrangement.Horizontal = when (arrange) {
+fun PlayerLayoutNode.horizontalArrangement(): Arrangement.Horizontal = when (arrange) {
     null, LayoutArrange.START -> Arrangement.spacedBy(spacing.dp, Alignment.Start)
     LayoutArrange.CENTER -> Arrangement.spacedBy(spacing.dp, Alignment.CenterHorizontally)
     LayoutArrange.END -> Arrangement.spacedBy(spacing.dp, Alignment.End)

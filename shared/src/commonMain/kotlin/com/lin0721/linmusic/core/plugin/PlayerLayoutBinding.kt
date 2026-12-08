@@ -36,7 +36,9 @@ data class PlayerBindingState(
 
     // 文字绑定换成实际内容，visible 为假时返回 null
     fun prepare(node: PlayerLayoutNode): PlayerLayoutNode? {
-        node.visible?.let { PlayerBinding.field(it) }?.let { if (!truthy(it)) return null }
+        node.visible?.let { expr ->
+            PlayerBinding.evaluateVisible(expr, this)?.let { if (!it) return null }
+        }
         if (node.type != LayoutNodeType.TEXT) return node
         val field = PlayerBinding.field(node.text) ?: return node
         return node.copy(text = text(field))
@@ -59,6 +61,15 @@ object PlayerBinding {
     fun field(value: String): String? = PATTERN.matchEntire(value)?.groupValues?.get(1)?.takeIf { it in FIELDS }
 
     fun isBinding(value: String): Boolean = field(value) != null
+
+    fun isVisibleBinding(value: String): Boolean = isBinding(value.removePrefix("!"))
+
+    fun evaluateVisible(value: String, state: PlayerBindingState): Boolean? {
+        val negated = value.startsWith("!")
+        val field = field(if (negated) value.substring(1) else value) ?: return null
+        val result = state.truthy(field)
+        return if (negated) !result else result
+    }
 
     fun looksLikeBinding(value: String): Boolean = LOOKS_LIKE.matches(value)
 }
