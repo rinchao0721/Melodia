@@ -545,7 +545,6 @@ interface DesktopStrings {
     // 浏览模块补充：艺人页
     val artistTabAbout: String
     val artistKugouDownloadUnsupportedToast: String
-    val artistPlayHotSongsDesc: String
     fun artistFansCount(countText: String): String
     val artistBlockAction: String
     val artistSimilarArtistsTitle: String

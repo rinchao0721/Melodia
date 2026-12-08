@@ -22,7 +22,7 @@ sealed interface ArtistUiState {
         val albumsHasMore: Boolean = false,
         val albumsLoadingMore: Boolean = false,
         val similarArtists: List<ArtistInfo>,
-        // 「全部歌曲」子 Tab 数据，首次切入才会触发加载
+        // 全部歌曲列表，进入歌手页后按热门排序分页加载
         val allSongs: List<Track> = emptyList(),
         val allSongsHasMore: Boolean = false,
         val allSongsLoadingMore: Boolean = false,
@@ -32,7 +32,11 @@ sealed interface ArtistUiState {
         val albumEntityIds: Map<Long, String> = emptyMap(),
         val similarArtistEntityIds: Map<Long, String> = emptyMap(),
         val trackIdByLegacyId: Map<Long, TrackId> = emptyMap()
-    ) : ArtistUiState
+    ) : ArtistUiState {
+        // 全部歌曲未就绪或为空时回退热门歌曲，避免空白页
+        val displaySongs: List<Track>
+            get() = allSongs.ifEmpty { topSongs }
+    }
 
     data class Error(val message: String) : ArtistUiState
 }

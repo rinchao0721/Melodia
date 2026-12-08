@@ -144,7 +144,8 @@ fun ArtistScreen(
                         artist = state.artist,
                         isFollowed = state.isFollowed,
                         fansCount = state.fansCount,
-                        topSongs = state.topSongs,
+                        songs = state.displaySongs,
+                        songsLoadingMore = state.allSongsLoadingMore,
                         albums = state.albums,
                         albumsHasMore = state.albumsHasMore,
                         albumsLoadingMore = state.albumsLoadingMore,
@@ -184,6 +185,7 @@ fun ArtistScreen(
                         onRequireLogin = {
                             if (isKugou) ToastManager.showToast(a.toastLoginRequired) else showLoginSheet = true
                         },
+                        onLoadMoreSongs = { viewModel.loadMoreAllSongs() },
                         onLoadMoreAlbums = { viewModel.loadMoreAlbums() },
                         songSearch = songSearch,
                         onSongSearchQueryChange = viewModel::updateSongSearchQuery,
@@ -220,7 +222,7 @@ fun ArtistScreen(
                         onNavigateToPrivateChat = onNavigateToPrivateChat,
                         isKugou = isKugou,
                         onShareArtistClick = shareRawId?.let {
-                            { shareRequest = CollectionShareRequest.forArtist(state.platform, it, state.artist, state.topSongs) }
+                            { shareRequest = CollectionShareRequest.forArtist(state.platform, it, state.artist, state.displaySongs) }
                         },
                         albumEntityIds = state.albumEntityIds,
                         similarArtistEntityIds = state.similarArtistEntityIds,

@@ -25,9 +25,10 @@ import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
 import com.lin0721.linmusic.core.ui.icons.MoreVert
 import com.lin0721.linmusic.core.ui.components.CollectToggleButton
 
-// 音乐 Tab: 默认呈现热门50首歌曲，搜索框有内容时改为呈现该歌手的搜索结果
+// 音乐 Tab: 默认呈现全部歌曲（未就绪时回退热门歌曲），搜索框有内容时改为呈现该歌手的搜索结果
 fun LazyListScope.artistMusicTab(
-    hotSongs: List<Track>,
+    songs: List<Track>,
+    loadingMore: Boolean = false,
     likedSongIds: Set<Long>,
     currentTrackId: String?,
     isPlaying: Boolean,
@@ -44,7 +45,7 @@ fun LazyListScope.artistMusicTab(
 ) {
 
     val searching = songSearch.active
-    val songs = if (searching) songSearch.results else hotSongs
+    val displaySongs = if (searching) songSearch.results else songs
 
     when {
         searching && songSearch.isLoading -> item(key = "search_loading") {
@@ -53,12 +54,12 @@ fun LazyListScope.artistMusicTab(
         searching && songSearch.errorMessage != null -> item(key = "search_error") {
             CenteredStatus { StatusText(songSearch.errorMessage.orEmpty()) }
         }
-        songs.isEmpty() -> item(key = "empty_songs") {
+        displaySongs.isEmpty() -> item(key = "empty_songs") {
             CenteredStatus { StatusText(if (searching) S.artist.emptySearchResult else S.artist.emptySongs) }
         }
         else -> {
-            val keyPrefix = if (searching) "search" else "hot"
-            itemsIndexed(songs, key = { _, track -> "${keyPrefix}_${track.id}" }) { index, track ->
+            val keyPrefix = if (searching) "search" else "song"
+            itemsIndexed(displaySongs, key = { _, track -> "${keyPrefix}_${track.id}" }) { index, track ->
                 val selecting = selectionUi.active
                 val isActive = track.id.toString() == currentTrackId
                 SongRow(
@@ -76,7 +77,7 @@ fun LazyListScope.artistMusicTab(
                     index = index + 1,
                     copyable = !selecting,
                     selectionChecked = if (selecting) track.id in selectionUi.selectedIds else null,
-                    onClick = { if (selecting) selectionUi.onToggle(track.id) else onPlaySong(track, songs) },
+                    onClick = { if (selecting) selectionUi.onToggle(track.id) else onPlaySong(track, displaySongs) },
                     trailingSlot = {
                         if (!selecting) {
                             if (showLikedBadge) {
@@ -112,13 +113,17 @@ fun LazyListScope.artistMusicTab(
                     }
                 )
             }
-            if (searching && songSearch.loadingMore) {
-                item(key = "search_loading_more") {
+            if ((searching && songSearch.loadingMore) || (!searching && loadingMore)) {
+                item(key = if (searching) "search_loading_more" else "songs_loading_more") {
                     Box(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
+                        modifier = Modifier.fillMaxWidth().padding(vertical = MelodiaSpacing.md),
                         contentAlignment = Alignment.Center
                     ) {
-                        CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                        CircularProgressIndicator(
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(24.dp),
+                            strokeWidth = 2.dp
+                        )
                     }
                 }
             }

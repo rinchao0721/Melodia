@@ -147,6 +147,7 @@ class ArtistViewModel(
     private var albumOffset = 0
     private var allSongsOffset = 0
     private var loadJob: Job? = null
+    private var allSongsJob: Job? = null
 
     init {
         loadLikedSongIds()
@@ -168,6 +169,7 @@ class ArtistViewModel(
             ?.onEach { enabled ->
                 if (!enabled && currentEntityId?.platform == MusicPlatform.KUGOU) {
                     loadJob?.cancel()
+                    allSongsJob?.cancel()
                     _unifiedTracks.value = emptyMap()
                     setSyntheticError { it.artist.errorKugouDisabled }
                 }
@@ -219,7 +221,10 @@ class ArtistViewModel(
 
     // 页面重新进入组合（如从详情页返回）时复用已有数据，仅未加载或失败时才请求
     fun loadArtistDataIfNeeded(artistId: Long) {
-        if (currentEntityId == ArtistId.netease(artistId) && currentArtistId == artistId && _uiState.value !is ArtistUiState.Error) return
+        if (currentEntityId == ArtistId.netease(artistId) && currentArtistId == artistId && _uiState.value !is ArtistUiState.Error) {
+            loadAllSongsIfNeeded()
+            return
+        }
         loadArtistData(artistId)
     }
 
@@ -234,7 +239,10 @@ class ArtistViewModel(
         if (parsed.platform == MusicPlatform.NETEASE) {
             parsed.neteaseIdOrNull()?.let { loadArtistDataIfNeeded(it); return }
         }
-        if (currentEntityId == parsed && _uiState.value !is ArtistUiState.Error) return
+        if (currentEntityId == parsed && _uiState.value !is ArtistUiState.Error) {
+            loadAllSongsIfNeeded()
+            return
+        }
         loadArtistData(entityId)
     }
 
@@ -270,6 +278,7 @@ class ArtistViewModel(
         _unifiedTracks.value = emptyMap()
         setUiLoading()
         loadJob?.cancel()
+        allSongsJob?.cancel()
 
         loadJob = viewModelScope.launch {
             if (!(settingsPreferences?.kugouPlatformEnabled?.first() ?: true)) {
@@ -324,6 +333,7 @@ class ArtistViewModel(
                             trackIdByLegacyId = trackIdMap
                         )
                     )
+                    loadAllSongsIfNeeded()
                 } else {
                     val err = (detailResult.exceptionOrNull() ?: topSongsResult.exceptionOrNull())
                         ?.toUserMessage(resourceProvider)
@@ -351,6 +361,7 @@ class ArtistViewModel(
         _unifiedTracks.value = emptyMap()
         setUiLoading()
         loadJob?.cancel()
+        allSongsJob?.cancel()
         loadJob = viewModelScope.launch {
             try {
                 // 并行发起网络请求以提供极速的界面预加载
@@ -392,6 +403,7 @@ class ArtistViewModel(
                             platform = MusicPlatform.NETEASE
                         )
                     )
+                    loadAllSongsIfNeeded()
                 } else {
                     val err = (detailResult.exceptionOrNull() ?: topSongsResult.exceptionOrNull())
                         ?.toUserMessage(resourceProvider)
@@ -458,108 +470,78 @@ class ArtistViewModel(
         }
     }
 
-    // 「音乐」Tab 首次切到「全部」子 Tab 时触发首页加载，此后不重复加载
+    // 进入歌手页后自动触发全部歌曲首页加载，已加载或加载中不重复请求
     fun loadAllSongsIfNeeded() {
         val state = _uiState.value as? ArtistUiState.Success ?: return
         if (state.allSongsLoaded || state.allSongsLoadingMore) return
+        fetchAllSongsPage(offset = 0, isInitial = true)
+    }
+
+    // 歌曲列表滚动到底追加下一页
+    fun loadMoreAllSongs() {
+        val state = _uiState.value as? ArtistUiState.Success ?: return
+        if (!state.allSongsHasMore || state.allSongsLoadingMore) return
+        fetchAllSongsPage(offset = allSongsOffset, isInitial = false)
+    }
+
+    private fun fetchAllSongsPage(offset: Int, isInitial: Boolean) {
+        val state = _uiState.value as? ArtistUiState.Success ?: return
         _uiState.value = state.copy(allSongsLoadingMore = true)
-        val entityId = currentEntityId
-        if (entityId != null && entityId.platform == MusicPlatform.KUGOU && platformArtistRouter != null) {
-            viewModelScope.launch {
-                platformArtistRouter.getArtistAllSongs(entityId, offset = 0, limit = ALL_SONGS_PAGE_SIZE)
+        val requestEntityId = currentEntityId
+        val requestArtistId = currentArtistId
+        allSongsJob?.cancel()
+        allSongsJob = viewModelScope.launch {
+            if (requestEntityId != null && requestEntityId.platform == MusicPlatform.KUGOU && platformArtistRouter != null) {
+                platformArtistRouter.getArtistAllSongs(requestEntityId, offset = offset, limit = ALL_SONGS_PAGE_SIZE)
                     .first()
                     .onSuccess { page ->
+                        if (currentEntityId != requestEntityId || currentArtistId != requestArtistId) return@onSuccess
                         val songs = registerUnifiedTracks(page.songs)
                         val addedIds = songs.indices.associate { idx -> songs[idx].id to page.songs[idx].id }
                         songQualityCache?.prefetchTracks(MusicPlatform.KUGOU, page.songs)
-                        allSongsOffset = songs.size
+                        allSongsOffset = if (isInitial) songs.size else offset + songs.size
                         val latest = _uiState.value as? ArtistUiState.Success ?: return@onSuccess
                         _uiState.value = latest.copy(
-                            allSongs = songs,
-                            allSongsHasMore = page.hasMore,
+                            allSongs = if (isInitial) songs.distinctBy { it.id } else (latest.allSongs + songs).distinctBy { it.id },
+                            allSongsHasMore = page.hasMore && songs.isNotEmpty(),
                             allSongsLoadingMore = false,
                             allSongsLoaded = true,
                             trackIdByLegacyId = latest.trackIdByLegacyId + addedIds
                         )
                     }
                     .onFailure { e ->
-                        AppLogger.w(TAG, "加载全部酷狗歌曲失败 artistId=${entityId.canonical}", e)
+                        if (currentEntityId != requestEntityId || currentArtistId != requestArtistId) return@onFailure
+                        AppLogger.w(TAG, "加载全部酷狗歌曲失败 artistId=${requestEntityId.canonical} offset=$offset", e)
                         val latest = _uiState.value as? ArtistUiState.Success ?: return@onFailure
-                        _uiState.value = latest.copy(allSongsLoadingMore = false, allSongsLoaded = true)
+                        _uiState.value = latest.copy(
+                            allSongsLoadingMore = false,
+                            allSongsLoaded = latest.allSongsLoaded || isInitial
+                        )
                     }
+                return@launch
             }
-            return
-        }
-        viewModelScope.launch {
-            artistRepository.getArtistAllSongs(currentArtistId, offset = 0, limit = ALL_SONGS_PAGE_SIZE)
+            artistRepository.getArtistAllSongs(requestArtistId, offset = offset, limit = ALL_SONGS_PAGE_SIZE)
                 .first()
                 .onSuccess { page ->
+                    if (currentEntityId != requestEntityId || currentArtistId != requestArtistId) return@onSuccess
                     songQualityCache?.prefetch(page.songs)
-                    allSongsOffset = page.songs.size
+                    allSongsOffset = if (isInitial) page.songs.size else offset + page.songs.size
                     val latest = _uiState.value as? ArtistUiState.Success ?: return@onSuccess
                     _uiState.value = latest.copy(
-                        allSongs = page.songs,
-                        allSongsHasMore = page.hasMore,
+                        allSongs = if (isInitial) page.songs.distinctBy { it.id } else (latest.allSongs + page.songs).distinctBy { it.id },
+                        allSongsHasMore = page.hasMore && page.songs.isNotEmpty(),
                         allSongsLoadingMore = false,
                         allSongsLoaded = true
                     )
                 }
                 .onFailure { e ->
-                    AppLogger.w(TAG, "加载全部歌曲失败 artistId=$currentArtistId", e)
+                    if (currentEntityId != requestEntityId || currentArtistId != requestArtistId) return@onFailure
+                    AppLogger.w(TAG, "加载全部歌曲失败 artistId=$requestArtistId offset=$offset", e)
                     val latest = _uiState.value as? ArtistUiState.Success ?: return@onFailure
-                    _uiState.value = latest.copy(allSongsLoadingMore = false, allSongsLoaded = true)
-                }
-        }
-    }
-
-    // 「全部」子 Tab 滚动到底追加下一页
-    fun loadMoreAllSongs() {
-        val state = _uiState.value as? ArtistUiState.Success ?: return
-        if (!state.allSongsHasMore || state.allSongsLoadingMore) return
-        _uiState.value = state.copy(allSongsLoadingMore = true)
-        val entityId = currentEntityId
-        if (entityId != null && entityId.platform == MusicPlatform.KUGOU && platformArtistRouter != null) {
-            viewModelScope.launch {
-                platformArtistRouter.getArtistAllSongs(entityId, offset = allSongsOffset, limit = ALL_SONGS_PAGE_SIZE)
-                    .first()
-                    .onSuccess { page ->
-                        val songs = registerUnifiedTracks(page.songs)
-                        val addedIds = songs.indices.associate { idx -> songs[idx].id to page.songs[idx].id }
-                        songQualityCache?.prefetchTracks(MusicPlatform.KUGOU, page.songs)
-                        allSongsOffset += songs.size
-                        val latest = _uiState.value as? ArtistUiState.Success ?: return@onSuccess
-                        _uiState.value = latest.copy(
-                            allSongs = (latest.allSongs + songs).distinctBy { it.id },
-                            allSongsHasMore = page.hasMore,
-                            allSongsLoadingMore = false,
-                            trackIdByLegacyId = latest.trackIdByLegacyId + addedIds
-                        )
-                    }
-                    .onFailure { e ->
-                        AppLogger.w(TAG, "加载更多酷狗全部歌曲失败 artistId=${entityId.canonical}", e)
-                        val latest = _uiState.value as? ArtistUiState.Success ?: return@onFailure
-                        _uiState.value = latest.copy(allSongsLoadingMore = false)
-                    }
-            }
-            return
-        }
-        viewModelScope.launch {
-            artistRepository.getArtistAllSongs(currentArtistId, offset = allSongsOffset, limit = ALL_SONGS_PAGE_SIZE)
-                .first()
-                .onSuccess { page ->
-                    songQualityCache?.prefetch(page.songs)
-                    allSongsOffset += page.songs.size
-                    val latest = _uiState.value as? ArtistUiState.Success ?: return@onSuccess
                     _uiState.value = latest.copy(
-                        allSongs = latest.allSongs + page.songs,
-                        allSongsHasMore = page.hasMore,
-                        allSongsLoadingMore = false
+                        allSongsLoadingMore = false,
+                        allSongsLoaded = latest.allSongsLoaded || isInitial
                     )
-                }
-                .onFailure { e ->
-                    AppLogger.w(TAG, "加载更多全部歌曲失败 artistId=$currentArtistId", e)
-                    val latest = _uiState.value as? ArtistUiState.Success ?: return@onFailure
-                    _uiState.value = latest.copy(allSongsLoadingMore = false)
                 }
         }
     }

@@ -686,7 +686,6 @@ internal object EnDesktopStrings : DesktopStrings {
     // 浏览模块补充：艺人页
     override val artistTabAbout = "About"
     override val artistKugouDownloadUnsupportedToast = "Downloading Kugou songs is not supported yet"
-    override val artistPlayHotSongsDesc = "Play top songs"
     override fun artistFansCount(countText: String) = "${countText} fans"
     override val artistBlockAction = "Block"
     override val artistSimilarArtistsTitle = "Similar artists"

@@ -7,6 +7,7 @@ import com.lin0721.linmusic.core.model.Track
 import com.lin0721.linmusic.core.network.apiFlow
 import com.lin0721.linmusic.feature.artist.domain.ArtistAlbumPage
 import com.lin0721.linmusic.feature.artist.domain.ArtistSongsPage
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 
 private const val TAG = "ArtistRepositoryImpl"
@@ -87,6 +88,7 @@ class ArtistRepositoryImpl(
         request = {
             val body = ArtistAllSongsRequest(id = artistId, order = order, offset = offset, limit = limit)
             val eapiResult = runCatching { apiService.getArtistAllSongsEapi(body) }
+            eapiResult.exceptionOrNull()?.let { if (it is CancellationException) throw it }
             val eapiResponse = eapiResult.getOrNull()
             if (eapiResponse != null && eapiResponse.isSuccess) {
                 AppLogger.d(TAG, "getArtistAllSongs [eapi] 前缀生效 artistId=$artistId offset=$offset")
