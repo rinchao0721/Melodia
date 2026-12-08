@@ -847,4 +847,4 @@ Android 9 及以上用 `spotColor` / `ambientColor` 着色，Android 9 以下退
 - `desktop.lyricsView` 的 `actions` 新增 `volume` 按钮（需在 `buttons` 中显式写出，未写 `buttons` 时默认仍为 `fullscreen`、`share`），在歌词页内渲染为「小喇叭图标 + 撑满宽度的横向滑条」。
 - `visible` 支持在绑定前加 `!` 取反（如 `"!$player.hasLyrics"`），仅对 `visible` 生效，不影响文字绑定；带取反 `visible` 的节点同样视为「不一定看得见」。
 - 声明了 `frame.backdrop` 的歌词页铺满整个窗口：标题栏与播放栏常驻收起，不留边、不裁圆角，顶部保留一条标题栏高度的拖动窗口区域，窗口按钮需收起歌词页后再用。
-- `controls` 支持 `arrange`（含 `spaceBetween` 等），配合 `width` 可让按钮按容器宽度铺开；所有区域通用。
+- `controls` 支持 `arrange`（含 `spaceBetween` 等），配合 `width` 可让按钮按容器宽度铺开；目前仅桌面端生效。

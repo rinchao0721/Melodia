@@ -113,6 +113,9 @@ private fun CoverLayer(
     // 放大倍数留出的余量一半给旋转、一半给平移，保证漂移时边缘不露底
     val margin = (style.scale - 1f).coerceAtLeast(0f)
     val translationFraction = margin / 4f
+    val blurEffect = remember(blurPx) {
+        if (blurPx > 0.5f) BlurEffect(blurPx, blurPx, TileMode.Clamp) else null
+    }
     Image(
         bitmap = frame.image,
         contentDescription = null,
@@ -134,9 +137,7 @@ private fun CoverLayer(
                     translationX = driftPingPong(phase, 31000L, -translationFraction, translationFraction) * size.width
                     translationY = driftPingPong(phase, 27000L, -translationFraction, translationFraction) * size.height
                 }
-                if (blurPx > 0.5f) {
-                    renderEffect = BlurEffect(blurPx, blurPx, TileMode.Clamp)
-                }
+                renderEffect = blurEffect
             }
     )
 }
