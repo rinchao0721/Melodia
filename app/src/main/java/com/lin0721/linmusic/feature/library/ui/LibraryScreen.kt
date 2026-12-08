@@ -99,6 +99,7 @@ fun LibraryScreen(
     val kugouAccount by viewModel.kugouAccount.collectAsStateWithLifecycle()
     val isKugouEnabled by viewModel.isKugouEnabled.collectAsStateWithLifecycle()
     val browsePlatform by viewModel.browsePlatform.collectAsStateWithLifecycle()
+    val currentPlatform by viewModel.currentPlatform.collectAsStateWithLifecycle()
     val effectiveKugouLoggedIn = isKugouEnabled && kugouAccount != null
     val hasCloudAccount = userProfile != null || effectiveKugouLoggedIn
     val selectedFilter by viewModel.selectedFilter.collectAsStateWithLifecycle()
@@ -286,10 +287,14 @@ fun LibraryScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         // 用户头像
-                        val avatarUrl = userProfile?.avatarUrl ?: kugouAccount?.avatarUrl?.takeIf { effectiveKugouLoggedIn && it.isNotBlank() }
+                        val avatarUrl = when (currentPlatform) {
+                            MusicPlatform.NETEASE -> userProfile?.avatarUrl?.takeIf { it.isNotBlank() }?.let { "$it?param=100y100" }
+                            MusicPlatform.KUGOU -> kugouAccount?.avatarUrl?.takeIf { effectiveKugouLoggedIn && it.isNotBlank() }
+                            else -> null
+                        }
                         if (avatarUrl != null) {
                             AsyncImage(
-                                model = if (userProfile != null) "$avatarUrl?param=100y100" else avatarUrl,
+                                model = avatarUrl,
                                 contentDescription = lib.userAvatarDesc,
                                 modifier = Modifier
                                     .size(32.dp)
