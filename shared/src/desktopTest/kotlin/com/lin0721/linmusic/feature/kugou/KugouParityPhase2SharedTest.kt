@@ -729,6 +729,164 @@ class KugouParityPhase2SharedTest {
     }
 
     @Test
+    fun `PlaylistViewModel 酷狗歌单与排行榜整单下载补全分页并使用稳定 batchTag`() = runTest(scheduler) {
+        val store = InMemoryPreferencesStore()
+        val prefs = UserPreferences(store)
+        val settings = SettingsPreferences(store)
+        val externalStore = PlaylistExternalTrackStore(store)
+        val likeRepo = FakeSongLikeRepository()
+        val downloader = RecordingSongDownloader()
+        val player = FakePlaybackController()
+        val playlistRepo = FakePlaylistRepository()
+        val batchActions = TrackBatchActionsDelegate(
+            playlistRepository = playlistRepo,
+            playerManager = player,
+            songDownloadManager = downloader,
+            songLikeRepository = likeRepo,
+            createPlaylistAndAddSongUseCase = CreatePlaylistAndAddSongUseCase(
+                FakeCreateRepository(), playlistRepo, PlaylistMutationBus()
+            ),
+            userPlaylistRepository = FakeUserPlaylistRepository(),
+            userPreferences = prefs,
+            resourceProvider = testResourceProvider,
+            externalStore = externalStore,
+            settingsPreferences = settings
+        )
+
+        val plTrack1 = kugouTrack("HASH_PG_1", "页1曲目")
+        val plTrack2 = kugouTrack("HASH_PG_2", "页2曲目")
+        val pagedPlaylist = UnifiedPlaylist(
+            id = PlaylistId.kugou("kpl_paged"),
+            name = "分页酷狗歌单",
+            coverUrl = "https://kg/paged.jpg",
+            tracks = listOf(plTrack1),
+            trackCount = 2
+        )
+        var loadAllCalled = 0
+        val kugouPlaylistRepo = object : PlatformPlaylistRepository {
+            override fun getPlaylistDetail(playlistId: PlaylistId) = flowOf(Result.success(pagedPlaylist))
+            override fun loadMoreTracks(trackIds: List<TrackId>) = flowOf(Result.success(emptyList<UnifiedTrack>()))
+            override fun loadAllTracks(detail: UnifiedPlaylist): kotlinx.coroutines.flow.Flow<Result<List<UnifiedTrack>>> {
+                loadAllCalled++
+                return flowOf(Result.success(listOf(plTrack1, plTrack2)))
+            }
+            override fun createPlaylist(platform: MusicPlatform, name: String, isPrivate: Boolean) = flowOf(Result.failure<UnifiedPlaylist>(UnsupportedOperationException()))
+            override fun deletePlaylist(playlistId: PlaylistId) = flowOf(Result.success(Unit))
+            override fun subscribePlaylist(playlistId: PlaylistId, subscribe: Boolean) = flowOf(Result.success(Unit))
+            override fun addTracksToPlaylist(playlistId: PlaylistId, tracks: List<UnifiedTrack>) = flowOf(Result.success(Unit))
+            override fun removeTracksFromPlaylist(playlistId: PlaylistId, tracks: List<UnifiedTrack>) = flowOf(Result.success(Unit))
+            override fun renamePlaylist(playlistId: PlaylistId, name: String) = flowOf(Result.success(Unit))
+            override fun updateDescription(playlistId: PlaylistId, description: String) = flowOf(Result.success(Unit))
+            override fun updatePlaylistCover(playlistId: PlaylistId, imageBytes: ByteArray) = flowOf(Result.success(""))
+            override fun sortPlaylistTracks(playlistId: PlaylistId, orderedTracks: List<UnifiedTrack>, listVer: Long) = flowOf(Result.success(Unit))
+        }
+        val rankTrack1 = kugouTrack("HASH_RK_1", "榜单1")
+        val rankTrack2 = kugouTrack("HASH_RK_2", "榜单2")
+        val rank = UnifiedRank(
+            platform = MusicPlatform.KUGOU,
+            id = "kugou:rank:6666",
+            rawRankId = 6666L,
+            rankCid = 88L,
+            name = "酷狗飙升榜",
+            coverUrl = ""
+        )
+        val kugouDiscoverRepo = object : PlatformDiscoverRepository {
+            override fun getDailyRecommendSongs(platform: MusicPlatform) = flowOf(Result.success(emptyList<UnifiedDailySong>()))
+            override fun getPersonalFmSongs(platform: MusicPlatform, mode: PersonalFmMode) = flowOf(Result.success(emptyList<UnifiedTrack>()))
+            override fun trashFmSong(platform: MusicPlatform, track: UnifiedTrack, playedSeconds: Long) = flowOf(Result.success(Unit))
+            override fun getRecommendedPlaylists(platform: MusicPlatform, page: Int, pageSize: Int, categoryId: Int, sort: Int) =
+                flowOf(Result.failure<UnifiedDiscoverPlaylistPage>(UnsupportedOperationException()))
+            override fun getRankList(platform: MusicPlatform) = flowOf(Result.success(listOf(rank)))
+            override fun getRankTracks(rank: UnifiedRank, page: Int, pageSize: Int) = flowOf(
+                Result.success(
+                    if (page == 1) {
+                        UnifiedRankTracksPage(rank = rank, tracks = listOf(rankTrack1), totalCount = 2, page = 1, hasMore = true)
+                    } else {
+                        UnifiedRankTracksPage(rank = rank, tracks = listOf(rankTrack2), totalCount = 2, page = 2, hasMore = false)
+                    }
+                )
+            )
+            override fun getDiscoverFeed(platform: MusicPlatform, refresh: Boolean) = flowOf(Result.failure<UnifiedDiscoverFeed>(UnsupportedOperationException()))
+        }
+
+        val vm = trackVm {
+            PlaylistViewModel(
+                songCollectDelegate = SongCollectDelegate(
+                    userPlaylistRepository = FakeUserPlaylistRepository(),
+                    playlistRepository = playlistRepo,
+                    songLikeRepository = likeRepo,
+                    createPlaylistAndAddSongUseCase = CreatePlaylistAndAddSongUseCase(
+                        FakeCreateRepository(), playlistRepo, PlaylistMutationBus()
+                    ),
+                    userPreferences = prefs,
+                    resourceProvider = testResourceProvider,
+                    externalStore = externalStore,
+                    externalSongLikes = ExternalSongLikes(externalStore, prefs) { emptyList() },
+                    settingsPreferences = settings
+                ),
+                syncProfileAfterLoginUseCase = SyncProfileAfterLoginUseCase(prefs, FakeAuthRepository()),
+                loadLikedSongIdsUseCase = LoadLikedSongIdsUseCase(prefs, likeRepo),
+                homeRepository = stubProxy(),
+                libraryRepository = stubProxy(),
+                commentRepository = stubProxy(),
+                playlistRepository = playlistRepo,
+                songLikeRepository = likeRepo,
+                playbackRepository = stubProxy(),
+                createPlaylistAndAddSongUseCase = CreatePlaylistAndAddSongUseCase(
+                    FakeCreateRepository(), playlistRepo, PlaylistMutationBus()
+                ),
+                updatePlaylistCoverUseCase = UpdatePlaylistCoverUseCase(stubProxy(), NosUploadClient(), playlistRepo),
+                playerManager = player,
+                userPreferences = prefs,
+                resourceProvider = testResourceProvider,
+                playlistMutationBus = PlaylistMutationBus(),
+                searchRepository = stubProxy(),
+                songDownloadManager = downloader,
+                offlinePlayability = OfflinePlayability(AlwaysOnline(), CachedAudioIndex { emptySet() }),
+                trackBatchActions = batchActions,
+                externalStore = externalStore,
+                pluginContent = PluginContent(ExtensionRegistry()),
+                downloadRecognizer = DownloadRecognizer(LocalAudioIndexStore(File("nonexistent_rec_idx")), { emptyList() }, {}, { false }),
+                platformPlaylistRouter = PlatformPlaylistRouter(stubProxy(), kugouPlaylistRepo, externalStore),
+                platformDiscoverRouter = PlatformDiscoverRouter(stubProxy(), kugouDiscoverRepo, isKugouEnabled = { true }),
+                settingsPreferences = settings
+            )
+        }
+
+        // 1. 酷狗歌单整单下载应拉取全部分页并使用稳定 entityId batchTag
+        vm.loadEntity("kugou:kpl_paged", isAlbum = false)
+        advanceUntilIdle()
+        val plState = vm.uiState.value as PlaylistUiState.Success
+        vm.downloadPlaylist(plState.playlist.id, plState.playlist.name, "lossless")
+        advanceUntilIdle()
+        assertEquals(1, loadAllCalled)
+        val plBatch = downloader.batchCalls.last()
+        assertEquals("playlist_kugou:kpl_paged", plBatch.batchTag)
+        assertEquals(listOf(TrackId.kugou("HASH_PG_1"), TrackId.kugou("HASH_PG_2")), plBatch.tracks.map { it.trackId })
+
+        // 2. 多选批量下载同样使用稳定 batchTag 并映射酷狗曲目
+        val track2LegacyId = (vm.uiState.value as PlaylistUiState.Success).playlist.tracks.last().id
+        vm.enterSelection()
+        vm.toggleSelected(track2LegacyId)
+        vm.batchDownload("exhigh")
+        advanceUntilIdle()
+        val selBatch = downloader.batchCalls.last()
+        assertEquals("playlist_kugou:kpl_paged", selBatch.batchTag)
+        assertEquals(listOf(TrackId.kugou("HASH_PG_2")), selBatch.tracks.map { it.trackId })
+
+        // 3. 酷狗排行榜整单下载应翻页补全全部曲目
+        val rankEntityId = kugouRankEntityId(rank)
+        vm.loadEntity(rankEntityId, isAlbum = false)
+        advanceUntilIdle()
+        val rkState = vm.uiState.value as PlaylistUiState.Success
+        vm.downloadPlaylist(rkState.playlist.id, rkState.playlist.name, "lossless")
+        advanceUntilIdle()
+        val rkBatch = downloader.batchCalls.last()
+        assertEquals("playlist_$rankEntityId", rkBatch.batchTag)
+        assertEquals(listOf(TrackId.kugou("HASH_RK_1"), TrackId.kugou("HASH_RK_2")), rkBatch.tracks.map { it.trackId })
+    }
+
+    @Test
     fun `HomeViewModel 支持 showRecentPlay 门控、排行榜下一首与酷狗推荐歌单翻页`() = runTest(scheduler) {
         val store = InMemoryPreferencesStore()
         val prefs = UserPreferences(store)

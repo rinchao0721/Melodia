@@ -489,9 +489,7 @@ internal fun TrackMenu(
                 if (eid != null) navigator.openPlaylistEntity(eid, track.al.name, true) else navigator.openAlbum(track.al.id, track.al.name)
             })
         }
-        // 外部平台歌曲没有网易云 id，不能下载与分享网易云链接
-        val isExternal = track.id < 0L
-        if (!isExternal) {
+        if (actions.canDownload(track)) {
             DownloadQualitySubMenu(
                 onDismissParent = onDismiss,
                 onSelectQuality = { level -> actions.onDownloadAt(track, level) }
@@ -517,7 +515,7 @@ internal fun TrackMenu(
                 )
             })
         }
-        if (!isExternal) {
+        if (track.id > 0L) {
             MenuItem(S.desktop.copySongLink, icon = MelodiaIcons.Link, onClick = {
                 onDismiss()
                 val ok = copySongLink(track.id)
