@@ -267,7 +267,7 @@ private fun ArtistContent(
             lastVisible >= listState.layoutInfo.totalItemsCount - LOAD_MORE_THRESHOLD
         }
     }
-    LaunchedEffect(shouldLoadMore, tab, state.allSongs.size, state.allSongsHasMore, state.allSongsLoadingMore, songSearch.active) {
+    LaunchedEffect(shouldLoadMore, tab, state.allSongs.size, state.allSongsHasMore, songSearch.active) {
         if (!shouldLoadMore) return@LaunchedEffect
         when (tab) {
             ArtistTab.ALBUMS -> viewModel.loadMoreAlbums()

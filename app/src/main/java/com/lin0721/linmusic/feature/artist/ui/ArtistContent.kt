@@ -165,7 +165,7 @@ fun ArtistContent(
             total > 0 && lastVisible >= total - 5
         }
     }
-    LaunchedEffect(shouldLoadMore, selectedTab, songs.size, songsLoadingMore) {
+    LaunchedEffect(shouldLoadMore, selectedTab, songs.size) {
         if (!shouldLoadMore) return@LaunchedEffect
         when (selectedTab) {
             0 -> if (songSearch.active) onLoadMoreSongSearch() else onLoadMoreSongs()

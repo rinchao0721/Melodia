@@ -502,7 +502,7 @@ class ArtistViewModel(
                         allSongsOffset = if (isInitial) songs.size else offset + songs.size
                         val latest = _uiState.value as? ArtistUiState.Success ?: return@onSuccess
                         _uiState.value = latest.copy(
-                            allSongs = if (isInitial) songs else (latest.allSongs + songs).distinctBy { it.id },
+                            allSongs = if (isInitial) songs.distinctBy { it.id } else (latest.allSongs + songs).distinctBy { it.id },
                             allSongsHasMore = page.hasMore && songs.isNotEmpty(),
                             allSongsLoadingMore = false,
                             allSongsLoaded = true,
