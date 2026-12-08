@@ -317,6 +317,12 @@ class PlayerViewModel(
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, String?>): Boolean = size > 200
     }
 
+    // 视频地址带签名会过期，播放失败时淘汰对应缓存，下次切回重新请求
+    fun onDynamicCoverPlaybackFailed(videoUrl: String) {
+        dynamicCoverCache.entries.removeAll { it.value == videoUrl }
+        if (_dynamicCoverUrl.value == videoUrl) _dynamicCoverUrl.value = null
+    }
+
     // 歌词小卡片是否显示翻译
     val lyricsCardShowTranslation: StateFlow<Boolean> = settingsPreferences.lyricsCardShowTranslation.stateIn(
         scope = viewModelScope,

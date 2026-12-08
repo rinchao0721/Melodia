@@ -282,6 +282,55 @@ class PlayerDynamicCoverTest {
     }
 
     @Test
+    fun `视频播放失败时淘汰缓存并在切回时重新请求`() = runTest(scheduler) {
+        val settings = SettingsPreferences(PreferencesStores.get(File(tempDir, "settings.preferences_pb")))
+        val userPrefs = UserPreferences(PreferencesStores.get(File(tempDir, "user.preferences_pb")))
+        userPrefs.saveUserProfile(UserProfile(uid = 1001L, nickname = "Tester", avatarUrl = ""))
+
+        val controller = FakeController()
+        val calls = mutableListOf<Long>()
+        var version = 1
+        val playerRepo = object : PlayerRepository {
+            override fun getSongDetail(songId: Long): Flow<Result<Track>> = emptyFlow()
+            override fun getSongDetails(songIds: List<Long>): Flow<Result<List<Track>>> = emptyFlow()
+            override fun getSongWiki(songId: Long): Flow<Result<SongWikiData>> = emptyFlow()
+            override fun getChorusStartTime(songId: Long): Flow<Result<Long?>> = flowOf(Result.success(null))
+            override fun getDynamicCover(songId: Long): Flow<Result<String?>> = flow {
+                calls += songId
+                emit(Result.success(if (songId == 10L) "https://vod.example.com/10-v$version.mp4" else null))
+            }
+        }
+
+        val vm = createViewModel(settings, userPrefs, controller, playerRepo)
+        val collectJob = launch { vm.dynamicCoverUrl.collect {} }
+        advanceUntilIdle()
+
+        controller.play(QueueItem(10L, "Song10", "Artist", ""))
+        advanceUntilIdle()
+        vm.toggleDynamicCover(true)
+        settleSetting(settings, true)
+        assertEquals("https://vod.example.com/10-v1.mp4", vm.dynamicCoverUrl.value)
+
+        // 播放失败：当前地址立即撤下，缓存同步淘汰
+        version = 2
+        vm.onDynamicCoverPlaybackFailed("https://vod.example.com/10-v1.mp4")
+        assertNull(vm.dynamicCoverUrl.value)
+
+        controller.play(QueueItem(20L, "Song20", "Artist", ""))
+        advanceUntilIdle()
+        controller.play(QueueItem(10L, "Song10", "Artist", ""))
+        advanceUntilIdle()
+        assertEquals("https://vod.example.com/10-v2.mp4", vm.dynamicCoverUrl.value)
+        assertEquals(listOf(10L, 20L, 10L), calls)
+
+        // 与当前地址不符的失败回调不影响正在播放的视频
+        vm.onDynamicCoverPlaybackFailed("https://vod.example.com/stale.mp4")
+        assertEquals("https://vod.example.com/10-v2.mp4", vm.dynamicCoverUrl.value)
+
+        collectJob.cancel()
+    }
+
+    @Test
     fun `切歌请求超过1500ms未返回先置空且连切重置超时`() = runTest(scheduler) {
         val settings = SettingsPreferences(PreferencesStores.get(File(tempDir, "settings_timeout.preferences_pb")))
         val userPrefs = UserPreferences(PreferencesStores.get(File(tempDir, "user_timeout.preferences_pb")))

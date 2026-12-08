@@ -1044,6 +1044,7 @@ private fun FullPlayerScreenContent(
                 videoUrl = dynamicCoverUrl,
                 shouldPlay = isPlaying && !isLyricsFullScreen && isPlayerVisible,
                 onVideoReadyChanged = { isDynamicCoverReady = it },
+                onPlaybackFailed = viewModel::onDynamicCoverPlaybackFailed,
                 alphaProvider = { dynamicCoverProgress.value },
                 // 与渐变背景一起随首屏上滚
                 modifier = Modifier

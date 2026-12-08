@@ -44,9 +44,12 @@ fun DynamicCoverBackground(
     shouldPlay: Boolean,
     onVideoReadyChanged: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    onPlaybackFailed: (String) -> Unit = {},
     alphaProvider: () -> Float = { 1f }
 ) {
     val context = LocalContext.current
+    val currentVideoUrl by rememberUpdatedState(videoUrl)
+    val currentOnPlaybackFailed by rememberUpdatedState(onPlaybackFailed)
     val lifecycleOwner = LocalLifecycleOwner.current
 
     var isLifecycleStarted by remember(lifecycleOwner) {
@@ -100,6 +103,7 @@ fun DynamicCoverBackground(
                 AppLogger.w(TAG, "动态封面视频播放失败: ${error.errorCodeName}", error)
                 hasError = true
                 isFirstFrameRendered = false
+                currentVideoUrl?.takeIf { it.isNotBlank() }?.let(currentOnPlaybackFailed)
             }
         }
         textureView.addOnLayoutChangeListener(layoutListener)
