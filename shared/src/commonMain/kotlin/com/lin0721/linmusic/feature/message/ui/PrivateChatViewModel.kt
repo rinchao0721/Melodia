@@ -168,6 +168,15 @@ class PrivateChatViewModel(
 
     private val _selfUid = MutableStateFlow(0L)
 
+    private val byId = LinkedHashMap<Long, PrivateMessage>()
+    private val draftsByPeer = mutableMapOf<Long, String>()
+    private var oldestTime = 0L
+    private var peerUid = 0L
+    private var opened = false
+    private var loadJob: Job? = null
+    private var profileJob: Job? = null
+
+    // 必须在上面的字段之后：stringsFlow 带重放，Main.immediate 下构造期就会回调
     init {
         viewModelScope.launch {
             unreadMonitor.messageSent.collect { uid ->
@@ -187,13 +196,6 @@ class PrivateChatViewModel(
             }
         }
     }
-    private val byId = LinkedHashMap<Long, PrivateMessage>()
-    private val draftsByPeer = mutableMapOf<Long, String>()
-    private var oldestTime = 0L
-    private var peerUid = 0L
-    private var opened = false
-    private var loadJob: Job? = null
-    private var profileJob: Job? = null
 
     // 收发方向优先按 toUser 与聊天对象比对，不强依赖偏好读盘时机
     fun isMine(message: PrivateMessage): Boolean = when {

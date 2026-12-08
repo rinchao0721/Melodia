@@ -30,6 +30,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
@@ -74,6 +75,25 @@ class PrivateChatViewModelTest {
             listenTogetherRepository = listenTogetherRepository
         )
         return Triple(vm, userPreferences, playbackController)
+    }
+
+    @Test
+    fun `Main 立即调度时构造不崩溃，语言流重放不会访问未初始化字段`() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        val repo = FakeMessageRepository()
+        val userPreferences = createTestUserPreferences()
+        val vm = PrivateChatViewModel(
+            messageRepository = repo,
+            userPreferences = userPreferences,
+            resourceProvider = testResourceProvider,
+            playerRepository = FakePlayerRepository(),
+            playbackController = MutableFakePlaybackController(),
+            profileRepository = FakeProfileRepository(),
+            unreadMonitor = PrivateUnreadMonitor(repo, userPreferences, createTestReadPreferences(), backgroundScope),
+            readPreferences = createTestReadPreferences(),
+            listenTogetherRepository = FakeListenTogetherRepository()
+        )
+        assertTrue(vm.chatItems.value.isEmpty())
     }
 
     @Test
