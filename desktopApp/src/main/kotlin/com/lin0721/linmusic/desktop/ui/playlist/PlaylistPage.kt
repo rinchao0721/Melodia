@@ -464,7 +464,7 @@ private fun PlaylistContent(
         (if (isKugou) !isAlbum else playlist.id > 0 && !isPluginCollectionId(playlist.id))
     val showComments = !state.isReadOnlyKugou && (isKugou || playlist.id > 0)
     val canCopyLink = !isKugou && playlist.id > 0
-    val canDownload = !isKugou && !isPluginCollectionId(playlist.id)
+    val canDownload = !isPluginCollectionId(playlist.id)
     val shareInfo = remember(state, isAlbum) { playlistShareInfo(state, isAlbum) }
 
     val removeTrack: ((Track) -> Unit)? = if (isOwned) {
@@ -481,6 +481,8 @@ private fun PlaylistContent(
         onPrepareCollect = viewModel::prepareCollectDialog,
         onSaveCollect = viewModel::savePlaylistCollection,
         onCreateAndAdd = viewModel::createPlaylistAndAddSong,
+        onDownloadAt = viewModel::downloadTrack,
+        canDownload = { track -> track.id !in externalTracks && (isKugou || track.id > 0L) },
         onRemove = removeTrack
     )
 

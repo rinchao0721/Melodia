@@ -767,9 +767,7 @@ fun PlaylistScreen(
                             add(SelectionAction(p.likeAction, MelodiaIcons.Favorite) {
                                 if (!hasCloudAccount) showLoginSheet = true else viewModel.batchLike()
                             })
-                            if (!isKugou) {
-                                add(SelectionAction(common.download, MelodiaIcons.Download) { showBatchDownloadSheet = true })
-                            }
+                            add(SelectionAction(common.download, MelodiaIcons.Download) { showBatchDownloadSheet = true })
                             if (isOwnedPlaylist) {
                                 add(SelectionAction(common.delete, MelodiaIcons.Delete) { showBatchRemoveConfirm = true })
                             }
@@ -1215,7 +1213,7 @@ fun PlaylistScreen(
                                 }
                             )
                         }
-                        if (!isKugou && !successState.isReadOnlyKugou && !isPluginCollectionId(playlist.id)) {
+                        if (!isPluginCollectionId(playlist.id)) {
                             add(
                                 PlaylistMenuItem(
                                     icon = MelodiaIcons.Download,
