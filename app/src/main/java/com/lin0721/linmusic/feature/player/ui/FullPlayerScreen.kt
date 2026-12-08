@@ -798,7 +798,9 @@ private fun FullPlayerScreenContent(
         val target = if (hasDynamicCover) 1f else 0f
         val current = dynamicCoverProgress.value
         if (current == target) return@LaunchedEffect
-        val durationMs = (550f * kotlin.math.abs(target - current))
+        // 进入视频放慢，退出保持利落
+        val fullDurationMs = if (target == 1f) 900f else 550f
+        val durationMs = (fullDurationMs * kotlin.math.abs(target - current))
             .let { kotlin.math.round(it).toInt() }
             .coerceAtLeast(1)
         dynamicCoverProgress.animateTo(
