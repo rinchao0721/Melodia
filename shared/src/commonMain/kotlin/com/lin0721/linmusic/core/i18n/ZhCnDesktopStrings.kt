@@ -668,7 +668,6 @@ internal object ZhCnDesktopStrings : DesktopStrings {
     // 浏览模块补充：艺人页
     override val artistTabAbout = "简介"
     override val artistKugouDownloadUnsupportedToast = "酷狗歌曲暂不支持下载"
-    override val artistPlayHotSongsDesc = "播放热门歌曲"
     override fun artistFansCount(countText: String) = "${countText} 粉丝"
     override val artistBlockAction = "屏蔽"
     override val artistSimilarArtistsTitle = "相似歌手"

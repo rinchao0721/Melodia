@@ -213,7 +213,7 @@ private fun ArtistContent(
 
     var showBatchCreate by remember(pageKey) { mutableStateOf(false) }
     var tab by rememberSaveable(pageKey) { mutableStateOf(ArtistTab.SONGS) }
-    val songsShown = if (songSearch.active) songSearch.results else state.topSongs
+    val songsShown = if (songSearch.active) songSearch.results else state.displaySongs
 
     val onToggleFollow = {
         if (isKugou) {
@@ -223,8 +223,9 @@ private fun ArtistContent(
         }
     }
     val shareInfo = remember(state) { artistShareInfo(state) }
-    val onPlayHot = {
-        state.topSongs.firstOrNull()?.let { viewModel.playSongInList(it, state.topSongs) } ?: Unit
+    val onPlayAll = {
+        val songs = state.displaySongs
+        songs.firstOrNull()?.let { viewModel.playSongInList(it, songs) } ?: Unit
     }
 
     val actions = rememberTrackActions(
@@ -266,11 +267,11 @@ private fun ArtistContent(
             lastVisible >= listState.layoutInfo.totalItemsCount - LOAD_MORE_THRESHOLD
         }
     }
-    LaunchedEffect(shouldLoadMore, tab) {
+    LaunchedEffect(shouldLoadMore, tab, state.allSongs.size, state.allSongsHasMore, state.allSongsLoadingMore, songSearch.active) {
         if (!shouldLoadMore) return@LaunchedEffect
         when (tab) {
             ArtistTab.ALBUMS -> viewModel.loadMoreAlbums()
-            ArtistTab.SONGS -> if (songSearch.active) viewModel.loadMoreSongSearch()
+            ArtistTab.SONGS -> if (songSearch.active) viewModel.loadMoreSongSearch() else viewModel.loadMoreAllSongs()
             else -> Unit
         }
     }
@@ -287,7 +288,7 @@ private fun ArtistContent(
                     ArtistHeader(
                         state = state,
                         isBlocked = state.artist.id in blockedIds,
-                        onPlayHot = onPlayHot,
+                        onPlayAll = onPlayAll,
                         onToggleFollow = onToggleFollow,
                         onToggleBlock = { viewModel.toggleBlockArtist(state.artist.id) },
                         onShare = shareInfo?.let { info -> { navigator.openCollectionShareCard(info) } },
@@ -360,6 +361,7 @@ private fun ArtistContent(
                             }
                         }
                         if (songSearch.active && songSearch.loadingMore) loadingItem("songs_search_more")
+                        else if (!songSearch.active && state.allSongsLoadingMore) loadingItem("songs_loading_more")
                     }
                     ArtistTab.ALBUMS -> {
                         val rows = state.albums.chunked(columns)
@@ -425,7 +427,7 @@ private fun ArtistContent(
                         showPlay = showPlayButton,
                         isFollowed = state.isFollowed,
                         listState = listState,
-                        onPlay = onPlayHot,
+                        onPlay = onPlayAll,
                         onToggleFollow = onToggleFollow
                     )
                 }
@@ -553,13 +555,13 @@ private fun ArtistStickyBar(
 
 @Composable
 private fun PlayCircleButton(size: Dp, iconSize: Dp, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    DesktopTooltip(S.desktop.artistPlayHotSongsDesc) {
+    DesktopTooltip(S.explore.music.playAllDesc) {
         Box(
             modifier.size(size).clip(CircleShape).background(DesktopColors.Accent)
                 .pointerHoverIcon(PointerIcon.Hand).clickable(onClick = onClick),
             contentAlignment = Alignment.Center
         ) {
-            Icon(MelodiaIcons.Play, S.desktop.artistPlayHotSongsDesc, tint = DesktopColors.OnAccent, modifier = Modifier.size(iconSize))
+            Icon(MelodiaIcons.Play, S.explore.music.playAllDesc, tint = DesktopColors.OnAccent, modifier = Modifier.size(iconSize))
         }
     }
 }
@@ -568,7 +570,7 @@ private fun PlayCircleButton(size: Dp, iconSize: Dp, onClick: () -> Unit, modifi
 private fun ArtistHeader(
     state: ArtistUiState.Success,
     isBlocked: Boolean,
-    onPlayHot: () -> Unit,
+    onPlayAll: () -> Unit,
     onToggleFollow: () -> Unit,
     onToggleBlock: () -> Unit,
     onShare: (() -> Unit)?,
@@ -629,10 +631,10 @@ private fun ArtistHeader(
             Box(
                 Modifier.size(PlayButtonSize).clip(CircleShape).background(DesktopColors.Accent)
                     .pointerHoverIcon(PointerIcon.Hand)
-                    .clickable(enabled = state.topSongs.isNotEmpty(), onClick = onPlayHot),
+                    .clickable(enabled = state.displaySongs.isNotEmpty(), onClick = onPlayAll),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(MelodiaIcons.Play, S.desktop.artistPlayHotSongsDesc, tint = DesktopColors.OnAccent, modifier = Modifier.size(32.dp))
+                Icon(MelodiaIcons.Play, S.explore.music.playAllDesc, tint = DesktopColors.OnAccent, modifier = Modifier.size(32.dp))
             }
             HeaderButton(if (state.isFollowed) S.artist.followedButton else S.artist.followButton, onToggleFollow)
             HeaderButton(if (isBlocked) S.artist.unblockDesc else S.desktop.artistBlockAction, onToggleBlock)
