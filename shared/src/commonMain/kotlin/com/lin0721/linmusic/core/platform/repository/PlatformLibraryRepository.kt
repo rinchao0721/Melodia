@@ -223,13 +223,23 @@ class KugouPlatformLibraryRepository(
         }
         val items = collected.take(safeLimit)
         val semaphore = Semaphore(3)
-        // 默认「我喜欢」列表的 count 常为 0，不能据此跳过；首曲请求顺带回填曲目数与首曲加入时间
+        // 默认「我喜欢」与收藏歌单的 count 常为 0，不能据此跳过；首曲请求顺带回填曲目数与首曲加入时间
         val fallbacks: Map<Long, KugouPlaylistFallback> = coroutineScope {
-            items.filter { it.coverUrl.isBlank() && it.listId > 0L && (it.trackCount > 0 || it.isDefaultLike) }
+            items.filter {
+                it.listId > 0L && (
+                    (it.coverUrl.isBlank() && (it.trackCount > 0 || it.isDefaultLike)) ||
+                        (it.collectedPublicGid() != null && (it.coverUrl.isBlank() || it.trackCount <= 0))
+                    )
+            }
                 .map { dto ->
                     async {
                         semaphore.withPermit {
-                            val page = playlistService.getCloudPlaylistTracks(
+                            val publicGid = dto.collectedPublicGid()
+                            val page = if (publicGid != null) {
+                                playlistService.getPublicPlaylistTracks(publicGid, page = 1, pageSize = 1).getOrNull()
+                            } else {
+                                null
+                            } ?: playlistService.getCloudPlaylistTracks(
                                 listId = dto.listId,
                                 type = dto.type,
                                 page = 1,

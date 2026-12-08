@@ -3,8 +3,10 @@ package com.lin0721.linmusic.core.kugou
 import com.lin0721.linmusic.core.auth.StoredAccount
 import com.lin0721.linmusic.core.auth.UserPreferences
 import com.lin0721.linmusic.core.platform.PlaylistId
+import com.lin0721.linmusic.core.platform.repository.KugouPlatformPlaylistRepository
 import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.feature.podcast.ui.InMemoryPreferencesStore
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.int
@@ -239,6 +241,62 @@ class KugouDomainServicesTest {
         assertEquals("ccdd3344", cloudTracks.tracks.first().hash)
 
         assertTrue(requests.any { it.requestUrl?.encodedPath == "/v7/get_all_list" && it.getHeader("x-router") == "cloudlist.service.kugou.com" })
+    }
+
+    @Test
+    fun `收藏的他人歌单经音乐库 listid 打开时改走公开接口取曲目`() = runTest {
+        val publicGid = "collection_3_555_9_0"
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse =
+                when (request.requestUrl?.encodedPath) {
+                    "/v7/get_all_list" -> MockResponse().setResponseCode(200).setBody(
+                        """
+                        {"status":1,"error_code":0,"data":{"total_ver":9,"info":[
+                          {"listid":2002,"global_collection_id":"collection_3_889900_7_0","list_create_gid":"$publicGid",
+                           "name":"收藏歌单","count":0,"type":1,"list_create_userid":555,"list_create_username":"歌单作者"}
+                        ]}}
+                        """.trimIndent()
+                    )
+                    "/v3/get_list_info" -> MockResponse().setResponseCode(200).setBody(
+                        """
+                        {"status":1,"error_code":0,"data":[
+                          {"global_collection_id":"$publicGid","name":"公开精选","count":1,
+                           "list_create_userid":555,"list_create_username":"歌单作者"}
+                        ]}
+                        """.trimIndent()
+                    )
+                    "/pubsongs/v2/get_other_list_file_nofilt" -> {
+                        val gidOk = request.requestUrl?.queryParameter("global_collection_id") == publicGid
+                        MockResponse().setResponseCode(200).setBody(
+                            if (gidOk) {
+                                """
+                                {"status":1,"error_code":0,"data":{"count":1,"songs":[
+                                  {"hash":"AABB1122","name":"周杰伦 - 晴天","timelen":269000,"mixsongid":91001,
+                                   "album_id":"8801","singerinfo":[{"id":3520,"name":"周杰伦"}]}
+                                ]}}
+                                """.trimIndent()
+                            } else {
+                                """{"status":1,"error_code":0,"data":{"count":0,"songs":[]}}"""
+                            }
+                        )
+                    }
+                    "/v4/get_list_all_file_v3" -> MockResponse().setResponseCode(200).setBody(
+                        """{"status":1,"error_code":0,"data":{"count":0,"info":[]}}"""
+                    )
+                    else -> MockResponse().setResponseCode(404)
+                }
+        }
+        val repository = KugouPlatformPlaylistRepository(playlistService)
+        val listId = PlaylistId.kugou("2002")
+
+        val detail = repository.getPlaylistDetail(listId).first().getOrThrow()
+        assertEquals(listId, detail.id)
+        assertEquals(1, detail.tracks.size)
+        assertEquals("晴天", detail.tracks.first().name)
+        assertTrue(detail.subscribed)
+
+        val all = repository.loadAllTracks(detail).first().getOrThrow()
+        assertEquals(1, all.size)
     }
 
     @Test
