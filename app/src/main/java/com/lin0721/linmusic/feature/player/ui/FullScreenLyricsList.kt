@@ -76,6 +76,7 @@ import com.lin0721.linmusic.core.ui.theme.PillRadius
 import com.lin0721.linmusic.core.ui.theme.uiSpring
 import com.lin0721.linmusic.core.ui.theme.uiTween
 import com.lin0721.linmusic.feature.player.presentation.LyricSpringEngine
+import com.lin0721.linmusic.feature.player.presentation.isActiveLine
 import com.lin0721.linmusic.feature.player.presentation.secondaryText
 import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
 import com.lin0721.linmusic.core.ui.icons.Play
@@ -85,7 +86,7 @@ import com.lin0721.linmusic.core.ui.icons.Play
 fun FullScreenLyricsList(
     lyrics: List<LyricLine>,
     currentIndex: Int,
-    // 未传集合时沿用单行高亮；显式传空集合表示当前没有需要高亮的行。
+    // 高亮集合非空时按集合，否则退回当前行。
     activeIndices: Set<Int>? = null,
     isLoading: Boolean,
     isUserScrolling: Boolean,
@@ -381,7 +382,11 @@ fun FullScreenLyricsList(
                 }
             ) {
                 itemsIndexed(items = lyrics, key = ::lyricLineKey) { index, line ->
-                    val isCurrent = activeIndices?.contains(index) ?: (index == currentIndex)
+                    val isCurrent = isActiveLine(
+                        index = index,
+                        primaryIndex = currentIndex,
+                        activeIndices = activeIndices.orEmpty()
+                    )
                     val isCenterTarget = index == centerLineIndex && isUserScrolling && showSeekGuide
                     val distance = kotlin.math.abs(index - currentIndex).coerceAtMost(5)
                     val springOffsetProvider = remember(index, springEngine) {
