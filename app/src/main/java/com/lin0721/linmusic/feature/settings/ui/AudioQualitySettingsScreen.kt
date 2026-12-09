@@ -35,6 +35,7 @@ fun AudioQualitySettingsView(viewModel: SettingsViewModel) {
     val showPlaybackQuality by viewModel.showPlaybackQuality.collectAsStateWithLifecycle()
     val showPlaybackSource by viewModel.showPlaybackSource.collectAsStateWithLifecycle()
     val showSongMaxQuality by viewModel.showSongMaxQuality.collectAsStateWithLifecycle()
+    val showSongVipBadge by viewModel.showSongVipBadge.collectAsStateWithLifecycle()
 
     var qualityDialogTarget by remember { mutableStateOf<String?>(null) }
     val qs = S.settingsDetail.qualitySources
@@ -92,6 +93,13 @@ fun AudioQualitySettingsView(viewModel: SettingsViewModel) {
                     subtitle = qs.showSongMaxQualitySubtitle,
                     checked = showSongMaxQuality,
                     onCheckedChange = { viewModel.updateShowSongMaxQuality(it) }
+                )
+                HorizontalDivider(color = MelodiaColors.Divider)
+                SettingsSwitchRow(
+                    title = qs.showSongVipBadgeTitle,
+                    subtitle = qs.showSongVipBadgeSubtitle,
+                    checked = showSongVipBadge,
+                    onCheckedChange = { viewModel.updateShowSongVipBadge(it) }
                 )
             }
         }

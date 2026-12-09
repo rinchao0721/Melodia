@@ -99,6 +99,7 @@ import com.lin0721.linmusic.desktop.ui.theme.DesktopColors
 import com.lin0721.linmusic.desktop.ui.track.CollectPromptHost
 import com.lin0721.linmusic.desktop.ui.track.LocalAlwaysShowLikedBadge
 import com.lin0721.linmusic.desktop.ui.track.LocalCurrentAccountPlatform
+import com.lin0721.linmusic.desktop.ui.track.LocalShowSongVipBadge
 import com.lin0721.linmusic.desktop.ui.update.UpdateDialog
 import com.lin0721.linmusic.desktop.ui.update.openInBrowser
 import com.lin0721.linmusic.feature.library.ui.LibraryUiState
@@ -274,6 +275,7 @@ fun WindowScope.MelodiaDesktopApp(
 
     val pluginLayouts by deps.plugins.layouts.collectAsState()
     val alwaysShowLikedBadge by deps.settingsPreferences.alwaysShowLikedBadge.collectAsState(initial = true)
+    val showSongVipBadge by deps.settingsPreferences.showSongVipBadge.collectAsState(initial = true)
     val pluginCards = remember(deps) { PluginCardContext(deps.playerCards, deps.pluginPages, DesktopPluginPageUi) }
     val currentAccountPlatform by deps.userPreferences.currentPlatform.collectAsState(MusicPlatform.NETEASE)
     val windowDragArea = remember(this) { windowDragAreaOf(this) }
@@ -288,7 +290,8 @@ fun WindowScope.MelodiaDesktopApp(
         LocalDownloadedQualities provides deps.downloadedQualities,
         LocalListenTogetherViewModel provides deps.listenTogether,
         LocalCoverColorMemory provides deps.coverColorMemory,
-        LocalAlwaysShowLikedBadge provides alwaysShowLikedBadge
+        LocalAlwaysShowLikedBadge provides alwaysShowLikedBadge,
+        LocalShowSongVipBadge provides showSongVipBadge
     ) {
         val scope = rememberCoroutineScope()
         val clipboardCheckJob = remember { JobRef() }

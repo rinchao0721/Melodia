@@ -116,6 +116,8 @@ import com.lin0721.linmusic.core.ui.icons.HeartBroken
 
 // 控制列表行已喜欢歌曲是否常驻显示 ✓（关闭时仅悬停显示）
 val LocalAlwaysShowLikedBadge = compositionLocalOf { true }
+// 控制列表行是否显示 VIP 徽标
+val LocalShowSongVipBadge = compositionLocalOf { true }
 
 // 双击播放，右键或悬停出现的更多按钮打开操作菜单
 // 离线不可播放的歌曲行置灰程度
@@ -301,7 +303,11 @@ fun TrackRow(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false)
                     )
-                    if (sourcePlatform != null) PlatformBadge(sourcePlatform, Modifier.padding(start = 6.dp))
+                    if (sourcePlatform != null) {
+                        PlatformBadge(sourcePlatform, Modifier.padding(start = 6.dp))
+                    } else if (track.fee == 1 && LocalShowSongVipBadge.current) {
+                        SongVipBadgeTag(Modifier.padding(start = 6.dp))
+                    }
                     titleTrailingSlot?.invoke()
                 }
                 val qualityBadge = rememberSongQualityBadge(
@@ -573,13 +579,16 @@ private fun AnimatedSongQualityBadge(badge: QualityBadge?, modifier: Modifier = 
     }
 }
 
-// 歌手名前的最高音质描边标签
+// 列表行描边徽标共用样式
 @Composable
-private fun SongQualityBadgeTag(badge: QualityBadge, modifier: Modifier = Modifier) {
-    val color = badge.colorArgb?.let { Color(it) } ?: DesktopColors.TextGray
+private fun OutlinedBadgeTag(
+    label: String,
+    color: Color,
+    modifier: Modifier = Modifier
+) {
     val shape = RoundedCornerShape(3.dp)
     Text(
-        badge.label,
+        label,
         color = color,
         fontSize = 10.sp,
         lineHeight = 12.sp,
@@ -590,6 +599,19 @@ private fun SongQualityBadgeTag(badge: QualityBadge, modifier: Modifier = Modifi
             .border(0.5.dp, color, shape)
             .padding(horizontal = 4.dp, vertical = 1.dp)
     )
+}
+
+// 歌手名前的最高音质描边标签
+@Composable
+private fun SongQualityBadgeTag(badge: QualityBadge, modifier: Modifier = Modifier) {
+    val color = badge.colorArgb?.let { Color(it) } ?: DesktopColors.TextGray
+    OutlinedBadgeTag(badge.label, color, modifier)
+}
+
+// 歌名后的 VIP 描边标签
+@Composable
+private fun SongVipBadgeTag(modifier: Modifier = Modifier) {
+    OutlinedBadgeTag("VIP", DesktopColors.Accent, modifier)
 }
 
 // 当前账号所在平台，同平台内容不显示平台标识

@@ -253,6 +253,8 @@ class SettingsPreferences(
         private val KEY_SHOW_PLAYBACK_SOURCE = booleanPreferencesKey("show_playback_source")
         // 歌曲列表显示最高音质徽标，默认 false
         private val KEY_SHOW_SONG_MAX_QUALITY = booleanPreferencesKey("show_song_max_quality")
+        // 歌曲列表显示 VIP 徽标，默认 true
+        private val KEY_SHOW_SONG_VIP_BADGE = booleanPreferencesKey("show_song_vip_badge")
         // 自动识别剪贴板中的网易云链接，默认 true
         private val KEY_CLIPBOARD_LINK_ENABLED = booleanPreferencesKey("clipboard_link_enabled")
         // 上次已提示或应用内自己复制的剪贴板链接原文，避免反复打扰
@@ -1367,6 +1369,17 @@ class SettingsPreferences(
     suspend fun saveShowSongMaxQuality(show: Boolean) {
         dataStore.edit { prefs ->
             prefs[KEY_SHOW_SONG_MAX_QUALITY] = show
+        }
+    }
+
+    // 歌曲列表 VIP 徽标显隐 Flow
+    val showSongVipBadge: Flow<Boolean> = dataStore.data.map { prefs ->
+        prefs[KEY_SHOW_SONG_VIP_BADGE] ?: true
+    }
+
+    suspend fun saveShowSongVipBadge(show: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[KEY_SHOW_SONG_VIP_BADGE] = show
         }
     }
 
