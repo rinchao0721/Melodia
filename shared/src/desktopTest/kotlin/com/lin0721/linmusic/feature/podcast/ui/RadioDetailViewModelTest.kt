@@ -214,7 +214,8 @@ class RadioDetailViewModelTest {
         vm.playAt(1)
 
         val call = controller.queueCalls.single()
-        assertEquals(1, call.startIndex)
+        assertEquals(listOf(20L, 10L), call.items.map { it.songId })
+        assertEquals(0, call.startIndex)
         assertEquals(88_000L, call.startPositionMs)
     }
 
@@ -232,8 +233,10 @@ class RadioDetailViewModelTest {
 
         vm.playPrimary()
 
-        assertEquals(2, controller.queueCalls.single().startIndex)
-        assertEquals(60_000L, controller.queueCalls.single().startPositionMs)
+        val call = controller.queueCalls.single()
+        assertEquals(listOf(30L, 20L, 10L), call.items.map { it.songId })
+        assertEquals(0, call.startIndex)
+        assertEquals(60_000L, call.startPositionMs)
     }
 
     @Test
@@ -245,8 +248,51 @@ class RadioDetailViewModelTest {
         vm.playPrimary()
 
         assertNull(vm.success().resumeProgram)
-        assertEquals(0, controller.queueCalls.single().startIndex)
-        assertEquals(0L, controller.queueCalls.single().startPositionMs)
+        val call = controller.queueCalls.single()
+        assertEquals(listOf(20L, 10L), call.items.map { it.songId })
+        assertEquals(1, call.startIndex)
+        assertEquals(0L, call.startPositionMs)
+    }
+
+    @Test
+    fun `默认倒序列表点播中间一期时队列按时间正序且下一集指向更新一期`() {
+        val p0822 = testProgram(4, createTimeMs = 4_000, songId = 20260822L)
+        val p0821 = testProgram(3, createTimeMs = 3_000, songId = 20260821L)
+        val p0820 = testProgram(2, createTimeMs = 2_000, songId = 20260820L)
+        val p0819 = testProgram(1, createTimeMs = 1_000, songId = 20260819L)
+        repository.radioPrograms = { _, _, _ -> Result.success(listOf(p0822, p0821, p0820, p0819)) }
+        val vm = viewModel()
+        vm.load(7)
+
+        vm.playAt(2)
+
+        val call = controller.queueCalls.single()
+        assertEquals(listOf(20260819L, 20260820L, 20260821L, 20260822L), call.items.map { it.songId })
+        assertEquals(1, call.startIndex)
+        assertEquals(20260820L, call.items[call.startIndex].songId)
+        assertEquals(20260821L, call.items[call.startIndex + 1].songId)
+        assertEquals(20260819L, call.items[call.startIndex - 1].songId)
+    }
+
+    @Test
+    fun `正序列表点播时保持时间正序不重复反转`() {
+        val p0819 = testProgram(1, createTimeMs = 1_000, songId = 20260819L)
+        val p0820 = testProgram(2, createTimeMs = 2_000, songId = 20260820L)
+        val p0821 = testProgram(3, createTimeMs = 3_000, songId = 20260821L)
+        val p0822 = testProgram(4, createTimeMs = 4_000, songId = 20260822L)
+        repository.radioPrograms = { _, _, asc ->
+            Result.success(if (asc) listOf(p0819, p0820, p0821, p0822) else listOf(p0822, p0821, p0820, p0819))
+        }
+        val vm = viewModel()
+        vm.load(7)
+        vm.setSortAscending(true)
+
+        vm.playAt(1)
+
+        val call = controller.queueCalls.single()
+        assertEquals(listOf(20260819L, 20260820L, 20260821L, 20260822L), call.items.map { it.songId })
+        assertEquals(1, call.startIndex)
+        assertEquals(20260821L, call.items[call.startIndex + 1].songId)
     }
 
     @Test
@@ -330,7 +376,7 @@ class RadioDetailViewModelTest {
         assertEquals(setOf(10L, 20L, 30L), vm.selection.value.selectedIds)
 
         vm.playSelectedNext()
-        assertEquals(listOf(10L, 20L, 30L), controller.playNextCalls.single().map { it.songId })
+        assertEquals(listOf(30L, 20L, 10L), controller.playNextCalls.single().map { it.songId })
         assertEquals(false, vm.selection.value.active)
 
         vm.enterSelection(20L)
@@ -339,5 +385,22 @@ class RadioDetailViewModelTest {
         assertEquals(listOf(20L, 30L, 40L), downloader.batchCalls.single().first.map { it.songId })
         assertEquals("exhigh", downloader.batchCalls.single().second)
         assertTrue(downloader.batchCalls.single().first.all { it.isPodcast && it.radioId == 7L })
+    }
+
+    @Test
+    fun `正序列表下多选下一首播放保持时间正序`() {
+        repository.radioPrograms = { _, _, asc ->
+            val items = listOf(testProgram(1), testProgram(2), testProgram(3), testProgram(4))
+            Result.success(if (asc) items else items.asReversed())
+        }
+        val vm = viewModel()
+        vm.load(7)
+        vm.setSortAscending(true)
+
+        vm.enterSelection(10L)
+        vm.selectRangeTo(30L)
+        vm.playSelectedNext()
+
+        assertEquals(listOf(10L, 20L, 30L), controller.playNextCalls.single().map { it.songId })
     }
 }
