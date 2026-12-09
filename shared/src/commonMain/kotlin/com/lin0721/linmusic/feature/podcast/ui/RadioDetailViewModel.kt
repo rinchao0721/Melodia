@@ -235,10 +235,16 @@ class RadioDetailViewModel(
         }
     }
 
-    // 从指定一期起播，整个已加载列表作为队列；该期有未听完的进度则续播
+    // 从指定一期起播，播放队列统一按时间正序（旧 -> 新）排列；该期有未听完的进度则续播
     fun playAt(index: Int) {
         val current = _uiState.value as? RadioDetailUiState.Success ?: return
-        playbackController.playPodcastPrograms(current.programs, index, current.progress)
+        if (current.isReloadingPrograms) return
+        playbackController.playPodcastPrograms(
+            programs = current.programs,
+            index = index,
+            progress = current.progress,
+            reverseQueue = !current.sortAscending
+        )
     }
 
     // 主播放键：有未听完的一期就继续它，否则播当前列表第一期
@@ -367,11 +373,13 @@ class RadioDetailViewModel(
 
     fun playSelectedNext() {
         val current = _uiState.value as? RadioDetailUiState.Success ?: return
+        if (current.isReloadingPrograms) return
         val selectedIds = _selection.value.selectedIds
         val picked = current.programs.filter { it.songId in selectedIds && it.songId > 0L }
         if (picked.isEmpty()) return
-        playbackController.addToPlayNext(picked.map { it.toQueueItem() })
-        viewModelScope.launch { _toastEvent.emit(AppI18n.current.podcast.toastAddedEpisodesPlayNext(picked.size)) }
+        val ordered = if (current.sortAscending) picked else picked.asReversed()
+        playbackController.addToPlayNext(ordered.map { it.toQueueItem() })
+        viewModelScope.launch { _toastEvent.emit(AppI18n.current.podcast.toastAddedEpisodesPlayNext(ordered.size)) }
         exitSelection()
     }
 
