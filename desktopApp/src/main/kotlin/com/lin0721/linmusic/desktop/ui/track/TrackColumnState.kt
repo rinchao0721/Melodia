@@ -5,6 +5,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -158,13 +159,14 @@ class TrackColumnState(
     val page: TrackListPage,
     val showAdded: Boolean,
     val scrollState: ScrollState,
-    private val onPersist: (TrackColumnWidths) -> Unit = {}
+    private val onPersist: (TrackColumnWidths) -> Unit = {},
+    // 由调用方持有，状态因页面类型或列数变化重建时视口宽度不丢失
+    private val viewport: MutableState<Dp> = mutableStateOf(0.dp)
 ) {
     var widths by mutableStateOf(TrackColumnWidths())
         private set
 
-    var viewportWidth by mutableStateOf(0.dp)
-        private set
+    val viewportWidth: Dp get() = viewport.value
 
     var isDragging by mutableStateOf(false)
         private set
@@ -185,8 +187,8 @@ class TrackColumnState(
 
     fun updateViewportWidth(width: Dp, fromHeader: Boolean) {
         if (!fromHeader && attachedHeaders > 0) return
-        if (width > 0.dp && width != viewportWidth) {
-            viewportWidth = width
+        if (width > 0.dp && width != viewport.value) {
+            viewport.value = width
         }
     }
 
@@ -226,6 +228,7 @@ fun rememberTrackColumnState(page: TrackListPage, showAdded: Boolean = false): T
     val prefs = LocalDesktopPreferences.current
     val scope: CoroutineScope = rememberCoroutineScope()
     val scrollState = rememberScrollState()
+    val viewport = remember { mutableStateOf(0.dp) }
     val state = remember(page, showAdded, prefs) {
         TrackColumnState(
             page = page,
@@ -235,7 +238,8 @@ fun rememberTrackColumnState(page: TrackListPage, showAdded: Boolean = false): T
                 if (prefs != null) {
                     scope.launch { prefs.saveTrackColumnWidths(page, widths) }
                 }
-            }
+            },
+            viewport = viewport
         )
     }
     if (prefs != null) {
