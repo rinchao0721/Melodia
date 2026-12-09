@@ -113,8 +113,14 @@ fun LazyListScope.fullPlayerPlaybackSection(
     dynamicCoverProgressProvider: () -> Float = { 0f },
     dynamicCoverSlotHeightPxProvider: () -> Int = { -1 },
     viewportCoordinatesProvider: () -> LayoutCoordinates? = { null },
+    mvTargetBoundsProvider: () -> MvTargetBounds? = { null },
     staticCoverInteractive: Boolean = true,
     onSourceBarHeightChanged: (Int) -> Unit = {},
+    dynamicCoverEnabled: Boolean = false,
+    dynamicCoverUrl: String? = null,
+    dynamicCoverCacheKey: String? = null,
+    isDynamicCoverPlaying: Boolean = false,
+    onDynamicCoverPlaybackFailed: (String) -> Unit = {},
     onSongInfoHeightChanged: (Int) -> Unit = {},
     onMiniLyricHeightChanged: (Int) -> Unit = {},
     onProgressHeightChanged: (Int) -> Unit = {},
@@ -167,8 +173,14 @@ fun LazyListScope.fullPlayerPlaybackSection(
                 dynamicCoverProgressProvider = dynamicCoverProgressProvider,
                 dynamicCoverSlotHeightPxProvider = dynamicCoverSlotHeightPxProvider,
                 viewportCoordinatesProvider = viewportCoordinatesProvider,
+                mvTargetBoundsProvider = mvTargetBoundsProvider,
                 staticCoverInteractive = staticCoverInteractive,
-                onSourceBarHeightChanged = onSourceBarHeightChanged
+                onSourceBarHeightChanged = onSourceBarHeightChanged,
+                dynamicCoverEnabled = dynamicCoverEnabled,
+                dynamicCoverUrl = dynamicCoverUrl,
+                dynamicCoverCacheKey = dynamicCoverCacheKey,
+                isDynamicCoverPlaying = isDynamicCoverPlaying,
+                onDynamicCoverPlaybackFailed = onDynamicCoverPlaybackFailed
             )
         }
     }

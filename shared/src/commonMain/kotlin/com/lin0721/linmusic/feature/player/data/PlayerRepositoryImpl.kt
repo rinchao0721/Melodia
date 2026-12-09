@@ -1,9 +1,11 @@
 package com.lin0721.linmusic.feature.player.data
 
+import com.lin0721.linmusic.core.auth.AuthEvents
 import com.lin0721.linmusic.core.log.AppLogger
 import com.lin0721.linmusic.core.model.Track
 import com.lin0721.linmusic.core.model.mergePrivilege
 import com.lin0721.linmusic.core.model.mergePrivileges
+import com.lin0721.linmusic.core.network.AppError
 import com.lin0721.linmusic.core.network.apiFlow
 import com.lin0721.linmusic.core.network.mapToAppError
 import com.lin0721.linmusic.core.player.data.SongDetailRequest
@@ -61,6 +63,36 @@ class PlayerRepositoryImpl(
             response.data?.videoPlayUrl?.trim()?.takeIf { it.isNotEmpty() }
         }
     )
+
+    override fun getMvUrl(songId: Long, resolution: Int): Flow<Result<String?>> = flow {
+        val detail = apiService.getSongDetail(SongDetailRequest(c = """[{"id":$songId}]"""))
+        if (!detail.isSuccess || detail.songs.isEmpty()) {
+            if (detail.code == 301) {
+                AuthEvents.notifyUnauthorized()
+                emit(Result.failure(AppError.Unauthorized))
+            } else {
+                emit(Result.failure(AppError.BizError(detail.code, null)))
+            }
+            return@flow
+        }
+        val mvId = detail.songs[0].mv
+        if (mvId <= 0L) {
+            emit(Result.success(null))
+            return@flow
+        }
+        val mvResponse = apiService.getMvUrl(MvUrlRequest(id = mvId, r = resolution))
+        if (mvResponse.isSuccess) {
+            emit(Result.success(mvResponse.data?.url?.trim()?.takeIf { it.isNotEmpty() }))
+        } else if (mvResponse.code == 301) {
+            AuthEvents.notifyUnauthorized()
+            emit(Result.failure(AppError.Unauthorized))
+        } else {
+            emit(Result.failure(AppError.BizError(mvResponse.code, null)))
+        }
+    }.catch { e ->
+        AppLogger.e(TAG, "getMvUrl 请求异常 songId=$songId resolution=$resolution", e)
+        emit(Result.failure(mapToAppError(e)))
+    }
 
     // 获取合并后的歌曲详情与百科信息
     override fun getSongWiki(songId: Long): Flow<Result<SongWikiData>> = flow {

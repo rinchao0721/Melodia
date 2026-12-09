@@ -120,6 +120,7 @@ interface PlayerCoreStrings {
     val downloadEpisode: String
     val miniPlayerLyricsToggle: String
     val dynamicCoverToggle: String
+    val mvBackgroundToggle: String
 
     // 歌曲百科、回忆坐标与关于艺人
     val songDetailTitle: String

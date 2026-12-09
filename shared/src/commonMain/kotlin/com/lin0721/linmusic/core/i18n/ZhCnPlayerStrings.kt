@@ -112,6 +112,7 @@ internal val ZhCnPlayerStrings: PlayerStrings = object : PlayerStrings {
         override val downloadEpisode = "下载节目"
         override val miniPlayerLyricsToggle = "播放页小歌词"
         override val dynamicCoverToggle = "动态封面"
+        override val mvBackgroundToggle = "MV 背景"
 
         override val songDetailTitle = "歌曲详情"
         override val detailGenre = "曲风"

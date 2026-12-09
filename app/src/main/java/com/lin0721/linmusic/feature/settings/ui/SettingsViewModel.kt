@@ -44,6 +44,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.lin0721.linmusic.core.source.ArchiveScript
 import com.lin0721.linmusic.core.ui.components.ToastManager
 import com.lin0721.linmusic.core.source.LxPluginInfo
@@ -145,6 +146,8 @@ class SettingsViewModel(
 
     val audioCacheMaxSize = settingsPreferences.audioCacheMaxSize.asState(500 * 1024 * 1024L)
 
+    val videoCacheMaxSize = settingsPreferences.videoCacheMaxSize.asState(SettingsPreferences.VIDEO_CACHE_SIZE_512_MB)
+
     val downloadFolderUri = settingsPreferences.downloadFolderUri.asState(null)
 
     val downloadLyricsEnabled = settingsPreferences.downloadLyricsEnabled.asState(true)
@@ -170,6 +173,14 @@ class SettingsViewModel(
     val crossfadeDurationMs = settingsPreferences.crossfadeDurationMs.asState(CrossfadePolicy.DEFAULT_DURATION_MS)
 
     val smartCrossfadeEnabled = settingsPreferences.smartCrossfadeEnabled.asState(false)
+
+    val dynamicCoverEnabled = settingsPreferences.dynamicCoverEnabled.asState(false)
+
+    val mvBackgroundEnabled = settingsPreferences.mvBackgroundEnabled.asState(false)
+
+    val mvBackgroundResolution = settingsPreferences.mvBackgroundResolution.asState(SettingsPreferences.MV_RESOLUTION_720)
+
+    val mvBackgroundDisplayMode = settingsPreferences.mvBackgroundDisplayMode.asState(SettingsPreferences.MV_DISPLAY_MODE_FILL)
 
     val loudnessNormalizationEnabled = settingsPreferences.loudnessNormalizationEnabled.asState(false)
 
@@ -277,6 +288,9 @@ class SettingsViewModel(
     private val _audioCacheSize = MutableStateFlow(0L)
     val audioCacheSize = _audioCacheSize.asStateFlow()
 
+    private val _videoCacheSize = MutableStateFlow(0L)
+    val videoCacheSize = _videoCacheSize.asStateFlow()
+
     private val _imageCacheSize = MutableStateFlow(0L)
     val imageCacheSize = _imageCacheSize.asStateFlow()
 
@@ -290,8 +304,8 @@ class SettingsViewModel(
     val otherCacheSize = _otherCacheSize.asStateFlow()
 
     val totalCacheSize = combine(
-        _audioCacheSize, _imageCacheSize, _logCacheSize, _updatePackageSize, _otherCacheSize
-    ) { audio, image, log, update, other -> audio + image + log + update + other }
+        _audioCacheSize, _videoCacheSize, _imageCacheSize, _logCacheSize, _updatePackageSize, _otherCacheSize
+    ) { values -> values.sum() }
         .asState(0L)
 
     // 昵称重名实时检查防抖状态
@@ -462,6 +476,17 @@ class SettingsViewModel(
         }
     }
 
+    fun updateVideoCacheMaxSize(context: Context, size: Long) {
+        viewModelScope.launch {
+            val normalized = SettingsPreferences.normalizeVideoCacheMaxSize(size)
+            settingsPreferences.saveVideoCacheMaxSize(normalized)
+            withContext(Dispatchers.IO) {
+                com.lin0721.linmusic.core.player.VideoCacheManager.recreateCache(context, normalized)
+            }
+            loadStorageStats(context)
+        }
+    }
+
     // 持久化并立即让 AppLogger 生效，无需重启 App
     fun updateLogLevel(level: AppLogger.LogLevel) {
         viewModelScope.launch {
@@ -489,6 +514,14 @@ class SettingsViewModel(
     fun updateCrossfadeDurationMs(durationMs: Int) = launchSave { settingsPreferences.saveCrossfadeDurationMs(durationMs) }
 
     fun updateSmartCrossfadeEnabled(enabled: Boolean) = launchSave { settingsPreferences.saveSmartCrossfadeEnabled(enabled) }
+
+    fun updateDynamicCoverEnabled(enabled: Boolean) = launchSave { settingsPreferences.saveDynamicCoverEnabled(enabled) }
+
+    fun updateMvBackgroundEnabled(enabled: Boolean) = launchSave { settingsPreferences.saveMvBackgroundEnabled(enabled) }
+
+    fun updateMvBackgroundResolution(resolution: Int) = launchSave { settingsPreferences.saveMvBackgroundResolution(resolution) }
+
+    fun updateMvBackgroundDisplayMode(mode: String) = launchSave { settingsPreferences.saveMvBackgroundDisplayMode(mode) }
 
     fun updateLoudnessNormalizationEnabled(enabled: Boolean) = launchSave { settingsPreferences.saveLoudnessNormalizationEnabled(enabled) }
 
@@ -709,9 +742,10 @@ class SettingsViewModel(
     fun clearApplicationCache(context: Context) {
         viewModelScope.launch {
             _isLoading.value = true
-            runCatching {
-                // 0. 清理 ExoPlayer 媒体缓存
+            withContext(Dispatchers.IO) { runCatching {
+                // 0. 清理 ExoPlayer 音视频缓存
                 AudioCacheManager.clearCache(context)
+                com.lin0721.linmusic.core.player.VideoCacheManager.clearCache(context)
 
                 // 1. 清理 Coil 图片缓存
                 val imageLoader = coil3.SingletonImageLoader.get(context)
@@ -738,8 +772,9 @@ class SettingsViewModel(
                 context.getExternalFilesDir(null)?.let { dir ->
                     File(dir, "updates").listFiles()?.forEach { it.deleteRecursively() }
                 }
-            }.onFailure { AppLogger.e(TAG, "清理应用缓存失败", it) }
+            }.onFailure { AppLogger.e(TAG, "清理应用缓存失败", it) } }
             _audioCacheSize.value = 0L
+            _videoCacheSize.value = 0L
             _imageCacheSize.value = 0L
             _logCacheSize.value = 0L
             _updatePackageSize.value = 0L
@@ -753,6 +788,7 @@ class SettingsViewModel(
     fun loadStorageStats(context: Context) {
         viewModelScope.launch(Dispatchers.IO) {
             _audioCacheSize.value = AudioCacheManager.getCacheDirSize(context)
+            _videoCacheSize.value = com.lin0721.linmusic.core.player.VideoCacheManager.getCacheDirSize(context)
             _imageCacheSize.value = dirSize(File(context.cacheDir, "image_cache"))
             _logCacheSize.value = AppLogger.getLogsSize()
             _updatePackageSize.value = context.getExternalFilesDir(null)?.let { dirSize(File(it, "updates")) } ?: 0L
@@ -763,9 +799,9 @@ class SettingsViewModel(
     private fun dirSize(dir: File): Long =
         if (dir.exists()) dir.walkTopDown().filter { it.isFile }.sumOf { it.length() } else 0L
 
-    // cacheDir/externalCacheDir 下排除已单独统计的 audio_cache/image_cache/logs 后剩余的临时文件大小
+    // cacheDir/externalCacheDir 下排除已单独统计的 audio_cache/video_cache/image_cache/logs 后剩余的临时文件大小
     private fun otherTempFilesSize(context: Context): Long {
-        val excluded = setOf("audio_cache", "image_cache", "logs")
+        val excluded = setOf("audio_cache", "video_cache", "image_cache", "logs")
         val cacheDirTotal = context.cacheDir.listFiles()
             ?.filter { it.name !in excluded }
             ?.sumOf { dirSize(it) } ?: 0L
@@ -780,6 +816,15 @@ class SettingsViewModel(
                 .onFailure { AppLogger.e(TAG, "清理音频缓存失败", it) }
             _audioCacheSize.value = 0L
             _toastEvent.emit(AppI18n.current.settingsDetail.networkStorage.toastAudioCacheCleared)
+        }
+    }
+
+    fun clearVideoCacheOnly(context: Context) {
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { com.lin0721.linmusic.core.player.VideoCacheManager.clearCache(context) }
+                .onFailure { AppLogger.e(TAG, "清理视频缓存失败", it) }
+            _videoCacheSize.value = 0L
+            _toastEvent.emit(AppI18n.current.settingsDetail.networkStorage.toastVideoCacheCleared)
         }
     }
 
@@ -818,7 +863,7 @@ class SettingsViewModel(
 
     fun clearOtherTempFiles(context: Context) {
         viewModelScope.launch(Dispatchers.IO) {
-            val excluded = setOf("audio_cache", "image_cache", "logs")
+            val excluded = setOf("audio_cache", "video_cache", "image_cache", "logs")
             runCatching {
                 context.cacheDir.listFiles()?.filter { it.name !in excluded }?.forEach { it.deleteRecursively() }
                 context.externalCacheDir?.listFiles()?.forEach { it.deleteRecursively() }

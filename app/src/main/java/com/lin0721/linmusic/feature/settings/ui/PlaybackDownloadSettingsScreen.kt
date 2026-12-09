@@ -39,6 +39,7 @@ import com.lin0721.linmusic.core.player.CrossfadePolicy
 import com.lin0721.linmusic.core.player.ffmpeg.FfmpegCatalogInfo
 import com.lin0721.linmusic.core.player.ffmpeg.FfmpegComponentState
 import com.lin0721.linmusic.core.player.ffmpeg.formatComponentSize
+import com.lin0721.linmusic.core.preferences.SettingsPreferences
 import com.lin0721.linmusic.core.ui.components.MelodiaTextButton
 import com.lin0721.linmusic.feature.player.ui.LyricCapsuleSlider
 import com.lin0721.linmusic.core.ui.components.ToastManager
@@ -97,6 +98,10 @@ fun PlaybackSettingsView(viewModel: SettingsViewModel) {
     val crossfadeDurationMs by viewModel.crossfadeDurationMs.collectAsStateWithLifecycle()
     val smartCrossfadeEnabled by viewModel.smartCrossfadeEnabled.collectAsStateWithLifecycle()
     val loudnessNormalizationEnabled by viewModel.loudnessNormalizationEnabled.collectAsStateWithLifecycle()
+    val dynamicCoverEnabled by viewModel.dynamicCoverEnabled.collectAsStateWithLifecycle()
+    val mvBackgroundEnabled by viewModel.mvBackgroundEnabled.collectAsStateWithLifecycle()
+    val mvBackgroundResolution by viewModel.mvBackgroundResolution.collectAsStateWithLifecycle()
+    val mvBackgroundDisplayMode by viewModel.mvBackgroundDisplayMode.collectAsStateWithLifecycle()
     val notificationButtons by viewModel.notificationButtons.collectAsStateWithLifecycle()
     val playerButtonLayout by viewModel.playerButtonLayout.collectAsStateWithLifecycle()
     val playbackController: com.lin0721.linmusic.core.player.PlaybackController = koinInject()
@@ -106,6 +111,8 @@ fun PlaybackSettingsView(viewModel: SettingsViewModel) {
     var showNotificationButtonsSheet by remember { mutableStateOf(false) }
     var showPlayerButtonsSheet by remember { mutableStateOf(false) }
     var showFfmpegDialog by remember { mutableStateOf(false) }
+    var showMvResolutionSheet by remember { mutableStateOf(false) }
+    var showMvDisplayModeSheet by remember { mutableStateOf(false) }
     val pd = S.settingsDetail.playbackDownload
     val sys = S.system
     val listSeparator = S.settings.listSeparator
@@ -243,6 +250,32 @@ fun PlaybackSettingsView(viewModel: SettingsViewModel) {
                     )
                 }
                 HorizontalDivider(color = MelodiaColors.Divider)
+                SettingsSwitchRow(
+                    title = pd.dynamicCoverTitle,
+                    subtitle = pd.dynamicCoverSubtitle,
+                    checked = dynamicCoverEnabled,
+                    onCheckedChange = { viewModel.updateDynamicCoverEnabled(it) }
+                )
+                HorizontalDivider(color = MelodiaColors.Divider)
+                SettingsSwitchRow(
+                    title = pd.mvBackgroundTitle,
+                    subtitle = pd.mvBackgroundSubtitle,
+                    checked = mvBackgroundEnabled,
+                    onCheckedChange = { viewModel.updateMvBackgroundEnabled(it) }
+                )
+                HorizontalDivider(color = MelodiaColors.Divider)
+                SettingsRow(
+                    title = pd.mvResolutionTitle,
+                    subtitle = pd.mvResolutionLabel(mvBackgroundResolution),
+                    onClick = { showMvResolutionSheet = true }
+                )
+                HorizontalDivider(color = MelodiaColors.Divider)
+                SettingsRow(
+                    title = pd.mvDisplayModeTitle,
+                    subtitle = pd.mvDisplayModeLabel(mvBackgroundDisplayMode),
+                    onClick = { showMvDisplayModeSheet = true }
+                )
+                HorizontalDivider(color = MelodiaColors.Divider)
                 val hasFfmpegUpdate = viewModel.hasFfmpegUpdate(ffmpegState, ffmpegCatalogInfo)
                 val ffmpegStatusText = when (val state = ffmpegState) {
                     FfmpegComponentState.NotInstalled ->
@@ -304,6 +337,32 @@ fun PlaybackSettingsView(viewModel: SettingsViewModel) {
                 viewModel.cancelFfmpegInstallOrRestore()
                 showFfmpegDialog = false
             }
+        )
+    }
+
+    if (showMvResolutionSheet) {
+        OptionPickerSheet(
+            title = pd.mvResolutionPickerTitle,
+            options = SettingsPreferences.MV_RESOLUTION_OPTIONS.map { it.toString() to pd.mvResolutionLabel(it) },
+            selected = mvBackgroundResolution.toString(),
+            onSelect = { selected ->
+                selected.toIntOrNull()?.let(viewModel::updateMvBackgroundResolution)
+                showMvResolutionSheet = false
+            },
+            onDismiss = { showMvResolutionSheet = false }
+        )
+    }
+
+    if (showMvDisplayModeSheet) {
+        OptionPickerSheet(
+            title = pd.mvDisplayModePickerTitle,
+            options = SettingsPreferences.MV_DISPLAY_MODE_OPTIONS.map { it to pd.mvDisplayModeLabel(it) },
+            selected = mvBackgroundDisplayMode,
+            onSelect = { selected ->
+                viewModel.updateMvBackgroundDisplayMode(selected)
+                showMvDisplayModeSheet = false
+            },
+            onDismiss = { showMvDisplayModeSheet = false }
         )
     }
 }

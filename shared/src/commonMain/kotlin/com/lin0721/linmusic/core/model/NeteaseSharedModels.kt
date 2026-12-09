@@ -40,6 +40,7 @@ data class Track(
     @JsonNames("al", "album")
     val al: Album = Album(),
     val fee: Int = 0,
+    val mv: Long = 0,
     val publishTime: Long = 0,
     // 同时兼容 "dt" (常规接口) 和 "duration" (旧式接口)
     @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)

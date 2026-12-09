@@ -160,6 +160,16 @@ interface SettingsPlaybackDownloadStrings {
     val crossfadeLong: String
     val smartCrossfadeTitle: String
     val smartCrossfadeSubtitle: String
+    val dynamicCoverTitle: String
+    val dynamicCoverSubtitle: String
+    val mvBackgroundTitle: String
+    val mvBackgroundSubtitle: String
+    val mvResolutionTitle: String
+    val mvResolutionPickerTitle: String
+    fun mvResolutionLabel(resolution: Int): String
+    val mvDisplayModeTitle: String
+    val mvDisplayModePickerTitle: String
+    fun mvDisplayModeLabel(mode: String): String
 
     // 通知栏按钮与播放页按钮设置
     val notificationButtonsTitle: String
@@ -413,6 +423,10 @@ interface SettingsNetworkStorageStrings {
     val audioCacheSubtitle: String
     val clearAudioCacheTitle: String
     val clearAudioCacheConfirm: String
+    val videoCacheTitle: String
+    val videoCacheSubtitle: String
+    val clearVideoCacheTitle: String
+    val clearVideoCacheConfirm: String
     val imageCacheTitle: String
     val imageCacheSubtitle: String
     val clearImageCacheTitle: String
@@ -430,10 +444,12 @@ interface SettingsNetworkStorageStrings {
     val clearOtherTempTitle: String
     val clearOtherTempConfirm: String
     val maxAudioCacheTitle: String
+    val maxVideoCacheTitle: String
     val modifyButton: String
     val clearCacheAction: String
     val toastAllTempAndImageCleared: String
     val toastAudioCacheCleared: String
+    val toastVideoCacheCleared: String
     val toastImageCacheCleared: String
     val toastLogFilesCleared: String
     val toastUpdateApkCleared: String

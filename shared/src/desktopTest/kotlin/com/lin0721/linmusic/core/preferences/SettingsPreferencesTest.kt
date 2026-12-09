@@ -189,4 +189,60 @@ class SettingsPreferencesTest {
         settings.saveTabletEdgeToEdgeCards(false)
         assertFalse(settings.tabletEdgeToEdgeCards.first())
     }
+
+    @Test
+    fun mvBackgroundEnabledDefaultsToFalseAndPersists() = runBlocking {
+        assertFalse(settings.mvBackgroundEnabled.first())
+
+        settings.saveMvBackgroundEnabled(true)
+        assertEquals(true, settings.mvBackgroundEnabled.first())
+
+        settings.saveMvBackgroundEnabled(false)
+        assertFalse(settings.mvBackgroundEnabled.first())
+    }
+
+    @Test
+    fun mvBackgroundResolutionDefaultsTo720AndPersists() = runBlocking {
+        assertEquals(SettingsPreferences.MV_RESOLUTION_720, settings.mvBackgroundResolution.first())
+
+        settings.saveMvBackgroundResolution(SettingsPreferences.MV_RESOLUTION_1080)
+        assertEquals(SettingsPreferences.MV_RESOLUTION_1080, settings.mvBackgroundResolution.first())
+
+        settings.saveMvBackgroundResolution(SettingsPreferences.MV_RESOLUTION_480)
+        assertEquals(SettingsPreferences.MV_RESOLUTION_480, settings.mvBackgroundResolution.first())
+
+        settings.saveMvBackgroundResolution(999)
+        assertEquals(SettingsPreferences.MV_RESOLUTION_720, settings.mvBackgroundResolution.first())
+    }
+
+    @Test
+    fun mvBackgroundDisplayModeDefaultsToFillAndPersists() = runBlocking {
+        assertEquals(SettingsPreferences.MV_DISPLAY_MODE_FILL, settings.mvBackgroundDisplayMode.first())
+
+        settings.saveMvBackgroundDisplayMode(SettingsPreferences.MV_DISPLAY_MODE_FIT)
+        assertEquals(SettingsPreferences.MV_DISPLAY_MODE_FIT, settings.mvBackgroundDisplayMode.first())
+
+        settings.saveMvBackgroundDisplayMode(SettingsPreferences.MV_DISPLAY_MODE_FILL)
+        assertEquals(SettingsPreferences.MV_DISPLAY_MODE_FILL, settings.mvBackgroundDisplayMode.first())
+
+        settings.saveMvBackgroundDisplayMode("unknown")
+        assertEquals(SettingsPreferences.MV_DISPLAY_MODE_FILL, settings.mvBackgroundDisplayMode.first())
+    }
+
+    @Test
+    fun videoCacheMaxSizeDefaultsTo512MbAndPersists() = runBlocking {
+        assertEquals(SettingsPreferences.VIDEO_CACHE_SIZE_512_MB, settings.videoCacheMaxSize.first())
+
+        settings.saveVideoCacheMaxSize(SettingsPreferences.VIDEO_CACHE_SIZE_256_MB)
+        assertEquals(SettingsPreferences.VIDEO_CACHE_SIZE_256_MB, settings.videoCacheMaxSize.first())
+
+        settings.saveVideoCacheMaxSize(SettingsPreferences.VIDEO_CACHE_SIZE_1_GB)
+        assertEquals(SettingsPreferences.VIDEO_CACHE_SIZE_1_GB, settings.videoCacheMaxSize.first())
+
+        settings.saveVideoCacheMaxSize(SettingsPreferences.VIDEO_CACHE_SIZE_2_GB)
+        assertEquals(SettingsPreferences.VIDEO_CACHE_SIZE_2_GB, settings.videoCacheMaxSize.first())
+
+        settings.saveVideoCacheMaxSize(123456L)
+        assertEquals(SettingsPreferences.VIDEO_CACHE_SIZE_512_MB, settings.videoCacheMaxSize.first())
+    }
 }

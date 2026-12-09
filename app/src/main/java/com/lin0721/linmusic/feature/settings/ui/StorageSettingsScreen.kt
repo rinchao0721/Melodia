@@ -3,6 +3,10 @@ package com.lin0721.linmusic.feature.settings.ui
 import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitVerticalTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.verticalDrag
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
@@ -14,6 +18,7 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -22,12 +27,14 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lin0721.linmusic.LocalBottomOverlayInset
 import com.lin0721.linmusic.core.i18n.S
+import com.lin0721.linmusic.core.preferences.SettingsPreferences
 import com.lin0721.linmusic.core.ui.components.MelodiaDragHandle
 import com.lin0721.linmusic.core.ui.components.MelodiaTextButton
 import com.lin0721.linmusic.core.ui.theme.BottomSheetShape
 import com.lin0721.linmusic.core.ui.theme.ForYouHotColor
 import com.lin0721.linmusic.core.ui.theme.ForYouRadarColor
 import com.lin0721.linmusic.core.ui.theme.ForYouRoamingColor
+import com.lin0721.linmusic.core.ui.theme.LibraryRankCoverLight
 import com.lin0721.linmusic.core.ui.theme.MelodiaColors
 import com.lin0721.linmusic.core.ui.theme.MelodiaSpacing
 import com.lin0721.linmusic.feature.cloud.domain.formatFileSize
@@ -35,8 +42,9 @@ import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
 import com.lin0721.linmusic.core.ui.icons.Check
 import com.lin0721.linmusic.core.ui.icons.Delete
 
-// 5 个分类的图例色，复用首页功能入口卡片已有的策展色，不新造颜色
+// 6 个分类的图例色，复用主题中已有命名颜色常量，不新造颜色
 private val CacheAudioColor: Color @Composable @ReadOnlyComposable get() = MelodiaColors.Accent
+private val CacheVideoColor = LibraryRankCoverLight.background
 private val CacheImageColor = ForYouHotColor
 private val CacheLogColor = ForYouRadarColor
 private val CacheUpdateColor = ForYouRoamingColor
@@ -50,13 +58,15 @@ private data class PendingClear(val title: String, val message: String, val acti
 fun StorageSettingsView(viewModel: SettingsViewModel, context: Context) {
     val isLoading by viewModel.isLoading.collectAsStateWithLifecycle()
     val currentMaxSize by viewModel.audioCacheMaxSize.collectAsStateWithLifecycle()
+    val currentVideoMaxSize by viewModel.videoCacheMaxSize.collectAsStateWithLifecycle()
     val audioCacheSize by viewModel.audioCacheSize.collectAsStateWithLifecycle()
+    val videoCacheSize by viewModel.videoCacheSize.collectAsStateWithLifecycle()
     val imageCacheSize by viewModel.imageCacheSize.collectAsStateWithLifecycle()
     val logCacheSize by viewModel.logCacheSize.collectAsStateWithLifecycle()
     val updatePackageSize by viewModel.updatePackageSize.collectAsStateWithLifecycle()
     val otherCacheSize by viewModel.otherCacheSize.collectAsStateWithLifecycle()
     val totalCacheSize by viewModel.totalCacheSize.collectAsStateWithLifecycle()
-    var showSheet by remember { mutableStateOf(false) }
+    var cacheLimitTarget by remember { mutableStateOf<String?>(null) }
     var pendingClear by remember { mutableStateOf<PendingClear?>(null) }
     val ns = S.settingsDetail.networkStorage
     val common = S.common
@@ -74,6 +84,13 @@ fun StorageSettingsView(viewModel: SettingsViewModel, context: Context) {
         Long.MAX_VALUE -> ns.unlimitedSize
         else -> "${currentMaxSize / (1024 * 1024)} MB"
     }
+    val currentVideoSizeStr = when (currentVideoMaxSize) {
+        SettingsPreferences.VIDEO_CACHE_SIZE_256_MB -> "256 MB"
+        SettingsPreferences.VIDEO_CACHE_SIZE_512_MB -> "512 MB"
+        SettingsPreferences.VIDEO_CACHE_SIZE_1_GB -> "1 GB"
+        SettingsPreferences.VIDEO_CACHE_SIZE_2_GB -> "2 GB"
+        else -> "${currentVideoMaxSize / (1024 * 1024)} MB"
+    }
 
     Box(modifier = Modifier.fillMaxSize()) {
         SettingsPageColumn {
@@ -82,6 +99,7 @@ fun StorageSettingsView(viewModel: SettingsViewModel, context: Context) {
                     CacheUsageBar(
                         totalSize = totalCacheSize,
                         audioCacheSize = audioCacheSize,
+                        videoCacheSize = videoCacheSize,
                         imageCacheSize = imageCacheSize,
                         logCacheSize = logCacheSize,
                         updatePackageSize = updatePackageSize,
@@ -126,6 +144,40 @@ fun StorageSettingsView(viewModel: SettingsViewModel, context: Context) {
                             ) { viewModel.clearAudioCacheOnly(context) }
                         }
                     )
+
+                    HorizontalDivider(color = MelodiaColors.Divider)
+                    CacheCategoryRow(
+                        title = ns.videoCacheTitle,
+                        subtitle = ns.videoCacheSubtitle,
+                        sizeBytes = videoCacheSize,
+                        onClear = {
+                            pendingClear = PendingClear(
+                                title = ns.clearVideoCacheTitle,
+                                message = ns.clearVideoCacheConfirm
+                            ) { viewModel.clearVideoCacheOnly(context) }
+                        }
+                    )
+
+                    HorizontalDivider(color = MelodiaColors.Divider)
+                    // 视频缓存大小上限设置行
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { cacheLimitTarget = "video" }
+                            .padding(vertical = 14.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column {
+                            Text(ns.maxVideoCacheTitle, color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp)
+                            Text(ns.currentLimitSubtitle(currentVideoSizeStr), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                        }
+                        Text(
+                            text = ns.modifyButton,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontSize = 14.sp
+                        )
+                    }
 
                     HorizontalDivider(color = MelodiaColors.Divider)
                     CacheCategoryRow(
@@ -185,7 +237,7 @@ fun StorageSettingsView(viewModel: SettingsViewModel, context: Context) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { showSheet = true }
+                            .clickable { cacheLimitTarget = "audio" }
                             .padding(vertical = 14.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
@@ -205,10 +257,29 @@ fun StorageSettingsView(viewModel: SettingsViewModel, context: Context) {
         }
 
         // 缓存上限选择弹层
-        if (showSheet) {
+        val activeLimitTarget = cacheLimitTarget
+        if (activeLimitTarget != null) {
             val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+            val isVideoLimit = activeLimitTarget == "video"
+            val options = if (isVideoLimit) {
+                listOf(
+                    SettingsPreferences.VIDEO_CACHE_SIZE_256_MB to "256 MB",
+                    SettingsPreferences.VIDEO_CACHE_SIZE_512_MB to "512 MB",
+                    SettingsPreferences.VIDEO_CACHE_SIZE_1_GB to "1 GB",
+                    SettingsPreferences.VIDEO_CACHE_SIZE_2_GB to "2 GB"
+                )
+            } else {
+                listOf(
+                    500 * 1024 * 1024L to "500 MB",
+                    1024 * 1024 * 1024L to "1 GB",
+                    2 * 1024 * 1024 * 1024L to "2 GB",
+                    5 * 1024 * 1024 * 1024L to "5 GB",
+                    Long.MAX_VALUE to ns.unlimitedSize
+                )
+            }
+            val selectedSize = if (isVideoLimit) currentVideoMaxSize else currentMaxSize
             ModalBottomSheet(
-                onDismissRequest = { showSheet = false },
+                onDismissRequest = { cacheLimitTarget = null },
                 sheetState = sheetState,
                 containerColor = MaterialTheme.colorScheme.background,
                 shape = BottomSheetShape,
@@ -217,32 +288,45 @@ fun StorageSettingsView(viewModel: SettingsViewModel, context: Context) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
+                        // 全展开时拦截向上拖拽，防止底栏回弹抽搐，保留下拉关闭
+                        .pointerInput(sheetState) {
+                            awaitEachGesture {
+                                val down = awaitFirstDown(requireUnconsumed = false)
+                                var interceptUpward = false
+                                val drag = awaitVerticalTouchSlopOrCancellation(down.id) { change, over ->
+                                    if (over < 0f && sheetState.targetValue == SheetValue.Expanded) {
+                                        interceptUpward = true
+                                        change.consume()
+                                    }
+                                }
+                                if (drag != null && interceptUpward) {
+                                    verticalDrag(drag.id) { it.consume() }
+                                }
+                            }
+                        }
                         .navigationBarsPadding()
                         .padding(start = MelodiaSpacing.lg, end = MelodiaSpacing.lg, bottom = MelodiaSpacing.lg)
                 ) {
                     Text(
-                        text = ns.maxAudioCacheTitle,
+                        text = if (isVideoLimit) ns.maxVideoCacheTitle else ns.maxAudioCacheTitle,
                         color = MaterialTheme.colorScheme.onSurface,
                         fontSize = 20.sp,
                         fontWeight = FontWeight.ExtraBold,
                         modifier = Modifier.padding(bottom = MelodiaSpacing.md)
                     )
 
-                    val options = listOf(
-                        500 * 1024 * 1024L to "500 MB",
-                        1024 * 1024 * 1024L to "1 GB",
-                        2 * 1024 * 1024 * 1024L to "2 GB",
-                        5 * 1024 * 1024 * 1024L to "5 GB",
-                        Long.MAX_VALUE to ns.unlimitedSize
-                    )
                     options.forEach { (size, label) ->
-                        val isSelected = currentMaxSize == size
+                        val isSelected = selectedSize == size
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable {
-                                    viewModel.updateAudioCacheMaxSize(context, size)
-                                    showSheet = false
+                                    if (isVideoLimit) {
+                                        viewModel.updateVideoCacheMaxSize(context, size)
+                                    } else {
+                                        viewModel.updateAudioCacheMaxSize(context, size)
+                                    }
+                                    cacheLimitTarget = null
                                 }
                                 .padding(vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -294,6 +378,7 @@ fun StorageSettingsView(viewModel: SettingsViewModel, context: Context) {
 private fun CacheUsageBar(
     totalSize: Long,
     audioCacheSize: Long,
+    videoCacheSize: Long,
     imageCacheSize: Long,
     logCacheSize: Long,
     updatePackageSize: Long,
@@ -302,6 +387,7 @@ private fun CacheUsageBar(
     val ns = S.settingsDetail.networkStorage
     val categories = listOf(
         Triple(ns.audioCacheTitle, audioCacheSize, CacheAudioColor),
+        Triple(ns.videoCacheTitle, videoCacheSize, CacheVideoColor),
         Triple(ns.imageCacheTitle, imageCacheSize, CacheImageColor),
         Triple(ns.logFilesTitle, logCacheSize, CacheLogColor),
         Triple(ns.updateApkTitle, updatePackageSize, CacheUpdateColor),
