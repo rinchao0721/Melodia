@@ -12,6 +12,8 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.anchoredDraggable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -1323,6 +1325,10 @@ fun MelodiaApp() {
                                 )
                                 alpha = (progress / PanelRiseFadeFraction).coerceAtMost(1f)
                             }
+                        }
+                        // 空白处没有子节点接管触摸，注册空手势拦住，防止穿透到下层内容页
+                        .pointerInput(Unit) {
+                            awaitEachGesture { awaitFirstDown(requireUnconsumed = false) }
                         }
                 ) {
                     PlayerDockPanel(
