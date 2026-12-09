@@ -49,6 +49,17 @@ class LyricsViewLogicTest {
     }
 
     @Test
+    fun `karaoke feather retains full width away from the end and tapers at the end`() {
+        assertEquals(8f, karaokeFeatherHalfWidth(50f, 100f, 8f), 0.001f)
+        assertEquals(8f, karaokeFeatherHalfWidth(92f, 100f, 8f), 0.001f)
+        assertEquals(4f, karaokeFeatherHalfWidth(96f, 100f, 8f), 0.001f)
+        assertEquals(0.1f, karaokeFeatherHalfWidth(99.9f, 100f, 8f), 0.001f)
+        assertEquals(0f, karaokeFeatherHalfWidth(100f, 100f, 8f), 0.001f)
+        assertEquals(0f, karaokeFeatherHalfWidth(101f, 100f, 8f), 0.001f)
+        assertEquals(0f, karaokeFeatherHalfWidth(96f, 100f, 0f), 0.001f)
+    }
+
+    @Test
     fun `高亮集合非空时按集合，否则退回主行`() {
         assertTrue(isActiveLine(2, primaryIndex = 2, activeIndices = emptySet()))
         assertFalse(isActiveLine(3, primaryIndex = 2, activeIndices = emptySet()))

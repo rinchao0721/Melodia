@@ -1,5 +1,7 @@
 package com.lin0721.linmusic.desktop.ui.lyricsview
 
+import com.lin0721.linmusic.feature.player.presentation.karaokeFeatherHalfWidth
+
 // 逐字高亮的纯计算部分，移植自移动端 KaraokeLyricRow，与排版结果解耦以便单测
 
 // 单个字词在某一视觉行内的物理坐标与演唱时间窗（相对整行起点）
@@ -39,7 +41,8 @@ internal data class KaraokeWordSegment(
 // featherCenterX 非空表示该行是正在演唱的行，渐变中心应对齐到此处
 internal data class PlayedSpan(
     val clipRight: Float,
-    val featherCenterX: Float?
+    val featherCenterX: Float?,
+    val featherHalfPx: Float = 0f
 )
 
 // 一个计时词可能横跨自动换行。按视觉行分段，时间按各段可见字形宽度分配；
@@ -111,9 +114,12 @@ internal fun computePlayedSpans(
         if (hasActiveWord) {
             // 已唱完的字形可能比当前字词的插值边缘更靠右（如重叠的标点时间戳），
             // 羽化始终跟随真正的高亮右缘，避免渐变之后残留一条实色竖线
+            val endX = lastWordOnLine?.right ?: lineLayout.right
+            val halfWidth = karaokeFeatherHalfWidth(maxRight, endX, featherHalfPx)
             PlayedSpan(
-                clipRight = (maxRight + featherHalfPx).coerceAtMost(lineLayout.right),
-                featherCenterX = maxRight
+                clipRight = (maxRight + halfWidth).coerceAtMost(lineLayout.right),
+                featherCenterX = maxRight.takeIf { halfWidth > 0f },
+                featherHalfPx = halfWidth
             )
         } else {
             PlayedSpan(clipRight = maxRight, featherCenterX = null)
