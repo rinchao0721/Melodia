@@ -128,6 +128,7 @@ class SettingsViewModel(
     val showPlaybackQuality = settingsPreferences.showPlaybackQuality.asState(false)
     val showPlaybackSource = settingsPreferences.showPlaybackSource.asState(false)
     val showSongMaxQuality = settingsPreferences.showSongMaxQuality.asState(false)
+    val showSongVipBadge = settingsPreferences.showSongVipBadge.asState(true)
 
     val mobileQuality = settingsPreferences.mobileQuality.asState("standard")
     val downloadQuality = settingsPreferences.downloadQuality.asState("lossless")
@@ -431,6 +432,7 @@ class SettingsViewModel(
 
     fun updateShowPlaybackSource(show: Boolean) = launchSave { settingsPreferences.saveShowPlaybackSource(show) }
     fun updateShowSongMaxQuality(show: Boolean) = launchSave { settingsPreferences.saveShowSongMaxQuality(show) }
+    fun updateShowSongVipBadge(show: Boolean) = launchSave { settingsPreferences.saveShowSongVipBadge(show) }
 
     fun updateMobileQuality(quality: String) = launchSave { settingsPreferences.saveMobileQuality(quality) }
     fun updateDownloadQuality(quality: String) = launchSave { settingsPreferences.saveDownloadQuality(quality) }

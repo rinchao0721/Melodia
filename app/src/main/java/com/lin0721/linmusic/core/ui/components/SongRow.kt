@@ -47,6 +47,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -116,6 +117,9 @@ data class SongRowData(
     // 副标题行歌手名后的附加信息（如播客时长与播放进度）
     val subtitleSuffix: String? = null
 )
+
+// 歌曲行 VIP 徽标开关，在应用根部统一收集，避免每行首帧按默认值闪现
+val LocalShowSongVipBadge = compositionLocalOf { true }
 
 // 离线不可播放的歌曲行置灰程度
 private const val DISABLED_ROW_ALPHA = 0.38f
@@ -264,7 +268,7 @@ fun SongRow(
                 if (showsPlatformBadge(data.platform)) {
                     Spacer(Modifier.width(6.dp))
                     PlatformSourceTag(data.platform)
-                } else if (data.isVip) {
+                } else if (data.isVip && LocalShowSongVipBadge.current) {
                     Spacer(Modifier.width(6.dp))
                     Box(
                         modifier = Modifier

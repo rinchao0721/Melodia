@@ -68,6 +68,7 @@ class CommonSettingsViewModel(
     val homeRecentPlayEnabled = settingsPreferences.homeRecentPlayEnabled.asState(true)
     val showPlaybackQuality = settingsPreferences.showPlaybackQuality.asState(false)
     val showSongMaxQuality = settingsPreferences.showSongMaxQuality.asState(false)
+    val showSongVipBadge = settingsPreferences.showSongVipBadge.asState(true)
     val alwaysShowLikedBadge = settingsPreferences.alwaysShowLikedBadge.asState(true)
     val lyricFilterConfig = settingsPreferences.lyricFilterConfig.asState(LyricFilterConfig())
     val fallbackEnabled = sourcePreferences.fallbackEnabled.asState(false)
@@ -151,6 +152,8 @@ class CommonSettingsViewModel(
     fun updateShowPlaybackQuality(show: Boolean) = launchSave { settingsPreferences.saveShowPlaybackQuality(show) }
 
     fun updateShowSongMaxQuality(show: Boolean) = launchSave { settingsPreferences.saveShowSongMaxQuality(show) }
+
+    fun updateShowSongVipBadge(show: Boolean) = launchSave { settingsPreferences.saveShowSongVipBadge(show) }
 
     fun updateAlwaysShowLikedBadge(enabled: Boolean) = launchSave { settingsPreferences.saveAlwaysShowLikedBadge(enabled) }
 
