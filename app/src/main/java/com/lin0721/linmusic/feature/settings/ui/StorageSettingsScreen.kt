@@ -3,6 +3,10 @@ package com.lin0721.linmusic.feature.settings.ui
 import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitVerticalTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.verticalDrag
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
@@ -14,6 +18,7 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -283,6 +288,22 @@ fun StorageSettingsView(viewModel: SettingsViewModel, context: Context) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
+                        // 全展开时拦截向上拖拽，防止底栏回弹抽搐，保留下拉关闭
+                        .pointerInput(sheetState) {
+                            awaitEachGesture {
+                                val down = awaitFirstDown(requireUnconsumed = false)
+                                var interceptUpward = false
+                                val drag = awaitVerticalTouchSlopOrCancellation(down.id) { change, over ->
+                                    if (over < 0f && sheetState.targetValue == SheetValue.Expanded) {
+                                        interceptUpward = true
+                                        change.consume()
+                                    }
+                                }
+                                if (drag != null && interceptUpward) {
+                                    verticalDrag(drag.id) { it.consume() }
+                                }
+                            }
+                        }
                         .navigationBarsPadding()
                         .padding(start = MelodiaSpacing.lg, end = MelodiaSpacing.lg, bottom = MelodiaSpacing.lg)
                 ) {

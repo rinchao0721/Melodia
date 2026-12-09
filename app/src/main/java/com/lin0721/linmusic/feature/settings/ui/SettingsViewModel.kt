@@ -742,7 +742,7 @@ class SettingsViewModel(
     fun clearApplicationCache(context: Context) {
         viewModelScope.launch {
             _isLoading.value = true
-            runCatching {
+            withContext(Dispatchers.IO) { runCatching {
                 // 0. 清理 ExoPlayer 音视频缓存
                 AudioCacheManager.clearCache(context)
                 com.lin0721.linmusic.core.player.VideoCacheManager.clearCache(context)
@@ -772,7 +772,7 @@ class SettingsViewModel(
                 context.getExternalFilesDir(null)?.let { dir ->
                     File(dir, "updates").listFiles()?.forEach { it.deleteRecursively() }
                 }
-            }.onFailure { AppLogger.e(TAG, "清理应用缓存失败", it) }
+            }.onFailure { AppLogger.e(TAG, "清理应用缓存失败", it) } }
             _audioCacheSize.value = 0L
             _videoCacheSize.value = 0L
             _imageCacheSize.value = 0L
