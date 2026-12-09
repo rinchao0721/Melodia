@@ -510,7 +510,7 @@ object ZhCnStrings : MelodiaStrings {
             SettingsSearchEntryText("about_check_update", "ABOUT", 0, "检查更新", "版本 github 测试版 beta 自动检查"),
             SettingsSearchEntryText("about_repo", "ABOUT", 1, "项目地址", "github 仓库 源码"),
             SettingsSearchEntryText("about_qq_group", "ABOUT", 1, "QQ 交流群", "qq 群号 反馈 加群"),
-            SettingsSearchEntryText("about_licenses", "ABOUT", 1, "开源协议", "license mit libusb"),
+            SettingsSearchEntryText("about_licenses", "ABOUT", 1, "开源协议", "license gpl gplv3 libusb"),
             SettingsSearchEntryText("about_log_level", "ABOUT", 2, "日志级别", "诊断 调试"),
             SettingsSearchEntryText("about_export_logs", "ABOUT", 2, "导出并分享日志", "反馈 故障"),
             SettingsSearchEntryText("about_credits", "ABOUT", 3, "特别感谢", "致谢 开源项目")

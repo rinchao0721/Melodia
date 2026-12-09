@@ -517,7 +517,7 @@ object EnStrings : MelodiaStrings {
             SettingsSearchEntryText("about_check_update", "ABOUT", 0, "Check for Updates", "version github beta prerelease auto"),
             SettingsSearchEntryText("about_repo", "ABOUT", 1, "Repository", "github source code"),
             SettingsSearchEntryText("about_qq_group", "ABOUT", 1, "QQ Community", "qq group feedback"),
-            SettingsSearchEntryText("about_licenses", "ABOUT", 1, "Open Source Licenses", "license mit libusb"),
+            SettingsSearchEntryText("about_licenses", "ABOUT", 1, "Open Source Licenses", "license gpl gplv3 libusb"),
             SettingsSearchEntryText("about_log_level", "ABOUT", 2, "Log Level", "diagnostics debug"),
             SettingsSearchEntryText("about_export_logs", "ABOUT", 2, "Export & Share Logs", "feedback bug report"),
             SettingsSearchEntryText("about_credits", "ABOUT", 3, "Acknowledgements", "credits open source")

@@ -159,7 +159,7 @@ bool LoadResourceBytes(int id, const void*& data, DWORD& size) {
 std::wstring LoadLicenseText() {
     const void* data = nullptr;
     DWORD size = 0;
-    if (!LoadResourceBytes(IDR_LICENSE, data, size)) return L"MIT License";
+    if (!LoadResourceBytes(IDR_LICENSE, data, size)) return L"GNU General Public License v3.0";
     std::wstring text = sys::Utf8ToWide(std::string_view(static_cast<const char*>(data), size));
     // 原文按 80 列硬换行，合并成段落交给编辑框自动折行
     std::wstring out;
@@ -465,7 +465,7 @@ protected:
             }
             case Page::License:
                 step = 1;
-                mui::PaintHeader(p, HeaderIcon(), L"许可协议", L"Melodia 基于 MIT 许可证开源，请阅读以下条款", w);
+                mui::PaintHeader(p, HeaderIcon(), L"许可协议", L"Melodia 基于 GPL-3.0 许可证开源，请阅读以下条款", w);
                 break;
             case Page::Options:
                 step = 2;
