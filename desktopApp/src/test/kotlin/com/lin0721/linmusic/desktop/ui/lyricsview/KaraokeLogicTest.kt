@@ -82,6 +82,50 @@ class KaraokeLogicTest {
     }
 
     @Test
+    fun `feather converges to the last glyph before the line finishes`() {
+        val info = singleLineInfo()
+        val middle = computePlayedSpans(info, relativeProgress = 1500, featherHalfPx = 8f).single()
+        assertEquals(8f, middle.featherHalfPx, 0.001f)
+
+        val nearEnd = computePlayedSpans(info, relativeProgress = 1990, featherHalfPx = 8f).single()
+        assertEquals(199f, nearEnd.featherCenterX!!, 0.001f)
+        assertEquals(1f, nearEnd.featherHalfPx, 0.001f)
+        assertEquals(200f, nearEnd.clipRight, 0.001f)
+
+        val lastFrame = computePlayedSpans(info, relativeProgress = 1999, featherHalfPx = 8f).single()
+        assertEquals(0.1f, lastFrame.featherHalfPx, 0.001f)
+        assertEquals(200f, lastFrame.clipRight, 0.001f)
+
+        val done = computePlayedSpans(info, relativeProgress = 2000, featherHalfPx = 8f).single()
+        assertEquals(200f, done.clipRight, 0.001f)
+        assertEquals(0f, done.featherHalfPx, 0.001f)
+        assertNull(done.featherCenterX)
+
+        val hardEdge = computePlayedSpans(info, relativeProgress = 1990, featherHalfPx = 0f).single()
+        assertEquals(199f, hardEdge.clipRight, 0.001f)
+        assertNull(hardEdge.featherCenterX)
+    }
+
+    @Test
+    fun `feather tapers at each visual line ending`() {
+        val info = LyricLayoutInfo(
+            wordLayouts = listOf(
+                WordLayout(0, 1000, 10f, 110f, 0f, 40f, lineIndex = 0),
+                WordLayout(1000, 2000, 20f, 80f, 40f, 80f, lineIndex = 1)
+            ),
+            lineLayouts = listOf(LineLayout(10f, 110f, 0f, 40f), LineLayout(20f, 80f, 40f, 80f))
+        )
+        val first = computePlayedSpans(info, relativeProgress = 990, featherHalfPx = 8f)
+        assertEquals(1f, first[0].featherHalfPx, 0.001f)
+        assertEquals(110f, first[0].clipRight, 0.001f)
+        assertEquals(20f, first[1].clipRight, 0.001f)
+        val second = computePlayedSpans(info, relativeProgress = 1990, featherHalfPx = 8f)
+        assertNull(second[0].featherCenterX)
+        assertEquals(0.6f, second[1].featherHalfPx, 0.001f)
+        assertEquals(80f, second[1].clipRight, 0.001f)
+    }
+
+    @Test
     fun `折行的词各行独立计算已播范围`() {
         val info = LyricLayoutInfo(
             wordLayouts = listOf(

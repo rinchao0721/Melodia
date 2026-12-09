@@ -141,9 +141,10 @@ fun KaraokeText(
                         val featherIndex = if (featherHalfPx > 0f) spans.indexOfFirst { it.featherCenterX != null } else -1
                         if (featherIndex != -1) {
                             val lineLayout = info.lineLayouts[featherIndex]
-                            val centerX = spans[featherIndex].featherCenterX!!
-                            val left = (centerX - featherHalfPx).coerceAtLeast(lineLayout.left)
-                            val right = (centerX + featherHalfPx).coerceAtMost(lineLayout.right)
+                            val span = spans[featherIndex]
+                            val centerX = span.featherCenterX!!
+                            val left = (centerX - span.featherHalfPx).coerceAtLeast(lineLayout.left)
+                            val right = span.clipRight
                             // 遮罩横向覆盖整行：渐变右侧必须透明，窄矩形的 DstIn 会让未覆盖的裁剪区域残留白色细线；
                             // 纵向严格限制在当前行盒内
                             if (right > left) {

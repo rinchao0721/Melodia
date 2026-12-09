@@ -106,8 +106,7 @@ object LyricTimeline {
         val primary = when {
             display.isNotEmpty() && (isSeek || added.isNotEmpty()) -> display.min()
             isSeek && lines.firstOrNull()?.let { positionMs < it.timeMs } == true -> -1
-            isSeek -> lines.indexOfFirst { it.timeMs >= positionMs }
-                .takeIf { it >= 0 } ?: lines.lastIndex
+            isSeek -> lines.indexOfLast { it.timeMs <= positionMs }
             display.isEmpty() && lines.lastOrNull()?.let { positionMs >= it.endMs() } == true -> lines.lastIndex
             else -> previous.primaryIndex
         }

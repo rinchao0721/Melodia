@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lin0721.linmusic.core.log.AppLogger
 import com.lin0721.linmusic.core.player.domain.LyricLine
+import com.lin0721.linmusic.feature.player.presentation.karaokeFeatherHalfWidth
 
 private const val TAG = "KaraokeLyricRow"
 
@@ -115,7 +116,8 @@ private val KaraokeEdgeFeather: Dp = 16.dp
 // featherCenterX 非空表示该行是正在演唱的行，渐变中心应对齐到此处
 private data class PlayedSpan(
     val clipRight: Float,
-    val featherCenterX: Float?
+    val featherCenterX: Float?,
+    val featherHalfPx: Float = 0f
 )
 
 // 按播放进度推导每一视觉行的已播右缘与羽化中心。纯计算、无状态读取，可在绘制阶段每帧调用
@@ -150,9 +152,12 @@ private fun computePlayedSpans(
             if (hasActiveWord) {
                 // 已唱完的字形可能比当前字词的插值边缘更靠右（例如重叠的标点时间戳）。
                 // 羽化始终跟随真正的高亮右缘，避免渐变之后残留一条实色竖线。
+                val endX = lastWordOnLine?.right ?: lineLayout.right
+                val halfWidth = karaokeFeatherHalfWidth(maxRight, endX, featherHalfPx)
                 PlayedSpan(
-                    clipRight = (maxRight + featherHalfPx).coerceAtMost(lineLayout.right),
-                    featherCenterX = maxRight
+                    clipRight = (maxRight + halfWidth).coerceAtMost(lineLayout.right),
+                    featherCenterX = maxRight.takeIf { halfWidth > 0f },
+                    featherHalfPx = halfWidth
                 )
             } else {
                 PlayedSpan(clipRight = maxRight, featherCenterX = null)
@@ -346,9 +351,10 @@ fun KaraokeLyricRow(
                                 val featherIndex = spans.indexOfFirst { it.featherCenterX != null }
                                 if (featherIndex != -1) {
                                     val lineLayout = info.lineLayouts[featherIndex]
-                                    val centerX = spans[featherIndex].featherCenterX!!
-                                    val left = (centerX - featherHalfPx).coerceAtLeast(lineLayout.left)
-                                    val right = (centerX + featherHalfPx).coerceAtMost(lineLayout.right)
+                                    val span = spans[featherIndex]
+                                    val centerX = span.featherCenterX!!
+                                    val left = (centerX - span.featherHalfPx).coerceAtLeast(lineLayout.left)
+                                    val right = span.clipRight
                                     // 遮罩横向覆盖整行：渐变右侧必须透明，窄矩形 DstIn 会让未覆盖的
                                     // 裁剪区域保留白色细线。纵向仍严格限制在当前行盒内。
                                     if (right > left) {

@@ -31,3 +31,7 @@ fun isActiveLine(index: Int, primaryIndex: Int, activeIndices: Set<Int>): Boolea
 
 // AMLL 对唱：首位声部靠左，其余声部靠右
 fun isEndAligned(line: LyricLine): Boolean = line.alignment == LyricAlignment.END
+
+// 句尾渐变带随剩余字形宽度收窄，避免歌词唱完时剩余部分突然点亮。
+fun karaokeFeatherHalfWidth(centerX: Float, endX: Float, halfWidthPx: Float): Float =
+    halfWidthPx.coerceAtMost((endX - centerX).coerceAtLeast(0f)).coerceAtLeast(0f)

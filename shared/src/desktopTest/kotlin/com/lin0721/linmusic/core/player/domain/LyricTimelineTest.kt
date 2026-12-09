@@ -105,6 +105,40 @@ class LyricTimelineTest {
         assertEquals(0, backward.primaryIndex)
     }
 
+    @Test fun seekingIntoInstrumentalGapKeepsPreviousLyricAsAnchor() {
+        val lines = LyricTimeline.prepareLines(listOf(
+            LyricLine(1000, 2000, "first"),
+            LyricLine(10_000, 2000, "second")
+        ))
+        val first = LyricTimeline.advance(lines, 2000, LyricPlaybackState())
+        val natural = LyricTimeline.advance(lines, 5000, first)
+        val second = LyricTimeline.advance(lines, 10_500, natural)
+
+        val forward = LyricTimeline.advance(lines, 5000, first, isSeek = true)
+        val backward = LyricTimeline.advance(lines, 5000, second, isSeek = true)
+
+        assertEquals(0, natural.primaryIndex)
+        for (seeked in listOf(forward, backward)) {
+            assertEquals(natural, seeked)
+            assertTrue(seeked.hotIndices.isEmpty())
+            assertTrue(seeked.displayIndices.isEmpty())
+        }
+
+        val resumed = LyricTimeline.advance(lines, 9400, backward)
+        assertEquals(1, resumed.primaryIndex)
+        assertEquals(setOf(1), resumed.displayIndices)
+    }
+
+    @Test fun seekingPastLastLineKeepsLastLyricAsAnchor() {
+        val lines = listOf(
+            LyricLine(1000, 2000, "first"),
+            LyricLine(10_000, 2000, "second")
+        )
+        val outro = LyricTimeline.advance(lines, 15_000, LyricPlaybackState(), isSeek = true)
+        assertEquals(1, outro.primaryIndex)
+        assertTrue(outro.displayIndices.isEmpty())
+    }
+
     @Test fun seekingIntoIntroKeepsMiniLyricEmptyUntilFirstLineStarts() {
         val lines = LyricTimeline.prepareLines(listOf(
             LyricLine(10_000, 2000, "first", words = listOf(WordInfo("first", 0, 2000)))
