@@ -92,10 +92,12 @@ import com.lin0721.linmusic.desktop.ui.playlist.scrolledPast
 import com.lin0721.linmusic.desktop.ui.shell.LocalDesktopNavigator
 import com.lin0721.linmusic.desktop.ui.shell.SongActionSources
 import com.lin0721.linmusic.desktop.ui.theme.DesktopColors
+import com.lin0721.linmusic.desktop.ui.track.TrackListPage
 import com.lin0721.linmusic.desktop.ui.track.TrackRow
 import com.lin0721.linmusic.desktop.ui.track.TrackRowSelection
 import com.lin0721.linmusic.desktop.ui.track.TrackSelectionBar
 import com.lin0721.linmusic.desktop.ui.track.rememberTrackActions
+import com.lin0721.linmusic.desktop.ui.track.rememberTrackColumnState
 import com.lin0721.linmusic.feature.cloud.domain.CloudSong
 import com.lin0721.linmusic.feature.cloud.domain.formatFileSize
 import com.lin0721.linmusic.feature.cloud.ui.PlatformCloudUiState
@@ -365,6 +367,7 @@ private fun KugouCloudSongList(
     val heroColor by animateColorAsState(headerCoverBackground(heroBase, HERO_DARKEN_FRACTION), uiSpring(), label = "kugouCloudHero")
 
     val listState = rememberLazyListState()
+    val columnState = rememberTrackColumnState(TrackListPage.CLOUD_KUGOU, showAdded = false)
     val shouldLoadMore by remember(state.hasMore, state.isLoadingMore, query) {
         derivedStateOf {
             if (query.isNotBlank()) return@derivedStateOf false
@@ -376,7 +379,7 @@ private fun KugouCloudSongList(
         if (shouldLoadMore) holder.loadMore()
     }
 
-    HoverScrollbarBox(listState) {
+    HoverScrollbarBox(listState, horizontalState = columnState.scrollState) {
         LazyColumn(state = listState, modifier = modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
             item(key = "header") {
                 Column(
@@ -452,7 +455,7 @@ private fun KugouCloudSongList(
                             onExit = { selection = TrackSelection() }
                         )
                     }
-                    TrackColumnHeader(order, showAdded = false) { order = order.toggled(it) }
+                    TrackColumnHeader(order, showAdded = false, columns = columnState) { order = order.toggled(it) }
                 }
             }
             itemsIndexed(shown, key = { index, row -> "${row.cloudTrack.deleteKey}_${row.display.id}_$index" }) { index, row ->
@@ -472,7 +475,8 @@ private fun KugouCloudSongList(
                     },
                     modifier = Modifier.padding(horizontal = 16.dp)
                         .then(if (LocalUiMotion.current.enabled) Modifier.animateItem() else Modifier),
-                    actions = trackActions
+                    actions = trackActions,
+                    columns = columnState
                 )
             }
             if (state.isLoadingMore) {
@@ -715,6 +719,7 @@ private fun CloudSongList(
     val heroColor by animateColorAsState(headerCoverBackground(heroBase, HERO_DARKEN_FRACTION), uiSpring(), label = "cloudHero")
 
     val listState = rememberLazyListState()
+    val columnState = rememberTrackColumnState(TrackListPage.CLOUD_NETEASE, showAdded = true)
     val density = LocalDensity.current
     val barHeightPx = with(density) { StickyBarHeight.roundToPx() }
     val playButtonBottomPx = with(density) { (ActionBarVerticalPadding + PlayButtonSize).roundToPx() }
@@ -728,7 +733,7 @@ private fun CloudSongList(
         derivedStateOf { heroHeightPx > 0 && listState.scrolledPast(heroHeightPx + playButtonBottomPx - barHeightPx) }
     }
 
-    HoverScrollbarBox(listState) {
+    HoverScrollbarBox(listState, horizontalState = columnState.scrollState) {
         LazyColumn(state = listState, modifier = modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
             item(key = "header") {
                 Column(
@@ -847,7 +852,7 @@ private fun CloudSongList(
                                 onExit = { selection = TrackSelection() }
                             )
                         }
-                        TrackColumnHeader(order, showAdded = true) { order = order.toggled(it) }
+                        TrackColumnHeader(order, showAdded = true, columns = columnState) { order = order.toggled(it) }
                     }
                 }
             }
@@ -868,7 +873,8 @@ private fun CloudSongList(
                     modifier = Modifier.padding(horizontal = 16.dp)
                         .then(if (LocalUiMotion.current.enabled) Modifier.animateItem() else Modifier),
                     actions = trackActions,
-                    addedAtText = row.song.addedAtText
+                    addedAtText = row.song.addedAtText,
+                    columns = columnState
                 )
             }
             if (shown.isEmpty()) {

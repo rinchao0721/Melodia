@@ -16,6 +16,9 @@ import com.lin0721.linmusic.desktop.app.WindowBounds
 import com.lin0721.linmusic.desktop.platform.HotkeyAction
 import com.lin0721.linmusic.desktop.platform.HotkeyCombo
 import com.lin0721.linmusic.desktop.player.AUTO_AUDIO_DEVICE
+import com.lin0721.linmusic.desktop.ui.track.TrackColumnWidths
+import com.lin0721.linmusic.desktop.ui.track.TrackColumnWidthsCodec
+import com.lin0721.linmusic.desktop.ui.track.TrackListPage
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -88,6 +91,9 @@ class DesktopPreferences(private val dataStore: DataStore<Preferences>) {
         private val KEY_MINI_LYRIC_ALIGN = stringPreferencesKey("mini_lyric_align")
         private val KEY_LIBRARY_SHORTCUTS = stringPreferencesKey("library_shortcuts")
         private val KEY_TITLE_BAR_LAYOUT = stringPreferencesKey("title_bar_layout")
+        private val KEY_TRACK_COLUMNS = TrackListPage.entries.associateWith {
+            stringPreferencesKey("track_columns_${it.name.lowercase()}")
+        }
 
         val DEFAULT_DESKTOP_LYRIC_STYLE = FloatingLyricStyle(fontSizeSp = 28)
     }
@@ -221,6 +227,17 @@ class DesktopPreferences(private val dataStore: DataStore<Preferences>) {
 
     suspend fun saveTitleBarLayout(layout: TitleBarLayout) {
         dataStore.edit { it[KEY_TITLE_BAR_LAYOUT] = TitleBarLayoutCodec.encode(layout) }
+    }
+
+    fun trackColumnWidths(page: TrackListPage): Flow<TrackColumnWidths> =
+        dataStore.data.map { TrackColumnWidthsCodec.decode(it[KEY_TRACK_COLUMNS.getValue(page)]) }.distinctUntilChanged()
+
+    suspend fun saveTrackColumnWidths(page: TrackListPage, widths: TrackColumnWidths) {
+        val key = KEY_TRACK_COLUMNS.getValue(page)
+        val encoded = TrackColumnWidthsCodec.encode(widths)
+        dataStore.edit { prefs ->
+            if (encoded.isEmpty()) prefs.remove(key) else prefs[key] = encoded
+        }
     }
 
     // 拖动调整过的栏宽（dp），未调整过为 null

@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -22,7 +21,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -42,7 +40,6 @@ import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
@@ -58,9 +55,12 @@ import com.lin0721.linmusic.desktop.ui.components.HoverScrollbarBox
 import com.lin0721.linmusic.desktop.ui.components.SimpleMenuItem
 import com.lin0721.linmusic.desktop.ui.components.onDoubleClick
 import com.lin0721.linmusic.desktop.ui.components.sizedCoverUrl
+import com.lin0721.linmusic.desktop.ui.playlist.TrackColumnHeader
 import com.lin0721.linmusic.desktop.ui.shell.LocalDesktopNavigator
 import com.lin0721.linmusic.desktop.ui.theme.DesktopColors
+import com.lin0721.linmusic.desktop.ui.track.TrackListPage
 import com.lin0721.linmusic.desktop.ui.track.TrackRow
+import com.lin0721.linmusic.desktop.ui.track.rememberTrackColumnState
 import com.lin0721.linmusic.feature.music.domain.StyleArtistItem
 import com.lin0721.linmusic.feature.music.domain.StyleHead
 import com.lin0721.linmusic.feature.music.domain.StyleSort
@@ -74,7 +74,6 @@ import com.lin0721.linmusic.core.ui.icons.FavoriteFilled
 import com.lin0721.linmusic.core.ui.icons.Play
 import com.lin0721.linmusic.core.ui.icons.Check
 import com.lin0721.linmusic.core.ui.icons.ChevronDown
-import com.lin0721.linmusic.core.ui.icons.Clock
 
 private val EdgePadding = 24.dp
 private val HeroHeight = 280.dp
@@ -130,6 +129,7 @@ private fun StyleDetailContent(
     val navigator = LocalDesktopNavigator.current
     val accent = data.head?.colorHex.toStyleColor()
     val listState = rememberLazyListState()
+    val columnState = rememberTrackColumnState(TrackListPage.STYLE_DETAIL, showAdded = false)
     val shouldLoadMore by remember(data) {
         derivedStateOf {
             val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
@@ -141,7 +141,7 @@ private fun StyleDetailContent(
         if (shouldLoadMore) viewModel.loadMoreSongs()
     }
 
-    HoverScrollbarBox(listState) {
+    HoverScrollbarBox(listState, horizontalState = columnState.scrollState) {
         LazyColumn(state = listState, modifier = modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
             item(key = "hero") { StyleHero(data.head, fallbackName, accent) }
             item(key = "actions") {
@@ -214,7 +214,12 @@ private fun StyleDetailContent(
                         Box(Modifier.weight(1f)) { SectionTitle(S.explore.music.songsTitle) }
                         SortMenu(data.sort, viewModel::selectSort)
                     }
-                    SongTableHeader()
+                    TrackColumnHeader(
+                        order = null,
+                        showAdded = false,
+                        columns = columnState,
+                        showActionSlots = false
+                    )
                 }
             }
             if (data.isSongsLoading) {
@@ -227,7 +232,8 @@ private fun StyleDetailContent(
                         qualitySongId = track.id,
                         isCurrent = nowPlayingSongId == track.id,
                         onPlay = { viewModel.playSongAt(index) },
-                        modifier = Modifier.padding(horizontal = 16.dp)
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        columns = columnState
                     )
                 }
                 if (data.isLoadingMore) {
@@ -387,23 +393,6 @@ private fun SortMenu(sort: StyleSort, onSelect: (StyleSort) -> Unit) {
 private fun StyleSort.label(): String = when (this) {
     StyleSort.Hot -> AppI18n.current.explore.music.sortHot
     StyleSort.Latest -> AppI18n.current.home.filterLatest
-}
-
-// 列宽与 TrackRow 一一对应：序号 32 + 封面 16+40 + 标题 0.45 + 专辑 0.35 + 时长 48
-@Composable
-private fun SongTableHeader() {
-    Column(Modifier.padding(horizontal = 16.dp).padding(top = 12.dp)) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("#", color = DesktopColors.TextGray, fontSize = 13.sp, textAlign = TextAlign.End, modifier = Modifier.width(32.dp))
-            Spacer(Modifier.width(56.dp))
-            Text(S.playlist.sortKeyTitle, color = DesktopColors.TextGray, fontSize = 13.sp, modifier = Modifier.weight(0.45f).padding(start = 12.dp))
-            Text(S.home.kindAlbum, color = DesktopColors.TextGray, fontSize = 13.sp, modifier = Modifier.weight(0.35f).padding(horizontal = 12.dp))
-            Box(Modifier.width(48.dp), contentAlignment = Alignment.CenterEnd) {
-                Icon(MelodiaIcons.Clock, S.playlist.sortDuration, tint = DesktopColors.TextGray, modifier = Modifier.size(16.dp))
-            }
-        }
-        HorizontalDivider(color = DesktopColors.SurfaceLight, modifier = Modifier.padding(bottom = 8.dp))
-    }
 }
 
 // 代表歌手：圆形头像，点击进歌手页

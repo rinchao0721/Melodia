@@ -109,10 +109,12 @@ import com.lin0721.linmusic.desktop.ui.playlist.TrackColumnHeader
 import com.lin0721.linmusic.desktop.ui.shell.LocalDesktopNavigator
 import com.lin0721.linmusic.desktop.ui.shell.SongActionSources
 import com.lin0721.linmusic.desktop.ui.theme.DesktopColors
+import com.lin0721.linmusic.desktop.ui.track.TrackListPage
 import com.lin0721.linmusic.desktop.ui.track.TrackRow
 import com.lin0721.linmusic.desktop.ui.track.TrackRowSelection
 import com.lin0721.linmusic.desktop.ui.track.TrackSelectionBar
 import com.lin0721.linmusic.desktop.ui.track.rememberTrackActions
+import com.lin0721.linmusic.desktop.ui.track.rememberTrackColumnState
 import com.lin0721.linmusic.feature.home.data.DailySong
 import com.lin0721.linmusic.feature.home.domain.DailySongCategory
 import com.lin0721.linmusic.feature.home.ui.DailyRecommendHistoryState
@@ -288,11 +290,12 @@ private fun DailyRecommendReadyContent(
     )
 
     val listState = rememberLazyListState()
+    val columnState = rememberTrackColumnState(TrackListPage.DAILY_RECOMMEND, showAdded = false)
     val canPlay = successState != null && successState.songs.isNotEmpty()
     val isStyleSource = !isHistoryMode &&
         (currentSource is DailyRecommendSource.MyStyle || currentSource is DailyRecommendSource.RecentStyle)
 
-    HoverScrollbarBox(listState, modifier = modifier.fillMaxSize()) {
+    HoverScrollbarBox(listState, modifier = modifier.fillMaxSize(), horizontalState = columnState.scrollState) {
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
@@ -403,7 +406,7 @@ private fun DailyRecommendReadyContent(
                                         }
                                     )
                                 }
-                                TrackColumnHeader(order = order, showAdded = false) { order = order.toggled(it) }
+                                TrackColumnHeader(order = order, showAdded = false, columns = columnState) { order = order.toggled(it) }
                             }
                         }
                         if (displayedTracks.isEmpty() && query.isNotBlank()) {
@@ -445,7 +448,8 @@ private fun DailyRecommendReadyContent(
                                         {
                                             DailyRecommendReasonInline(reason = reason, isStyleFallback = item.isStyleFallback)
                                         }
-                                    }
+                                    },
+                                    columns = columnState
                                 )
                             }
                         }

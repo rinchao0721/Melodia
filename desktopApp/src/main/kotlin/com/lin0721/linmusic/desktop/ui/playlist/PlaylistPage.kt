@@ -18,6 +18,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.scrollable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,6 +31,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -43,6 +48,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
@@ -110,14 +116,20 @@ import com.lin0721.linmusic.desktop.ui.player.rememberQueueReorderState
 import com.lin0721.linmusic.desktop.ui.shell.LocalDesktopNavigator
 import com.lin0721.linmusic.desktop.ui.theme.DesktopColors
 import com.lin0721.linmusic.desktop.ui.track.ADDED_COLUMN_WIDTH
+import com.lin0721.linmusic.desktop.ui.track.COLUMN_RESIZE_HANDLE_WIDTH
 import com.lin0721.linmusic.desktop.ui.track.ImportSubmenuContent
 import com.lin0721.linmusic.desktop.ui.track.PlatformBadge
+import com.lin0721.linmusic.desktop.ui.track.TrackColumnResizeHandle
+import com.lin0721.linmusic.desktop.ui.track.TrackColumnState
+import com.lin0721.linmusic.desktop.ui.track.TrackListPage
 import com.lin0721.linmusic.desktop.ui.track.TrackReorder
+import com.lin0721.linmusic.desktop.ui.track.TrackResizableColumn
 import com.lin0721.linmusic.desktop.ui.track.TrackRowSelection
 import com.lin0721.linmusic.core.player.PlayMode
 import com.lin0721.linmusic.desktop.ui.track.TrackSelectionBar
 import com.lin0721.linmusic.desktop.ui.track.TrackRow
 import com.lin0721.linmusic.desktop.ui.track.rememberTrackActions
+import com.lin0721.linmusic.desktop.ui.track.rememberTrackColumnState
 import com.lin0721.linmusic.feature.playlist.presentation.PlaylistSortKey
 import com.lin0721.linmusic.feature.playlist.presentation.PlaylistSortOrder
 import com.lin0721.linmusic.feature.playlist.presentation.filterTracks
@@ -516,6 +528,7 @@ private fun PlaylistContent(
     }
 
     val listState = rememberLazyListState()
+    val columnState = rememberTrackColumnState(if (isAlbum) TrackListPage.ALBUM else TrackListPage.PLAYLIST, showAdded = hasDates)
     val scope = rememberCoroutineScope()
     var draft by remember(pageKey) { mutableStateOf<List<Track>?>(null) }
     var savingOrder by remember(pageKey) { mutableStateOf(false) }
@@ -591,7 +604,7 @@ private fun PlaylistContent(
         if (shouldLoadMore) viewModel.loadMoreTracks()
     }
 
-    HoverScrollbarBox(listState) {
+    HoverScrollbarBox(listState, horizontalState = columnState.scrollState) {
         LazyColumn(
             state = listState,
             modifier = modifier.fillMaxSize(),
@@ -688,7 +701,7 @@ private fun PlaylistContent(
                                 onImportToUnified = { target -> viewModel.batchAddToUnifiedPlaylist(target.id) }
                             )
                         }
-                        TrackColumnHeader(order, hasDates) { order = order.toggled(it) }
+                        TrackColumnHeader(order, hasDates, columns = columnState) { order = order.toggled(it) }
                     }
                 }
             }
@@ -740,7 +753,8 @@ private fun PlaylistContent(
                         null
                     },
                     artistEntityIds = state.artistEntityIds,
-                    albumEntityIds = state.albumEntityIds
+                    albumEntityIds = state.albumEntityIds,
+                    columns = columnState
                 )
             }
             if (shown.isEmpty() && query.isNotBlank() && !state.isLoadingMoreTracks) {
@@ -1241,26 +1255,94 @@ internal fun PlaylistSortMenu(order: PlaylistSortOrder, showAdded: Boolean, onSe
 
 // 列宽与 TrackRow 逐项对齐：序号 32、封面槽 56、标题 0.45、专辑 0.35、[添加日期]、红心槽 32、时长 48、更多槽 36
 @Composable
-internal fun TrackColumnHeader(order: PlaylistSortOrder, showAdded: Boolean, onSort: (PlaylistSortKey) -> Unit) {
-    Column(Modifier.fillMaxWidth().paneBackdrop(DesktopColors.Pane)) {
+internal fun TrackColumnHeader(
+    order: PlaylistSortOrder? = null,
+    showAdded: Boolean = false,
+    columns: TrackColumnState? = null,
+    showActionSlots: Boolean = true,
+    onSort: ((PlaylistSortKey) -> Unit)? = null
+) {
+    val density = LocalDensity.current
+    val headerHoverSource = remember { MutableInteractionSource() }
+    val headerHovered by headerHoverSource.collectIsHoveredAsState()
+
+    if (columns != null) {
+        DisposableEffect(columns) {
+            columns.attachHeader()
+            onDispose { columns.detachHeader() }
+        }
+    }
+
+    Column(Modifier.fillMaxWidth().paneBackdrop(DesktopColors.Pane).hoverable(headerHoverSource)) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                "#",
-                color = DesktopColors.TextGray,
-                fontSize = 13.sp,
-                textAlign = TextAlign.End,
-                modifier = Modifier.width(32.dp).pointerHoverIcon(PointerIcon.Hand).clickable { onSort(PlaylistSortKey.CUSTOM) }
-            )
-            Spacer(Modifier.width(56.dp))
-            HeaderCell(S.playlist.sortKeyTitle, PlaylistSortKey.TITLE, order, Modifier.weight(0.45f).padding(start = 12.dp), onSort)
-            HeaderCell(S.playlist.typeAlbum, PlaylistSortKey.ALBUM, order, Modifier.weight(0.35f).padding(horizontal = 12.dp), onSort)
-            if (showAdded) HeaderCell(S.playlist.sortKeyAdded, PlaylistSortKey.ADDED, order, Modifier.width(ADDED_COLUMN_WIDTH), onSort)
-            Spacer(Modifier.width(32.dp))
+            if (columns != null) {
+                val layout = columns.layout
+                Box(
+                    Modifier.weight(1f)
+                        .onSizeChanged { columns.updateViewportWidth(with(density) { it.width.toDp() }, fromHeader = true) }
+                        .horizontalScroll(columns.scrollState)
+                ) {
+                    Box {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            HeaderIndexCell(order, onSort)
+                            Spacer(Modifier.width(56.dp))
+                            HeaderCell(S.playlist.sortKeyTitle, PlaylistSortKey.TITLE, order, Modifier.width(layout.titleWidth).padding(start = 12.dp), onSort)
+                            HeaderCell(S.playlist.typeAlbum, PlaylistSortKey.ALBUM, order, Modifier.width(layout.albumWidth).padding(horizontal = 12.dp), onSort)
+                            if (showAdded) {
+                                HeaderCell(S.playlist.sortKeyAdded, PlaylistSortKey.ADDED, order, Modifier.width(layout.addedWidth), onSort)
+                            }
+                        }
+                        val titleBoundary = 88.dp + layout.titleWidth
+                        val albumBoundary = titleBoundary + layout.albumWidth
+                        HeaderResizeHandle(
+                            columns = columns,
+                            column = TrackResizableColumn.TITLE,
+                            headerHovered = headerHovered,
+                            modifier = Modifier.align(Alignment.CenterStart)
+                                .offset(x = titleBoundary - COLUMN_RESIZE_HANDLE_WIDTH / 2)
+                                .height(22.dp)
+                        )
+                        val albumHandleOffset = if (showAdded) {
+                            albumBoundary - COLUMN_RESIZE_HANDLE_WIDTH / 2
+                        } else {
+                            albumBoundary - COLUMN_RESIZE_HANDLE_WIDTH
+                        }
+                        HeaderResizeHandle(
+                            columns = columns,
+                            column = TrackResizableColumn.ALBUM,
+                            headerHovered = headerHovered,
+                            modifier = Modifier.align(Alignment.CenterStart)
+                                .offset(x = albumHandleOffset)
+                                .height(22.dp)
+                        )
+                        if (showAdded) {
+                            val addedBoundary = albumBoundary + layout.addedWidth
+                            HeaderResizeHandle(
+                                columns = columns,
+                                column = TrackResizableColumn.ADDED,
+                                headerHovered = headerHovered,
+                                modifier = Modifier.align(Alignment.CenterStart)
+                                    .offset(x = addedBoundary - COLUMN_RESIZE_HANDLE_WIDTH)
+                                    .height(22.dp)
+                            )
+                        }
+                    }
+                }
+            } else {
+                HeaderIndexCell(order, onSort)
+                Spacer(Modifier.width(56.dp))
+                HeaderCell(S.playlist.sortKeyTitle, PlaylistSortKey.TITLE, order, Modifier.weight(0.45f).padding(start = 12.dp), onSort)
+                HeaderCell(S.playlist.typeAlbum, PlaylistSortKey.ALBUM, order, Modifier.weight(0.35f).padding(horizontal = 12.dp), onSort)
+                if (showAdded) HeaderCell(S.playlist.sortKeyAdded, PlaylistSortKey.ADDED, order, Modifier.width(ADDED_COLUMN_WIDTH), onSort)
+            }
+            if (showActionSlots) Spacer(Modifier.width(32.dp))
             Row(
-                Modifier.width(48.dp).pointerHoverIcon(PointerIcon.Hand).clickable { onSort(PlaylistSortKey.DURATION) },
+                Modifier.width(48.dp).then(
+                    if (onSort != null) Modifier.pointerHoverIcon(PointerIcon.Hand).clickable { onSort(PlaylistSortKey.DURATION) } else Modifier
+                ),
                 horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -1268,28 +1350,61 @@ internal fun TrackColumnHeader(order: PlaylistSortOrder, showAdded: Boolean, onS
                 Icon(
                     MelodiaIcons.Clock,
                     S.playlist.sortDuration,
-                    tint = if (order.key == PlaylistSortKey.DURATION) DesktopColors.TextPrimary else DesktopColors.TextGray,
+                    tint = if (order?.key == PlaylistSortKey.DURATION) DesktopColors.TextPrimary else DesktopColors.TextGray,
                     modifier = Modifier.size(16.dp)
                 )
             }
-            Spacer(Modifier.width(36.dp))
+            if (showActionSlots) Spacer(Modifier.width(36.dp))
         }
         HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = DesktopColors.SurfaceLight.copy(alpha = 0.6f))
     }
 }
 
 @Composable
+private fun HeaderIndexCell(order: PlaylistSortOrder?, onSort: ((PlaylistSortKey) -> Unit)?) {
+    Text(
+        "#",
+        color = DesktopColors.TextGray,
+        fontSize = 13.sp,
+        textAlign = TextAlign.End,
+        modifier = Modifier.width(32.dp).then(
+            if (onSort != null) Modifier.pointerHoverIcon(PointerIcon.Hand).clickable { onSort(PlaylistSortKey.CUSTOM) } else Modifier
+        )
+    )
+}
+
+@Composable
+private fun HeaderResizeHandle(
+    columns: TrackColumnState,
+    column: TrackResizableColumn,
+    headerHovered: Boolean,
+    modifier: Modifier = Modifier
+) {
+    var startWidth by remember(columns, column) { mutableStateOf(0.dp) }
+    TrackColumnResizeHandle(
+        headerHovered = headerHovered,
+        onDragStart = { startWidth = columns.startResize(column) },
+        onDrag = { delta -> columns.resizeBy(column, startWidth, delta) },
+        onDragEnd = { columns.endResize() },
+        onDoubleClick = { columns.resetColumn(column) },
+        modifier = modifier
+    )
+}
+
+@Composable
 private fun HeaderCell(
     label: String,
     key: PlaylistSortKey,
-    order: PlaylistSortOrder,
+    order: PlaylistSortOrder?,
     modifier: Modifier,
-    onSort: (PlaylistSortKey) -> Unit
+    onSort: ((PlaylistSortKey) -> Unit)?
 ) {
-    val active = order.key == key
+    val active = order?.key == key
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         Row(
-            Modifier.clip(RoundedCornerShape(4.dp)).pointerHoverIcon(PointerIcon.Hand).clickable { onSort(key) },
+            Modifier.clip(RoundedCornerShape(4.dp)).then(
+                if (onSort != null) Modifier.pointerHoverIcon(PointerIcon.Hand).clickable { onSort(key) } else Modifier
+            ),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
@@ -1297,7 +1412,9 @@ private fun HeaderCell(
                 color = if (active) DesktopColors.TextPrimary else DesktopColors.TextGray,
                 fontSize = 13.sp,
                 maxLines = 1,
-                softWrap = false
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false)
             )
             SortArrow(order, key)
         }
@@ -1305,8 +1422,8 @@ private fun HeaderCell(
 }
 
 @Composable
-private fun SortArrow(order: PlaylistSortOrder, key: PlaylistSortKey) {
-    if (order.key != key) return
+private fun SortArrow(order: PlaylistSortOrder?, key: PlaylistSortKey) {
+    if (order == null || order.key != key) return
     Icon(
         if (order.ascending) MelodiaIcons.ArrowUp else MelodiaIcons.ArrowDown,
         if (order.ascending) S.desktop.playlistSortAsc else S.desktop.playlistSortDesc,
