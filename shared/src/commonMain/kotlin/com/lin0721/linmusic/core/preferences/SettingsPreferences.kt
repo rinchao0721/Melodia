@@ -77,6 +77,20 @@ class SettingsPreferences(
         private val KEY_STREAM_CACHE_ENABLED = booleanPreferencesKey("stream_cache_enabled")
         // 音频缓存上限大小 KEY，默认 512MB
         private val KEY_AUDIO_CACHE_MAX_SIZE = longPreferencesKey("audio_cache_max_size")
+        // 视频缓存上限大小 KEY，默认 512MB
+        private val KEY_VIDEO_CACHE_MAX_SIZE = longPreferencesKey("video_cache_max_size")
+        const val VIDEO_CACHE_SIZE_256_MB = 256L * 1024L * 1024L
+        const val VIDEO_CACHE_SIZE_512_MB = 512L * 1024L * 1024L
+        const val VIDEO_CACHE_SIZE_1_GB = 1024L * 1024L * 1024L
+        const val VIDEO_CACHE_SIZE_2_GB = 2L * 1024L * 1024L * 1024L
+        val VIDEO_CACHE_SIZE_OPTIONS = listOf(
+            VIDEO_CACHE_SIZE_256_MB,
+            VIDEO_CACHE_SIZE_512_MB,
+            VIDEO_CACHE_SIZE_1_GB,
+            VIDEO_CACHE_SIZE_2_GB
+        )
+        fun normalizeVideoCacheMaxSize(size: Long): Long =
+            if (size in VIDEO_CACHE_SIZE_OPTIONS) size else VIDEO_CACHE_SIZE_512_MB
         // 自定义下载目录（SAF tree Uri）
         private val KEY_DOWNLOAD_FOLDER_URI = stringPreferencesKey("download_folder_uri")
         // 下载时是否附带歌词
@@ -442,6 +456,18 @@ class SettingsPreferences(
     suspend fun saveAudioCacheMaxSize(size: Long) {
         dataStore.edit { prefs ->
             prefs[KEY_AUDIO_CACHE_MAX_SIZE] = size
+        }
+    }
+
+    // 视频缓存最大容量设置 Flow，默认 512MB
+    val videoCacheMaxSize: Flow<Long> = dataStore.data.map { prefs ->
+        normalizeVideoCacheMaxSize(prefs[KEY_VIDEO_CACHE_MAX_SIZE] ?: VIDEO_CACHE_SIZE_512_MB)
+    }.distinctUntilChanged()
+
+    suspend fun saveVideoCacheMaxSize(size: Long) {
+        val normalized = normalizeVideoCacheMaxSize(size)
+        dataStore.edit { prefs ->
+            prefs[KEY_VIDEO_CACHE_MAX_SIZE] = normalized
         }
     }
 

@@ -228,4 +228,21 @@ class SettingsPreferencesTest {
         settings.saveMvBackgroundDisplayMode("unknown")
         assertEquals(SettingsPreferences.MV_DISPLAY_MODE_FILL, settings.mvBackgroundDisplayMode.first())
     }
+
+    @Test
+    fun videoCacheMaxSizeDefaultsTo512MbAndPersists() = runBlocking {
+        assertEquals(SettingsPreferences.VIDEO_CACHE_SIZE_512_MB, settings.videoCacheMaxSize.first())
+
+        settings.saveVideoCacheMaxSize(SettingsPreferences.VIDEO_CACHE_SIZE_256_MB)
+        assertEquals(SettingsPreferences.VIDEO_CACHE_SIZE_256_MB, settings.videoCacheMaxSize.first())
+
+        settings.saveVideoCacheMaxSize(SettingsPreferences.VIDEO_CACHE_SIZE_1_GB)
+        assertEquals(SettingsPreferences.VIDEO_CACHE_SIZE_1_GB, settings.videoCacheMaxSize.first())
+
+        settings.saveVideoCacheMaxSize(SettingsPreferences.VIDEO_CACHE_SIZE_2_GB)
+        assertEquals(SettingsPreferences.VIDEO_CACHE_SIZE_2_GB, settings.videoCacheMaxSize.first())
+
+        settings.saveVideoCacheMaxSize(123456L)
+        assertEquals(SettingsPreferences.VIDEO_CACHE_SIZE_512_MB, settings.videoCacheMaxSize.first())
+    }
 }

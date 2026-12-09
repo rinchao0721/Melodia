@@ -13,6 +13,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -33,9 +34,21 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DataSource
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import com.lin0721.linmusic.core.log.AppLogger
+import com.lin0721.linmusic.core.player.VideoCacheManager
+import com.lin0721.linmusic.core.preferences.SettingsPreferences
 import com.lin0721.linmusic.core.ui.theme.MelodiaColors
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import org.koin.compose.koinInject
 
 private const val TAG = "DynamicCoverBackground"
 private const val DEFAULT_FIT_ASPECT_RATIO = 16f / 9f
@@ -53,6 +66,7 @@ fun DynamicCoverBackground(
     shouldPlay: Boolean,
     onVideoReadyChanged: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    cacheKey: String? = null,
     onPlaybackFailed: (String) -> Unit = {},
     alphaProvider: () -> Float = { 1f },
     showScrim: Boolean = true,
@@ -61,7 +75,10 @@ fun DynamicCoverBackground(
     onVideoAspectRatioChanged: (Float) -> Unit = {}
 ) {
     val context = LocalContext.current
+    val settingsPreferences: SettingsPreferences = koinInject()
+    val scope = rememberCoroutineScope()
     val currentVideoUrl by rememberUpdatedState(videoUrl)
+    val currentCacheKey by rememberUpdatedState(cacheKey)
     val currentOnPlaybackFailed by rememberUpdatedState(onPlaybackFailed)
     val currentScaleMode by rememberUpdatedState(scaleMode)
     val currentOnAspectRatioChanged by rememberUpdatedState(onVideoAspectRatioChanged)
@@ -85,7 +102,21 @@ fun DynamicCoverBackground(
     }
 
     val exoPlayer = remember(context) {
+        val upstreamFactory = DefaultDataSource.Factory(
+            context,
+            DefaultHttpDataSource.Factory().setAllowCrossProtocolRedirects(true)
+        )
+        // 每次建数据源时取最新缓存实例：在加载线程执行可安全读设置，清缓存或改上限重建后也不会用到已释放的实例
+        val cacheDataSourceFactory = DataSource.Factory {
+            val maxVideoCacheSize = runBlocking { settingsPreferences.videoCacheMaxSize.first() }
+            CacheDataSource.Factory()
+                .setCache(VideoCacheManager.getCache(context, maxVideoCacheSize))
+                .setUpstreamDataSourceFactory(upstreamFactory)
+                .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+                .createDataSource()
+        }
         ExoPlayer.Builder(context)
+            .setMediaSourceFactory(DefaultMediaSourceFactory(cacheDataSourceFactory))
             .setHandleAudioBecomingNoisy(false)
             .build().apply {
                 volume = 0f
@@ -119,6 +150,13 @@ fun DynamicCoverBackground(
                 AppLogger.w(TAG, "动态封面视频播放失败: ${error.errorCodeName}", error)
                 hasError = true
                 isFirstFrameRendered = false
+                val failedCacheKey = currentCacheKey?.takeIf { it.isNotBlank() }
+                    ?: currentVideoUrl?.takeIf { it.isNotBlank() }
+                if (failedCacheKey != null) {
+                    scope.launch(Dispatchers.IO) {
+                        VideoCacheManager.removeResource(failedCacheKey)
+                    }
+                }
                 currentVideoUrl?.takeIf { it.isNotBlank() }?.let(currentOnPlaybackFailed)
             }
         }
@@ -140,7 +178,7 @@ fun DynamicCoverBackground(
         applyVideoTransform(textureView, latestVideoSize, scaleMode)
     }
 
-    LaunchedEffect(exoPlayer, videoUrl) {
+    LaunchedEffect(exoPlayer, videoUrl, cacheKey) {
         hasError = false
         if (videoUrl.isNullOrBlank()) {
             isFirstFrameRendered = false
@@ -150,7 +188,15 @@ fun DynamicCoverBackground(
             exoPlayer.clearMediaItems()
         } else {
             // 换源时不复位首帧就绪状态，让 TextureView 保留上一帧直至新首帧到达
-            exoPlayer.setMediaItem(MediaItem.fromUri(videoUrl))
+            val mediaItem = MediaItem.Builder()
+                .setUri(videoUrl)
+                .apply {
+                    if (!cacheKey.isNullOrBlank()) {
+                        setCustomCacheKey(cacheKey)
+                    }
+                }
+                .build()
+            exoPlayer.setMediaItem(mediaItem)
             exoPlayer.prepare()
             exoPlayer.playWhenReady = currentEffectivePlay
         }

@@ -118,6 +118,7 @@ fun LazyListScope.fullPlayerPlaybackSection(
     onSourceBarHeightChanged: (Int) -> Unit = {},
     dynamicCoverEnabled: Boolean = false,
     dynamicCoverUrl: String? = null,
+    dynamicCoverCacheKey: String? = null,
     isDynamicCoverPlaying: Boolean = false,
     onDynamicCoverPlaybackFailed: (String) -> Unit = {},
     onSongInfoHeightChanged: (Int) -> Unit = {},
@@ -177,6 +178,7 @@ fun LazyListScope.fullPlayerPlaybackSection(
                 onSourceBarHeightChanged = onSourceBarHeightChanged,
                 dynamicCoverEnabled = dynamicCoverEnabled,
                 dynamicCoverUrl = dynamicCoverUrl,
+                dynamicCoverCacheKey = dynamicCoverCacheKey,
                 isDynamicCoverPlaying = isDynamicCoverPlaying,
                 onDynamicCoverPlaybackFailed = onDynamicCoverPlaybackFailed
             )

@@ -499,9 +499,11 @@ private fun FullPlayerScreenContent(
     val showMiniLyric = storedShowMiniLyric && !podcast.isPodcast
     val dynamicCoverEnabled by viewModel.dynamicCoverEnabled.collectAsStateWithLifecycle()
     val dynamicCoverUrl by viewModel.dynamicCoverUrl.collectAsStateWithLifecycle()
+    val dynamicCoverCacheKey by viewModel.dynamicCoverCacheKey.collectAsStateWithLifecycle()
     val mvBackgroundEnabled by viewModel.mvBackgroundEnabled.collectAsStateWithLifecycle()
     val mvBackgroundDisplayMode by viewModel.mvBackgroundDisplayMode.collectAsStateWithLifecycle()
     val mvUrl by viewModel.mvUrl.collectAsStateWithLifecycle()
+    val mvCacheKey by viewModel.mvCacheKey.collectAsStateWithLifecycle()
     val isMvFitMode = mvBackgroundDisplayMode == SettingsPreferences.MV_DISPLAY_MODE_FIT
     val connectedDevice = rememberCurrentOutputDevice()
 
@@ -1051,6 +1053,7 @@ private fun FullPlayerScreenContent(
         if (allowMvBackground && (mvBackgroundEnabled || keepMvBackground)) {
             DynamicCoverBackground(
                 videoUrl = mvUrl,
+                cacheKey = mvCacheKey,
                 shouldPlay = isPlaying && !isLyricsFullScreen && isPlayerVisible,
                 onVideoReadyChanged = { isMvReady = it },
                 onPlaybackFailed = viewModel::onMvPlaybackFailed,
@@ -1277,6 +1280,7 @@ private fun FullPlayerScreenContent(
                         staticCoverInteractive = isStaticCoverInteractive,
                         dynamicCoverEnabled = dynamicCoverEnabled && !hasMvBackground && !keepMvBackground,
                         dynamicCoverUrl = dynamicCoverUrl,
+                        dynamicCoverCacheKey = dynamicCoverCacheKey,
                         isDynamicCoverPlaying = isPlaying && !isLyricsFullScreen && isPlayerVisible && !hasMvBackground && !keepMvBackground,
                         onDynamicCoverPlaybackFailed = viewModel::onDynamicCoverPlaybackFailed,
                         onSourceBarHeightChanged = { sourceBarHeightPx = it },

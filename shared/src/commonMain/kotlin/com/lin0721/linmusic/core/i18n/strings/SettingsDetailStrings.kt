@@ -423,6 +423,10 @@ interface SettingsNetworkStorageStrings {
     val audioCacheSubtitle: String
     val clearAudioCacheTitle: String
     val clearAudioCacheConfirm: String
+    val videoCacheTitle: String
+    val videoCacheSubtitle: String
+    val clearVideoCacheTitle: String
+    val clearVideoCacheConfirm: String
     val imageCacheTitle: String
     val imageCacheSubtitle: String
     val clearImageCacheTitle: String
@@ -440,10 +444,12 @@ interface SettingsNetworkStorageStrings {
     val clearOtherTempTitle: String
     val clearOtherTempConfirm: String
     val maxAudioCacheTitle: String
+    val maxVideoCacheTitle: String
     val modifyButton: String
     val clearCacheAction: String
     val toastAllTempAndImageCleared: String
     val toastAudioCacheCleared: String
+    val toastVideoCacheCleared: String
     val toastImageCacheCleared: String
     val toastLogFilesCleared: String
     val toastUpdateApkCleared: String

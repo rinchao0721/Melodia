@@ -46,7 +46,9 @@ import com.lin0721.linmusic.feature.player.data.SongWikiSummaryResponse
 import com.lin0721.linmusic.feature.player.domain.SongWikiData
 import com.lin0721.linmusic.feature.player.ui.DYNAMIC_COVER_TIMEOUT_MS
 import com.lin0721.linmusic.feature.player.ui.PlayerViewModel
+import com.lin0721.linmusic.feature.player.ui.dynamicCoverCacheKey
 import com.lin0721.linmusic.feature.player.ui.isNeteaseDynamicCoverCandidate
+import com.lin0721.linmusic.feature.player.ui.mvVideoCacheKey
 import com.lin0721.linmusic.core.playlistexternal.ExternalSongLikes
 import com.lin0721.linmusic.core.playlistexternal.PlaylistExternalTrackStore
 import com.lin0721.linmusic.core.playlistmutation.PlaylistMutationBus
@@ -647,6 +649,53 @@ class PlayerDynamicCoverTest {
         advanceUntilIdle()
         assertEquals("https://mv.example.com/10-v2.mp4", vm.mvUrl.value)
         assertEquals(listOf(10L, 20L, 10L), mvCalls)
+    }
+
+    @Test
+    fun `视频缓存键生成规则与ViewModel状态随地址与失败淘汰同步`() = runTest(scheduler) {
+        assertEquals("mv_10_720", mvVideoCacheKey(10L, 720))
+        assertEquals("mv_10_1080", mvVideoCacheKey(10L, 1080))
+        assertNull(mvVideoCacheKey(0L, 720))
+        assertEquals("dcover_10", dynamicCoverCacheKey(10L))
+        assertNull(dynamicCoverCacheKey(-1L))
+
+        val settings = SettingsPreferences(PreferencesStores.get(File(tempDir, "settings_cache_key.preferences_pb")))
+        val userPrefs = UserPreferences(PreferencesStores.get(File(tempDir, "user_cache_key.preferences_pb")))
+        userPrefs.saveUserProfile(UserProfile(uid = 1001L, nickname = "Tester", avatarUrl = ""))
+        withContext(Dispatchers.Default) { userPrefs.userProfile.first { it?.uid == 1001L } }
+
+        val controller = FakeController()
+        val playerRepo = object : PlayerRepository {
+            override fun getSongDetail(songId: Long): Flow<Result<Track>> = emptyFlow()
+            override fun getSongDetails(songIds: List<Long>): Flow<Result<List<Track>>> = emptyFlow()
+            override fun getSongWiki(songId: Long): Flow<Result<SongWikiData>> = emptyFlow()
+            override fun getChorusStartTime(songId: Long): Flow<Result<Long?>> = flowOf(Result.success(null))
+            override fun getDynamicCover(songId: Long): Flow<Result<String?>> = flowOf(
+                Result.success("https://vod.example.com/dc-$songId.mp4")
+            )
+            override fun getMvUrl(songId: Long, resolution: Int): Flow<Result<String?>> = flowOf(
+                Result.success("https://mv.example.com/mv-$songId-$resolution.mp4")
+            )
+        }
+
+        val vm = createViewModel(settings, userPrefs, controller, playerRepo)
+        controller.play(QueueItem(10L, "Song10", "Artist", ""))
+        vm.toggleDynamicCover(true)
+        vm.toggleMvBackground(true)
+        withContext(Dispatchers.Default) {
+            settings.dynamicCoverEnabled.first { it }
+            settings.mvBackgroundEnabled.first { it }
+        }
+        advanceUntilIdle()
+
+        assertEquals("dcover_10", vm.dynamicCoverCacheKey.value)
+        assertEquals("mv_10_720", vm.mvCacheKey.value)
+
+        vm.onDynamicCoverPlaybackFailed("https://vod.example.com/dc-10.mp4")
+        assertNull(vm.dynamicCoverCacheKey.value)
+
+        vm.onMvPlaybackFailed("https://mv.example.com/mv-10-720.mp4")
+        assertNull(vm.mvCacheKey.value)
     }
 
     // DataStore 在真实线程落盘，需先等写入可见再推进测试调度器

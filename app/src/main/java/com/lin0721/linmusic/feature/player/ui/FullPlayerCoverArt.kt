@@ -95,6 +95,7 @@ fun FullPlayerCoverArt(
     onSourceBarHeightChanged: (Int) -> Unit = {},
     dynamicCoverEnabled: Boolean = false,
     dynamicCoverUrl: String? = null,
+    dynamicCoverCacheKey: String? = null,
     isDynamicCoverPlaying: Boolean = false,
     onDynamicCoverPlaybackFailed: (String) -> Unit = {}
 ) {
@@ -230,6 +231,7 @@ fun FullPlayerCoverArt(
                                 {
                                     DynamicCoverBackground(
                                         videoUrl = if (dynamicCoverEnabled) dynamicCoverUrl else null,
+                                        cacheKey = if (dynamicCoverEnabled) dynamicCoverCacheKey else null,
                                         shouldPlay = isDynamicCoverPlaying,
                                         onVideoReadyChanged = { isBoxDynamicCoverReady = it },
                                         onPlaybackFailed = onDynamicCoverPlaybackFailed,

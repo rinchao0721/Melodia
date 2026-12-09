@@ -311,6 +311,9 @@ class PlayerViewModel(
     private val _dynamicCoverUrl = MutableStateFlow<String?>(null)
     val dynamicCoverUrl: StateFlow<String?> = _dynamicCoverUrl.asStateFlow()
 
+    private val _dynamicCoverCacheKey = MutableStateFlow<String?>(null)
+    val dynamicCoverCacheKey: StateFlow<String?> = _dynamicCoverCacheKey.asStateFlow()
+
     // 内存缓存：songId -> 动态封面视频地址（null 表示该歌曲无动态封面），切账号时清空
     private var dynamicCoverCachedUid: Long? = null
     private val dynamicCoverCache = object : LinkedHashMap<Long, String?>(64, 0.75f, true) {
@@ -320,7 +323,10 @@ class PlayerViewModel(
     // 视频地址带签名会过期，播放失败时淘汰对应缓存，下次切回重新请求
     fun onDynamicCoverPlaybackFailed(videoUrl: String) {
         dynamicCoverCache.entries.removeAll { it.value == videoUrl }
-        if (_dynamicCoverUrl.value == videoUrl) _dynamicCoverUrl.value = null
+        if (_dynamicCoverUrl.value == videoUrl) {
+            _dynamicCoverUrl.value = null
+            _dynamicCoverCacheKey.value = null
+        }
     }
 
     // 播放页 MV 背景开关、清晰度与当前 MV 播放地址
@@ -351,6 +357,9 @@ class PlayerViewModel(
     private val _mvUrl = MutableStateFlow<String?>(null)
     val mvUrl: StateFlow<String?> = _mvUrl.asStateFlow()
 
+    private val _mvCacheKey = MutableStateFlow<String?>(null)
+    val mvCacheKey: StateFlow<String?> = _mvCacheKey.asStateFlow()
+
     private data class MvCacheKey(val songId: Long, val resolution: Int)
 
     // 内存缓存：(songId, resolution) -> MV 地址（null 表示该歌曲无 MV），切账号时清空
@@ -362,7 +371,10 @@ class PlayerViewModel(
     // MV 地址带签名会过期，播放失败时淘汰对应缓存，下次切回重新请求
     fun onMvPlaybackFailed(videoUrl: String) {
         mvCache.entries.removeAll { it.value == videoUrl }
-        if (_mvUrl.value == videoUrl) _mvUrl.value = null
+        if (_mvUrl.value == videoUrl) {
+            _mvUrl.value = null
+            _mvCacheKey.value = null
+        }
     }
 
     // 歌词小卡片是否显示翻译
@@ -479,19 +491,24 @@ class PlayerViewModel(
                         dynamicCoverCache.clear()
                         dynamicCoverCachedUid = uid
                         _dynamicCoverUrl.value = null
+                        _dynamicCoverCacheKey.value = null
                     }
                     if (!enabled || songId <= 0L) {
                         _dynamicCoverUrl.value = null
+                        _dynamicCoverCacheKey.value = null
                         return@collectLatest
                     }
                     val currentItem = playerManager.currentQueueItem.value?.takeIf { it.songId == songId }
                         ?: playerManager.queue.value.firstOrNull { it.songId == songId }
                     if (!isNeteaseDynamicCoverCandidate(songId, currentItem, playerManager.playContext.value)) {
                         _dynamicCoverUrl.value = null
+                        _dynamicCoverCacheKey.value = null
                         return@collectLatest
                     }
                     if (dynamicCoverCache.containsKey(songId)) {
-                        _dynamicCoverUrl.value = dynamicCoverCache[songId]
+                        val cachedUrl = dynamicCoverCache[songId]
+                        _dynamicCoverUrl.value = cachedUrl
+                        _dynamicCoverCacheKey.value = if (cachedUrl != null) dynamicCoverCacheKey(songId) else null
                         return@collectLatest
                     }
                     // 切歌请求未命中缓存时先保留上一首视频，超时未返回再置空以免旧视频长时间滞留
@@ -500,6 +517,7 @@ class PlayerViewModel(
                             launch {
                                 delay(DYNAMIC_COVER_TIMEOUT_MS)
                                 _dynamicCoverUrl.value = null
+                                _dynamicCoverCacheKey.value = null
                             }
                         } else {
                             null
@@ -510,8 +528,10 @@ class PlayerViewModel(
                                 result.onSuccess { url ->
                                     dynamicCoverCache[songId] = url
                                     _dynamicCoverUrl.value = url
+                                    _dynamicCoverCacheKey.value = if (url != null) dynamicCoverCacheKey(songId) else null
                                 }.onFailure {
                                     _dynamicCoverUrl.value = null
+                                    _dynamicCoverCacheKey.value = null
                                 }
                             }
                         } finally {
@@ -537,20 +557,25 @@ class PlayerViewModel(
                         mvCache.clear()
                         mvCachedUid = uid
                         _mvUrl.value = null
+                        _mvCacheKey.value = null
                     }
                     if (!enabled || songId <= 0L) {
                         _mvUrl.value = null
+                        _mvCacheKey.value = null
                         return@collectLatest
                     }
                     val currentItem = playerManager.currentQueueItem.value?.takeIf { it.songId == songId }
                         ?: playerManager.queue.value.firstOrNull { it.songId == songId }
                     if (!isNeteaseDynamicCoverCandidate(songId, currentItem, playerManager.playContext.value)) {
                         _mvUrl.value = null
+                        _mvCacheKey.value = null
                         return@collectLatest
                     }
                     val cacheKey = MvCacheKey(songId, resolution)
                     if (mvCache.containsKey(cacheKey)) {
-                        _mvUrl.value = mvCache[cacheKey]
+                        val cachedUrl = mvCache[cacheKey]
+                        _mvUrl.value = cachedUrl
+                        _mvCacheKey.value = if (cachedUrl != null) mvVideoCacheKey(songId, resolution) else null
                         return@collectLatest
                     }
                     // 切歌请求未命中缓存时先保留上一段 MV，超时未返回再置空以免旧视频长时间滞留
@@ -559,6 +584,7 @@ class PlayerViewModel(
                             launch {
                                 delay(DYNAMIC_COVER_TIMEOUT_MS)
                                 _mvUrl.value = null
+                                _mvCacheKey.value = null
                             }
                         } else {
                             null
@@ -569,8 +595,10 @@ class PlayerViewModel(
                                 result.onSuccess { url ->
                                     mvCache[cacheKey] = url
                                     _mvUrl.value = url
+                                    _mvCacheKey.value = if (url != null) mvVideoCacheKey(songId, resolution) else null
                                 }.onFailure {
                                     _mvUrl.value = null
+                                    _mvCacheKey.value = null
                                 }
                             }
                         } finally {
@@ -1478,6 +1506,12 @@ class PlayerViewModel(
 }
 
 internal const val DYNAMIC_COVER_TIMEOUT_MS = 1500L
+
+internal fun mvVideoCacheKey(songId: Long, resolution: Int): String? =
+    if (songId > 0L) "mv_${songId}_${resolution}" else null
+
+internal fun dynamicCoverCacheKey(songId: Long): String? =
+    if (songId > 0L) "dcover_${songId}" else null
 
 // 仅网易云在线歌曲允许请求动态封面，排除播客、本地及外部平台曲目
 internal fun isNeteaseDynamicCoverCandidate(
