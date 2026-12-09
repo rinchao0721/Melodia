@@ -37,6 +37,12 @@ interface PlayerApi {
     suspend fun getSongDynamicCover(
         @Body body: SongDynamicCoverRequest
     ): SongDynamicCoverResponse
+
+    // 获取 MV 播放地址（公开接口）
+    @POST("/weapi/song/enhance/play/mv/url")
+    suspend fun getMvUrl(
+        @Body body: MvUrlRequest
+    ): MvUrlResponse
 }
 
 // ======================= 歌曲百科简要信息 DTO =======================
@@ -198,4 +204,25 @@ data class SongDynamicCoverResponse(
 @Serializable
 data class SongDynamicCoverData(
     val videoPlayUrl: String? = null
+)
+
+// ======================= MV 播放地址 DTO =======================
+
+@Serializable
+data class MvUrlRequest(
+    val id: Long,
+    val r: Int = 720
+)
+
+@Serializable
+data class MvUrlResponse(
+    val code: Int = 0,
+    val data: MvUrlData? = null
+) {
+    val isSuccess: Boolean get() = code == 200
+}
+
+@Serializable
+data class MvUrlData(
+    val url: String? = null
 )

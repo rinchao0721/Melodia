@@ -115,6 +115,10 @@ fun LazyListScope.fullPlayerPlaybackSection(
     viewportCoordinatesProvider: () -> LayoutCoordinates? = { null },
     staticCoverInteractive: Boolean = true,
     onSourceBarHeightChanged: (Int) -> Unit = {},
+    dynamicCoverEnabled: Boolean = false,
+    dynamicCoverUrl: String? = null,
+    isDynamicCoverPlaying: Boolean = false,
+    onDynamicCoverPlaybackFailed: (String) -> Unit = {},
     onSongInfoHeightChanged: (Int) -> Unit = {},
     onMiniLyricHeightChanged: (Int) -> Unit = {},
     onProgressHeightChanged: (Int) -> Unit = {},
@@ -168,7 +172,11 @@ fun LazyListScope.fullPlayerPlaybackSection(
                 dynamicCoverSlotHeightPxProvider = dynamicCoverSlotHeightPxProvider,
                 viewportCoordinatesProvider = viewportCoordinatesProvider,
                 staticCoverInteractive = staticCoverInteractive,
-                onSourceBarHeightChanged = onSourceBarHeightChanged
+                onSourceBarHeightChanged = onSourceBarHeightChanged,
+                dynamicCoverEnabled = dynamicCoverEnabled,
+                dynamicCoverUrl = dynamicCoverUrl,
+                isDynamicCoverPlaying = isDynamicCoverPlaying,
+                onDynamicCoverPlaybackFailed = onDynamicCoverPlaybackFailed
             )
         }
     }

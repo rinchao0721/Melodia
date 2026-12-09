@@ -323,6 +323,42 @@ class PlayerViewModel(
         if (_dynamicCoverUrl.value == videoUrl) _dynamicCoverUrl.value = null
     }
 
+    // 播放页 MV 背景开关、清晰度与当前 MV 播放地址
+    val mvBackgroundEnabled: StateFlow<Boolean> = settingsPreferences.mvBackgroundEnabled.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = false
+    )
+
+    val mvBackgroundResolution: StateFlow<Int> = settingsPreferences.mvBackgroundResolution.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = SettingsPreferences.MV_RESOLUTION_720
+    )
+
+    fun toggleMvBackground(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsPreferences.saveMvBackgroundEnabled(enabled)
+        }
+    }
+
+    private val _mvUrl = MutableStateFlow<String?>(null)
+    val mvUrl: StateFlow<String?> = _mvUrl.asStateFlow()
+
+    private data class MvCacheKey(val songId: Long, val resolution: Int)
+
+    // 内存缓存：(songId, resolution) -> MV 地址（null 表示该歌曲无 MV），切账号时清空
+    private var mvCachedUid: Long? = null
+    private val mvCache = object : LinkedHashMap<MvCacheKey, String?>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<MvCacheKey, String?>): Boolean = size > 200
+    }
+
+    // MV 地址带签名会过期，播放失败时淘汰对应缓存，下次切回重新请求
+    fun onMvPlaybackFailed(videoUrl: String) {
+        mvCache.entries.removeAll { it.value == videoUrl }
+        if (_mvUrl.value == videoUrl) _mvUrl.value = null
+    }
+
     // 歌词小卡片是否显示翻译
     val lyricsCardShowTranslation: StateFlow<Boolean> = settingsPreferences.lyricsCardShowTranslation.stateIn(
         scope = viewModelScope,
@@ -421,6 +457,7 @@ class PlayerViewModel(
         observeLikedState()
         observeTrackChanges()
         observeDynamicCover()
+        observeMvBackground()
         observePosition()
     }
 
@@ -478,6 +515,72 @@ class PlayerViewModel(
                 }
         }
     }
+
+    private fun observeMvBackground() {
+        viewModelScope.launch {
+            combine(
+                settingsPreferences.mvBackgroundEnabled.distinctUntilChanged(),
+                settingsPreferences.mvBackgroundResolution.distinctUntilChanged(),
+                playerManager.nowPlaying.map { it?.songId ?: -1L }.distinctUntilChanged(),
+                userPreferences.userProfile.map { it?.uid }.distinctUntilChanged()
+            ) { enabled, resolution, songId, uid ->
+                MvRequestParams(enabled, resolution, songId, uid)
+            }
+                .collectLatest { (enabled, resolution, songId, uid) ->
+                    if (uid != mvCachedUid) {
+                        mvCache.clear()
+                        mvCachedUid = uid
+                        _mvUrl.value = null
+                    }
+                    if (!enabled || songId <= 0L) {
+                        _mvUrl.value = null
+                        return@collectLatest
+                    }
+                    val currentItem = playerManager.currentQueueItem.value?.takeIf { it.songId == songId }
+                        ?: playerManager.queue.value.firstOrNull { it.songId == songId }
+                    if (!isNeteaseDynamicCoverCandidate(songId, currentItem, playerManager.playContext.value)) {
+                        _mvUrl.value = null
+                        return@collectLatest
+                    }
+                    val cacheKey = MvCacheKey(songId, resolution)
+                    if (mvCache.containsKey(cacheKey)) {
+                        _mvUrl.value = mvCache[cacheKey]
+                        return@collectLatest
+                    }
+                    // 切歌请求未命中缓存时先保留上一段 MV，超时未返回再置空以免旧视频长时间滞留
+                    coroutineScope {
+                        val timeoutJob = if (_mvUrl.value != null) {
+                            launch {
+                                delay(DYNAMIC_COVER_TIMEOUT_MS)
+                                _mvUrl.value = null
+                            }
+                        } else {
+                            null
+                        }
+                        try {
+                            playerRepository.getMvUrl(songId, resolution).collect { result ->
+                                timeoutJob?.cancel()
+                                result.onSuccess { url ->
+                                    mvCache[cacheKey] = url
+                                    _mvUrl.value = url
+                                }.onFailure {
+                                    _mvUrl.value = null
+                                }
+                            }
+                        } finally {
+                            timeoutJob?.cancel()
+                        }
+                    }
+                }
+        }
+    }
+
+    private data class MvRequestParams(
+        val enabled: Boolean,
+        val resolution: Int,
+        val songId: Long,
+        val uid: Long?
+    )
 
     private fun observeLikedState() {
         viewModelScope.launch {

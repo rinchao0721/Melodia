@@ -189,4 +189,29 @@ class SettingsPreferencesTest {
         settings.saveTabletEdgeToEdgeCards(false)
         assertFalse(settings.tabletEdgeToEdgeCards.first())
     }
+
+    @Test
+    fun mvBackgroundEnabledDefaultsToFalseAndPersists() = runBlocking {
+        assertFalse(settings.mvBackgroundEnabled.first())
+
+        settings.saveMvBackgroundEnabled(true)
+        assertEquals(true, settings.mvBackgroundEnabled.first())
+
+        settings.saveMvBackgroundEnabled(false)
+        assertFalse(settings.mvBackgroundEnabled.first())
+    }
+
+    @Test
+    fun mvBackgroundResolutionDefaultsTo720AndPersists() = runBlocking {
+        assertEquals(SettingsPreferences.MV_RESOLUTION_720, settings.mvBackgroundResolution.first())
+
+        settings.saveMvBackgroundResolution(SettingsPreferences.MV_RESOLUTION_1080)
+        assertEquals(SettingsPreferences.MV_RESOLUTION_1080, settings.mvBackgroundResolution.first())
+
+        settings.saveMvBackgroundResolution(SettingsPreferences.MV_RESOLUTION_480)
+        assertEquals(SettingsPreferences.MV_RESOLUTION_480, settings.mvBackgroundResolution.first())
+
+        settings.saveMvBackgroundResolution(999)
+        assertEquals(SettingsPreferences.MV_RESOLUTION_720, settings.mvBackgroundResolution.first())
+    }
 }

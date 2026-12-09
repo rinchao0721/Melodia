@@ -176,6 +176,13 @@ internal val ZhCnSettingsDetailStrings: SettingsDetailStrings = object : Setting
         override val crossfadeLong = "长"
         override val smartCrossfadeTitle = "智能过渡（实验性）"
         override val smartCrossfadeSubtitle = "跳过歌曲首尾的静音段；仅 Wi-Fi 或本地歌曲生效"
+        override val dynamicCoverTitle = "动态封面"
+        override val dynamicCoverSubtitle = "在播放页封面框内显示动态视频封面"
+        override val mvBackgroundTitle = "MV 背景"
+        override val mvBackgroundSubtitle = "在播放页全屏循环播放歌曲 MV（仅手机竖屏生效）"
+        override val mvResolutionTitle = "MV 背景清晰度"
+        override val mvResolutionPickerTitle = "选择 MV 背景清晰度"
+        override fun mvResolutionLabel(resolution: Int): String = "${resolution}P"
 
         override val notificationButtonsTitle = "通知栏按钮"
         override val notificationButtonsSubtitle = "长按拖动调整顺序；仅特定场景可用的按钮在其他模式下自动隐藏"

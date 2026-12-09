@@ -160,6 +160,13 @@ interface SettingsPlaybackDownloadStrings {
     val crossfadeLong: String
     val smartCrossfadeTitle: String
     val smartCrossfadeSubtitle: String
+    val dynamicCoverTitle: String
+    val dynamicCoverSubtitle: String
+    val mvBackgroundTitle: String
+    val mvBackgroundSubtitle: String
+    val mvResolutionTitle: String
+    val mvResolutionPickerTitle: String
+    fun mvResolutionLabel(resolution: Int): String
 
     // 通知栏按钮与播放页按钮设置
     val notificationButtonsTitle: String

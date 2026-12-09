@@ -176,6 +176,13 @@ internal val EnSettingsDetailStrings: SettingsDetailStrings = object : SettingsD
         override val crossfadeLong = "Long"
         override val smartCrossfadeTitle = "Smart Crossfade (Experimental)"
         override val smartCrossfadeSubtitle = "Skip leading and trailing silence on Wi-Fi or local tracks"
+        override val dynamicCoverTitle = "Dynamic Cover"
+        override val dynamicCoverSubtitle = "Show animated video cover inside the player cover frame"
+        override val mvBackgroundTitle = "MV Background"
+        override val mvBackgroundSubtitle = "Loop the song's music video in full-screen player (portrait phones only)"
+        override val mvResolutionTitle = "MV Background Quality"
+        override val mvResolutionPickerTitle = "Select MV Background Quality"
+        override fun mvResolutionLabel(resolution: Int): String = "${resolution}P"
 
         override val notificationButtonsTitle = "Notification Controls"
         override val notificationButtonsSubtitle = "Long-press and drag to reorder; context-specific buttons hide when unavailable"

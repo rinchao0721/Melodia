@@ -12,6 +12,8 @@ import com.lin0721.linmusic.core.model.Track
 import com.lin0721.linmusic.core.player.data.SongDetailRequest
 import com.lin0721.linmusic.core.player.data.SongDetailResponse
 import com.lin0721.linmusic.feature.home.data.DailyRecommendSongsResponse
+import com.lin0721.linmusic.feature.player.data.MvUrlRequest
+import com.lin0721.linmusic.feature.player.data.MvUrlResponse
 import com.lin0721.linmusic.feature.player.data.PlayerApi
 import com.lin0721.linmusic.feature.player.data.PlayerRepositoryImpl
 import com.lin0721.linmusic.feature.player.data.SongChorusRequest
@@ -74,6 +76,7 @@ private class StubPlayerApi(
     override suspend fun getSongCreators(body: SongCreatorsRequest): SongCreatorsResponse = error("unused")
     override suspend fun getSongChorus(body: SongChorusRequest): SongChorusResponse = error("unused")
     override suspend fun getSongDynamicCover(body: SongDynamicCoverRequest): SongDynamicCoverResponse = error("unused")
+    override suspend fun getMvUrl(body: MvUrlRequest): MvUrlResponse = error("unused")
 }
 
 private class StubPlaylistApi(

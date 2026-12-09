@@ -277,7 +277,8 @@ fun SwipeToSkipCover(
     // 队列当前位置，判断切歌是否还在途中；为空时不做冻结
     queueTarget: SwipeQueueTarget? = null,
     onLongClick: ((CoverPreviewBounds?) -> Unit)? = null,
-    gesturesEnabled: Boolean = true
+    gesturesEnabled: Boolean = true,
+    primaryOverlay: (@Composable () -> Unit)? = null
 ) {
     val motion = LocalUiMotion.current
     val scope = rememberCoroutineScope()
@@ -551,7 +552,8 @@ fun SwipeToSkipCover(
                         { bounds -> primaryCoverBounds = bounds }
                     } else {
                         null
-                    }
+                    },
+                    overlay = if (layer.isPrimary) primaryOverlay else null
                 )
             }
         }
@@ -575,52 +577,69 @@ private fun SwipeCoverLayer(
     elevation: Dp,
     contentPadding: Dp,
     translationXProvider: () -> Float,
-    onBoundsChanged: ((CoverPreviewBounds?) -> Unit)? = null
+    onBoundsChanged: ((CoverPreviewBounds?) -> Unit)? = null,
+    overlay: (@Composable () -> Unit)? = null
 ) {
     var isTransparentCover by remember(url) {
         mutableStateOf(CoverContourShadowHelper.isTransparent(url) == true)
     }
     val scope = rememberCoroutineScope()
 
-    AntiFlickerCoverImage(
-        url = url,
-        contentScale = contentScale,
-        onImageLoaded = { bitmap ->
-            scope.launch(Dispatchers.Default) {
-                val isTrans = CoverContourShadowHelper.detectIsTransparentCover(bitmap)
-                CoverContourShadowHelper.markTransparency(url, isTrans)
-                if (isTrans != isTransparentCover) {
-                    withContext(Dispatchers.Main) {
-                        isTransparentCover = isTrans
-                    }
+    val layerModifier = Modifier
+        .fillMaxWidth()
+        .graphicsLayer { translationX = translationXProvider() }
+        .padding(horizontal = contentPadding)
+        .aspectRatio(1f)
+        .then(
+            if (onBoundsChanged != null) {
+                Modifier.onGloballyPositioned { onBoundsChanged(it.toCoverPreviewBounds()) }
+            } else {
+                Modifier
+            }
+        )
+        .then(
+            if (!isTransparentCover && elevation > 0.dp) {
+                Modifier.shadow(elevation = elevation, shape = shape, clip = false)
+            } else {
+                Modifier
+            }
+        )
+        .then(
+            if (!isTransparentCover) {
+                Modifier.clip(shape)
+            } else {
+                Modifier
+            }
+        )
+
+    val onImageLoaded: (android.graphics.Bitmap) -> Unit = { bitmap ->
+        scope.launch(Dispatchers.Default) {
+            val isTrans = CoverContourShadowHelper.detectIsTransparentCover(bitmap)
+            CoverContourShadowHelper.markTransparency(url, isTrans)
+            if (isTrans != isTransparentCover) {
+                withContext(Dispatchers.Main) {
+                    isTransparentCover = isTrans
                 }
             }
-        },
-        modifier = Modifier
-            .fillMaxWidth()
-            .graphicsLayer { translationX = translationXProvider() }
-            .padding(horizontal = contentPadding)
-            .aspectRatio(1f)
-            .then(
-                if (onBoundsChanged != null) {
-                    Modifier.onGloballyPositioned { onBoundsChanged(it.toCoverPreviewBounds()) }
-                } else {
-                    Modifier
-                }
+        }
+    }
+
+    if (overlay != null) {
+        Box(modifier = layerModifier) {
+            AntiFlickerCoverImage(
+                url = url,
+                contentScale = contentScale,
+                onImageLoaded = onImageLoaded,
+                modifier = Modifier.fillMaxSize()
             )
-            .then(
-                if (!isTransparentCover && elevation > 0.dp) {
-                    Modifier.shadow(elevation = elevation, shape = shape, clip = false)
-                } else {
-                    Modifier
-                }
-            )
-            .then(
-                if (!isTransparentCover) {
-                    Modifier.clip(shape)
-                } else {
-                    Modifier
-                }
-            )
-    )
+            overlay()
+        }
+    } else {
+        AntiFlickerCoverImage(
+            url = url,
+            contentScale = contentScale,
+            onImageLoaded = onImageLoaded,
+            modifier = layerModifier
+        )
+    }
 }

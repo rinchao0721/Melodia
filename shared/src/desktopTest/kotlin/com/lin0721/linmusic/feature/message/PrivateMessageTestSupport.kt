@@ -173,6 +173,8 @@ class FakePlayerRepository : PlayerRepository {
     override fun getChorusStartTime(songId: Long): Flow<Result<Long?>> = flowOf(Result.success(null))
 
     override fun getDynamicCover(songId: Long): Flow<Result<String?>> = flowOf(Result.success(null))
+
+    override fun getMvUrl(songId: Long, resolution: Int): Flow<Result<String?>> = flowOf(Result.success(null))
 }
 
 class FakePlaybackRepository : PlaybackRepository {

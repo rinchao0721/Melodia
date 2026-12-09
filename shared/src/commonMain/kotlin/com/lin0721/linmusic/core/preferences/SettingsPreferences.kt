@@ -248,6 +248,16 @@ class SettingsPreferences(
         private val KEY_SHOW_MINI_LYRIC = booleanPreferencesKey("show_mini_lyric")
         // 播放页动态封面开关，默认 false
         private val KEY_DYNAMIC_COVER_ENABLED = booleanPreferencesKey("dynamic_cover_enabled")
+        // 播放页 MV 背景开关，默认 false
+        private val KEY_MV_BACKGROUND_ENABLED = booleanPreferencesKey("mv_background_enabled")
+        // 播放页 MV 背景清晰度（480 / 720 / 1080），默认 720
+        private val KEY_MV_BACKGROUND_RESOLUTION = intPreferencesKey("mv_background_resolution")
+        const val MV_RESOLUTION_480 = 480
+        const val MV_RESOLUTION_720 = 720
+        const val MV_RESOLUTION_1080 = 1080
+        val MV_RESOLUTION_OPTIONS = listOf(MV_RESOLUTION_480, MV_RESOLUTION_720, MV_RESOLUTION_1080)
+        fun normalizeMvResolution(resolution: Int): Int =
+            if (resolution in MV_RESOLUTION_OPTIONS) resolution else MV_RESOLUTION_720
         // 播放页显示实际音质，默认 false
         private val KEY_SHOW_PLAYBACK_QUALITY = booleanPreferencesKey("show_playback_quality")
         private val KEY_SHOW_PLAYBACK_SOURCE = booleanPreferencesKey("show_playback_source")
@@ -1336,6 +1346,29 @@ class SettingsPreferences(
     suspend fun saveDynamicCoverEnabled(enabled: Boolean) {
         dataStore.edit { prefs ->
             prefs[KEY_DYNAMIC_COVER_ENABLED] = enabled
+        }
+    }
+
+    // 播放页 MV 背景开关 Flow，默认关闭
+    val mvBackgroundEnabled: Flow<Boolean> = dataStore.data.map { prefs ->
+        prefs[KEY_MV_BACKGROUND_ENABLED] ?: false
+    }.distinctUntilChanged()
+
+    suspend fun saveMvBackgroundEnabled(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[KEY_MV_BACKGROUND_ENABLED] = enabled
+        }
+    }
+
+    // 播放页 MV 背景清晰度 Flow，默认 720
+    val mvBackgroundResolution: Flow<Int> = dataStore.data.map { prefs ->
+        normalizeMvResolution(prefs[KEY_MV_BACKGROUND_RESOLUTION] ?: MV_RESOLUTION_720)
+    }.distinctUntilChanged()
+
+    suspend fun saveMvBackgroundResolution(resolution: Int) {
+        val normalized = normalizeMvResolution(resolution)
+        dataStore.edit { prefs ->
+            prefs[KEY_MV_BACKGROUND_RESOLUTION] = normalized
         }
     }
 

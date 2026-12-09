@@ -45,7 +45,8 @@ fun DynamicCoverBackground(
     onVideoReadyChanged: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     onPlaybackFailed: (String) -> Unit = {},
-    alphaProvider: () -> Float = { 1f }
+    alphaProvider: () -> Float = { 1f },
+    showScrim: Boolean = true
 ) {
     val context = LocalContext.current
     val currentVideoUrl by rememberUpdatedState(videoUrl)
@@ -159,19 +160,21 @@ fun DynamicCoverBackground(
             factory = { textureView },
             modifier = Modifier.fillMaxSize()
         )
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        0.0f to scrimBase.copy(alpha = 0.35f),
-                        0.22f to Color.Transparent,
-                        0.42f to Color.Transparent,
-                        0.70f to scrimBase.copy(alpha = 0.50f),
-                        1.0f to scrimBase.copy(alpha = 0.80f)
+        if (showScrim) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0.0f to scrimBase.copy(alpha = 0.35f),
+                            0.22f to Color.Transparent,
+                            0.42f to Color.Transparent,
+                            0.70f to scrimBase.copy(alpha = 0.50f),
+                            1.0f to scrimBase.copy(alpha = 0.80f)
+                        )
                     )
-                )
-        )
+            )
+        }
     }
 }
 

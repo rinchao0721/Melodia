@@ -171,6 +171,12 @@ class SettingsViewModel(
 
     val smartCrossfadeEnabled = settingsPreferences.smartCrossfadeEnabled.asState(false)
 
+    val dynamicCoverEnabled = settingsPreferences.dynamicCoverEnabled.asState(false)
+
+    val mvBackgroundEnabled = settingsPreferences.mvBackgroundEnabled.asState(false)
+
+    val mvBackgroundResolution = settingsPreferences.mvBackgroundResolution.asState(SettingsPreferences.MV_RESOLUTION_720)
+
     val loudnessNormalizationEnabled = settingsPreferences.loudnessNormalizationEnabled.asState(false)
 
     val wifiOnlyPlay = settingsPreferences.wifiOnlyPlay.asState(false)
@@ -489,6 +495,12 @@ class SettingsViewModel(
     fun updateCrossfadeDurationMs(durationMs: Int) = launchSave { settingsPreferences.saveCrossfadeDurationMs(durationMs) }
 
     fun updateSmartCrossfadeEnabled(enabled: Boolean) = launchSave { settingsPreferences.saveSmartCrossfadeEnabled(enabled) }
+
+    fun updateDynamicCoverEnabled(enabled: Boolean) = launchSave { settingsPreferences.saveDynamicCoverEnabled(enabled) }
+
+    fun updateMvBackgroundEnabled(enabled: Boolean) = launchSave { settingsPreferences.saveMvBackgroundEnabled(enabled) }
+
+    fun updateMvBackgroundResolution(resolution: Int) = launchSave { settingsPreferences.saveMvBackgroundResolution(resolution) }
 
     fun updateLoudnessNormalizationEnabled(enabled: Boolean) = launchSave { settingsPreferences.saveLoudnessNormalizationEnabled(enabled) }
 

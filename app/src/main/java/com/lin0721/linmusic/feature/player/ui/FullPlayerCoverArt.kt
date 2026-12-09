@@ -2,6 +2,7 @@ package com.lin0721.linmusic.feature.player.ui
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -84,7 +85,11 @@ fun FullPlayerCoverArt(
     dynamicCoverSlotHeightPxProvider: () -> Int = { -1 },
     viewportCoordinatesProvider: () -> LayoutCoordinates? = { null },
     staticCoverInteractive: Boolean = true,
-    onSourceBarHeightChanged: (Int) -> Unit = {}
+    onSourceBarHeightChanged: (Int) -> Unit = {},
+    dynamicCoverEnabled: Boolean = false,
+    dynamicCoverUrl: String? = null,
+    isDynamicCoverPlaying: Boolean = false,
+    onDynamicCoverPlaybackFailed: (String) -> Unit = {}
 ) {
     Column(
         modifier = modifier
@@ -143,6 +148,19 @@ fun FullPlayerCoverArt(
                         .fillMaxWidth()
                         .onGloballyPositioned { coverContainerCoords = it }
                 ) {
+                    val motion = LocalUiMotion.current
+                    var isBoxDynamicCoverReady by remember { mutableStateOf(false) }
+                    LaunchedEffect(dynamicCoverEnabled, dynamicCoverUrl) {
+                        if (!dynamicCoverEnabled || dynamicCoverUrl.isNullOrBlank()) {
+                            isBoxDynamicCoverReady = false
+                        }
+                    }
+                    val showBoxDynamicCover = dynamicCoverEnabled && !dynamicCoverUrl.isNullOrBlank() && isBoxDynamicCoverReady
+                    val boxDynamicCoverAlpha by animateFloatAsState(
+                        targetValue = if (showBoxDynamicCover) 1f else 0f,
+                        animationSpec = motion.tween(durationMillis = if (showBoxDynamicCover) 380 else 260),
+                        label = "box_dynamic_cover_alpha"
+                    )
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -175,7 +193,7 @@ fun FullPlayerCoverArt(
                                     translationX = (vpWidth / 2f - coverCenterX) * p
                                     translationY = (vpHeight / 2f - coverCenterY) * p
                                 }
-                                // 进度后半段淡出露出下方动态封面视频
+                                // 进度后半段淡出露出下方全屏 MV 视频
                                 alpha = (1f - ((p - 0.5f) / 0.5f)).coerceIn(0f, 1f)
                             }
                     ) {
@@ -196,7 +214,22 @@ fun FullPlayerCoverArt(
                             onCancelPending = onCancelSwipe,
                             queueTarget = queueTarget,
                             onLongClick = onCoverLongClick,
-                            gesturesEnabled = staticCoverInteractive
+                            gesturesEnabled = staticCoverInteractive,
+                            primaryOverlay = if (dynamicCoverEnabled || boxDynamicCoverAlpha > 0f) {
+                                {
+                                    DynamicCoverBackground(
+                                        videoUrl = if (dynamicCoverEnabled) dynamicCoverUrl else null,
+                                        shouldPlay = isDynamicCoverPlaying,
+                                        onVideoReadyChanged = { isBoxDynamicCoverReady = it },
+                                        onPlaybackFailed = onDynamicCoverPlaybackFailed,
+                                        alphaProvider = { boxDynamicCoverAlpha },
+                                        showScrim = false,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                }
+                            } else {
+                                null
+                            }
                         )
                     }
                 }

@@ -90,8 +90,8 @@ fun SongMoreOptionsSheet(
     askDownloadQuality: Boolean = true,
     showMiniLyric: Boolean = true,
     onToggleMiniLyric: (Boolean) -> Unit,
-    dynamicCoverEnabled: Boolean = false,
-    onToggleDynamicCover: (Boolean) -> Unit = {},
+    mvBackgroundEnabled: Boolean = false,
+    onToggleMvBackground: (Boolean) -> Unit = {},
     onToggleLike: () -> Unit,
     onAlbumClick: () -> Unit,
     onArtistClick: () -> Unit,
@@ -585,11 +585,11 @@ fun SongMoreOptionsSheet(
                     )
                 }
 
-                // 11. 动态封面开关
+                // 11. MV 背景开关
                 if (!isPodcast) Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { onToggleDynamicCover(!dynamicCoverEnabled) }
+                        .clickable { onToggleMvBackground(!mvBackgroundEnabled) }
                         .padding(horizontal = 20.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -601,7 +601,7 @@ fun SongMoreOptionsSheet(
                     )
                     Spacer(modifier = Modifier.width(16.dp))
                     Text(
-                        text = coreStrings.dynamicCoverToggle,
+                        text = coreStrings.mvBackgroundToggle,
                         color = MelodiaColors.TextPrimary,
                         fontSize = 15.sp,
                         maxLines = 1,
@@ -609,8 +609,8 @@ fun SongMoreOptionsSheet(
                         modifier = Modifier.weight(1f)
                     )
                     MelodiaSwitch(
-                        checked = dynamicCoverEnabled,
-                        onCheckedChange = onToggleDynamicCover
+                        checked = mvBackgroundEnabled,
+                        onCheckedChange = onToggleMvBackground
                     )
                 }
         }
