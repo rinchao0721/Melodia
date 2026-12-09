@@ -486,7 +486,7 @@ fun PlaybackControlRow(
 // 与图标按钮同宽的占位
 private val ModeButtonSlot = 40.dp
 
-// 播客倍速胶囊：置于底部操作行正中，原速保持柔和描边质感，非原速以主题强调色点亮
+// 播客倍速胶囊：与输出设备图标成组靠左展示，保持中性白系配色，非原速适度提亮以与原速区分
 @Composable
 fun PodcastSpeedChipButton(
     speed: Float,
@@ -494,16 +494,15 @@ fun PodcastSpeedChipButton(
     modifier: Modifier = Modifier
 ) {
     val active = PodcastSpeedPolicy.toTenth(speed) != PodcastSpeedPolicy.DEFAULT_TENTH
-    val accent = MaterialTheme.colorScheme.primary
     Box(
         modifier = modifier
             .defaultMinSize(minWidth = 48.dp)
             .pressable(MelodiaPress.Pill, shape = CircleShape, onClick = onClick)
             .clip(CircleShape)
-            .background(if (active) MelodiaColors.AccentContainer else MelodiaColors.Fill)
+            .background(if (active) MelodiaColors.Selected else MelodiaColors.Fill)
             .border(
                 width = 1.dp,
-                color = if (active) accent.copy(alpha = 0.72f) else MelodiaColors.Outline,
+                color = if (active) MelodiaColors.TextSecondary.copy(alpha = 0.45f) else MelodiaColors.Outline,
                 shape = CircleShape
             )
             .padding(horizontal = 11.dp, vertical = 5.dp),
@@ -511,7 +510,7 @@ fun PodcastSpeedChipButton(
     ) {
         Text(
             text = PodcastSpeedPolicy.format(speed),
-            color = if (active) MelodiaColors.AccentText else MelodiaColors.TextSecondary,
+            color = if (active) MelodiaColors.TextPrimary else MelodiaColors.TextSecondary,
             fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1
