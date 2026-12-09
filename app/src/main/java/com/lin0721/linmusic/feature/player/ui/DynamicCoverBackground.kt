@@ -16,8 +16,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
@@ -35,8 +38,14 @@ import com.lin0721.linmusic.core.log.AppLogger
 import com.lin0721.linmusic.core.ui.theme.MelodiaColors
 
 private const val TAG = "DynamicCoverBackground"
+private const val DEFAULT_FIT_ASPECT_RATIO = 16f / 9f
 
-// 播放页动态封面视频背景：独立静音循环 ExoPlayer，透明度由外部过渡进度驱动并叠加底部暗色渐变
+enum class DynamicCoverScaleMode {
+    FILL,
+    FIT
+}
+
+// 播放页动态封面/MV 视频层：独立静音循环 ExoPlayer，支持铺满裁切与完整显示
 @OptIn(UnstableApi::class)
 @Composable
 fun DynamicCoverBackground(
@@ -46,11 +55,16 @@ fun DynamicCoverBackground(
     modifier: Modifier = Modifier,
     onPlaybackFailed: (String) -> Unit = {},
     alphaProvider: () -> Float = { 1f },
-    showScrim: Boolean = true
+    showScrim: Boolean = true,
+    scaleMode: DynamicCoverScaleMode = DynamicCoverScaleMode.FILL,
+    edgeFadeFraction: Float = 0f,
+    onVideoAspectRatioChanged: (Float) -> Unit = {}
 ) {
     val context = LocalContext.current
     val currentVideoUrl by rememberUpdatedState(videoUrl)
     val currentOnPlaybackFailed by rememberUpdatedState(onPlaybackFailed)
+    val currentScaleMode by rememberUpdatedState(scaleMode)
+    val currentOnAspectRatioChanged by rememberUpdatedState(onVideoAspectRatioChanged)
     val lifecycleOwner = LocalLifecycleOwner.current
 
     var isLifecycleStarted by remember(lifecycleOwner) {
@@ -88,7 +102,7 @@ fun DynamicCoverBackground(
 
     DisposableEffect(exoPlayer, textureView) {
         val layoutListener = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
-            applyCenterCropTransform(textureView, latestVideoSize)
+            applyVideoTransform(textureView, latestVideoSize, currentScaleMode)
         }
         val playerListener = object : Player.Listener {
             override fun onRenderedFirstFrame() {
@@ -97,7 +111,8 @@ fun DynamicCoverBackground(
 
             override fun onVideoSizeChanged(videoSize: VideoSize) {
                 latestVideoSize = videoSize
-                applyCenterCropTransform(textureView, videoSize)
+                resolveVideoAspectRatio(videoSize)?.let(currentOnAspectRatioChanged)
+                applyVideoTransform(textureView, videoSize, currentScaleMode)
             }
 
             override fun onPlayerError(error: PlaybackException) {
@@ -121,11 +136,16 @@ fun DynamicCoverBackground(
     val effectivePlay = shouldPlay && isLifecycleStarted && !videoUrl.isNullOrBlank()
     val currentEffectivePlay by rememberUpdatedState(effectivePlay)
 
+    LaunchedEffect(scaleMode, latestVideoSize) {
+        applyVideoTransform(textureView, latestVideoSize, scaleMode)
+    }
+
     LaunchedEffect(exoPlayer, videoUrl) {
         hasError = false
         if (videoUrl.isNullOrBlank()) {
             isFirstFrameRendered = false
             latestVideoSize = VideoSize.UNKNOWN
+            currentOnAspectRatioChanged(DEFAULT_FIT_ASPECT_RATIO)
             exoPlayer.stop()
             exoPlayer.clearMediaItems()
         } else {
@@ -153,8 +173,35 @@ fun DynamicCoverBackground(
 
     val scrimBase = MelodiaColors.Scrim
 
+    val clampedFade = edgeFadeFraction.coerceIn(0f, 0.45f)
+
     Box(
-        modifier = modifier.graphicsLayer { alpha = alphaProvider().coerceIn(0f, 1f) }
+        modifier = modifier
+            .graphicsLayer {
+                alpha = alphaProvider().coerceIn(0f, 1f)
+                if (clampedFade > 0f) {
+                    compositingStrategy = CompositingStrategy.Offscreen
+                }
+            }
+            .then(
+                if (clampedFade > 0f) {
+                    Modifier.drawWithContent {
+                        drawContent()
+                        // 上下边缘短渐隐，避免完整模式视频与背景之间出现硬边
+                        drawRect(
+                            brush = Brush.verticalGradient(
+                                0f to Color.Transparent,
+                                clampedFade to Color.Black,
+                                1f - clampedFade to Color.Black,
+                                1f to Color.Transparent
+                            ),
+                            blendMode = BlendMode.DstIn
+                        )
+                    }
+                } else {
+                    Modifier
+                }
+            )
     ) {
         AndroidView(
             factory = { textureView },
@@ -178,20 +225,39 @@ fun DynamicCoverBackground(
     }
 }
 
-private fun applyCenterCropTransform(textureView: TextureView, videoSize: VideoSize) {
-    val vw = textureView.width.toFloat()
-    val vh = textureView.height.toFloat()
+private fun resolveVideoAspectRatio(videoSize: VideoSize): Float? {
     val rawW = videoSize.width * videoSize.pixelWidthHeightRatio
     val rawH = videoSize.height.toFloat()
     val rotated = videoSize.unappliedRotationDegrees % 180 != 0
     val videoW = if (rotated) rawH else rawW
     val videoH = if (rotated) rawW else rawH
-    if (vw <= 0f || vh <= 0f || videoW <= 0f || videoH <= 0f) return
+    if (videoW <= 0f || videoH <= 0f) return null
+    return videoW / videoH
+}
 
-    val videoAspect = videoW / videoH
+private fun applyVideoTransform(
+    textureView: TextureView,
+    videoSize: VideoSize,
+    scaleMode: DynamicCoverScaleMode
+) {
+    val vw = textureView.width.toFloat()
+    val vh = textureView.height.toFloat()
+    val videoAspect = resolveVideoAspectRatio(videoSize) ?: return
+    if (vw <= 0f || vh <= 0f) return
+
     val viewAspect = vw / vh
-    val scaleX = if (videoAspect > viewAspect) videoAspect / viewAspect else 1f
-    val scaleY = if (videoAspect > viewAspect) 1f else viewAspect / videoAspect
+    val (scaleX, scaleY) = when (scaleMode) {
+        DynamicCoverScaleMode.FILL -> {
+            val sx = if (videoAspect > viewAspect) videoAspect / viewAspect else 1f
+            val sy = if (videoAspect > viewAspect) 1f else viewAspect / videoAspect
+            sx to sy
+        }
+        DynamicCoverScaleMode.FIT -> {
+            val sx = if (videoAspect < viewAspect) videoAspect / viewAspect else 1f
+            val sy = if (videoAspect < viewAspect) 1f else viewAspect / videoAspect
+            sx to sy
+        }
+    }
     val matrix = Matrix().apply {
         setScale(scaleX, scaleY, vw / 2f, vh / 2f)
         if (videoSize.unappliedRotationDegrees != 0) {

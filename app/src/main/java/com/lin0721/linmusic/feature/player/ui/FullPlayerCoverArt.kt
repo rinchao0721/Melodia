@@ -54,6 +54,12 @@ import com.lin0721.linmusic.core.ui.icons.Sidebar
 
 private val SidebarToggleGap = 4.dp
 
+data class MvTargetBounds(
+    val widthPx: Float,
+    val heightPx: Float,
+    val centerYPx: Float
+)
+
 // 封面区：播放来源标题栏 + 方形封面
 @Composable
 fun FullPlayerCoverArt(
@@ -84,6 +90,7 @@ fun FullPlayerCoverArt(
     dynamicCoverProgressProvider: () -> Float = { 0f },
     dynamicCoverSlotHeightPxProvider: () -> Int = { -1 },
     viewportCoordinatesProvider: () -> LayoutCoordinates? = { null },
+    mvTargetBoundsProvider: () -> MvTargetBounds? = { null },
     staticCoverInteractive: Boolean = true,
     onSourceBarHeightChanged: (Int) -> Unit = {},
     dynamicCoverEnabled: Boolean = false,
@@ -186,12 +193,16 @@ fun FullPlayerCoverArt(
                                     val topLeft = vpCoords.localPositionOf(cvCoords, Offset.Zero)
                                     val coverCenterX = topLeft.x + cvCoords.size.width / 2f
                                     val coverCenterY = topLeft.y + coverEdge / 2f
-                                    val targetScale = maxOf(vpWidth / coverEdge, vpHeight / coverEdge).coerceAtLeast(1f)
+                                    val customBounds = mvTargetBoundsProvider()
+                                    val targetW = customBounds?.widthPx ?: vpWidth
+                                    val targetH = customBounds?.heightPx ?: vpHeight
+                                    val targetCenterY = customBounds?.centerYPx ?: (vpHeight / 2f)
+                                    val targetScale = maxOf(targetW / coverEdge, targetH / coverEdge).coerceAtLeast(1f)
                                     val scale = 1f + (targetScale - 1f) * p
                                     scaleX = scale
                                     scaleY = scale
                                     translationX = (vpWidth / 2f - coverCenterX) * p
-                                    translationY = (vpHeight / 2f - coverCenterY) * p
+                                    translationY = (targetCenterY - coverCenterY) * p
                                 }
                                 // 进度后半段淡出露出下方全屏 MV 视频
                                 alpha = (1f - ((p - 0.5f) / 0.5f)).coerceIn(0f, 1f)

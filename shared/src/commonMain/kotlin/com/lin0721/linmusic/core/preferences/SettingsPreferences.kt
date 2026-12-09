@@ -258,6 +258,14 @@ class SettingsPreferences(
         val MV_RESOLUTION_OPTIONS = listOf(MV_RESOLUTION_480, MV_RESOLUTION_720, MV_RESOLUTION_1080)
         fun normalizeMvResolution(resolution: Int): Int =
             if (resolution in MV_RESOLUTION_OPTIONS) resolution else MV_RESOLUTION_720
+
+        // 播放页 MV 显示方式（"fill" 铺满 / "fit" 完整），默认 "fill"
+        private val KEY_MV_BACKGROUND_DISPLAY_MODE = stringPreferencesKey("mv_background_display_mode")
+        const val MV_DISPLAY_MODE_FILL = "fill"
+        const val MV_DISPLAY_MODE_FIT = "fit"
+        val MV_DISPLAY_MODE_OPTIONS = listOf(MV_DISPLAY_MODE_FILL, MV_DISPLAY_MODE_FIT)
+        fun normalizeMvDisplayMode(mode: String?): String =
+            if (mode in MV_DISPLAY_MODE_OPTIONS) mode!! else MV_DISPLAY_MODE_FILL
         // 播放页显示实际音质，默认 false
         private val KEY_SHOW_PLAYBACK_QUALITY = booleanPreferencesKey("show_playback_quality")
         private val KEY_SHOW_PLAYBACK_SOURCE = booleanPreferencesKey("show_playback_source")
@@ -1369,6 +1377,18 @@ class SettingsPreferences(
         val normalized = normalizeMvResolution(resolution)
         dataStore.edit { prefs ->
             prefs[KEY_MV_BACKGROUND_RESOLUTION] = normalized
+        }
+    }
+
+    // 播放页 MV 显示方式 Flow，默认 "fill"
+    val mvBackgroundDisplayMode: Flow<String> = dataStore.data.map { prefs ->
+        normalizeMvDisplayMode(prefs[KEY_MV_BACKGROUND_DISPLAY_MODE])
+    }.distinctUntilChanged()
+
+    suspend fun saveMvBackgroundDisplayMode(mode: String) {
+        val normalized = normalizeMvDisplayMode(mode)
+        dataStore.edit { prefs ->
+            prefs[KEY_MV_BACKGROUND_DISPLAY_MODE] = normalized
         }
     }
 

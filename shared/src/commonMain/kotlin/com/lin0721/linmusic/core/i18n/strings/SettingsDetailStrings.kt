@@ -167,6 +167,9 @@ interface SettingsPlaybackDownloadStrings {
     val mvResolutionTitle: String
     val mvResolutionPickerTitle: String
     fun mvResolutionLabel(resolution: Int): String
+    val mvDisplayModeTitle: String
+    val mvDisplayModePickerTitle: String
+    fun mvDisplayModeLabel(mode: String): String
 
     // 通知栏按钮与播放页按钮设置
     val notificationButtonsTitle: String

@@ -183,6 +183,9 @@ internal val EnSettingsDetailStrings: SettingsDetailStrings = object : SettingsD
         override val mvResolutionTitle = "MV Background Quality"
         override val mvResolutionPickerTitle = "Select MV Background Quality"
         override fun mvResolutionLabel(resolution: Int): String = "${resolution}P"
+        override val mvDisplayModeTitle = "MV Display Mode"
+        override val mvDisplayModePickerTitle = "Select MV Display Mode"
+        override fun mvDisplayModeLabel(mode: String): String = if (mode == "fit") "Fit" else "Fill"
 
         override val notificationButtonsTitle = "Notification Controls"
         override val notificationButtonsSubtitle = "Long-press and drag to reorder; context-specific buttons hide when unavailable"

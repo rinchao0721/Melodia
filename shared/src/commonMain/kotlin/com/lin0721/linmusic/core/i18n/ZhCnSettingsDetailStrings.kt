@@ -183,6 +183,9 @@ internal val ZhCnSettingsDetailStrings: SettingsDetailStrings = object : Setting
         override val mvResolutionTitle = "MV 背景清晰度"
         override val mvResolutionPickerTitle = "选择 MV 背景清晰度"
         override fun mvResolutionLabel(resolution: Int): String = "${resolution}P"
+        override val mvDisplayModeTitle = "MV 显示方式"
+        override val mvDisplayModePickerTitle = "选择 MV 显示方式"
+        override fun mvDisplayModeLabel(mode: String): String = if (mode == "fit") "完整" else "铺满"
 
         override val notificationButtonsTitle = "通知栏按钮"
         override val notificationButtonsSubtitle = "长按拖动调整顺序；仅特定场景可用的按钮在其他模式下自动隐藏"

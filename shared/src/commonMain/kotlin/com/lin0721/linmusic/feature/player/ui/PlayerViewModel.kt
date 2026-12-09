@@ -336,6 +336,12 @@ class PlayerViewModel(
         initialValue = SettingsPreferences.MV_RESOLUTION_720
     )
 
+    val mvBackgroundDisplayMode: StateFlow<String> = settingsPreferences.mvBackgroundDisplayMode.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = SettingsPreferences.MV_DISPLAY_MODE_FILL
+    )
+
     fun toggleMvBackground(enabled: Boolean) {
         viewModelScope.launch {
             settingsPreferences.saveMvBackgroundEnabled(enabled)

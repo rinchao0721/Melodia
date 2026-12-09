@@ -65,7 +65,10 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.unit.Constraints
+import kotlin.math.roundToInt
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -497,7 +500,9 @@ private fun FullPlayerScreenContent(
     val dynamicCoverEnabled by viewModel.dynamicCoverEnabled.collectAsStateWithLifecycle()
     val dynamicCoverUrl by viewModel.dynamicCoverUrl.collectAsStateWithLifecycle()
     val mvBackgroundEnabled by viewModel.mvBackgroundEnabled.collectAsStateWithLifecycle()
+    val mvBackgroundDisplayMode by viewModel.mvBackgroundDisplayMode.collectAsStateWithLifecycle()
     val mvUrl by viewModel.mvUrl.collectAsStateWithLifecycle()
+    val isMvFitMode = mvBackgroundDisplayMode == SettingsPreferences.MV_DISPLAY_MODE_FIT
     val connectedDevice = rememberCurrentOutputDevice()
 
     LaunchedEffect(viewModel) {
@@ -817,6 +822,8 @@ private fun FullPlayerScreenContent(
         derivedStateOf { dynamicCoverProgress.value < 0.05f }
     }
     val pauseStaticLayoutMetrics = hasMvBackground || keepMvBackground
+    var mvVideoAspectRatio by remember { mutableFloatStateOf(16f / 9f) }
+    var mvFitCenterYInViewport by remember { mutableFloatStateOf(-1f) }
     val fillGap = rememberFullPlayerFillGap(
         listState = listState,
         enabled = allCardsHidden,
@@ -1048,11 +1055,33 @@ private fun FullPlayerScreenContent(
                 onVideoReadyChanged = { isMvReady = it },
                 onPlaybackFailed = viewModel::onMvPlaybackFailed,
                 alphaProvider = { dynamicCoverProgress.value },
-                showScrim = true,
-                // 与渐变背景一起随首屏上滚
-                modifier = Modifier
-                    .matchParentSize()
-                    .graphicsLayer { translationY = scrollMetrics.backgroundTranslationY }
+                showScrim = !isMvFitMode,
+                scaleMode = if (isMvFitMode) DynamicCoverScaleMode.FIT else DynamicCoverScaleMode.FILL,
+                edgeFadeFraction = if (isMvFitMode) 0.08f else 0f,
+                onVideoAspectRatioChanged = { mvVideoAspectRatio = it },
+                // 与渐变背景一起随首屏上滚；完整模式下按视频原始比例居中放置于顶栏与标题区之间
+                modifier = if (isMvFitMode) {
+                    Modifier
+                        .matchParentSize()
+                        .layout { measurable, constraints ->
+                            val vw = constraints.maxWidth
+                            val vh = constraints.maxHeight
+                            val ratio = mvVideoAspectRatio.takeIf { it > 0f } ?: (16f / 9f)
+                            val targetW = vw.coerceAtLeast(1)
+                            val targetH = (vw / ratio).roundToInt().coerceIn(1, vh.coerceAtLeast(1))
+                            val placeable = measurable.measure(Constraints.fixed(targetW, targetH))
+                            val centerY = if (mvFitCenterYInViewport > 0f) mvFitCenterYInViewport else vh / 2f
+                            val topY = (centerY - targetH / 2f).roundToInt().coerceIn(0, (vh - targetH).coerceAtLeast(0))
+                            layout(vw, vh) {
+                                placeable.placeRelative(0, topY)
+                            }
+                        }
+                        .graphicsLayer { translationY = scrollMetrics.backgroundTranslationY }
+                } else {
+                    Modifier
+                        .matchParentSize()
+                        .graphicsLayer { translationY = scrollMetrics.backgroundTranslationY }
+                }
             )
         }
 
@@ -1107,13 +1136,41 @@ private fun FullPlayerScreenContent(
                     0
                 }
                 val bottomReservePx = with(density) { (MelodiaSpacing.md + navigationBarBottomPadding).roundToPx() }
+                val sourceBarTopMarginPx = with(density) { MelodiaSpacing.md.roundToPx() }
+                val playbackAreaHeightPx = songInfoHeightPx + miniLyricHeightPx + progressHeightPx + controlsHeightPx + actionsHeightPx + itemGapTotalPx
+                val fitRegionTopY = statusBarTopPx + sourceBarTopMarginPx + sourceBarHeightPx
+                val fitRegionBottomY = viewportHeightPx - bottomReservePx - playbackAreaHeightPx
+                val computedFitCenterY = if (viewportHeightPx > 0 && sourceBarHeightPx > 0 && playbackAreaHeightPx > 0 && fitRegionBottomY > fitRegionTopY) {
+                    (fitRegionTopY + fitRegionBottomY) / 2f
+                } else {
+                    -1f
+                }
+                SideEffect {
+                    mvFitCenterYInViewport = computedFitCenterY
+                }
                 val dynamicCoverSlotHeightPxProvider: () -> Int = {
-                    val playbackAreaHeightPx = songInfoHeightPx + miniLyricHeightPx + progressHeightPx + controlsHeightPx + actionsHeightPx + itemGapTotalPx
                     if (viewportHeightPx > 0 && sourceBarHeightPx > 0 && playbackAreaHeightPx > 0) {
                         (viewportHeightPx - statusBarTopPx - coverColumnVerticalPaddingPx - sourceBarHeightPx - playbackAreaHeightPx - bottomReservePx)
                             .coerceAtLeast(0)
                     } else {
                         -1
+                    }
+                }
+                val mvTargetBoundsProvider: () -> MvTargetBounds? = {
+                    if (isMvFitMode) {
+                        val vpCoords = viewportCoordsState.value
+                        val vpWidth = vpCoords?.size?.width?.toFloat() ?: 0f
+                        val vpHeight = vpCoords?.size?.height?.toFloat() ?: 0f
+                        val ratio = mvVideoAspectRatio.takeIf { it > 0f } ?: (16f / 9f)
+                        if (vpWidth > 0f && vpHeight > 0f) {
+                            val targetH = (vpWidth / ratio).coerceIn(1f, vpHeight)
+                            val centerY = if (mvFitCenterYInViewport > 0f) mvFitCenterYInViewport else vpHeight / 2f
+                            MvTargetBounds(widthPx = vpWidth, heightPx = targetH, centerYPx = centerY)
+                        } else {
+                            null
+                        }
+                    } else {
+                        null
                     }
                 }
                 LazyColumn(
@@ -1216,6 +1273,7 @@ private fun FullPlayerScreenContent(
                         dynamicCoverProgressProvider = { dynamicCoverProgress.value },
                         dynamicCoverSlotHeightPxProvider = dynamicCoverSlotHeightPxProvider,
                         viewportCoordinatesProvider = { viewportCoordsState.value },
+                        mvTargetBoundsProvider = mvTargetBoundsProvider,
                         staticCoverInteractive = isStaticCoverInteractive,
                         dynamicCoverEnabled = dynamicCoverEnabled && !hasMvBackground && !keepMvBackground,
                         dynamicCoverUrl = dynamicCoverUrl,

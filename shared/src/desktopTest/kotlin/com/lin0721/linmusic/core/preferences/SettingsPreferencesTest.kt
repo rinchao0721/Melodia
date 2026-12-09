@@ -214,4 +214,18 @@ class SettingsPreferencesTest {
         settings.saveMvBackgroundResolution(999)
         assertEquals(SettingsPreferences.MV_RESOLUTION_720, settings.mvBackgroundResolution.first())
     }
+
+    @Test
+    fun mvBackgroundDisplayModeDefaultsToFillAndPersists() = runBlocking {
+        assertEquals(SettingsPreferences.MV_DISPLAY_MODE_FILL, settings.mvBackgroundDisplayMode.first())
+
+        settings.saveMvBackgroundDisplayMode(SettingsPreferences.MV_DISPLAY_MODE_FIT)
+        assertEquals(SettingsPreferences.MV_DISPLAY_MODE_FIT, settings.mvBackgroundDisplayMode.first())
+
+        settings.saveMvBackgroundDisplayMode(SettingsPreferences.MV_DISPLAY_MODE_FILL)
+        assertEquals(SettingsPreferences.MV_DISPLAY_MODE_FILL, settings.mvBackgroundDisplayMode.first())
+
+        settings.saveMvBackgroundDisplayMode("unknown")
+        assertEquals(SettingsPreferences.MV_DISPLAY_MODE_FILL, settings.mvBackgroundDisplayMode.first())
+    }
 }

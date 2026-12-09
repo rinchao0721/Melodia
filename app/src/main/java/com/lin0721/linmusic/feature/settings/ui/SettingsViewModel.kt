@@ -177,6 +177,8 @@ class SettingsViewModel(
 
     val mvBackgroundResolution = settingsPreferences.mvBackgroundResolution.asState(SettingsPreferences.MV_RESOLUTION_720)
 
+    val mvBackgroundDisplayMode = settingsPreferences.mvBackgroundDisplayMode.asState(SettingsPreferences.MV_DISPLAY_MODE_FILL)
+
     val loudnessNormalizationEnabled = settingsPreferences.loudnessNormalizationEnabled.asState(false)
 
     val wifiOnlyPlay = settingsPreferences.wifiOnlyPlay.asState(false)
@@ -501,6 +503,8 @@ class SettingsViewModel(
     fun updateMvBackgroundEnabled(enabled: Boolean) = launchSave { settingsPreferences.saveMvBackgroundEnabled(enabled) }
 
     fun updateMvBackgroundResolution(resolution: Int) = launchSave { settingsPreferences.saveMvBackgroundResolution(resolution) }
+
+    fun updateMvBackgroundDisplayMode(mode: String) = launchSave { settingsPreferences.saveMvBackgroundDisplayMode(mode) }
 
     fun updateLoudnessNormalizationEnabled(enabled: Boolean) = launchSave { settingsPreferences.saveLoudnessNormalizationEnabled(enabled) }
 
