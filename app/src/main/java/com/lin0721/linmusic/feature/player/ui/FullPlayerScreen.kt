@@ -1062,6 +1062,11 @@ private fun FullPlayerScreenContent(
                 scaleMode = if (isMvFitMode) DynamicCoverScaleMode.FIT else DynamicCoverScaleMode.FILL,
                 edgeFadeFraction = if (isMvFitMode) 0.08f else 0f,
                 onVideoAspectRatioChanged = { mvVideoAspectRatio = it },
+                syncSource = VideoSyncSource(
+                    isCurrentTrack = mvCacheKeyMatchesSong(mvCacheKey, currentTrack.songId ?: 0L),
+                    songDurationMs = duration,
+                    songPositionProvider = currentPositionProvider
+                ),
                 // 与渐变背景一起随首屏上滚；完整模式下按视频原始比例居中放置于顶栏与标题区之间
                 modifier = if (isMvFitMode) {
                     Modifier

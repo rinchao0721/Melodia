@@ -45,10 +45,17 @@ import com.lin0721.linmusic.feature.player.data.SongWikiSummaryRequest
 import com.lin0721.linmusic.feature.player.data.SongWikiSummaryResponse
 import com.lin0721.linmusic.feature.player.domain.SongWikiData
 import com.lin0721.linmusic.feature.player.ui.DYNAMIC_COVER_TIMEOUT_MS
+import com.lin0721.linmusic.feature.player.ui.MV_SYNC_SPEED_FAST
+import com.lin0721.linmusic.feature.player.ui.MV_SYNC_SPEED_NORMAL
+import com.lin0721.linmusic.feature.player.ui.MV_SYNC_SPEED_SLOW
+import com.lin0721.linmusic.feature.player.ui.MvSyncAction
 import com.lin0721.linmusic.feature.player.ui.PlayerViewModel
+import com.lin0721.linmusic.feature.player.ui.computeMvSyncPlan
 import com.lin0721.linmusic.feature.player.ui.dynamicCoverCacheKey
 import com.lin0721.linmusic.feature.player.ui.isNeteaseDynamicCoverCandidate
+import com.lin0721.linmusic.feature.player.ui.mvCacheKeyMatchesSong
 import com.lin0721.linmusic.feature.player.ui.mvVideoCacheKey
+import com.lin0721.linmusic.feature.player.ui.resolveMvSyncAction
 import com.lin0721.linmusic.core.playlistexternal.ExternalSongLikes
 import com.lin0721.linmusic.core.playlistexternal.PlaylistExternalTrackStore
 import com.lin0721.linmusic.core.playlistmutation.PlaylistMutationBus
@@ -696,6 +703,46 @@ class PlayerDynamicCoverTest {
 
         vm.onMvPlaybackFailed("https://mv.example.com/mv-10-720.mp4")
         assertNull(vm.mvCacheKey.value)
+    }
+
+    @Test
+    fun `MV进度同步纯函数覆盖片头偏移短MV超限回退与边界裁剪`() {
+        // 有片头（0 <= diff <= 20s）：偏移等于 diff
+        val introPlan = computeMvSyncPlan(mvDurationMs = 212_000L, songDurationMs = 200_000L, songPositionMs = 30_000L)
+        assertTrue(introPlan.shouldSync)
+        assertEquals(12_000L, introPlan.offsetMs)
+        assertEquals(42_000L, introPlan.targetPositionMs)
+
+        // MV 比歌短（-20s <= diff < 0）：偏移为 0，末尾裁剪到 MV 时长
+        val shorterPlan = computeMvSyncPlan(mvDurationMs = 185_000L, songDurationMs = 200_000L, songPositionMs = 190_000L)
+        assertTrue(shorterPlan.shouldSync)
+        assertEquals(0L, shorterPlan.offsetMs)
+        assertEquals(185_000L, shorterPlan.targetPositionMs)
+
+        // |diff| > 20s 退回循环
+        assertFalse(computeMvSyncPlan(mvDurationMs = 220_001L, songDurationMs = 200_000L, songPositionMs = 10_000L).shouldSync)
+        assertFalse(computeMvSyncPlan(mvDurationMs = 179_999L, songDurationMs = 200_000L, songPositionMs = 10_000L).shouldSync)
+
+        // 时长未知退回循环
+        assertFalse(computeMvSyncPlan(mvDurationMs = 0L, songDurationMs = 200_000L, songPositionMs = 10_000L).shouldSync)
+        assertFalse(computeMvSyncPlan(mvDurationMs = -1L, songDurationMs = 200_000L, songPositionMs = 10_000L).shouldSync)
+        assertFalse(computeMvSyncPlan(mvDurationMs = 200_000L, songDurationMs = 0L, songPositionMs = 10_000L).shouldSync)
+
+        // 负位置裁剪到 0
+        val clampedLow = computeMvSyncPlan(mvDurationMs = 200_000L, songDurationMs = 200_000L, songPositionMs = -500L)
+        assertTrue(clampedLow.shouldSync)
+        assertEquals(0L, clampedLow.targetPositionMs)
+
+        // 校对动作：微调与大偏差 seek
+        assertEquals(MvSyncAction.SetSpeed(MV_SYNC_SPEED_FAST), resolveMvSyncAction(10_000L, 10_500L, MV_SYNC_SPEED_NORMAL))
+        assertEquals(MvSyncAction.SetSpeed(MV_SYNC_SPEED_SLOW), resolveMvSyncAction(10_500L, 10_000L, MV_SYNC_SPEED_NORMAL))
+        assertEquals(MvSyncAction.SetSpeed(MV_SYNC_SPEED_NORMAL), resolveMvSyncAction(10_050L, 10_000L, MV_SYNC_SPEED_FAST))
+        assertEquals(MvSyncAction.SeekTo(25_000L), resolveMvSyncAction(10_000L, 25_000L, MV_SYNC_SPEED_NORMAL))
+
+        // cacheKey 归属判断
+        assertTrue(mvCacheKeyMatchesSong("mv_10_720", 10L))
+        assertFalse(mvCacheKeyMatchesSong("mv_100_720", 10L))
+        assertFalse(mvCacheKeyMatchesSong(null, 10L))
     }
 
     // DataStore 在真实线程落盘，需先等写入可见再推进测试调度器

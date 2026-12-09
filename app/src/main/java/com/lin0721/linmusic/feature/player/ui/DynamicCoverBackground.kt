@@ -9,8 +9,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -29,6 +31,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -45,7 +48,9 @@ import com.lin0721.linmusic.core.player.VideoCacheManager
 import com.lin0721.linmusic.core.preferences.SettingsPreferences
 import com.lin0721.linmusic.core.ui.theme.MelodiaColors
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.koin.compose.koinInject
@@ -58,7 +63,14 @@ enum class DynamicCoverScaleMode {
     FIT
 }
 
-// 播放页动态封面/MV 视频层：独立静音循环 ExoPlayer，支持铺满裁切与完整显示
+@Immutable
+data class VideoSyncSource(
+    val isCurrentTrack: Boolean,
+    val songDurationMs: Long,
+    val songPositionProvider: () -> Long
+)
+
+// 播放页动态封面/MV 视频层：独立静音 ExoPlayer，支持铺满裁切、完整显示及可选进度同步
 @OptIn(UnstableApi::class)
 @Composable
 fun DynamicCoverBackground(
@@ -72,7 +84,8 @@ fun DynamicCoverBackground(
     showScrim: Boolean = true,
     scaleMode: DynamicCoverScaleMode = DynamicCoverScaleMode.FILL,
     edgeFadeFraction: Float = 0f,
-    onVideoAspectRatioChanged: (Float) -> Unit = {}
+    onVideoAspectRatioChanged: (Float) -> Unit = {},
+    syncSource: VideoSyncSource? = null
 ) {
     val context = LocalContext.current
     val settingsPreferences: SettingsPreferences = koinInject()
@@ -82,6 +95,7 @@ fun DynamicCoverBackground(
     val currentOnPlaybackFailed by rememberUpdatedState(onPlaybackFailed)
     val currentScaleMode by rememberUpdatedState(scaleMode)
     val currentOnAspectRatioChanged by rememberUpdatedState(onVideoAspectRatioChanged)
+    val currentSyncSource by rememberUpdatedState(syncSource)
     val lifecycleOwner = LocalLifecycleOwner.current
 
     var isLifecycleStarted by remember(lifecycleOwner) {
@@ -130,6 +144,8 @@ fun DynamicCoverBackground(
     var isFirstFrameRendered by remember { mutableStateOf(false) }
     var hasError by remember { mutableStateOf(false) }
     var latestVideoSize by remember { mutableStateOf(VideoSize.UNKNOWN) }
+    var mvDurationMs by remember { mutableLongStateOf(C.TIME_UNSET) }
+    var hasPerformedInitialSyncSeek by remember(videoUrl, cacheKey) { mutableStateOf(false) }
 
     DisposableEffect(exoPlayer, textureView) {
         val layoutListener = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
@@ -138,6 +154,19 @@ fun DynamicCoverBackground(
         val playerListener = object : Player.Listener {
             override fun onRenderedFirstFrame() {
                 isFirstFrameRendered = true
+                val d = exoPlayer.duration
+                if (d != C.TIME_UNSET && d > 0L) {
+                    mvDurationMs = d
+                }
+            }
+
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                if (playbackState == Player.STATE_READY) {
+                    val d = exoPlayer.duration
+                    if (d != C.TIME_UNSET && d > 0L) {
+                        mvDurationMs = d
+                    }
+                }
             }
 
             override fun onVideoSizeChanged(videoSize: VideoSize) {
@@ -180,6 +209,7 @@ fun DynamicCoverBackground(
 
     LaunchedEffect(exoPlayer, videoUrl, cacheKey) {
         hasError = false
+        mvDurationMs = C.TIME_UNSET
         if (videoUrl.isNullOrBlank()) {
             isFirstFrameRendered = false
             latestVideoSize = VideoSize.UNKNOWN
@@ -204,6 +234,69 @@ fun DynamicCoverBackground(
 
     LaunchedEffect(exoPlayer, effectivePlay) {
         exoPlayer.playWhenReady = effectivePlay
+    }
+
+    LaunchedEffect(
+        exoPlayer,
+        effectivePlay,
+        syncSource?.isCurrentTrack,
+        syncSource?.songDurationMs,
+        mvDurationMs,
+        isFirstFrameRendered
+    ) {
+        val activeSync = syncSource
+        if (activeSync == null || !activeSync.isCurrentTrack) {
+            exoPlayer.repeatMode = Player.REPEAT_MODE_ONE
+            if (exoPlayer.playbackParameters.speed != MV_SYNC_SPEED_NORMAL) {
+                exoPlayer.setPlaybackSpeed(MV_SYNC_SPEED_NORMAL)
+            }
+            return@LaunchedEffect
+        }
+        val initialPlan = computeMvSyncPlan(
+            mvDurationMs = mvDurationMs,
+            songDurationMs = activeSync.songDurationMs,
+            songPositionMs = activeSync.songPositionProvider()
+        )
+        if (!initialPlan.shouldSync) {
+            exoPlayer.repeatMode = Player.REPEAT_MODE_ONE
+            if (exoPlayer.playbackParameters.speed != MV_SYNC_SPEED_NORMAL) {
+                exoPlayer.setPlaybackSpeed(MV_SYNC_SPEED_NORMAL)
+            }
+            return@LaunchedEffect
+        }
+        exoPlayer.repeatMode = Player.REPEAT_MODE_OFF
+        if (isFirstFrameRendered && !hasPerformedInitialSyncSeek) {
+            exoPlayer.seekTo(initialPlan.targetPositionMs)
+            hasPerformedInitialSyncSeek = true
+        }
+        if (!isFirstFrameRendered || !effectivePlay) {
+            if (exoPlayer.playbackParameters.speed != MV_SYNC_SPEED_NORMAL) {
+                exoPlayer.setPlaybackSpeed(MV_SYNC_SPEED_NORMAL)
+            }
+            return@LaunchedEffect
+        }
+        while (isActive) {
+            delay(1_000L)
+            val latestSync = currentSyncSource ?: break
+            if (!latestSync.isCurrentTrack) break
+            val plan = computeMvSyncPlan(
+                mvDurationMs = mvDurationMs,
+                songDurationMs = latestSync.songDurationMs,
+                songPositionMs = latestSync.songPositionProvider()
+            )
+            if (!plan.shouldSync) break
+            val mvPos = exoPlayer.currentPosition.coerceAtLeast(0L)
+            when (val action = resolveMvSyncAction(mvPos, plan.targetPositionMs, exoPlayer.playbackParameters.speed)) {
+                is MvSyncAction.SeekTo -> {
+                    if (exoPlayer.playbackParameters.speed != MV_SYNC_SPEED_NORMAL) {
+                        exoPlayer.setPlaybackSpeed(MV_SYNC_SPEED_NORMAL)
+                    }
+                    exoPlayer.seekTo(action.positionMs)
+                }
+                is MvSyncAction.SetSpeed -> exoPlayer.setPlaybackSpeed(action.speed)
+                MvSyncAction.NoOp -> Unit
+            }
+        }
     }
 
     val isVideoReady = isFirstFrameRendered && !hasError && !videoUrl.isNullOrBlank()
