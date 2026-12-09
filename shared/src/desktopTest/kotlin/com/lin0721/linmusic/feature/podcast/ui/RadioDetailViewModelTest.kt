@@ -9,6 +9,8 @@ import com.lin0721.linmusic.core.preferences.SettingsPreferences
 import com.lin0721.linmusic.feature.podcast.data.PodcastProgressPreferences
 import com.lin0721.linmusic.feature.podcast.data.PodcastSeenPreferences
 import com.lin0721.linmusic.feature.podcast.data.RADIO_PROGRAM_PAGE_SIZE
+import com.lin0721.linmusic.feature.podcast.domain.PodcastProgram
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -401,6 +403,41 @@ class RadioDetailViewModelTest {
         vm.selectRangeTo(30L)
         vm.playSelectedNext()
 
+        assertEquals(listOf(10L, 20L, 30L), controller.playNextCalls.single().map { it.songId })
+    }
+
+    @Test
+    fun `切换排序重新拉取期间拦截起播与多选下一首播放`() {
+        val items = listOf(testProgram(1), testProgram(2), testProgram(3), testProgram(4))
+        val ascReload = CompletableDeferred<Result<List<PodcastProgram>>>()
+        repository.radioPrograms = { _, _, asc ->
+            if (asc) ascReload.await() else Result.success(items.asReversed())
+        }
+        val vm = viewModel()
+        vm.load(7)
+        vm.enterSelection(10L)
+        vm.selectRangeTo(30L)
+
+        vm.setSortAscending(true)
+        assertTrue(vm.success().isReloadingPrograms)
+
+        vm.playAt(1)
+        vm.playPrimary()
+        vm.playSelectedNext()
+
+        assertTrue(controller.queueCalls.isEmpty())
+        assertTrue(controller.playNextCalls.isEmpty())
+        assertTrue(vm.selection.value.active)
+
+        ascReload.complete(Result.success(items))
+        assertEquals(false, vm.success().isReloadingPrograms)
+
+        vm.playAt(1)
+        val queueCall = controller.queueCalls.single()
+        assertEquals(listOf(10L, 20L, 30L, 40L), queueCall.items.map { it.songId })
+        assertEquals(1, queueCall.startIndex)
+
+        vm.playSelectedNext()
         assertEquals(listOf(10L, 20L, 30L), controller.playNextCalls.single().map { it.songId })
     }
 }

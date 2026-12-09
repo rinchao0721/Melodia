@@ -238,6 +238,7 @@ class RadioDetailViewModel(
     // 从指定一期起播，播放队列统一按时间正序（旧 -> 新）排列；该期有未听完的进度则续播
     fun playAt(index: Int) {
         val current = _uiState.value as? RadioDetailUiState.Success ?: return
+        if (current.isReloadingPrograms) return
         playbackController.playPodcastPrograms(
             programs = current.programs,
             index = index,
@@ -372,6 +373,7 @@ class RadioDetailViewModel(
 
     fun playSelectedNext() {
         val current = _uiState.value as? RadioDetailUiState.Success ?: return
+        if (current.isReloadingPrograms) return
         val selectedIds = _selection.value.selectedIds
         val picked = current.programs.filter { it.songId in selectedIds && it.songId > 0L }
         if (picked.isEmpty()) return
