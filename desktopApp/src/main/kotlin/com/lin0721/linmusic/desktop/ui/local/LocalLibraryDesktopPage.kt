@@ -63,7 +63,9 @@ import com.lin0721.linmusic.desktop.ui.playlist.TrackColumnHeader
 import com.lin0721.linmusic.desktop.ui.shell.LocalDesktopNavigator
 import com.lin0721.linmusic.desktop.ui.theme.DesktopColors
 import com.lin0721.linmusic.desktop.ui.track.LocalLikeControl
+import com.lin0721.linmusic.desktop.ui.track.TrackListPage
 import com.lin0721.linmusic.desktop.ui.track.TrackRow
+import com.lin0721.linmusic.desktop.ui.track.rememberTrackColumnState
 import com.lin0721.linmusic.feature.playlist.presentation.PlaylistSortOrder
 
 @Composable
@@ -298,15 +300,16 @@ private fun LocalTrackList(
         shown.mapNotNull { desktopToShared[it.track.path] }
     }
     val listState = rememberLazyListState()
+    val columnState = rememberTrackColumnState(TrackListPage.LOCAL_LIBRARY, showAdded = false)
 
-    HoverScrollbarBox(listState) {
+    HoverScrollbarBox(listState, horizontalState = columnState.scrollState) {
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = 16.dp)
         ) {
             stickyHeader(key = "columns") {
-                TrackColumnHeader(order, showAdded = false) { order = order.toggled(it) }
+                TrackColumnHeader(order, showAdded = false, columns = columnState) { order = order.toggled(it) }
             }
             itemsIndexed(shown, key = { _, row -> row.track.path }) { index, row ->
                 val shared = desktopToShared[row.track.path] ?: return@itemsIndexed
@@ -323,6 +326,7 @@ private fun LocalTrackList(
                     isCurrent = context.currentSongId == row.track.queueSongId,
                     onPlay = { vm.playTracks(orderedShared, index) },
                     modifier = if (LocalUiMotion.current.enabled) Modifier.animateItem() else Modifier,
+                    columns = columnState,
                     menuContent = { dismiss ->
                         LocalTrackMenuItems(
                             track = row.track,

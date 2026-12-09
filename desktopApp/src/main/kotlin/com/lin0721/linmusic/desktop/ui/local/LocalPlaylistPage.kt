@@ -83,7 +83,9 @@ import com.lin0721.linmusic.desktop.ui.shell.LocalDesktopNavigator
 import com.lin0721.linmusic.desktop.ui.shell.SongActionSources
 import com.lin0721.linmusic.desktop.ui.theme.DesktopColors
 import com.lin0721.linmusic.desktop.ui.track.LocalLikeControl
+import com.lin0721.linmusic.desktop.ui.track.TrackListPage
 import com.lin0721.linmusic.desktop.ui.track.TrackRow
+import com.lin0721.linmusic.desktop.ui.track.rememberTrackColumnState
 import com.lin0721.linmusic.feature.playlist.presentation.PlaylistSortKey
 import com.lin0721.linmusic.feature.playlist.presentation.PlaylistSortOrder
 import com.lin0721.linmusic.feature.playlist.presentation.formatTotalDuration
@@ -187,6 +189,7 @@ fun LocalPlaylistPage(
     )
 
     val listState = rememberLazyListState()
+    val columnState = rememberTrackColumnState(TrackListPage.LOCAL_PLAYLIST, showAdded = false)
     val density = LocalDensity.current
     val barHeightPx = with(density) { StickyBarHeight.roundToPx() }
     val playButtonBottomPx = with(density) { (ActionBarVerticalPadding + PlayButtonSize).roundToPx() }
@@ -200,7 +203,7 @@ fun LocalPlaylistPage(
         derivedStateOf { heroHeightPx > 0 && listState.scrolledPast(heroHeightPx + playButtonBottomPx - barHeightPx) }
     }
 
-    HoverScrollbarBox(listState) {
+    HoverScrollbarBox(listState, horizontalState = columnState.scrollState) {
         LazyColumn(state = listState, modifier = modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
             item(key = "header") {
                 Column(
@@ -282,7 +285,7 @@ fun LocalPlaylistPage(
                         }
                     }
                 ) {
-                    TrackColumnHeader(order, showAdded = false) { order = order.toggled(it) }
+                    TrackColumnHeader(order, showAdded = false, columns = columnState) { order = order.toggled(it) }
                 }
             }
             itemsIndexed(shown, key = { _, row -> row.track.path }) { index, row ->
@@ -300,6 +303,7 @@ fun LocalPlaylistPage(
                     onPlay = { playFrom(row) },
                     modifier = Modifier.padding(horizontal = 16.dp)
                         .then(if (LocalUiMotion.current.enabled) Modifier.animateItem() else Modifier),
+                    columns = columnState,
                     menuContent = { dismiss ->
                         LocalTrackMenuItems(
                             track = row.track,

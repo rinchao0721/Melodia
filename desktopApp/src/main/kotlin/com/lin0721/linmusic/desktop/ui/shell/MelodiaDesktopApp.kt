@@ -99,6 +99,7 @@ import com.lin0721.linmusic.desktop.ui.theme.DesktopColors
 import com.lin0721.linmusic.desktop.ui.track.CollectPromptHost
 import com.lin0721.linmusic.desktop.ui.track.LocalAlwaysShowLikedBadge
 import com.lin0721.linmusic.desktop.ui.track.LocalCurrentAccountPlatform
+import com.lin0721.linmusic.desktop.ui.track.LocalDesktopPreferences
 import com.lin0721.linmusic.desktop.ui.track.LocalShowSongVipBadge
 import com.lin0721.linmusic.desktop.ui.update.UpdateDialog
 import com.lin0721.linmusic.desktop.ui.update.openInBrowser
@@ -291,7 +292,8 @@ fun WindowScope.MelodiaDesktopApp(
         LocalListenTogetherViewModel provides deps.listenTogether,
         LocalCoverColorMemory provides deps.coverColorMemory,
         LocalAlwaysShowLikedBadge provides alwaysShowLikedBadge,
-        LocalShowSongVipBadge provides showSongVipBadge
+        LocalShowSongVipBadge provides showSongVipBadge,
+        LocalDesktopPreferences provides deps.desktopPreferences
     ) {
         val scope = rememberCoroutineScope()
         val clipboardCheckJob = remember { JobRef() }
