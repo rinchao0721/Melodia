@@ -14,7 +14,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lin0721.linmusic.core.i18n.S
@@ -89,11 +88,7 @@ fun PlayerActionRow(
                             else -> MelodiaIcons.Devices
                         },
                         contentDescription = coreStrings.connectDeviceDesc,
-                        tint = if (remoteDeviceName != null || connectedDevice != null) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MelodiaColors.TextSecondary
-                        },
+                        tint = MelodiaColors.TextSecondary,
                         modifier = Modifier.size(24.dp)
                     )
                 }
@@ -176,8 +171,8 @@ internal fun QualityBadgeText(
     }
 }
 
-// 控件区底部次级入口：输出设备、分享、播放队列，平板横屏下支持整合歌词控制（文A/音A切换、歌词设置）
-// connectedDevice 非空时说明当前连着非扬声器设备（有线/蓝牙），图标换类型、变主题色，并在图标后显示设备名；扬声器播放时保持默认
+// 控件区底部次级入口：输出设备图标与倍速/音质靠左成组，分享、播放队列等操作按钮靠右成组，平板横屏下支持整合歌词控制（文A/音A切换、歌词设置）
+// 输出设备统一仅展示对应类型图标并保持次要前景色（与右侧图标一致），设备名在迷你播放栏与设备切换弹层查看
 @Composable
 fun ActionButtons(
     onOutputDeviceClick: () -> Unit,
@@ -209,6 +204,7 @@ fun ActionButtons(
     }
     val showDevice = "device" in resolvedActions
     val showQuality = "quality" in resolvedActions
+    val showPodcastSpeed = isPodcast && onSpeedClick != null
     val trailingActions = remember(resolvedActions) {
         resolvedActions.filter { it != "device" && it != "quality" }
     }
@@ -217,13 +213,10 @@ fun ActionButtons(
         connectedDevice != null -> deviceIcon(connectedDevice.type)
         else -> MelodiaIcons.Devices
     }
-    val isDeviceHighlighted = remoteDeviceName != null || connectedDevice != null
-    val outputDeviceTint = if (isDeviceHighlighted) MaterialTheme.colorScheme.primary else MelodiaColors.TextSecondary
-    val outputDeviceLabel = remoteDeviceName ?: connectedDevice?.let { deviceLabel(it) }
 
     val coreStrings = S.player.core
     val lyricsStrings = S.player.lyrics
-    // 依次排入设备、音质/播客倍速、按钮三个槽位，见 ActionRowLayout
+    // 依次排入设备、音质/播客倍速、右侧按钮三个槽位，见 ActionRowLayout
     ActionRowLayout(
         modifier = Modifier
             .fillMaxWidth()
@@ -232,35 +225,21 @@ fun ActionButtons(
     ) {
         Box {
             if (showDevice) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        // 反馈交给里面的图标按钮，外层只是把设备名也纳入点击区
-                        .pressable(MelodiaPress.None, onClick = onOutputDeviceClick)
+                MelodiaIconButton(
+                    onClick = onOutputDeviceClick,
+                    modifier = Modifier.offset(x = (-12).dp)
                 ) {
-                    MelodiaIconButton(
-                        onClick = onOutputDeviceClick,
-                        modifier = Modifier.offset(x = (-12).dp)
-                    ) {
-                        Icon(outputDeviceIcon, contentDescription = coreStrings.connectDeviceDesc, tint = outputDeviceTint, modifier = Modifier.size(24.dp))
-                    }
-                    if (outputDeviceLabel != null) {
-                        Text(
-                            text = outputDeviceLabel,
-                            color = outputDeviceTint,
-                            fontSize = 12.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier
-                                .offset(x = (-8).dp)
-                                .widthIn(max = 140.dp)
-                        )
-                    }
+                    Icon(
+                        outputDeviceIcon,
+                        contentDescription = coreStrings.connectDeviceDesc,
+                        tint = MelodiaColors.TextSecondary,
+                        modifier = Modifier.size(24.dp)
+                    )
                 }
             }
         }
         Box {
-            if (isPodcast && onSpeedClick != null) {
+            if (showPodcastSpeed) {
                 PodcastSpeedChipButton(
                     speed = playbackSpeed,
                     onClick = onSpeedClick
@@ -362,24 +341,24 @@ fun ActionButtons(
     }
 }
 
-// 底部操作行：按钮按自身宽度靠右，音质尽量居中、碰到按钮就左移、仍放不下则隐藏，设备名只用音质左侧剩余宽度
+// 底部操作行：设备图标与倍速/音质靠左成组，操作按钮靠右成组，左右对称分布；空间不足时隐藏次级项（倍速/音质）避免遮挡
 @Composable
 private fun ActionRowLayout(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     Layout(content = content, modifier = modifier) { measurables, constraints ->
         val width = constraints.maxWidth
         val loose = constraints.copy(minWidth = 0, minHeight = 0)
-        val gap = MelodiaSpacing.sm.roundToPx()
+        val itemGap = MelodiaSpacing.xs.roundToPx()
+        val groupGap = MelodiaSpacing.sm.roundToPx()
         val buttons = measurables[2].measure(loose)
         val buttonsX = (width - buttons.width).coerceAtLeast(0)
-        val quality = measurables[1].measure(loose.copy(maxWidth = buttonsX))
-        val qualityX = minOf((width - quality.width) / 2, buttonsX - gap - quality.width)
-        val showQuality = quality.width > 0 && qualityX >= 0
-        val deviceMaxWidth = ((if (showQuality) qualityX else buttonsX) - gap).coerceAtLeast(0)
-        val device = measurables[0].measure(loose.copy(maxWidth = deviceMaxWidth))
-        val height = maxOf(device.height, quality.height, buttons.height)
+        val device = measurables[0].measure(loose.copy(maxWidth = buttonsX))
+        val secondaryX = if (device.width > 0) device.width + itemGap else 0
+        val secondary = measurables[1].measure(loose)
+        val showSecondary = secondary.width > 0 && secondaryX + secondary.width <= buttonsX - groupGap
+        val height = maxOf(device.height, if (showSecondary) secondary.height else 0, buttons.height)
         layout(width, height) {
-            device.placeRelative(0, (height - device.height) / 2)
-            if (showQuality) quality.placeRelative(qualityX, (height - quality.height) / 2)
+            if (device.width > 0) device.placeRelative(0, (height - device.height) / 2)
+            if (showSecondary) secondary.placeRelative(secondaryX, (height - secondary.height) / 2)
             buttons.placeRelative(buttonsX, (height - buttons.height) / 2)
         }
     }
