@@ -118,6 +118,7 @@ import com.lin0721.linmusic.feature.podcast.ui.PodcastSubscribedViewModel
 import com.lin0721.linmusic.feature.podcast.ui.PodcastToplistViewModel
 import com.lin0721.linmusic.feature.podcast.ui.RadioDetailViewModel
 import com.lin0721.linmusic.feature.profile.ui.FollowListViewModel
+import com.lin0721.linmusic.feature.profile.ui.KugouProfileViewModel
 import com.lin0721.linmusic.feature.profile.ui.ProfileViewModel
 import com.lin0721.linmusic.feature.recent.ui.RecentPlayViewModel
 import com.lin0721.linmusic.feature.recognition.data.RecognitionHistoryPreferences
@@ -539,6 +540,7 @@ val desktopViewModelModule = module {
         )
     }
     factoryOf(::ProfileViewModel)
+    factory { KugouProfileViewModel(get(), get<KugouAuthProvider>(), get()) }
     factoryOf(::FollowListViewModel)
     single {
         SearchViewModel(

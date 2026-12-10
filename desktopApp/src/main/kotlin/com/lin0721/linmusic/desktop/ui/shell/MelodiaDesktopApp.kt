@@ -112,6 +112,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
@@ -222,6 +223,19 @@ fun WindowScope.MelodiaDesktopApp(
                 state.goHomeAll()
             }
         }
+    }
+    LaunchedEffect(state) {
+        deps.userPreferences.currentPlatform
+            .distinctUntilChanged()
+            .drop(1)
+            .collect {
+                when (state.backStack.current) {
+                    is DesktopRoute.Profile,
+                    DesktopRoute.KugouProfile,
+                    is DesktopRoute.FollowList -> state.goHomeAll()
+                    else -> Unit
+                }
+            }
     }
     // 播放组件加载失败时启动就提示一次，之后每次尝试播放再提示
     LaunchedEffect(Unit) { controller.unavailableReason?.let { snackbarHostState.showSnackbar(it) } }

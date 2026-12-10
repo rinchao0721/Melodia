@@ -119,6 +119,9 @@ class SearchViewModel(
     val kugouAccount: StateFlow<StoredAccount?> = userPreferences.activeAccountOf(MusicPlatform.KUGOU)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
+    val currentPlatform: StateFlow<MusicPlatform> = userPreferences.currentPlatform
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), MusicPlatform.NETEASE)
+
     // 搜索结果里的歌曲行同样需要红心外显与收藏弹层，跟 Artist/Playlist 共用同一套委托
     val likedSongIds: StateFlow<Set<Long>> = songLikeRepository.likedSongIds
     val likedTrackIds: StateFlow<Set<TrackId>> = songLikeRepository.likedTrackIds

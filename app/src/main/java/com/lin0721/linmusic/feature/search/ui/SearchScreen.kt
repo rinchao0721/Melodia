@@ -54,6 +54,7 @@ import com.lin0721.linmusic.feature.search.domain.SearchType
 import org.koin.androidx.compose.koinViewModel
 import com.lin0721.linmusic.core.deeplink.openEntity
 import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
+import com.lin0721.linmusic.core.auth.resolveCurrentPlatformAvatarUrl
 
 private const val ANIM_DURATION = 250
 private const val ANIM_EXIT_DURATION = 150
@@ -89,6 +90,7 @@ fun SearchScreen(
     val currentTrack by viewModel.playerManager.nowPlaying.collectAsStateWithLifecycle()
     val isPlaying by viewModel.playerManager.playWhenReady.collectAsStateWithLifecycle()
     val userProfile by viewModel.userProfile.collectAsStateWithLifecycle()
+    val currentPlatform by viewModel.currentPlatform.collectAsStateWithLifecycle()
     val likedSongIds by viewModel.likedSongIds.collectAsStateWithLifecycle()
     val collectState by viewModel.collectState.collectAsStateWithLifecycle()
     val focusManager = LocalFocusManager.current
@@ -170,7 +172,13 @@ fun SearchScreen(
             mode = mode,
             query = inputState.query,
             placeholder = placeholder,
-            avatarUrl = userProfile?.avatarUrl,
+            avatarUrl = resolveCurrentPlatformAvatarUrl(
+                currentPlatform = currentPlatform,
+                neteaseAvatarUrl = userProfile?.avatarUrl,
+                kugouAvatarUrl = kugouAccount?.avatarUrl,
+                isKugouEnabled = isKugouEnabled,
+                neteaseSizeParam = "200y200"
+            ),
             focusRequester = focusRequester,
             onQueryChange = viewModel::updateQuery,
             onSubmit = {

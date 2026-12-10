@@ -1075,6 +1075,8 @@ fun MelodiaApp() {
                 onDismiss = { sidebar.close() },
                 // 先收起侧栏再跳转，侧栏动画与页面切换动画叠加会明显掉帧
                 onNavigateToProfile = { uid -> sidebar.closeThen { navigation.openProfile(uid) } },
+                canOpenKugouProfile = kugouActive,
+                onNavigateToKugouProfile = { sidebar.closeThen { navigation.openKugouProfile() } },
                 onNavigateToRecentPlay = {
                     sidebar.closeThen { navigation.openRecentPlay() }
                 },

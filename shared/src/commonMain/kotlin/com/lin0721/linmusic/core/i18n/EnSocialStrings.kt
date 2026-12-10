@@ -40,6 +40,7 @@ private val EnProfileStrings: ProfileStrings = object : ProfileStrings {
     override val errorFetchFollows = "Failed to load following"
     override val errorFetchFollowers = "Failed to load followers"
     override val errorFetchProfile = "Failed to load profile"
+    override val kugouNoAccountTitle = "Not logged in to KuGou"
     override val toastFollowSuccess = "Followed"
     override val toastUnfollowSuccess = "Unfollowed"
     override val toastFollowFailed = "Failed to follow"

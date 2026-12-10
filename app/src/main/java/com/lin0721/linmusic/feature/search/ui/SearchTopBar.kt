@@ -97,7 +97,7 @@ internal fun SearchTopBar(
             ) {
                 if (avatarUrl != null) {
                     AsyncImage(
-                        model = "$avatarUrl?param=200y200",
+                        model = avatarUrl,
                         contentDescription = searchStrings.openSidebarDesc,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier

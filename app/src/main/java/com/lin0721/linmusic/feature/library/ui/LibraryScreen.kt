@@ -70,6 +70,7 @@ import com.lin0721.linmusic.core.ui.components.ProfileSidebar
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.isActive
 import com.lin0721.linmusic.core.auth.UserProfile
+import com.lin0721.linmusic.core.auth.resolveCurrentPlatformAvatarUrl
 import com.lin0721.linmusic.core.source.MusicPlatform
 import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
 import com.lin0721.linmusic.core.ui.icons.ArrowBack
@@ -287,11 +288,13 @@ fun LibraryScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         // 用户头像
-                        val avatarUrl = when (currentPlatform) {
-                            MusicPlatform.NETEASE -> userProfile?.avatarUrl?.takeIf { it.isNotBlank() }?.let { "$it?param=100y100" }
-                            MusicPlatform.KUGOU -> kugouAccount?.avatarUrl?.takeIf { effectiveKugouLoggedIn && it.isNotBlank() }
-                            else -> null
-                        }
+                        val avatarUrl = resolveCurrentPlatformAvatarUrl(
+                            currentPlatform = currentPlatform,
+                            neteaseAvatarUrl = userProfile?.avatarUrl,
+                            kugouAvatarUrl = kugouAccount?.avatarUrl,
+                            isKugouEnabled = isKugouEnabled,
+                            neteaseSizeParam = "100y100"
+                        )
                         if (avatarUrl != null) {
                             AsyncImage(
                                 model = avatarUrl,

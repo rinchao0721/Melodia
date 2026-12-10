@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -27,6 +28,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -45,6 +47,7 @@ import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lin0721.linmusic.core.i18n.AppI18n
@@ -118,11 +121,7 @@ private fun ProfileContent(
     val nowPlaying by controller.nowPlaying.collectAsState()
     val listState = rememberLazyListState()
 
-    var heroBase by remember(info.uid) { mutableStateOf(FallbackCoverPalette.base) }
-    LaunchedEffect(info.avatarUrl) {
-        if (info.avatarUrl.isNotBlank()) heroBase = extractCoverPaletteFromUrl(info.avatarUrl).base
-    }
-    val heroColor by animateColorAsState(headerCoverBackground(heroBase, HERO_DARKEN_FRACTION), uiSpring(), label = "profileHero")
+    val heroColor by rememberHeroColor(info.uid, info.avatarUrl)
 
     val playRank: (Int) -> Unit = { index ->
         val items = state.rankItems.map { QueueItem(it.songId, it.songName, it.artistName, it.albumCoverUrl) }
@@ -130,7 +129,7 @@ private fun ProfileContent(
     }
 
     BoxWithConstraints(modifier.fillMaxSize()) {
-        val columns = ((maxWidth - ContentPadding * 2) / (PlaylistCardWidth + 16.dp)).toInt().coerceAtLeast(2)
+        val columns = playlistColumns(maxWidth)
         HoverScrollbarBox(listState) {
             LazyColumn(
                 state = listState,
@@ -140,10 +139,21 @@ private fun ProfileContent(
                 item(key = "header") {
                     Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(heroColor, DesktopColors.PageFill)))) {
                         ProfileHero(
-                            state = state,
-                            onFollowsClick = { navigator.openFollowList(info.uid, FollowListMode.FOLLOWS) },
-                            onFollowedsClick = { navigator.openFollowList(info.uid, FollowListMode.FOLLOWEDS) }
-                        )
+                            avatarUrl = info.avatarUrl,
+                            nickname = info.nickname,
+                            signature = info.signature,
+                            overline = {
+                                Text(S.player.share.friendFallback, color = DesktopColors.TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                            }
+                        ) {
+                            StatText(info.followsCount.toLong(), S.artist.followButton) {
+                                navigator.openFollowList(info.uid, FollowListMode.FOLLOWS)
+                            }
+                            StatText(info.followedsCount.toLong(), S.social.profile.followersTitle) {
+                                navigator.openFollowList(info.uid, FollowListMode.FOLLOWEDS)
+                            }
+                            StatText(info.playlistCount.toLong(), S.common.linkTypePlaylist, null)
+                        }
                         if (!state.isSelf) {
                             Row(
                                 modifier = Modifier.padding(start = ContentPadding, end = ContentPadding, bottom = 20.dp),
@@ -178,12 +188,13 @@ private fun ProfileContent(
                 if (state.selectedTab == TAB_PLAYLISTS) {
                     val rows = state.playlists.chunked(columns)
                     items(rows.size, key = { "playlist_row_$it" }) { rowIndex ->
-                        Row(
-                            Modifier.fillMaxWidth().padding(horizontal = ContentPadding, vertical = 8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(16.dp)
-                        ) {
+                        PlaylistCardRow {
                             rows[rowIndex].forEach { playlist ->
-                                PlaylistCard(playlist) { navigator.openPlaylist(playlist.id, playlist.name) }
+                                PlaylistCard(
+                                    name = playlist.name,
+                                    coverUrl = playlist.coverImgUrl,
+                                    subtitle = S.desktop.songsPlays(playlist.trackCount, formatCompactCount(playlist.playCount))
+                                ) { navigator.openPlaylist(playlist.id, playlist.name) }
                             }
                         }
                         if (rowIndex == rows.lastIndex && state.playlistsHasMore) {
@@ -227,15 +238,30 @@ private fun ProfileContent(
     }
 }
 
+// 头像取色的页头底色
 @Composable
-private fun ProfileHero(state: ProfileUiState.Success, onFollowsClick: () -> Unit, onFollowedsClick: () -> Unit) {
-    val info = state.userInfo
+internal fun rememberHeroColor(key: Any, avatarUrl: String): State<Color> {
+    var heroBase by remember(key) { mutableStateOf(FallbackCoverPalette.base) }
+    LaunchedEffect(avatarUrl) {
+        if (avatarUrl.isNotBlank()) heroBase = extractCoverPaletteFromUrl(avatarUrl).base
+    }
+    return animateColorAsState(headerCoverBackground(heroBase, HERO_DARKEN_FRACTION), uiSpring(), label = "profileHero")
+}
+
+@Composable
+internal fun ProfileHero(
+    avatarUrl: String,
+    nickname: String,
+    signature: String,
+    overline: @Composable () -> Unit,
+    stats: @Composable RowScope.() -> Unit
+) {
     Row(Modifier.fillMaxWidth().padding(ContentPadding), verticalAlignment = Alignment.Bottom) {
-        Cover(info.avatarUrl, AvatarSize, shape = CircleShape)
+        Cover(avatarUrl, AvatarSize, shape = CircleShape)
         Column(Modifier.padding(start = ContentPadding).weight(1f)) {
-            Text(S.player.share.friendFallback, color = DesktopColors.TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            overline()
             Text(
-                info.nickname,
+                nickname,
                 color = DesktopColors.TextPrimary,
                 fontSize = 48.sp,
                 fontWeight = FontWeight.Bold,
@@ -243,9 +269,9 @@ private fun ProfileHero(state: ProfileUiState.Success, onFollowsClick: () -> Uni
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(vertical = 4.dp)
             )
-            if (info.signature.isNotBlank()) {
+            if (signature.isNotBlank()) {
                 Text(
-                    info.signature,
+                    signature,
                     color = DesktopColors.TextGray,
                     fontSize = 14.sp,
                     maxLines = 2,
@@ -253,17 +279,17 @@ private fun ProfileHero(state: ProfileUiState.Success, onFollowsClick: () -> Uni
                     modifier = Modifier.padding(bottom = 8.dp)
                 )
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                StatText(info.followsCount.toLong(), S.artist.followButton, onFollowsClick)
-                StatText(info.followedsCount.toLong(), S.social.profile.followersTitle, onFollowedsClick)
-                StatText(info.playlistCount.toLong(), S.common.linkTypePlaylist, null)
-            }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                content = stats
+            )
         }
     }
 }
 
 @Composable
-private fun StatText(count: Long, label: String, onClick: (() -> Unit)?) {
+internal fun StatText(count: Long, label: String, onClick: (() -> Unit)?) {
     Row(
         Modifier.clip(RoundedCornerShape(4.dp))
             .then(if (onClick != null) Modifier.pointerHoverIcon(PointerIcon.Hand).clickable(onClick = onClick) else Modifier),
@@ -310,15 +336,32 @@ private fun SendMessageButton(modifier: Modifier = Modifier, onClick: () -> Unit
     }
 }
 
+internal fun playlistColumns(maxWidth: Dp): Int =
+    ((maxWidth - ContentPadding * 2) / (PlaylistCardWidth + 16.dp)).toInt().coerceAtLeast(2)
+
 @Composable
-private fun PlaylistCard(playlist: ProfilePlaylistInfo, onClick: () -> Unit) {
+internal fun PlaylistCardRow(content: @Composable RowScope.() -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = ContentPadding, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        content = content
+    )
+}
+
+@Composable
+internal fun PlaylistCard(
+    name: String,
+    coverUrl: String,
+    subtitle: String,
+    onClick: () -> Unit
+) {
     Column(
         Modifier.width(PlaylistCardWidth).clip(RoundedCornerShape(6.dp)).pointerHoverIcon(PointerIcon.Hand)
             .clickable(onClick = onClick).padding(8.dp)
     ) {
-        Cover(playlist.coverImgUrl, PlaylistCardWidth - 16.dp, shape = RoundedCornerShape(4.dp))
+        Cover(coverUrl, PlaylistCardWidth - 16.dp, shape = RoundedCornerShape(4.dp))
         Text(
-            playlist.name,
+            name,
             color = DesktopColors.TextPrimary,
             fontSize = 14.sp,
             maxLines = 1,
@@ -326,7 +369,7 @@ private fun PlaylistCard(playlist: ProfilePlaylistInfo, onClick: () -> Unit) {
             modifier = Modifier.padding(top = 8.dp)
         )
         Text(
-            S.desktop.songsPlays(playlist.trackCount, formatCompactCount(playlist.playCount)),
+            subtitle,
             color = DesktopColors.TextGray,
             fontSize = 12.sp,
             maxLines = 1,

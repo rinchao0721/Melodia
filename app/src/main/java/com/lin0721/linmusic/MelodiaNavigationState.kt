@@ -89,6 +89,8 @@ sealed class Screen {
     data class PrivateChat(val uid: Long) : Screen()
     @Serializable
     data object MyProfile : Screen()
+    @Serializable
+    data object KugouProfile : Screen()
     // 个人主页与关注/粉丝列表
     @Serializable
     data class Profile(val uid: Long) : Screen()
@@ -430,6 +432,10 @@ class MelodiaNavigationState(
 
     fun openMyProfile() {
         navigateTo(Screen.MyProfile)
+    }
+
+    fun openKugouProfile() {
+        navigateTo(Screen.KugouProfile)
     }
 
     fun openProfile(uid: Long) {
