@@ -407,6 +407,101 @@ class KugouDiscoverAndCloudServiceTest {
         assertTrue(requests.all { it.method == "POST" })
     }
 
+    @Test
+    fun `getPlaylistTags 解析歌单两级分类样本并校验请求体`() = runTest {
+        var recordedPath: String? = null
+        var recordedMethod: String? = null
+        var recordedBody: String? = null
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                recordedPath = request.requestUrl?.encodedPath
+                recordedMethod = request.method
+                recordedBody = request.body.readUtf8()
+                return MockResponse().setResponseCode(200).setBody(loadResource("kugou/playlist_tags.json"))
+            }
+        }
+
+        val tags = discoverService.getPlaylistTags().getOrThrow()
+
+        assertEquals("/pubsongs/v1/get_tags_by_type", recordedPath)
+        assertEquals("POST", recordedMethod)
+        val bodyJson = json.parseToJsonElement(checkNotNull(recordedBody)).jsonObject
+        assertEquals("collection", bodyJson["tag_type"]?.jsonPrimitive?.content)
+        assertEquals(0, bodyJson["tag_id"]?.jsonPrimitive?.int)
+        assertEquals(3, bodyJson["source"]?.jsonPrimitive?.int)
+
+        assertEquals(3, tags.size)
+        assertEquals(5, tags[0].tagId)
+        assertEquals("场景", tags[0].tagName)
+        assertEquals(4, tags[0].children.size)
+        assertEquals(587, tags[0].children[0].tagId)
+        assertEquals("学习", tags[0].children[0].tagName)
+        assertEquals(11414, tags[0].children.last().tagId)
+        assertEquals("酷狗铃声", tags[0].children.last().tagName)
+    }
+
+    @Test
+    fun `getFollowNewAlbums 解析关注歌手新发样本并校验请求与 errcode`() = runTest {
+        var recordedPath: String? = null
+        var recordedMethod: String? = null
+        var recordedQueryLastAlbumId: String? = null
+        var recordedQueryPageSize: String? = null
+        var recordedQueryOptSort: String? = null
+        var recordedBody: String? = null
+        var returnErr = false
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                recordedPath = request.requestUrl?.encodedPath
+                recordedMethod = request.method
+                recordedQueryLastAlbumId = request.requestUrl?.queryParameter("last_album_id")
+                recordedQueryPageSize = request.requestUrl?.queryParameter("page_size")
+                recordedQueryOptSort = request.requestUrl?.queryParameter("opt_sort")
+                recordedBody = request.body.readUtf8()
+                return if (returnErr) {
+                    MockResponse().setResponseCode(200).setBody("""{"status":1,"errcode":10001,"error":"请先登录"}""")
+                } else {
+                    MockResponse().setResponseCode(200).setBody(loadResource("kugou/follow_new_albums.json"))
+                }
+            }
+        }
+
+        val page = discoverService.getFollowNewAlbums().getOrThrow()
+
+        assertEquals("/feed/v1/follow/newsong_album_list", recordedPath)
+        assertEquals("POST", recordedMethod)
+        assertEquals("0", recordedQueryLastAlbumId)
+        assertEquals("30", recordedQueryPageSize)
+        assertEquals("1", recordedQueryOptSort)
+        val bodyJson = json.parseToJsonElement(checkNotNull(recordedBody)).jsonObject
+        assertEquals(0L, bodyJson["last_album_id"]?.jsonPrimitive?.long)
+
+        assertEquals("近30天内新歌", page.label)
+        assertEquals(2002L, page.lastAlbumId)
+        assertEquals(false, page.hasMore)
+        assertEquals(2, page.albums.size)
+        assertEquals(2001L, page.albums[0].albumId)
+        assertEquals("示例专辑1", page.albums[0].albumName)
+        assertEquals("示例歌手1", page.albums[0].authorName)
+        assertEquals("2026-12-10", page.albums[0].publishDate)
+        assertTrue(page.albums[0].coverUrl.startsWith("https://") && !page.albums[0].coverUrl.contains("{size}"))
+
+        returnErr = true
+        val errResult = discoverService.getFollowNewAlbums()
+        assertTrue(errResult.isFailure)
+    }
+
+    @Test
+    fun `关注新发满页中有无效条目时仍可继续分页`() {
+        val root = json.parseToJsonElement(
+            """{"data":{"list":[{"base":{"album_id":1,"album_name":"示例专辑"}},{"base":{"album_id":2}}]}}"""
+        ).jsonObject
+
+        val page = KugouDiscoverService.parseFollowNewAlbums(root, pageSize = 2)
+
+        assertEquals(1, page.albums.size)
+        assertTrue(page.hasMore)
+    }
+
     private fun loadResource(path: String): String {
         val stream = checkNotNull(javaClass.classLoader?.getResourceAsStream(path)) { "缺少测试资源: $path" }
         return stream.bufferedReader(Charsets.UTF_8).use { it.readText() }

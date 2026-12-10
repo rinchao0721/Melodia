@@ -240,6 +240,57 @@ class KugouDiscoverService(
         parseRecommendedPlaylistsPage(response.bodyJson, safePage)
     }
 
+    // module/playlist_tags.js
+    suspend fun getPlaylistTags(): Result<List<KugouPlaylistTagDto>> = runCatchingCancellable {
+        val bodyObj = buildJsonObject {
+            put("tag_type", "collection")
+            put("tag_id", 0)
+            put("source", 3)
+        }
+        val response = gatewayClient.executeRequest(
+            KugouRequestOptions(
+                method = "POST",
+                url = "/pubsongs/v1/get_tags_by_type",
+                data = bodyObj,
+                encryptType = KugouEncryptType.ANDROID
+            )
+        )
+        ensureDiscoverBizSuccess(response, "获取酷狗歌单分类失败")
+        parsePlaylistTags(response.bodyJson)
+    }
+
+    // module/artist_follow_newsongs.js
+    suspend fun getFollowNewAlbums(
+        lastAlbumId: Long = 0L,
+        pageSize: Int = 30
+    ): Result<KugouFollowNewAlbumsPage> = runCatchingCancellable {
+        requireActiveKugouSession(userPreferences)
+        val safeLastAlbumId = lastAlbumId.coerceAtLeast(0L)
+        val safePageSize = pageSize.coerceAtLeast(1)
+
+        val response = gatewayClient.executeRequest(
+            KugouRequestOptions(
+                method = "POST",
+                url = "/feed/v1/follow/newsong_album_list",
+                params = mapOf(
+                    "last_album_id" to safeLastAlbumId,
+                    "page_size" to safePageSize,
+                    "opt_sort" to 1
+                ),
+                data = buildJsonObject {
+                    put("last_album_id", safeLastAlbumId)
+                },
+                encryptType = KugouEncryptType.ANDROID
+            )
+        )
+        ensureDiscoverBizSuccess(response, "获取酷狗关注歌手新发失败")
+        if (response.statusOrNull != 1) {
+            val msg = response.bodyJson?.firstNonBlank("error", "errmsg", "msg").orEmpty()
+            throw AppError.BizError(response.status, msg.ifBlank { "获取酷狗关注歌手新发失败" })
+        }
+        parseFollowNewAlbums(response.bodyJson, safePageSize)
+    }
+
     // module/rank_list.js
     suspend fun getRankList(withSong: Int = 1): Result<List<KugouRankDto>> = runCatchingCancellable {
         val response = gatewayClient.executeRequest(
@@ -645,6 +696,65 @@ class KugouDiscoverService(
                 }
             }
             return result
+        }
+
+        internal fun parsePlaylistTags(root: JsonObject?): List<KugouPlaylistTagDto> {
+            val dataArr = root?.get("data")?.jsonArrayOrNull() ?: return emptyList()
+            return dataArr.mapNotNull { elem ->
+                elem.jsonObjectOrNull()?.let(::parsePlaylistTagItem)
+            }.sortedBy { it.sort }
+        }
+
+        private fun parsePlaylistTagItem(obj: JsonObject): KugouPlaylistTagDto? {
+            val tagId = obj.int("tag_id", 0)
+            val tagName = obj.firstNonBlank("tag_name", "name")
+            if (tagId <= 0 || tagName.isBlank()) return null
+            val children = obj["son"]?.jsonArrayOrNull()
+                ?.mapNotNull { it.jsonObjectOrNull()?.let(::parsePlaylistTagItem) }
+                ?.sortedBy { it.sort }
+                .orEmpty()
+            return KugouPlaylistTagDto(
+                tagId = tagId,
+                tagName = tagName,
+                sort = obj.int("sort", 0),
+                children = children
+            )
+        }
+
+        internal fun parseFollowNewAlbums(root: JsonObject?, pageSize: Int = 30): KugouFollowNewAlbumsPage {
+            val dataObj = root?.get("data")?.jsonObjectOrNull() ?: return KugouFollowNewAlbumsPage()
+            val rawList = dataObj["list"]?.jsonArrayOrNull() ?: emptyList()
+            val albums = rawList.mapNotNull { elem ->
+                val obj = elem.jsonObjectOrNull() ?: return@mapNotNull null
+                val base = obj["base"]?.jsonObjectOrNull() ?: return@mapNotNull null
+                val albumId = base.firstPositiveLong("album_id", "albumid")
+                val albumName = base.firstNonBlank("album_name", "albumname")
+                if (albumId <= 0L || albumName.isBlank()) return@mapNotNull null
+                val authorNames = obj["authors"]?.jsonArrayOrNull().orEmpty().mapNotNull {
+                    it.jsonObjectOrNull()?.get("base")?.jsonObjectOrNull()?.firstNonBlank("author_name")
+                        ?.takeIf(String::isNotBlank)
+                }
+                val attached = obj["attached"]?.jsonObjectOrNull()
+                val extra = obj["extra"]?.jsonObjectOrNull()
+                KugouFollowNewAlbumDto(
+                    albumId = albumId,
+                    albumName = albumName,
+                    authorName = base.firstNonBlank("author_name", "singername")
+                        .ifBlank { authorNames.joinToString(" / ") },
+                    coverUrl = normalizeKugouCoverUrl(base.firstNonBlank("cover", "imgurl")),
+                    publishDate = base.firstNonBlank("publish_date", "publishtime"),
+                    songCount = attached?.int("song_count", 0) ?: 0,
+                    albumType = extra?.firstNonBlank("type").orEmpty()
+                )
+            }
+            val nextLastAlbumId = dataObj.firstPositiveLong("last_album_id")
+                .takeIf { it > 0L } ?: albums.lastOrNull()?.albumId ?: 0L
+            return KugouFollowNewAlbumsPage(
+                label = dataObj.firstNonBlank("label"),
+                albums = albums,
+                lastAlbumId = nextLastAlbumId,
+                hasMore = rawList.size >= pageSize && nextLastAlbumId > 0L
+            )
         }
     }
 }

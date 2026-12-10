@@ -99,6 +99,9 @@ import com.lin0721.linmusic.feature.home.ui.DailyRecommendViewModel
 import com.lin0721.linmusic.feature.home.ui.HomeViewModel
 import com.lin0721.linmusic.feature.library.data.LibraryPreferences
 import com.lin0721.linmusic.feature.library.ui.LibraryViewModel
+import com.lin0721.linmusic.feature.music.ui.KugouCategoryPlaylistsViewModel
+import com.lin0721.linmusic.feature.music.ui.KugouFollowNewViewModel
+import com.lin0721.linmusic.feature.music.ui.KugouMusicViewModel
 import com.lin0721.linmusic.feature.music.ui.MusicViewModel
 import com.lin0721.linmusic.feature.music.ui.StyleDetailViewModel
 import com.lin0721.linmusic.feature.newworks.ui.NewWorksViewModel
@@ -490,6 +493,9 @@ val desktopViewModelModule = module {
         )
     }
     singleOf(::MusicViewModel)
+    single { KugouMusicViewModel(get(), get(), get(), getOrNull()) }
+    single { KugouFollowNewViewModel(get(), get(), get(), get(), get(), get(), get(), getOrNull()) }
+    factory { KugouCategoryPlaylistsViewModel(get(), get(), get(), getOrNull()) }
     factoryOf(::StyleDetailViewModel)
     factory { DailyRecommendViewModel(get(), get(), get(), get(), get(), getOrNull()) }
     singleOf(::PodcastHomeViewModel)

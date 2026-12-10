@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.i18n.S
+import com.lin0721.linmusic.core.platform.PlaylistId
 import com.lin0721.linmusic.core.ui.components.PlaylistCollectItem
 import com.lin0721.linmusic.core.ui.components.PlaylistCollectState
 import com.lin0721.linmusic.desktop.ui.components.Cover
@@ -190,14 +191,30 @@ private fun NewWorksGrid(
                 )
             }
             items(state.releases, key = { "${it.isAlbum}_${it.id}" }) { release ->
+                val sharePath = if (release.isAlbum) "album" else "song"
                 ReleaseCard(
-                    release = release,
+                    title = release.title,
+                    subtitle = "${release.typeLabel} • ${release.artistName}",
+                    coverUrl = release.coverUrl,
                     inLibrary = status.isInLibrary(release),
                     playing = status.isReleasePlaying(release),
+                    showLibraryAction = true,
                     importState = importState,
-                    actions = actions,
-                    onCollectSong = { collectSongId = it },
-                    onCreatePlaylist = { createPlaylistFor = it }
+                    onCardClick = { if (release.isAlbum) actions.onAlbumClick(release.id, release.title) else actions.onTogglePlay(release) },
+                    onTogglePlay = { actions.onTogglePlay(release) },
+                    onHeartClick = {
+                        if (release.isAlbum) {
+                            actions.onToggleLibrary(release)
+                        } else {
+                            actions.onPrepareCollect(release.id) { collectSongId = release.id }
+                        }
+                    },
+                    onToggleLibrary = { actions.onToggleLibrary(release) },
+                    onAddToPlayNext = { actions.onAddToPlayNext(release) },
+                    onPrepareImportTargets = { actions.onPrepareImportTargets {} },
+                    onAddToPlaylist = { playlistId -> actions.onAddToPlaylist(release, playlistId) },
+                    onCreatePlaylist = { createPlaylistFor = release },
+                    shareText = "https://music.163.com/$sharePath?id=${release.id}"
                 )
             }
             if (state.isLoadingMore) {
@@ -239,31 +256,42 @@ private fun NewWorksGrid(
 }
 
 @Composable
-private fun ReleaseCard(
-    release: NewWorksRelease,
+internal fun ReleaseCard(
+    title: String,
+    subtitle: String,
+    coverUrl: String,
     inLibrary: Boolean,
     playing: Boolean,
+    showLibraryAction: Boolean = true,
     importState: PlaylistImportState,
-    actions: NewWorksTabActions,
-    onCollectSong: (Long) -> Unit,
-    onCreatePlaylist: (NewWorksRelease) -> Unit
+    onCardClick: () -> Unit,
+    onTogglePlay: () -> Unit,
+    onHeartClick: () -> Unit = {},
+    onToggleLibrary: () -> Unit = {},
+    onAddToPlayNext: () -> Unit,
+    onPrepareImportTargets: () -> Unit,
+    onAddToPlaylist: (playlistId: Long) -> Unit = {},
+    onAddToUnifiedPlaylist: ((PlaylistId) -> Unit)? = null,
+    onCreatePlaylist: () -> Unit,
+    shareText: String,
+    modifier: Modifier = Modifier
 ) {
     val hoverSource = remember { MutableInteractionSource() }
     val hovered by hoverSource.collectIsHoveredAsState()
     var menuOpen by remember { mutableStateOf(false) }
 
     Box(
-        Modifier
+        modifier
             .fillMaxWidth()
             .aspectRatio(CARD_ASPECT_RATIO)
             .clip(CardShape)
             .background(DesktopColors.CoverPlaceholder)
             .hoverable(hoverSource)
             .pointerHoverIcon(PointerIcon.Hand)
-            .clickable { if (release.isAlbum) actions.onAlbumClick(release.id, release.title) else actions.onTogglePlay(release) }
+            .clickable(onClick = onCardClick)
     ) {
         AsyncImage(
-            model = sizedCoverUrl(release.coverUrl, COVER_REQUEST_PX),
+            model = sizedCoverUrl(coverUrl, COVER_REQUEST_PX),
             contentDescription = null,
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize().blur(COVER_BLUR_RADIUS_DP.dp, BlurredEdgeTreatment.Rectangle)
@@ -279,24 +307,26 @@ private fun ReleaseCard(
         )
         Column(Modifier.fillMaxSize().padding(16.dp)) {
             Row(verticalAlignment = Alignment.Top) {
-                Cover(release.coverUrl, 72.dp, shape = RoundedCornerShape(4.dp))
+                Cover(coverUrl, 72.dp, shape = RoundedCornerShape(4.dp))
                 Column(Modifier.weight(1f).padding(start = 12.dp)) {
                     Text(
-                        release.title,
+                        title,
                         color = Color.White,
                         fontSize = 22.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
-                    Text(
-                        "${release.typeLabel} • ${release.artistName}",
-                        color = Color.White.copy(alpha = 0.75f),
-                        fontSize = 13.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(top = 4.dp)
-                    )
+                    if (subtitle.isNotBlank()) {
+                        Text(
+                            subtitle,
+                            color = Color.White.copy(alpha = 0.75f),
+                            fontSize = 13.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 4.dp)
+                        )
+                    }
                 }
             }
             Spacer(Modifier.weight(1f))
@@ -309,33 +339,34 @@ private fun ReleaseCard(
                         ReleaseMenu(
                             expanded = menuOpen,
                             onDismiss = { menuOpen = false },
-                            release = release,
                             inLibrary = inLibrary,
+                            showLibraryAction = showLibraryAction,
                             importState = importState,
-                            actions = actions,
-                            onCreatePlaylist = onCreatePlaylist
+                            onToggleLibrary = onToggleLibrary,
+                            onAddToPlayNext = onAddToPlayNext,
+                            onPrepareImportTargets = onPrepareImportTargets,
+                            onAddToPlaylist = onAddToPlaylist,
+                            onAddToUnifiedPlaylist = onAddToUnifiedPlaylist,
+                            onCreatePlaylist = onCreatePlaylist,
+                            shareText = shareText
                         )
                     }
-                    IconButton(onClick = {
-                        if (release.isAlbum) {
-                            actions.onToggleLibrary(release)
-                        } else {
-                            actions.onPrepareCollect(release.id) { onCollectSong(release.id) }
-                        }
-                    }) {
-                        StateIcon(inLibrary) { added ->
-                            Icon(
-                                imageVector = if (added) MelodiaIcons.FavoriteFilled else MelodiaIcons.Favorite,
-                                contentDescription = if (added) S.playlist.unsubscribeDesc else S.playlist.subscribeDesc,
-                                tint = if (added) DesktopColors.Accent else Color.White,
-                                modifier = Modifier.size(28.dp)
-                            )
+                    if (showLibraryAction) {
+                        IconButton(onClick = onHeartClick) {
+                            StateIcon(inLibrary) { added ->
+                                Icon(
+                                    imageVector = if (added) MelodiaIcons.FavoriteFilled else MelodiaIcons.Favorite,
+                                    contentDescription = if (added) S.playlist.unsubscribeDesc else S.playlist.subscribeDesc,
+                                    tint = if (added) DesktopColors.Accent else Color.White,
+                                    modifier = Modifier.size(28.dp)
+                                )
+                            }
                         }
                     }
                     Spacer(Modifier.width(8.dp))
                     Box(
                         Modifier.size(PlayButtonSize).clip(CircleShape).background(Color.White)
-                            .pointerHoverIcon(PointerIcon.Hand).clickable { actions.onTogglePlay(release) },
+                            .pointerHoverIcon(PointerIcon.Hand).clickable(onClick = onTogglePlay),
                         contentAlignment = Alignment.Center
                     ) {
                         PlayPauseIcon(
@@ -356,52 +387,69 @@ private fun ReleaseCard(
 private fun ReleaseMenu(
     expanded: Boolean,
     onDismiss: () -> Unit,
-    release: NewWorksRelease,
     inLibrary: Boolean,
+    showLibraryAction: Boolean,
     importState: PlaylistImportState,
-    actions: NewWorksTabActions,
-    onCreatePlaylist: (NewWorksRelease) -> Unit
+    onToggleLibrary: () -> Unit,
+    onAddToPlayNext: () -> Unit,
+    onPrepareImportTargets: () -> Unit,
+    onAddToPlaylist: (playlistId: Long) -> Unit,
+    onAddToUnifiedPlaylist: ((PlaylistId) -> Unit)?,
+    onCreatePlaylist: () -> Unit,
+    shareText: String
 ) {
     val navigator = LocalDesktopNavigator.current
+    val useUnified = onAddToUnifiedPlaylist != null && importState.unifiedItems.isNotEmpty()
 
     DesktopMenu(
         expanded = expanded,
         onDismiss = onDismiss,
         width = MenuWidth
     ) {
-        MenuItem(
-            text = if (inLibrary) S.explore.newWorks.removeFromLibrary else S.explore.newWorks.addToLibrary,
-            icon = if (inLibrary) MelodiaIcons.FavoriteFilled else MelodiaIcons.Favorite,
-            onClick = {
-                onDismiss()
-                actions.onToggleLibrary(release)
-            }
-        )
+        if (showLibraryAction) {
+            MenuItem(
+                text = if (inLibrary) S.explore.newWorks.removeFromLibrary else S.explore.newWorks.addToLibrary,
+                icon = if (inLibrary) MelodiaIcons.FavoriteFilled else MelodiaIcons.Favorite,
+                onClick = {
+                    onDismiss()
+                    onToggleLibrary()
+                }
+            )
+        }
         MenuItem(
             text = S.explore.newWorks.addToQueue,
             icon = MelodiaIcons.Queue,
             onClick = {
                 onDismiss()
-                actions.onAddToPlayNext(release)
+                onAddToPlayNext()
             }
         )
         SubMenuItem(
             text = S.explore.newWorks.addToPlaylist,
             icon = MelodiaIcons.PlaylistAdd,
             width = MenuWidth,
-            onOpen = { actions.onPrepareImportTargets {} }
+            onOpen = onPrepareImportTargets
         ) {
             SimpleMenuItem(
                 text = S.playlist.newPlaylistAction,
                 icon = MelodiaIcons.PlaylistAdd,
                 onClick = {
                     onDismiss()
-                    onCreatePlaylist(release)
+                    onCreatePlaylist()
                 }
             )
             when {
                 importState.isLoading -> Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(color = DesktopColors.Accent, modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                }
+                useUnified -> importState.unifiedItems.forEach { playlist ->
+                    SimpleMenuItem(
+                        text = playlist.name,
+                        onClick = {
+                            onDismiss()
+                            onAddToUnifiedPlaylist?.invoke(playlist.id)
+                        }
+                    )
                 }
                 importState.items.isEmpty() -> SimpleMenuItem(text = S.social.profile.emptyPlaylistsTitle, enabled = false, onClick = {})
                 else -> importState.items.forEach { playlist ->
@@ -409,7 +457,7 @@ private fun ReleaseMenu(
                         text = playlist.name,
                         onClick = {
                             onDismiss()
-                            actions.onAddToPlaylist(release, playlist.id)
+                            onAddToPlaylist(playlist.id)
                         }
                     )
                 }
@@ -425,14 +473,9 @@ private fun ReleaseMenu(
                 text = S.player.share.copyLinkChip,
                 onClick = {
                     onDismiss()
-                    navigator.showMessage(if (copyReleaseLink(release)) COPY_SUCCESS_MESSAGE else COPY_FAILURE_MESSAGE)
+                    navigator.showMessage(if (copyTextToClipboard(shareText)) COPY_SUCCESS_MESSAGE else COPY_FAILURE_MESSAGE)
                 }
             )
         }
     }
-}
-
-private fun copyReleaseLink(release: NewWorksRelease): Boolean {
-    val path = if (release.isAlbum) "album" else "song"
-    return copyTextToClipboard("https://music.163.com/$path?id=${release.id}")
 }

@@ -22,6 +22,8 @@ fun Koin.desktopAppDependencies(): DesktopAppDependencies {
     return DesktopAppDependencies(
         homeViewModel = get(),
         musicViewModelLazy = lazy { get() },
+        kugouMusicViewModelLazy = lazy { get() },
+        kugouFollowNewViewModelLazy = lazy { get() },
         podcastViewModelLazy = lazy { get() },
         newWorksViewModelLazy = lazy { get() },
         libraryViewModel = get(),

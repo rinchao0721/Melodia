@@ -1173,6 +1173,9 @@ fun MelodiaApp() {
                                     onNavigateToArtistEntity = { entityId -> navigation.openArtistEntity(entityId) },
                                     onNavigateToRadio = { id -> navigation.openRadio(id) },
                                     onNavigateToPlaylistCategory = { category -> navigation.openPlaylistCategory(category) },
+                                    onNavigateToKugouCategory = { id, name, parentId, parentName, colorIndex ->
+                                        navigation.openKugouCategory(id, name, parentId, parentName, colorIndex)
+                                    },
                                     onNavigateToProfile = { uid -> navigation.openProfile(uid) },
                                     onNavigateToFollowList = { uid, mode -> navigation.openFollowList(uid, mode) },
                                     onNavigateToPrivateChat = { uid -> navigation.openPrivateChat(uid) },

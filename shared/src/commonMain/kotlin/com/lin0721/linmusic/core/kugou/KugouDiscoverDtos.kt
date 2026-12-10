@@ -115,3 +115,32 @@ data class KugouStyleRecommendResult(
     val title: String = "",
     val tracks: List<KugouTrackItemDto> = emptyList()
 )
+
+// 酷狗歌单分类标签（module/playlist_tags.js）
+@Serializable
+data class KugouPlaylistTagDto(
+    val tagId: Int,
+    val tagName: String,
+    val sort: Int = 0,
+    val children: List<KugouPlaylistTagDto> = emptyList()
+)
+
+// 酷狗关注歌手新发专辑条目（module/artist_follow_newsongs.js）
+@Serializable
+data class KugouFollowNewAlbumDto(
+    val albumId: Long,
+    val albumName: String,
+    val authorName: String = "",
+    val coverUrl: String = "",
+    val publishDate: String = "",
+    val songCount: Int = 0,
+    val albumType: String = ""
+)
+
+@Serializable
+data class KugouFollowNewAlbumsPage(
+    val label: String = "",
+    val albums: List<KugouFollowNewAlbumDto> = emptyList(),
+    val lastAlbumId: Long = 0L,
+    val hasMore: Boolean = false
+)

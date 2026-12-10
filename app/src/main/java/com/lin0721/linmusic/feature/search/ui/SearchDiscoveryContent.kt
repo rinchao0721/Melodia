@@ -72,7 +72,7 @@ import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
 import com.lin0721.linmusic.core.ui.icons.Play
 import com.lin0721.linmusic.core.ui.icons.Fire
 
-private val tagFallbackColors = listOf(
+internal val tagFallbackColors = listOf(
     Color(0xFF1E3264),
     Color(0xFF8D67AB),
     Color(0xFF148A08),
@@ -164,7 +164,7 @@ internal fun SearchDiscoveryContent(
                                 PlaylistTagGroup(
                                     tags = group,
                                     groupIndex = groupIndex,
-                                    onClick = onPlaylistTagClick,
+                                    onItemClick = { index, _ -> group.getOrNull(index)?.let { onPlaylistTagClick(it.name) } },
                                     modifier = Modifier.padding(bottom = MelodiaSpacing.sm)
                                 )
                             }
@@ -360,10 +360,10 @@ private fun HotSearchRow(
 
 // 每组三张：一大两小，大卡左右交替摆放；末组不足三张时均分一行
 @Composable
-private fun PlaylistTagGroup(
+internal fun PlaylistTagGroup(
     tags: List<PlaylistTag>,
     groupIndex: Int,
-    onClick: (String) -> Unit,
+    onItemClick: (index: Int, colorIndex: Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val spacing = MelodiaSpacing.sm
@@ -373,10 +373,11 @@ private fun PlaylistTagGroup(
     if (tags.size < 3) {
         Row(modifier = modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(spacing)) {
             tags.forEachIndexed { index, tag ->
+                val colorIndex = colorOffset + index
                 PlaylistTagCard(
                     tag = tag,
-                    fallbackColor = tagFallbackColors[(colorOffset + index) % tagFallbackColors.size],
-                    onClick = { onClick(tag.name) },
+                    fallbackColor = tagFallbackColors[colorIndex % tagFallbackColors.size],
+                    onClick = { onItemClick(index, colorIndex) },
                     modifier = Modifier.weight(1f).height(TagSmallHeight + 24.dp)
                 )
             }
@@ -393,7 +394,7 @@ private fun PlaylistTagGroup(
             PlaylistTagCard(
                 tag = tags[0],
                 fallbackColor = tagFallbackColors[colorOffset % tagFallbackColors.size],
-                onClick = { onClick(tags[0].name) },
+                onClick = { onItemClick(0, colorOffset) },
                 large = true,
                 modifier = m
             )
@@ -401,10 +402,11 @@ private fun PlaylistTagGroup(
         val smalls = @Composable { m: Modifier ->
             Column(modifier = m, verticalArrangement = Arrangement.spacedBy(spacing)) {
                 for (i in 1..2) {
+                    val colorIndex = colorOffset + i
                     PlaylistTagCard(
                         tag = tags[i],
-                        fallbackColor = tagFallbackColors[(colorOffset + i) % tagFallbackColors.size],
-                        onClick = { onClick(tags[i].name) },
+                        fallbackColor = tagFallbackColors[colorIndex % tagFallbackColors.size],
+                        onClick = { onItemClick(i, colorIndex) },
                         modifier = Modifier.fillMaxWidth().height(TagSmallHeight)
                     )
                 }
@@ -421,7 +423,7 @@ private fun PlaylistTagGroup(
 }
 
 @Composable
-private fun PlaylistTagCard(
+internal fun PlaylistTagCard(
     tag: PlaylistTag,
     fallbackColor: Color,
     onClick: () -> Unit,

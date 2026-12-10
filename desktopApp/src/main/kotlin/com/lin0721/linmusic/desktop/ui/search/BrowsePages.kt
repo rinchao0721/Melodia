@@ -55,7 +55,7 @@ import com.lin0721.linmusic.feature.search.ui.PlaylistCategoryViewModel
 import com.lin0721.linmusic.feature.search.ui.SearchViewModel
 
 // 分类卡片底色轮换，无封面时也能区分
-private val TagColors = listOf(
+internal val TagColors = listOf(
     Color(0xFF8C1932), Color(0xFF1E3264), Color(0xFF477D95), Color(0xFFAF2896),
     Color(0xFF148A08), Color(0xFFE8115B), Color(0xFF503750), Color(0xFFBA5D07)
 )
@@ -180,7 +180,7 @@ private fun HotSearchColumns(items: List<HotSearch>, onClick: (String) -> Unit) 
 }
 
 @Composable
-private fun TagTile(tag: PlaylistTag, color: Color, onClick: () -> Unit) {
+internal fun TagTile(tag: PlaylistTag, color: Color, onClick: () -> Unit) {
     Box(
         Modifier.fillMaxWidth().aspectRatio(1.6f).clip(RoundedCornerShape(8.dp)).background(color).clickable(onClick = onClick)
     ) {
@@ -268,6 +268,6 @@ fun PlaylistCategoryPage(
 }
 
 @Composable
-private fun PageTitle(text: String) {
+internal fun PageTitle(text: String) {
     Text(text, color = DesktopColors.TextPrimary, fontSize = 24.sp, fontWeight = FontWeight.Bold)
 }

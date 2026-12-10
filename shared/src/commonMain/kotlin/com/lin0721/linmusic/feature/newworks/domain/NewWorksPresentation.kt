@@ -2,7 +2,9 @@ package com.lin0721.linmusic.feature.newworks.domain
 
 import com.lin0721.linmusic.core.i18n.AppI18n
 import com.lin0721.linmusic.core.i18n.strings.NewWorksStrings
+import com.lin0721.linmusic.core.platform.repository.UnifiedFollowNewAlbum
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
@@ -40,4 +42,24 @@ fun NewWorksRelease.localizedTypeLabel(strings: NewWorksStrings = AppI18n.curren
 fun NewWorksRelease.trackSummary(strings: NewWorksStrings = AppI18n.current.explore.newWorks): String {
     val names = tracks.take(SUMMARY_NAME_LIMIT).map { it.title }.filter { it.isNotBlank() }
     return (listOf(strings.trackCountPrefix(trackCount)) + names).joinToString(" • ")
+}
+
+fun formatPublishDateRelative(
+    publishDate: String,
+    nowMillis: Long = System.currentTimeMillis(),
+    zone: ZoneId = ZoneId.systemDefault(),
+    strings: NewWorksStrings = AppI18n.current.explore.newWorks
+): String {
+    // 备用字段可能带时分秒
+    val clean = publishDate.trim().substringBefore(' ').substringBefore('T')
+    if (clean.isEmpty()) return ""
+    val epochMs = runCatching {
+        LocalDate.parse(clean).atStartOfDay(zone).toInstant().toEpochMilli()
+    }.getOrNull() ?: return ""
+    return formatRelativeTime(epochMs, nowMillis, zone, strings)
+}
+
+fun UnifiedFollowNewAlbum.summaryText(strings: NewWorksStrings = AppI18n.current.explore.newWorks): String {
+    val countPart = if (songCount > 0) strings.trackCountPrefix(songCount) else ""
+    return listOf(albumType.trim(), countPart).filter { it.isNotEmpty() }.joinToString(" • ")
 }

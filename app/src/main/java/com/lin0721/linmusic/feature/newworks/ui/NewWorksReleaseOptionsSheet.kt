@@ -1,6 +1,10 @@
 package com.lin0721.linmusic.feature.newworks.ui
 
 import android.content.Intent
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitVerticalTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.verticalDrag
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -16,6 +20,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -23,6 +28,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -38,6 +44,7 @@ import com.lin0721.linmusic.core.ui.interaction.pressable
 import com.lin0721.linmusic.core.ui.theme.BottomSheetShape
 import com.lin0721.linmusic.core.ui.theme.MelodiaColors
 import com.lin0721.linmusic.core.ui.theme.MelodiaSpacing
+import com.lin0721.linmusic.feature.home.ui.withCoverParam
 import com.lin0721.linmusic.feature.newworks.domain.NewWorksRelease
 import com.lin0721.linmusic.feature.newworks.domain.localizedTypeLabel
 import com.lin0721.linmusic.core.ui.icons.MelodiaIcons
@@ -63,6 +70,35 @@ fun NewWorksReleaseOptionsSheet(
 ) {
     val context = LocalContext.current
     val nw = S.explore.newWorks
+    ReleaseOptionsSheet(
+        title = release.title,
+        subtitle = "${release.localizedTypeLabel(nw)} · ${release.artistName}",
+        coverUrl = release.coverUrl,
+        inLibrary = inLibrary,
+        showAddToLibrary = true,
+        onDismiss = onDismiss,
+        onAddToLibrary = onAddToLibrary,
+        onAddToPlayNext = onAddToPlayNext,
+        onAddToPlaylist = onAddToPlaylist,
+        onShare = { shareRelease(context, release, nw) }
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun ReleaseOptionsSheet(
+    title: String,
+    subtitle: String,
+    coverUrl: String,
+    inLibrary: Boolean = false,
+    showAddToLibrary: Boolean = true,
+    onDismiss: () -> Unit,
+    onAddToLibrary: () -> Unit = {},
+    onAddToPlayNext: () -> Unit,
+    onAddToPlaylist: () -> Unit,
+    onShare: () -> Unit
+) {
+    val nw = S.explore.newWorks
     val common = S.common
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
@@ -77,14 +113,30 @@ fun NewWorksReleaseOptionsSheet(
                 .fillMaxWidth()
                 .navigationBarsPadding()
                 .padding(bottom = MelodiaSpacing.md)
+                // 无垂直滚动容器，全展开时消费向上拖拽，保留下滑关闭
+                .pointerInput(sheetState) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        var interceptUpward = false
+                        val drag = awaitVerticalTouchSlopOrCancellation(down.id) { change, over ->
+                            if (over < 0f && sheetState.targetValue == SheetValue.Expanded) {
+                                interceptUpward = true
+                                change.consume()
+                            }
+                        }
+                        if (drag != null && interceptUpward) {
+                            verticalDrag(drag.id) { it.consume() }
+                        }
+                    }
+                }
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 SubcomposeAsyncImage(
-                    model = "${release.coverUrl}?param=150y150",
-                    contentDescription = release.title,
+                    model = coverUrl.withCoverParam("150y150"),
+                    contentDescription = title,
                     contentScale = ContentScale.Crop,
                     loading = { CoverPlaceholder() },
                     error = { CoverPlaceholder() },
@@ -93,7 +145,7 @@ fun NewWorksReleaseOptionsSheet(
                 Spacer(Modifier.width(MelodiaSpacing.md))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = release.title,
+                        text = title,
                         color = MaterialTheme.colorScheme.onSurface,
                         fontSize = 17.sp,
                         fontWeight = FontWeight.Bold,
@@ -101,7 +153,7 @@ fun NewWorksReleaseOptionsSheet(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = "${release.localizedTypeLabel(nw)} · ${release.artistName}",
+                        text = subtitle,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         fontSize = 13.sp,
                         maxLines = 1,
@@ -115,12 +167,14 @@ fun NewWorksReleaseOptionsSheet(
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = MelodiaSpacing.sm)
             )
 
-            OptionRow(
-                if (inLibrary) MelodiaIcons.FavoriteFilled else MelodiaIcons.Favorite,
-                if (inLibrary) nw.removeFromLibrary else nw.addToLibrary
-            ) {
-                onDismiss()
-                onAddToLibrary()
+            if (showAddToLibrary) {
+                OptionRow(
+                    if (inLibrary) MelodiaIcons.FavoriteFilled else MelodiaIcons.Favorite,
+                    if (inLibrary) nw.removeFromLibrary else nw.addToLibrary
+                ) {
+                    onDismiss()
+                    onAddToLibrary()
+                }
             }
             OptionRow(MelodiaIcons.Queue, nw.addToQueue) {
                 onDismiss()
@@ -133,7 +187,7 @@ fun NewWorksReleaseOptionsSheet(
             OptionRow(MelodiaIcons.Download, common.download, enabled = false) {}
             OptionRow(MelodiaIcons.Share, nw.shareAction) {
                 onDismiss()
-                shareRelease(context, release, nw)
+                onShare()
             }
         }
     }
