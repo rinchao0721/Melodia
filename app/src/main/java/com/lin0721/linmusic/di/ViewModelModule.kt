@@ -10,6 +10,9 @@ import java.io.File
 import org.koin.android.ext.koin.androidContext
 import com.lin0721.linmusic.feature.home.ui.DailyRecommendViewModel
 import com.lin0721.linmusic.feature.home.ui.HomeViewModel
+import com.lin0721.linmusic.feature.music.ui.KugouCategoryPlaylistsViewModel
+import com.lin0721.linmusic.feature.music.ui.KugouFollowNewViewModel
+import com.lin0721.linmusic.feature.music.ui.KugouMusicViewModel
 import com.lin0721.linmusic.feature.music.ui.MusicViewModel
 import com.lin0721.linmusic.feature.music.ui.StyleDetailViewModel
 import com.lin0721.linmusic.feature.podcast.ui.PodcastCategoryViewModel
@@ -83,6 +86,9 @@ val viewModelModule = module {
         )
     }
     viewModelOf(::MusicViewModel)
+    viewModel { KugouMusicViewModel(get(), get(), get(), getOrNull()) }
+    viewModel { KugouFollowNewViewModel(get(), get(), get(), get(), get(), get(), get(), getOrNull()) }
+    viewModel { KugouCategoryPlaylistsViewModel(get(), get(), get(), getOrNull()) }
     viewModel { DailyRecommendViewModel(get(), get(), get(), get(), get(), getOrNull()) }
     viewModelOf(::StyleDetailViewModel)
     viewModelOf(::PodcastHomeViewModel)

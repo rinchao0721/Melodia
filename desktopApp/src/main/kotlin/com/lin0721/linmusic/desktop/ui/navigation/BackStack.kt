@@ -14,6 +14,13 @@ sealed interface DesktopRoute {
     data object Search : DesktopRoute
     data object Browse : DesktopRoute
     data class PlaylistCategory(val name: String) : DesktopRoute
+    data class KugouCategory(
+        val categoryId: Int,
+        val name: String,
+        val parentCategoryId: Int,
+        val parentCategoryName: String,
+        val colorIndex: Int
+    ) : DesktopRoute
     data class Artist(val id: Long, val name: String, val entityId: String? = null) : DesktopRoute
     data class Style(val id: Long, val name: String) : DesktopRoute
     data object DailyRecommend : DesktopRoute

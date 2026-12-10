@@ -62,6 +62,7 @@ fun MelodiaNavHost(
     onNavigateToArtistEntity: (entityId: String) -> Unit = {},
     onNavigateToRadio: (Long) -> Unit,
     onNavigateToPlaylistCategory: (String) -> Unit,
+    onNavigateToKugouCategory: (Int, String, Int, String, Int) -> Unit = { _, _, _, _, _ -> },
     onNavigateToProfile: (Long) -> Unit,
     onNavigateToFollowList: (Long, FollowListMode) -> Unit,
     onNavigateToPrivateChat: (Long) -> Unit,
@@ -167,6 +168,7 @@ fun MelodiaNavHost(
                             onPodcastToplistClick = { onNavigateToScreen(Screen.PodcastToplist) },
                             onPodcastCategoryClick = { id, name -> onNavigateToScreen(Screen.PodcastCategory(id, name)) },
                             onStyleClick = { id, name -> onNavigateToScreen(Screen.Style(id, name)) },
+                            onKugouCategoryClick = onNavigateToKugouCategory,
                             onDailyRecommendClick = { onNavigateToScreen(Screen.DailyRecommend) },
                             onSearchClick = onNavigateToSearch,
                             onCloudClick = { onNavigateToScreen(Screen.Cloud) },
@@ -372,6 +374,17 @@ fun MelodiaNavHost(
                         category = screen.category,
                         onBack = onBack,
                         onPlaylistClick = { id -> onNavigateToPlaylist(id, false) }
+                    )
+                }
+                is Screen.KugouCategory -> {
+                    com.lin0721.linmusic.feature.music.ui.KugouCategoryScreen(
+                        parentCategoryId = screen.parentCategoryId,
+                        parentCategoryName = screen.parentCategoryName,
+                        initialCategoryId = screen.categoryId,
+                        initialCategoryName = screen.categoryName,
+                        initialColorIndex = screen.colorIndex,
+                        onBack = onBack,
+                        onPlaylistClick = { playlist -> onNavigateToPlaylistEntity(playlist.id.canonical, false) }
                     )
                 }
                 is Screen.Profile -> {

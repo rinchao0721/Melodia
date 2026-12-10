@@ -1,10 +1,14 @@
 package com.lin0721.linmusic.feature.home.ui
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -28,6 +32,10 @@ import com.lin0721.linmusic.core.ui.theme.MelodiaColors
 import com.lin0721.linmusic.core.ui.theme.ScreenSlideDurationMs
 import com.lin0721.linmusic.core.ui.theme.uiTween
 import com.lin0721.linmusic.feature.home.domain.HomeCardTarget
+import com.lin0721.linmusic.feature.music.ui.KugouFollowNewContent
+import com.lin0721.linmusic.feature.music.ui.KugouFollowNewViewModel
+import com.lin0721.linmusic.feature.music.ui.KugouMusicContent
+import com.lin0721.linmusic.feature.music.ui.KugouMusicViewModel
 import com.lin0721.linmusic.feature.music.ui.MusicContent
 import com.lin0721.linmusic.feature.music.ui.MusicViewModel
 import com.lin0721.linmusic.feature.newworks.ui.NewWorksFeedActions
@@ -49,6 +57,8 @@ fun HomeScreen(
     onOpenLocalMusic: () -> Unit = {},
     viewModel: HomeViewModel = koinViewModel(),
     musicViewModel: MusicViewModel = koinViewModel(),
+    kugouMusicViewModel: KugouMusicViewModel = koinViewModel(),
+    kugouFollowNewViewModel: KugouFollowNewViewModel = koinViewModel(),
     podcastViewModel: PodcastHomeViewModel = koinViewModel(),
     newWorksViewModel: NewWorksViewModel = koinViewModel(),
     selectedTab: Int = TAB_ALL,
@@ -65,6 +75,13 @@ fun HomeScreen(
     onPodcastToplistClick: () -> Unit = {},
     onPodcastCategoryClick: (id: Long, name: String) -> Unit = { _, _ -> },
     onStyleClick: (id: Long, name: String) -> Unit = { _, _ -> },
+    onKugouCategoryClick: (
+        categoryId: Int,
+        categoryName: String,
+        parentCategoryId: Int,
+        parentCategoryName: String,
+        colorIndex: Int
+    ) -> Unit = { _, _, _, _, _ -> },
     onDailyRecommendClick: () -> Unit = {},
     onSearchClick: () -> Unit = {},
     onCloudClick: () -> Unit = {},
@@ -108,6 +125,10 @@ fun HomeScreen(
     val roamingCoverUrl = nowPlaying?.artworkUri.orEmpty()
     val hotTopCoverUrl by viewModel.hotlistTopCoverUrl.collectAsStateWithLifecycle()
     val musicUiState by musicViewModel.uiState.collectAsStateWithLifecycle()
+    val kugouMusicUiState by kugouMusicViewModel.uiState.collectAsStateWithLifecycle()
+    val kugouFollowNewUiState by kugouFollowNewViewModel.uiState.collectAsStateWithLifecycle()
+    val kugouFollowNewStatus by kugouFollowNewViewModel.status.collectAsStateWithLifecycle()
+    val kugouFollowNewImportState by kugouFollowNewViewModel.importState.collectAsStateWithLifecycle()
     val podcastState by podcastViewModel.state.collectAsStateWithLifecycle()
     val newWorksUiState by newWorksViewModel.uiState.collectAsStateWithLifecycle()
     val newWorksCollectState by newWorksViewModel.collectState.collectAsStateWithLifecycle()
@@ -143,27 +164,45 @@ fun HomeScreen(
         }
     }
 
-    // 酷狗与本地模式只有「发现/全部」一页
-    val singleFeed = browsePlatform == MusicPlatform.KUGOU || browsePlatform == MusicPlatform.LOCAL
+    LaunchedEffect(kugouFollowNewViewModel) {
+        kugouFollowNewViewModel.toastEvent.collect { message ->
+            ToastManager.showToast(message)
+        }
+    }
+
+    // 本地模式只有单页；酷狗模式只有「发现」与「音乐」
+    val singleFeed = browsePlatform == MusicPlatform.LOCAL
+    val isNetease = browsePlatform == MusicPlatform.NETEASE
+    val isKugou = browsePlatform == MusicPlatform.KUGOU
 
     LaunchedEffect(browsePlatform) {
         if (singleFeed && (selectedTab != TAB_ALL || showNewWorksFeed)) {
             onTabSelected(TAB_ALL)
             onShowNewWorksFeedChanged(false)
+        } else if (isKugou && selectedTab == TAB_PODCAST) {
+            onTabSelected(TAB_ALL)
         }
     }
 
     // 各 tab 的数据都等真正切过去才拉，避免拖慢「全部」的首屏
     LaunchedEffect(selectedTab, browsePlatform) {
-        if (singleFeed) return@LaunchedEffect
-        when (selectedTab) {
-            TAB_MUSIC -> musicViewModel.loadIfNeeded()
-            TAB_PODCAST -> podcastViewModel.loadIfNeeded()
+        when (browsePlatform) {
+            MusicPlatform.NETEASE -> when (selectedTab) {
+                TAB_MUSIC -> musicViewModel.loadIfNeeded()
+                TAB_PODCAST -> podcastViewModel.loadIfNeeded()
+            }
+            MusicPlatform.KUGOU -> if (selectedTab == TAB_MUSIC) {
+                kugouMusicViewModel.loadIfNeeded()
+            }
+            else -> Unit
         }
     }
 
-    LaunchedEffect(showNewWorksFeed, browsePlatform) {
-        if (!singleFeed && showNewWorksFeed) newWorksViewModel.loadIfNeeded()
+    LaunchedEffect(showNewWorksFeed, selectedTab, browsePlatform) {
+        when {
+            isNetease && showNewWorksFeed -> newWorksViewModel.loadIfNeeded()
+            isKugou && selectedTab == TAB_MUSIC && showNewWorksFeed -> kugouFollowNewViewModel.loadIfNeeded()
+        }
     }
 
     // 未登录也打开侧栏，侧栏里提供登录与设置入口
@@ -192,7 +231,47 @@ fun HomeScreen(
 
             Box(modifier = Modifier.weight(1f)) {
                 when {
-                    !singleFeed && selectedTab == TAB_MUSIC && showNewWorksFeed -> NewWorksFeedContent(
+                    isKugou && selectedTab == TAB_MUSIC -> {
+                        val fadeSpec = uiTween<Float>(200)
+                        val slideSpec = uiTween<androidx.compose.ui.unit.IntOffset>(220)
+                        AnimatedContent(
+                            targetState = showNewWorksFeed,
+                            transitionSpec = {
+                                val enterOffset = { fullWidth: Int -> if (targetState) 24 else -24 }
+                                val exitOffset = { fullWidth: Int -> if (targetState) -24 else 24 }
+                                (fadeIn(fadeSpec) + slideInHorizontally(slideSpec, enterOffset))
+                                    .togetherWith(fadeOut(fadeSpec) + slideOutHorizontally(slideSpec, exitOffset))
+                            },
+                            label = "kugou_music_subtab"
+                        ) { showFollowNew ->
+                            if (showFollowNew) {
+                                KugouFollowNewContent(
+                                    uiState = kugouFollowNewUiState,
+                                    status = kugouFollowNewStatus,
+                                    importState = kugouFollowNewImportState,
+                                    onRetry = kugouFollowNewViewModel::load,
+                                    onLoadMore = kugouFollowNewViewModel::loadMore,
+                                    onAlbumClick = { album ->
+                                        onPlaylistEntityClick(album.id.canonical, true)
+                                    },
+                                    onTogglePlay = kugouFollowNewViewModel::togglePlayAlbum,
+                                    onAddToPlayNext = kugouFollowNewViewModel::addToPlayNext,
+                                    onPrepareImportTargets = kugouFollowNewViewModel::prepareImportTargets,
+                                    onAddToPlaylist = kugouFollowNewViewModel::addToPlaylist,
+                                    onCreatePlaylistAndAdd = kugouFollowNewViewModel::createPlaylistAndAdd
+                                )
+                            } else {
+                                KugouMusicContent(
+                                    uiState = kugouMusicUiState,
+                                    onSelectCategory = kugouMusicViewModel::selectCategory,
+                                    onSubCategoryClick = onKugouCategoryClick,
+                                    onRetryCategories = kugouMusicViewModel::loadCategories
+                                )
+                            }
+                        }
+                    }
+
+                    isNetease && selectedTab == TAB_MUSIC && showNewWorksFeed -> NewWorksFeedContent(
                         uiState = newWorksUiState,
                         collectState = newWorksCollectState,
                         importState = newWorksImportState,
@@ -215,14 +294,14 @@ fun HomeScreen(
                         }
                     )
 
-                    !singleFeed && selectedTab == TAB_MUSIC -> MusicContent(
+                    isNetease && selectedTab == TAB_MUSIC -> MusicContent(
                         uiState = musicUiState,
                         onStyleClick = onStyleClick,
                         onRequestStyleCover = musicViewModel::requestStyleCover,
                         onRetry = { musicViewModel.loadStyles() }
                     )
 
-                    !singleFeed && selectedTab == TAB_PODCAST -> PodcastHomeContent(
+                    isNetease && selectedTab == TAB_PODCAST -> PodcastHomeContent(
                         state = podcastState,
                         actions = remember(podcastViewModel, onRadioClick, onPodcastSubscribedClick, onPodcastToplistClick, onPodcastCategoryClick) {
                             PodcastHomeActions(

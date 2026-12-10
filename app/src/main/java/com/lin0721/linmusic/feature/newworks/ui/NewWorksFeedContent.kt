@@ -67,6 +67,7 @@ import com.lin0721.linmusic.core.ui.theme.extractBaseColorFromUrl
 import com.lin0721.linmusic.core.ui.theme.immersiveMidFill
 import com.lin0721.linmusic.core.ui.theme.rememberMelodiaGridColumns
 import com.lin0721.linmusic.core.ui.theme.uiSpring
+import com.lin0721.linmusic.feature.home.ui.withCoverParam
 import com.lin0721.linmusic.feature.newworks.domain.NewWorksRelease
 import com.lin0721.linmusic.feature.newworks.domain.formatRelativeTime
 import com.lin0721.linmusic.feature.newworks.domain.trackSummary
@@ -182,9 +183,21 @@ private fun NewWorksFeedList(
         }
 
         items(state.releases, key = { "${it.isAlbum}_${it.id}" }) { release ->
+            val nw = S.explore.newWorks
+            val timeText = remember(release.publishTime, nw) {
+                formatRelativeTime(release.publishTime, System.currentTimeMillis(), strings = nw)
+            }
             ReleaseFeedCard(
-                release = release,
+                title = release.title,
+                artistName = release.artistName,
+                coverUrl = release.coverUrl,
+                timeText = timeText,
+                trackSummary = release.trackSummary(nw),
                 playing = status.isReleasePlaying(release),
+                moreDesc = nw.moreDesc,
+                addToPlaylistDesc = nw.addToPlaylistDesc,
+                playDesc = nw.playDesc,
+                pauseDesc = nw.pauseDesc,
                 onClick = { if (release.isAlbum) actions.onAlbumClick(release.id) else actions.onTogglePlay(release) },
                 onPlay = { actions.onTogglePlay(release) },
                 onAdd = {
@@ -257,17 +270,26 @@ private fun NewWorksFeedList(
 }
 
 @Composable
-private fun ReleaseFeedCard(
-    release: NewWorksRelease,
+internal fun ReleaseFeedCard(
+    title: String,
+    artistName: String,
+    coverUrl: String,
+    timeText: String,
+    trackSummary: String,
     playing: Boolean,
+    moreDesc: String,
+    addToPlaylistDesc: String,
+    playDesc: String,
+    pauseDesc: String,
     onClick: () -> Unit,
     onPlay: () -> Unit,
     onAdd: () -> Unit,
-    onMore: () -> Unit
+    onMore: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val baseColor by produceState(initialValue = FallbackBase, release.coverUrl) {
-        value = extractBaseColorFromUrl(context, release.coverUrl)
+    val baseColor by produceState(initialValue = FallbackBase, coverUrl) {
+        value = extractBaseColorFromUrl(context, coverUrl)
     }
     val isDark = MelodiaColors.IsDark
     val cardColor by animateColorAsState(
@@ -276,13 +298,9 @@ private fun ReleaseFeedCard(
         animationSpec = uiSpring(),
         label = "releaseCardColor"
     )
-    val nw = S.explore.newWorks
-    val timeText = remember(release.publishTime, nw) {
-        formatRelativeTime(release.publishTime, System.currentTimeMillis(), strings = nw)
-    }
 
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .clip(CardShape)
             .pressable(MelodiaPress.Card, CardShape, onClick = onClick)
@@ -291,8 +309,8 @@ private fun ReleaseFeedCard(
     ) {
         Row(verticalAlignment = Alignment.Top) {
             SubcomposeAsyncImage(
-                model = "${release.coverUrl}?param=300y300",
-                contentDescription = release.title,
+                model = coverUrl.withCoverParam("300y300"),
+                contentDescription = title,
                 contentScale = ContentScale.Crop,
                 loading = { CoverPlaceholder() },
                 error = { CoverPlaceholder() },
@@ -301,7 +319,7 @@ private fun ReleaseFeedCard(
             Spacer(Modifier.width(MelodiaSpacing.md))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = release.artistName,
+                    text = artistName,
                     color = MelodiaColors.OnCoverCard,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
@@ -310,7 +328,7 @@ private fun ReleaseFeedCard(
                 )
                 Spacer(Modifier.height(MelodiaSpacing.xs))
                 Text(
-                    text = listOf(release.title, timeText).filter { it.isNotBlank() }.joinToString(" • "),
+                    text = listOf(title, timeText).filter { it.isNotBlank() }.joinToString(" • "),
                     color = MelodiaColors.OnCoverCard.copy(alpha = 0.7f),
                     fontSize = 13.sp,
                     maxLines = 1,
@@ -318,18 +336,20 @@ private fun ReleaseFeedCard(
                 )
             }
             MelodiaIconButton(onClick = onMore) {
-                Icon(MelodiaIcons.MoreVert, contentDescription = nw.moreDesc, tint = MelodiaColors.OnCoverCard)
+                Icon(MelodiaIcons.MoreVert, contentDescription = moreDesc, tint = MelodiaColors.OnCoverCard)
             }
         }
 
-        Spacer(Modifier.height(MelodiaSpacing.md))
-        Text(
-            text = release.trackSummary(nw),
-            color = MelodiaColors.OnCoverCard.copy(alpha = 0.85f),
-            fontSize = 13.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
+        if (trackSummary.isNotBlank()) {
+            Spacer(Modifier.height(MelodiaSpacing.md))
+            Text(
+                text = trackSummary,
+                color = MelodiaColors.OnCoverCard.copy(alpha = 0.85f),
+                fontSize = 13.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
 
         Spacer(Modifier.height(MelodiaSpacing.sm))
         Row(
@@ -340,7 +360,7 @@ private fun ReleaseFeedCard(
             MelodiaIconButton(onClick = onAdd) {
                 Icon(
                     imageVector = MelodiaIcons.AddCircle,
-                    contentDescription = nw.addToPlaylistDesc,
+                    contentDescription = addToPlaylistDesc,
                     tint = MelodiaColors.OnCoverCard,
                     modifier = Modifier.size(28.dp)
                 )
@@ -356,7 +376,7 @@ private fun ReleaseFeedCard(
                     isPlaying = playing,
                     tint = MelodiaColors.OnCoverCardInverse,
                     size = 30.dp,
-                    contentDescription = if (playing) nw.pauseDesc else nw.playDesc
+                    contentDescription = if (playing) pauseDesc else playDesc
                 )
             }
         }

@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.SubcomposeAsyncImage
+import com.lin0721.linmusic.feature.home.ui.withCoverParam
 import com.lin0721.linmusic.core.ui.components.CoverPlaceholder
 import com.lin0721.linmusic.core.ui.components.MelodiaIconButton
 import com.lin0721.linmusic.LocalBottomOverlayInset
@@ -153,27 +154,31 @@ fun PlaylistCategoryScreen(
             }
         }
 
-        MelodiaIconButton(
-            onClick = onBack,
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .statusBarsPadding()
-                .padding(MelodiaSpacing.xs)
-                .clip(CircleShape)
-                .background(Color.Black.copy(alpha = 0.3f))
-        ) {
-            Icon(
-                MelodiaIcons.ArrowBack,
-                contentDescription = S.common.back,
-                tint = Color.White
-            )
-        }
+        CategoryBackButton(onClick = onBack, modifier = Modifier.align(Alignment.TopStart))
+    }
+}
+
+@Composable
+internal fun CategoryBackButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    MelodiaIconButton(
+        onClick = onClick,
+        modifier = modifier
+            .statusBarsPadding()
+            .padding(MelodiaSpacing.xs)
+            .clip(CircleShape)
+            .background(Color.Black.copy(alpha = 0.3f))
+    ) {
+        Icon(
+            MelodiaIcons.ArrowBack,
+            contentDescription = S.common.back,
+            tint = Color.White
+        )
     }
 }
 
 // 无背景图数据时（加载中/空态/错误态）的简化顶部占位，保持返回箭头下方有足够留白且分类名始终可见
 @Composable
-private fun SimpleHeader(category: String) {
+internal fun SimpleHeader(category: String) {
     Column(modifier = Modifier.fillMaxWidth().statusBarsPadding()) {
         Spacer(Modifier.height(SIMPLE_HEADER_HEIGHT))
         Text(
@@ -204,7 +209,7 @@ private fun CategoryHeroHeader(
     ) {
         if (coverUrl.isNotBlank()) {
             SubcomposeAsyncImage(
-                model = "${coverUrl}?param=500y500",
+                model = coverUrl.withCoverParam("500y500"),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 loading = { CoverPlaceholder() },

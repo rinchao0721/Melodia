@@ -57,6 +57,29 @@ data class UnifiedDiscoverPlaylistPage(
     val hasMore: Boolean = false
 )
 
+data class UnifiedPlaylistTag(
+    val id: Int,
+    val name: String,
+    val children: List<UnifiedPlaylistTag> = emptyList()
+)
+
+data class UnifiedFollowNewAlbum(
+    val id: AlbumId,
+    val name: String,
+    val artistName: String,
+    val coverUrl: String,
+    val publishDate: String = "",
+    val songCount: Int = 0,
+    val albumType: String = ""
+)
+
+data class UnifiedFollowNewAlbumsPage(
+    val label: String = "",
+    val albums: List<UnifiedFollowNewAlbum> = emptyList(),
+    val lastAlbumId: Long = 0L,
+    val hasMore: Boolean = false
+)
+
 data class UnifiedStyleRecommend(
     val title: String = "",
     val tracks: List<UnifiedTrack> = emptyList()
@@ -96,6 +119,15 @@ interface PlatformDiscoverRepository {
         categoryId: Int = 0,
         sort: Int = 1
     ): Flow<Result<UnifiedDiscoverPlaylistPage>>
+
+    fun getPlaylistTags(platform: MusicPlatform): Flow<Result<List<UnifiedPlaylistTag>>> =
+        flowOf(Result.success(emptyList()))
+
+    fun getFollowNewAlbums(
+        platform: MusicPlatform,
+        lastAlbumId: Long = 0L,
+        pageSize: Int = 30
+    ): Flow<Result<UnifiedFollowNewAlbumsPage>> = flowOf(Result.success(UnifiedFollowNewAlbumsPage()))
 
     fun getRankList(platform: MusicPlatform): Flow<Result<List<UnifiedRank>>>
 
@@ -356,6 +388,59 @@ class KugouPlatformDiscoverRepository(
         )
     }
 
+    override fun getPlaylistTags(platform: MusicPlatform): Flow<Result<List<UnifiedPlaylistTag>>> = flow {
+        if (!isEnabled()) {
+            emit(Result.failure(IllegalStateException("酷狗音乐平台已关闭")))
+            return@flow
+        }
+        emit(
+            discoverService.getPlaylistTags().map { list ->
+                list.map { it.toUnified() }
+            }
+        )
+    }
+
+    override fun getFollowNewAlbums(
+        platform: MusicPlatform,
+        lastAlbumId: Long,
+        pageSize: Int
+    ): Flow<Result<UnifiedFollowNewAlbumsPage>> = flow {
+        if (!isEnabled()) {
+            emit(Result.failure(IllegalStateException("酷狗音乐平台已关闭")))
+            return@flow
+        }
+        emit(
+            discoverService.getFollowNewAlbums(
+                lastAlbumId = lastAlbumId,
+                pageSize = pageSize
+            ).map { page ->
+                UnifiedFollowNewAlbumsPage(
+                    label = page.label,
+                    albums = page.albums.map { dto ->
+                        UnifiedFollowNewAlbum(
+                            id = AlbumId.kugou(dto.albumId.toString()),
+                            name = dto.albumName,
+                            artistName = dto.authorName,
+                            coverUrl = dto.coverUrl,
+                            publishDate = dto.publishDate,
+                            songCount = dto.songCount,
+                            albumType = dto.albumType
+                        )
+                    },
+                    lastAlbumId = page.lastAlbumId,
+                    hasMore = page.hasMore
+                )
+            }
+        )
+    }
+
+    private fun com.lin0721.linmusic.core.kugou.KugouPlaylistTagDto.toUnified(): UnifiedPlaylistTag =
+        UnifiedPlaylistTag(
+            id = tagId,
+            name = tagName,
+            children = children.map { it.toUnified() }
+        )
+
     override fun getRankList(platform: MusicPlatform): Flow<Result<List<UnifiedRank>>> = flow {
         if (!isEnabled()) {
             emit(Result.failure(IllegalStateException("酷狗音乐平台已关闭")))
@@ -558,6 +643,18 @@ class PlatformDiscoverRouter(
     ): Flow<Result<UnifiedDiscoverPlaylistPage>> =
         routeWithFallback(platform) { repo, target ->
             repo.getRecommendedPlaylists(target, page, pageSize, categoryId, sort)
+        }
+
+    override fun getPlaylistTags(platform: MusicPlatform): Flow<Result<List<UnifiedPlaylistTag>>> =
+        routeWithFallback(platform) { repo, target -> repo.getPlaylistTags(target) }
+
+    override fun getFollowNewAlbums(
+        platform: MusicPlatform,
+        lastAlbumId: Long,
+        pageSize: Int
+    ): Flow<Result<UnifiedFollowNewAlbumsPage>> =
+        routeWithFallback(platform) { repo, target ->
+            repo.getFollowNewAlbums(target, lastAlbumId, pageSize)
         }
 
     override fun getRankList(platform: MusicPlatform): Flow<Result<List<UnifiedRank>>> =

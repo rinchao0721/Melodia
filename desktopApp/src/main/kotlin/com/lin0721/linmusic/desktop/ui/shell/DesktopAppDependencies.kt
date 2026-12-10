@@ -37,6 +37,8 @@ import com.lin0721.linmusic.feature.home.ui.HomeViewModel
 import com.lin0721.linmusic.feature.library.ui.LibraryViewModel
 import com.lin0721.linmusic.feature.listentogether.ui.ListenTogetherViewModel
 import com.lin0721.linmusic.feature.message.ui.PrivateUnreadMonitor
+import com.lin0721.linmusic.feature.music.ui.KugouFollowNewViewModel
+import com.lin0721.linmusic.feature.music.ui.KugouMusicViewModel
 import com.lin0721.linmusic.feature.music.ui.MusicViewModel
 import com.lin0721.linmusic.feature.newworks.ui.NewWorksViewModel
 import com.lin0721.linmusic.feature.player.ui.PlayerViewModel
@@ -63,6 +65,8 @@ class SongActionSources(
 class DesktopAppDependencies internal constructor(
     val homeViewModel: HomeViewModel,
     musicViewModelLazy: Lazy<MusicViewModel>,
+    kugouMusicViewModelLazy: Lazy<KugouMusicViewModel>,
+    kugouFollowNewViewModelLazy: Lazy<KugouFollowNewViewModel>,
     podcastViewModelLazy: Lazy<PodcastHomeViewModel>,
     newWorksViewModelLazy: Lazy<NewWorksViewModel>,
     val libraryViewModel: LibraryViewModel,
@@ -108,6 +112,8 @@ class DesktopAppDependencies internal constructor(
     val pageViewModels: PageViewModelFactory
 ) {
     val musicViewModel: MusicViewModel by musicViewModelLazy
+    val kugouMusicViewModel: KugouMusicViewModel by kugouMusicViewModelLazy
+    val kugouFollowNewViewModel: KugouFollowNewViewModel by kugouFollowNewViewModelLazy
     val podcastViewModel: PodcastHomeViewModel by podcastViewModelLazy
     val newWorksViewModel: NewWorksViewModel by newWorksViewModelLazy
     val loginViewModel: LoginViewModel by loginViewModelLazy
@@ -135,6 +141,8 @@ class DesktopAppDependencies internal constructor(
     constructor(
         homeViewModel: HomeViewModel,
         musicViewModel: MusicViewModel,
+        kugouMusicViewModel: KugouMusicViewModel,
+        kugouFollowNewViewModel: KugouFollowNewViewModel,
         podcastViewModel: PodcastHomeViewModel,
         newWorksViewModel: NewWorksViewModel,
         libraryViewModel: LibraryViewModel,
@@ -181,6 +189,8 @@ class DesktopAppDependencies internal constructor(
     ) : this(
         homeViewModel = homeViewModel,
         musicViewModelLazy = lazyOf(musicViewModel),
+        kugouMusicViewModelLazy = lazyOf(kugouMusicViewModel),
+        kugouFollowNewViewModelLazy = lazyOf(kugouFollowNewViewModel),
         podcastViewModelLazy = lazyOf(podcastViewModel),
         newWorksViewModelLazy = lazyOf(newWorksViewModel),
         libraryViewModel = libraryViewModel,

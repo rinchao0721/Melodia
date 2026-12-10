@@ -1,0 +1,82 @@
+{
+  "data": {
+    "list": [
+      {
+        "authors": [
+          {
+            "base": {
+              "birthday": "",
+              "is_publish": 1,
+              "avatar": "http://singerimg.kugou.com/uploadpic/softhead/{size}/sample.jpg",
+              "author_id": 1001,
+              "language": "",
+              "identity": 1,
+              "country": "",
+              "author_name": "示例歌手1",
+              "type": 1
+            }
+          }
+        ],
+        "mixsongids": [9010],
+        "attached": {
+          "song_count": 1
+        },
+        "extra": {
+          "type": "单曲专辑"
+        },
+        "base": {
+          "album_name": "示例专辑1",
+          "is_publish": 1,
+          "author_name": "示例歌手1",
+          "category": 1,
+          "language": "国语",
+          "publish_date": "2026-12-10",
+          "album_id": 2001,
+          "cover": "http://imge.kugou.com/stdmusic/{size}/sample.jpg",
+          "_raw_publish": 1
+        }
+      },
+      {
+        "authors": [
+          {
+            "base": {
+              "birthday": "",
+              "is_publish": 1,
+              "author_name": "示例歌手2",
+              "author_id": 1002,
+              "language": "",
+              "identity": 15,
+              "country": "",
+              "avatar": "http://singerimg.kugou.com/uploadpic/softhead/{size}/sample.jpg",
+              "type": 8
+            }
+          }
+        ],
+        "mixsongids": [9020, 9021],
+        "attached": {
+          "song_count": 2
+        },
+        "extra": {
+          "type": "录音室专辑"
+        },
+        "base": {
+          "album_name": "示例专辑2",
+          "is_publish": 1,
+          "author_name": "示例歌手2",
+          "category": 1,
+          "language": "纯音乐",
+          "publish_date": "2026-12-04",
+          "album_id": 2002,
+          "cover": "http://imge.kugou.com/stdmusic/{size}/sample.jpg",
+          "_raw_publish": 1
+        }
+      }
+    ],
+    "label": "近30天内新歌",
+    "intimate_singer_ids": [],
+    "last_album_id": 2002
+  },
+  "errcode": 0,
+  "status": 1,
+  "error": ""
+}

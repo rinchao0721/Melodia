@@ -14,11 +14,15 @@ interface HomeStrings {
     val filterMusic: String
     val filterPodcast: String
     val filterLatest: String
+    val filterFollowNew: String
     val localModeTitle: String
     val localModeSubtitle: String
     val openLocalMusic: String
     val showAll: String
     val loadErrorMessage: String
+    val kugouMusicEmptyCategories: String
+    val kugouMusicEmptyPlaylists: String
+    val kugouFollowNewEmpty: String
 
     // 卡片类型与菜单
     val kindPlaylist: String

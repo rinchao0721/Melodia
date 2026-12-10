@@ -76,7 +76,7 @@ fun HomeTabPills(
 ) {
     val capabilities = PlatformCapabilities.of(browsePlatform)
     val isKugouMode = browsePlatform == MusicPlatform.KUGOU
-    val secondaryTarget = !isKugouMode && selectedTab == HOME_TAB_MUSIC
+    val secondaryTarget = browsePlatform != MusicPlatform.LOCAL && selectedTab == HOME_TAB_MUSIC
     var secondaryMounted by remember { mutableStateOf(secondaryTarget) }
     var secondaryVisible by remember { mutableStateOf(secondaryTarget) }
 
@@ -94,10 +94,12 @@ fun HomeTabPills(
     }
 
     Row(modifier.padding(horizontal = 24.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (isKugouMode) {
-            HomePill(text = S.home.discoverTitle, selected = true, onClick = { onSelect(HOME_TAB_ALL) })
-        } else if (browsePlatform != MusicPlatform.LOCAL) {
-            val labels = if (capabilities.supportsPodcast) HomeTabLabels else HomeTabLabels.take(2)
+        if (browsePlatform != MusicPlatform.LOCAL) {
+            val labels = when {
+                isKugouMode -> listOf(S.home.discoverTitle, S.home.filterMusic)
+                capabilities.supportsPodcast -> HomeTabLabels
+                else -> HomeTabLabels.take(2)
+            }
             labels.forEachIndexed { index, label ->
                 val joinsSecondary = index == HOME_TAB_MUSIC && secondaryMounted
                 HomePill(
@@ -120,7 +122,7 @@ fun HomeTabPills(
                         modifier = Modifier.overlapStart(PillRadius)
                     ) {
                         HomePill(
-                            text = S.home.filterLatest,
+                            text = if (isKugouMode) S.home.filterFollowNew else S.home.filterLatest,
                             selected = newWorksSelected,
                             onClick = onNewWorksSelect,
                             shape = JoinEndShape,
@@ -136,7 +138,7 @@ fun HomeTabPills(
 }
 
 @Composable
-private fun HomePill(
+internal fun HomePill(
     text: String,
     selected: Boolean,
     onClick: () -> Unit,
