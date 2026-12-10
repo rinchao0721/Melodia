@@ -753,7 +753,7 @@ class KugouDiscoverService(
                 label = dataObj.firstNonBlank("label"),
                 albums = albums,
                 lastAlbumId = nextLastAlbumId,
-                hasMore = albums.size >= pageSize && nextLastAlbumId > 0L
+                hasMore = rawList.size >= pageSize && nextLastAlbumId > 0L
             )
         }
     }

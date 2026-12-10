@@ -490,6 +490,18 @@ class KugouDiscoverAndCloudServiceTest {
         assertTrue(errResult.isFailure)
     }
 
+    @Test
+    fun `关注新发满页中有无效条目时仍可继续分页`() {
+        val root = json.parseToJsonElement(
+            """{"data":{"list":[{"base":{"album_id":1,"album_name":"示例专辑"}},{"base":{"album_id":2}}]}}"""
+        ).jsonObject
+
+        val page = KugouDiscoverService.parseFollowNewAlbums(root, pageSize = 2)
+
+        assertEquals(1, page.albums.size)
+        assertTrue(page.hasMore)
+    }
+
     private fun loadResource(path: String): String {
         val stream = checkNotNull(javaClass.classLoader?.getResourceAsStream(path)) { "缺少测试资源: $path" }
         return stream.bufferedReader(Charsets.UTF_8).use { it.readText() }

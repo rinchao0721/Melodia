@@ -469,6 +469,10 @@ class KugouFollowNewViewModelTest {
         assertEquals(listOf("新歌单"), playlistRepo.createdNames)
         assertEquals("created_1", playlistRepo.addedCalls.last().first.rawId)
 
+        // 切换账号后清掉上一个账号的目标歌单
+        userPrefs.upsertPlatformAccount(kugouAccount(102L), activate = true)
+        assertTrue(vm.importState.value.unifiedItems.isEmpty())
+
         toastJob.cancel()
     }
 
@@ -479,6 +483,7 @@ class KugouFollowNewViewModelTest {
 
         assertTrue(formatPublishDateRelative("2026-12-08", now, zone).isNotBlank())
         assertEquals("2026-11-01", formatPublishDateRelative("2026-11-01", now, zone))
+        assertEquals("2026-11-01", formatPublishDateRelative("2026-11-01 00:00:00", now, zone))
         assertEquals("", formatPublishDateRelative("invalid-date", now, zone))
         assertEquals("", formatPublishDateRelative("", now, zone))
 

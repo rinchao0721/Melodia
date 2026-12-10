@@ -50,7 +50,8 @@ fun formatPublishDateRelative(
     zone: ZoneId = ZoneId.systemDefault(),
     strings: NewWorksStrings = AppI18n.current.explore.newWorks
 ): String {
-    val clean = publishDate.trim()
+    // 备用字段可能带时分秒
+    val clean = publishDate.trim().substringBefore(' ').substringBefore('T')
     if (clean.isEmpty()) return ""
     val epochMs = runCatching {
         LocalDate.parse(clean).atStartOfDay(zone).toInstant().toEpochMilli()

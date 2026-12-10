@@ -100,6 +100,7 @@ class KugouFollowNewViewModel(
     private var lastAccountId: AccountId? = null
     private var loadJob: Job? = null
     private var loadMoreJob: Job? = null
+    private var importJob: Job? = null
 
     init {
         viewModelScope.launch {
@@ -110,6 +111,7 @@ class KugouFollowNewViewModel(
                     lastAccountId = currentId
                 } else if (currentId != lastAccountId) {
                     lastAccountId = currentId
+                    resetImportTargets()
                     if (hasActivated) {
                         if (isAccountUsable(account)) {
                             load()
@@ -126,6 +128,7 @@ class KugouFollowNewViewModel(
                 flow.collect { enabled ->
                     if (!enabled) {
                         cancelAllJobs()
+                        resetImportTargets()
                         _uiState.value = KugouFollowNewUiState.Disabled
                     } else if (_uiState.value is KugouFollowNewUiState.Disabled && hasActivated) {
                         load()
@@ -152,12 +155,17 @@ class KugouFollowNewViewModel(
                 return@launch
             }
             val account = userPreferences.activeAccountOf(MusicPlatform.KUGOU).first()
+            val targetAccountId = account?.accountId
+            // 账号流的首次发射可能晚于这里
+            if (!accountInitialized) {
+                accountInitialized = true
+                lastAccountId = targetAccountId
+            }
             if (!isAccountUsable(account)) {
                 _uiState.value = KugouFollowNewUiState.NotLoggedIn
                 return@launch
             }
 
-            val targetAccountId = account?.accountId
             val result = runCatchingCancellable {
                 discoverRepository.getFollowNewAlbums(
                     platform = MusicPlatform.KUGOU,
@@ -269,7 +277,8 @@ class KugouFollowNewViewModel(
     }
 
     fun prepareImportTargets(onReady: () -> Unit) {
-        viewModelScope.launch {
+        importJob?.cancel()
+        importJob = viewModelScope.launch {
             val account = userPreferences.activeAccountOf(MusicPlatform.KUGOU).first()
             if (!isAccountUsable(account)) {
                 _toastEvent.emit(AppI18n.current.home.toastLoginKugouFirst)
@@ -374,6 +383,11 @@ class KugouFollowNewViewModel(
 
     private suspend fun isKugouEnabled(): Boolean =
         kugouEnabledFlow?.first() ?: true
+
+    private fun resetImportTargets() {
+        importJob?.cancel()
+        _importState.value = PlaylistImportState()
+    }
 
     private fun cancelAllJobs() {
         loadJob?.cancel()

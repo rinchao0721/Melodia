@@ -62,6 +62,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -193,6 +194,16 @@ private const val HOME_GRADIENT_DARKEN_FRACTION = 0.35f
 private val HomeGradientHeight = 300.dp
 private const val HOME_GRADIENT_ANIM_MS = 350
 
+// 按分类 id 保存各自的滚动位置
+private val CategoryGridStatesSaver = Saver<MutableMap<Int, LazyGridState>, List<Int>>(
+    save = { states ->
+        states.flatMap { (id, state) -> listOf(id, state.firstVisibleItemIndex, state.firstVisibleItemScrollOffset) }
+    },
+    restore = { saved ->
+        saved.chunked(3).associateTo(mutableMapOf()) { (id, index, offset) -> id to LazyGridState(index, offset) }
+    }
+)
+
 // 顶部固定「全部 / 音乐 / 播客」胶囊，下方按选中项切换内容；各 tab 的数据切过去才拉，
 // 滚动位置在首页内按 tab 各自保留
 @Composable
@@ -233,9 +244,9 @@ fun HomePage(
     val newWorksStatus by newWorksViewModel.releaseStatus.collectAsState()
     val allListState = rememberLazyListState()
     val musicListState = rememberLazyListState()
-    // 每个一级分类各用一份滚动状态
-    val kugouCategoryId = (kugouMusicState as? KugouMusicUiState.Success)?.selectedCategoryId
-    val kugouMusicGridState = rememberSaveable(kugouCategoryId, saver = LazyGridState.Saver) { LazyGridState() }
+    val kugouGridStates = rememberSaveable(saver = CategoryGridStatesSaver) { mutableMapOf<Int, LazyGridState>() }
+    val kugouCategoryId = (kugouMusicState as? KugouMusicUiState.Success)?.selectedCategoryId ?: 0
+    val kugouMusicGridState = kugouGridStates.getOrPut(kugouCategoryId) { LazyGridState() }
     val kugouFollowNewGridState = rememberLazyGridState()
     val podcastListState = rememberLazyListState()
     val newWorksGridState = rememberLazyGridState()
