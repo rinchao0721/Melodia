@@ -242,8 +242,8 @@ private fun ProfileContent(
 @Composable
 internal fun rememberHeroColor(key: Any, avatarUrl: String): State<Color> {
     var heroBase by remember(key) { mutableStateOf(FallbackCoverPalette.base) }
-    LaunchedEffect(avatarUrl) {
-        if (avatarUrl.isNotBlank()) heroBase = extractCoverPaletteFromUrl(avatarUrl).base
+    LaunchedEffect(key, avatarUrl) {
+        heroBase = if (avatarUrl.isBlank()) FallbackCoverPalette.base else extractCoverPaletteFromUrl(avatarUrl).base
     }
     return animateColorAsState(headerCoverBackground(heroBase, HERO_DARKEN_FRACTION), uiSpring(), label = "profileHero")
 }

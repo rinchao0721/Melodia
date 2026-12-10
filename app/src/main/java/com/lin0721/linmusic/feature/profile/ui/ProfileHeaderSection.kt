@@ -62,7 +62,7 @@ fun ProfileHeaderInfo(
     ) {
         // 用户资料行
         ProfileUserIdentityRow(
-            avatarUrl = "${userInfo.avatarUrl}?param=200y200",
+            avatarUrl = if (userInfo.avatarUrl.isBlank()) "" else "${userInfo.avatarUrl}?param=200y200",
             nickname = userInfo.nickname,
             signature = userInfo.signature,
             badgeText = p.levelBadge(userInfo.level)

@@ -64,7 +64,7 @@ fun LazyListScope.profilePlaylistItems(
         }
         ProfilePlaylistRow(
             name = playlist.name,
-            coverImgUrl = "${playlist.coverImgUrl}?param=150y150",
+            coverImgUrl = if (playlist.coverImgUrl.isBlank()) "" else "${playlist.coverImgUrl}?param=150y150",
             subtitle = subtitle,
             onClick = { onPlaylistClick(playlist.id) }
         )
