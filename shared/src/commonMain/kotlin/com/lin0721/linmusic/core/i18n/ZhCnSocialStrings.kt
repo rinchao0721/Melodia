@@ -35,6 +35,7 @@ private val ZhCnProfileStrings: ProfileStrings = object : ProfileStrings {
     override val errorFetchFollows = "获取关注列表失败"
     override val errorFetchFollowers = "获取粉丝列表失败"
     override val errorFetchProfile = "获取用户信息失败"
+    override val kugouNoAccountTitle = "未登录酷狗账号"
     override val toastFollowSuccess = "关注成功"
     override val toastUnfollowSuccess = "已取消关注"
     override val toastFollowFailed = "关注失败"

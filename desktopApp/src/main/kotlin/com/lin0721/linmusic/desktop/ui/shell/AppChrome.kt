@@ -275,12 +275,21 @@ internal fun WindowScope.AppTitleBar(
                 )
             }
         },
-        canOpenProfile = currentPlatform == MusicPlatform.NETEASE && userProfile != null,
+        canOpenProfile = (currentPlatform == MusicPlatform.NETEASE && userProfile != null) ||
+            (currentPlatform == MusicPlatform.KUGOU && kugouPlatformEnabled && activeKugouAccount != null),
         canOpenRecent = currentPlatform != MusicPlatform.LOCAL && currentAccountId != null,
         isLocalMode = currentPlatform == MusicPlatform.LOCAL,
         onEnterLocalMode = { pendingSwitch = null; pendingEnterLocal = true },
         hideMessagesButton = !capabilities.supportsPrivateMessage,
-        onProfileClick = { userProfile?.let { state.navigate(DesktopRoute.Profile(it.uid)) } },
+        onProfileClick = {
+            when (currentPlatform) {
+                MusicPlatform.NETEASE -> userProfile?.let { state.navigate(DesktopRoute.Profile(it.uid)) }
+                MusicPlatform.KUGOU -> if (kugouPlatformEnabled && activeKugouAccount != null) {
+                    state.navigate(DesktopRoute.KugouProfile)
+                }
+                else -> Unit
+            }
+        },
         onRecentClick = { state.navigate(DesktopRoute.RecentPlay) },
         onCloudClick = state::openCloud,
         onSettingsClick = { state.navigate(DesktopRoute.Settings) },

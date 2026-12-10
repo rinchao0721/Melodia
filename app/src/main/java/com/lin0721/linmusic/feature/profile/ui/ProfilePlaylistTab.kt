@@ -57,8 +57,15 @@ fun LazyListScope.profilePlaylistItems(
     }
 
     items(playlists, key = { it.id }) { playlist ->
+        val subtitle = if (playlist.trackCount > 0) {
+            strings.playlistTrackCount(playlist.trackCount)
+        } else {
+            playlist.creatorName
+        }
         ProfilePlaylistRow(
-            playlist = playlist,
+            name = playlist.name,
+            coverImgUrl = if (playlist.coverImgUrl.isBlank()) "" else "${playlist.coverImgUrl}?param=150y150",
+            subtitle = subtitle,
             onClick = { onPlaylistClick(playlist.id) }
         )
     }
@@ -76,8 +83,10 @@ fun LazyListScope.profilePlaylistItems(
 }
 
 @Composable
-private fun ProfilePlaylistRow(
-    playlist: ProfilePlaylistInfo,
+internal fun ProfilePlaylistRow(
+    name: String,
+    coverImgUrl: String,
+    subtitle: String,
     onClick: () -> Unit
 ) {
     Row(
@@ -88,8 +97,8 @@ private fun ProfilePlaylistRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         AsyncImage(
-            model = "${playlist.coverImgUrl}?param=150y150",
-            contentDescription = playlist.name,
+            model = coverImgUrl.ifBlank { null },
+            contentDescription = name,
             modifier = Modifier
                 .size(48.dp)
                 .clip(RoundedCornerShape(RadiusCompact)),
@@ -100,7 +109,7 @@ private fun ProfilePlaylistRow(
 
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = playlist.name,
+                text = name,
                 color = MaterialTheme.colorScheme.onSurface,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Medium,
@@ -108,9 +117,8 @@ private fun ProfilePlaylistRow(
                 overflow = TextOverflow.Ellipsis
             )
             Spacer(modifier = Modifier.height(2.dp))
-            val p = S.social.profile
             Text(
-                text = if (playlist.trackCount > 0) p.playlistTrackCount(playlist.trackCount) else playlist.creatorName,
+                text = subtitle,
                 color = MelodiaColors.TextSecondary,
                 fontSize = 12.sp,
                 maxLines = 1,

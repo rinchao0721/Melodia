@@ -227,6 +227,7 @@ class KugouArtistService(
                 encryptType = KugouEncryptType.ANDROID
             )
         )
+        com.lin0721.linmusic.core.log.AppLogger.d("KugouProbe", "FOLLOW_SINGER id=$singerIdNum http=${response.httpCode} ${response.bodyText}")
         ensureKugouBizSuccess(response, "关注酷狗歌手失败")
     }
 

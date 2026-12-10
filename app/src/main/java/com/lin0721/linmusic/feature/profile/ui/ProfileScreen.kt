@@ -194,7 +194,7 @@ fun ProfileScreen(
 }
 
 @Composable
-private fun TopNavigationBar(
+internal fun TopNavigationBar(
     isSelf: Boolean,
     onBack: () -> Unit,
     onMoreClick: () -> Unit

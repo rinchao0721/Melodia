@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import coil3.compose.AsyncImage
 import com.lin0721.linmusic.core.auth.UserProfile
+import com.lin0721.linmusic.core.auth.resolveCurrentPlatformAvatarUrl
 import com.lin0721.linmusic.core.i18n.S
 import com.lin0721.linmusic.core.platform.PlatformCapabilities
 import com.lin0721.linmusic.core.source.MusicPlatform
@@ -81,16 +82,18 @@ fun HomeSharedHeader(
     showSearchButton: Boolean = true,
     onSearchClick: () -> Unit = {},
     browsePlatform: MusicPlatform = MusicPlatform.NETEASE,
-    kugouAvatarUrl: String? = null
+    kugouAvatarUrl: String? = null,
+    isKugouEnabled: Boolean = true
 ) {
     val capabilities = PlatformCapabilities.of(browsePlatform)
     val h = S.home
-    val avatarModel = when {
-        browsePlatform == MusicPlatform.KUGOU && !kugouAvatarUrl.isNullOrBlank() -> kugouAvatarUrl
-        userProfile != null -> "${userProfile.avatarUrl}?param=200y200"
-        !kugouAvatarUrl.isNullOrBlank() -> kugouAvatarUrl
-        else -> null
-    }
+    val avatarModel = resolveCurrentPlatformAvatarUrl(
+        currentPlatform = browsePlatform,
+        neteaseAvatarUrl = userProfile?.avatarUrl,
+        kugouAvatarUrl = kugouAvatarUrl,
+        isKugouEnabled = isKugouEnabled,
+        neteaseSizeParam = "200y200"
+    )
     Column(
         modifier = Modifier
             .fillMaxWidth()
