@@ -33,10 +33,44 @@ object LyricParser {
                     timeMs = lineStartTime,
                     durationMs = lineDuration,
                     text = fullTextBuilder.toString(),
-                    words = wordsList
+                    words = mergeSilentReadings(wordsList)
                 )
             }
         }.sortedBy { it.timeMs }
+    }
+
+    // 括号注音常为 0 时长，扫色会整段跳过，与前后字并成一个单元匀速推进
+    private fun mergeSilentReadings(words: List<WordInfo>): List<WordInfo> {
+        val merged = ArrayList<WordInfo>(words.size)
+        var index = 0
+        while (index < words.size) {
+            val readingEnd = silentReadingEnd(words, index)
+            if (readingEnd == null || merged.isEmpty()) {
+                merged += words[index++]
+                continue
+            }
+            // 紧跟着的下一段注音留给下一轮
+            val next = if (words.getOrNull(readingEnd)?.text?.startsWith('（') == false) readingEnd + 1 else readingEnd
+            val head = merged.removeAt(merged.lastIndex)
+            val tail = words.subList(index, next)
+            val endMs = maxOf(head.startOffsetMs + head.durationMs, tail.last().startOffsetMs + tail.last().durationMs)
+            merged += head.copy(
+                text = head.text + tail.joinToString("") { it.text },
+                durationMs = endMs - head.startOffsetMs
+            )
+            index = next
+        }
+        return merged
+    }
+
+    // 从 start 起是完整的 0 时长全角括号段时返回其结束下标（不含）
+    private fun silentReadingEnd(words: List<WordInfo>, start: Int): Int? {
+        if (!words[start].text.startsWith('（')) return null
+        for (i in start until words.size) {
+            if (words[i].durationMs != 0L) return null
+            if (words[i].text.endsWith('）')) return i + 1
+        }
+        return null
     }
 
     private val lrcTimeTag = Regex("""\[(\d{2,}):(\d{2})[.:](\d{2,3})]""")

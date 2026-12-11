@@ -107,6 +107,21 @@ class LyricParserTest {
     }
 
     @Test
+    fun `YRC零时长括号注音与前后字合并`() {
+        val yrc = "[1000,2000](1000,60,0)帰(1060,0,0)（(1060,0,0)か(1060,0,0)）(1060,380,0)り" +
+            "(1440,450,0)道(1890,0,0)（(1890,0,0)み(1890,0,0)）"
+        val line = LyricParser.parseYrc(yrc).single()
+        assertEquals("帰（か）り道（み）", line.text)
+        assertEquals(listOf(WordInfo("帰（か）り", 0, 440), WordInfo("道（み）", 440, 450)), line.words)
+    }
+
+    @Test
+    fun `YRC带时长的括号内容保持原样`() {
+        val yrc = "[0,1000](0,200,0)朝(200,300,0)（(500,300,0)あ(800,200,0)）"
+        assertEquals(4, LyricParser.parseYrc(yrc).single().words.size)
+    }
+
+    @Test
     fun `YRC多行按时间戳排序`() {
         val yrc = "[2000,1000](2000,500,0)Second\n[0,1000](0,500,0)First"
         val lines = LyricParser.parseYrc(yrc)
