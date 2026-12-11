@@ -33,25 +33,33 @@ object LyricParser {
                     timeMs = lineStartTime,
                     durationMs = lineDuration,
                     text = fullTextBuilder.toString(),
-                    words = mergeSilentReadings(wordsList)
+                    words = mergeReadings(wordsList)
                 )
             }
         }.sortedBy { it.timeMs }
     }
 
-    // 括号注音常为 0 时长，扫色会整段跳过，与前后字并成一个单元匀速推进
-    private fun mergeSilentReadings(words: List<WordInfo>): List<WordInfo> {
+    // 假名注音的时长常为 0 或极短，扫色会一晃而过，与所注汉字及后一个字并成一个单元匀速推进
+    private fun mergeReadings(words: List<WordInfo>): List<WordInfo> {
         val merged = ArrayList<WordInfo>(words.size)
         var index = 0
         while (index < words.size) {
-            val readingEnd = silentReadingEnd(words, index)
-            if (readingEnd == null || merged.isEmpty()) {
+            val readingEnd = readingEnd(words, index)
+            if (readingEnd == null || merged.lastOrNull { it.text.any(Char::isLetter) }?.text?.last()?.let(::isKanji) != true) {
                 merged += words[index++]
                 continue
             }
+            var head = merged.removeAt(merged.lastIndex)
+            // 汉字与括号间可能夹着撇号等符号
+            while (merged.isNotEmpty() && (head.text.none(::isKanji) || merged.last().text.all(::isKanji))) {
+                val previous = merged.removeAt(merged.lastIndex)
+                head = previous.copy(
+                    text = previous.text + head.text,
+                    durationMs = head.startOffsetMs + head.durationMs - previous.startOffsetMs
+                )
+            }
             // 紧跟着的下一段注音留给下一轮
             val next = if (words.getOrNull(readingEnd)?.text?.startsWith('（') == false) readingEnd + 1 else readingEnd
-            val head = merged.removeAt(merged.lastIndex)
             val tail = words.subList(index, next)
             val endMs = maxOf(head.startOffsetMs + head.durationMs, tail.last().startOffsetMs + tail.last().durationMs)
             merged += head.copy(
@@ -63,15 +71,23 @@ object LyricParser {
         return merged
     }
 
-    // 从 start 起是完整的 0 时长全角括号段时返回其结束下标（不含）
-    private fun silentReadingEnd(words: List<WordInfo>, start: Int): Int? {
+    // 从 start 起是全角括号包住的假名时返回其结束下标（不含）
+    private fun readingEnd(words: List<WordInfo>, start: Int): Int? {
         if (!words[start].text.startsWith('（')) return null
+        val reading = StringBuilder()
         for (i in start until words.size) {
-            if (words[i].durationMs != 0L) return null
-            if (words[i].text.endsWith('）')) return i + 1
+            reading.append(words[i].text.trim())
+            if (reading.endsWith('）')) {
+                val kana = reading.substring(1, reading.length - 1)
+                return if (kana.isNotEmpty() && kana.all(::isKana)) i + 1 else null
+            }
         }
         return null
     }
+
+    private fun isKanji(char: Char) = char == '々' || Character.isIdeographic(char.code)
+
+    private fun isKana(char: Char) = char in '\u3041'..'\u30FF' || char.isWhitespace()
 
     private val lrcTimeTag = Regex("""\[(\d{2,}):(\d{2})[.:](\d{2,3})]""")
     private val wordTimeTag = Regex("""<(\d{2,}):(\d{2})[.:](\d{2,3})>""")
