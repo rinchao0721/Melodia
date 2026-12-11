@@ -107,6 +107,36 @@ class LyricParserTest {
     }
 
     @Test
+    fun `YRC零时长假名注音与前后字合并`() {
+        val yrc = "[1000,2000](1000,60,0)帰(1060,0,0)（(1060,0,0)か(1060,0,0)）(1060,380,0)り" +
+            "(1440,450,0)道(1890,0,0)（(1890,0,0)み(1890,0,0)）"
+        val line = LyricParser.parseYrc(yrc).single()
+        assertEquals("帰（か）り道（み）", line.text)
+        assertEquals(listOf(WordInfo("帰（か）り", 0, 440), WordInfo("道（み）", 440, 450)), line.words)
+    }
+
+    @Test
+    fun `YRC注音带时长且并入连续汉字`() {
+        val yrc = "[0,3000](0,100,0)の(100,1500,0)私(1600,360,0)達(1960,10,0)（(1970,10,0)た(1980,0,0)ち" +
+            "(1980,0,0)） (1980,600,0)は"
+        val line = LyricParser.parseYrc(yrc).single()
+        assertEquals(listOf(WordInfo("の", 0, 100), WordInfo("私達（たち） は", 100, 2480)), line.words)
+    }
+
+    @Test
+    fun `YRC汉字与注音间夹符号仍合并`() {
+        val yrc = "[0,1000](0,300,0)様(300,0,0)'(300,0,0)（(300,0,0)よ(300,0,0)）(300,200,0)に"
+        val line = LyricParser.parseYrc(yrc).single()
+        assertEquals(listOf(WordInfo("様'（よ）に", 0, 500)), line.words)
+    }
+
+    @Test
+    fun `YRC非假名括号内容保持原样`() {
+        val yrc = "[0,1000](0,200,0)天(200,300,0)（(500,300,0)啦(800,200,0)）"
+        assertEquals(4, LyricParser.parseYrc(yrc).single().words.size)
+    }
+
+    @Test
     fun `YRC多行按时间戳排序`() {
         val yrc = "[2000,1000](2000,500,0)Second\n[0,1000](0,500,0)First"
         val lines = LyricParser.parseYrc(yrc)
